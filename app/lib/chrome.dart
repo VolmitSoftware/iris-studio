@@ -371,6 +371,14 @@ extension _Chrome on _Studio {
         ),
         child: child,
       );
+  /// A box that fills a column, six pixels from everything around it. A pane
+  /// divider next to it already leaves five of them.
+  Widget boxColumn(Widget child, double height,
+          {bool dividerLeft = false, bool dividerRight = false, String? id}) =>
+      Padding(
+        padding: EdgeInsets.fromLTRB(dividerLeft ? 1 : 6, 6, dividerRight ? 1 : 6, 6),
+        child: island(scroll(child, height - 20, id: id)),
+      );
   Widget group(String text) => Container(
     height: 28,
     padding: const EdgeInsets.only(left: 8, top: 6),
@@ -395,7 +403,7 @@ extension _Chrome on _Studio {
     fill: true,
     height: height,
     tip: tip,
-    padding: 7,
+    padding: 8,
     child: Row(
       spacing: 8,
       children: [

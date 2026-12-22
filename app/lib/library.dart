@@ -182,7 +182,8 @@ extension _Library on _Studio {
   Widget welcome(double w, double h) {
     final side = w >= 800 ? paneWidth('Projects',232,202,w-556) : 0.0;
     final usable=w-side;
-    final templatesWidth=paneWidth('Foundations',270,230,usable-418);
+    final wide=side > 0 && usable >= 698;
+    final templatesWidth=paneWidth('Foundations',284,230,usable-418);
     final chosen = Foundation.values[templateIndex];
     final recentList = stack([
       group('Project'),
@@ -234,6 +235,7 @@ extension _Library on _Studio {
                     : () => run(() => reopenDraft(e.key)),
                 fill: true,
                 height: 48,
+                padding: 8,
                 child: stack([
                   label(e.value.split('  ·  ').first),
                   label(e.value.split('  ·  ').last, muted: true, size: 11),
@@ -264,6 +266,7 @@ extension _Library on _Studio {
           }),
           fill: true,
           height: 52,
+          padding: 8,
           active: templateIndex == i,
           child: Row(
             spacing: 9,
@@ -385,46 +388,32 @@ extension _Library on _Studio {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (side > 0) ...[
-          SizedBox(
-            width: side-6,
-            height: h,
-            child: inset(
-              island(scroll(inset(recentList, x: 4, y: 0), h - 20)),
-              x: 6,
-              y: 6,
-            ),
-          ),
+          SizedBox(width: side-6, child: boxColumn(recentList, h, dividerRight: true)),
           paneDivider('Projects',side,h,202,w-556,left:true),
+        ],
+        if (wide) ...[
+          SizedBox(
+            width: templatesWidth-6,
+            child: boxColumn(templates, h, dividerRight: true, id: 'foundations'),
+          ),
+          paneDivider('Foundations',templatesWidth,h,230,usable-418,left:true),
         ],
         Expanded(
           child: scroll(
             inset(
-              stack([
-                if (side == 0) recentList,
-                if (usable >= 698)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: [
-                      SizedBox(
-                        width: templatesWidth-6,
-                        child: island(scroll(templates, h - 20, id: 'foundations')),
+              wide
+                  ? preview
+                  : stack([
+                      if (side == 0) recentList,
+                      scroll(
+                        templates,
+                        (h * .32).clamp(180, 310),
+                        id: 'foundations',
                       ),
-                      paneDivider('Foundations',templatesWidth,h-20,230,usable-418,left:true),
-                      Expanded(child: inset(preview, x: 6, y: 12)),
-                    ],
-                  )
-                else ...[
-                  scroll(
-                    templates,
-                    (h * .32).clamp(180, 310),
-                    id: 'foundations',
-                  ),
-                  preview,
-                ],
-              ]),
-              x: side > 0 ? 2 : 12,
-              y: 6,
+                      preview,
+                    ]),
+              x: side > 0 ? 18 : 12,
+              y: wide ? 12 : 6,
             ),
             h,
             id: 'home',
@@ -517,8 +506,8 @@ extension _Library on _Studio {
     });
     final side = w >= 800 ? paneWidth('Block state',306,278,w-460) : 0.0;
     final width = w - side;
-    final count = math.max(1, ((width - 38) / 113).floor());
-    final size = (width - 40 - (count - 1) * 6) / count;
+    final count = math.max(1, ((width - 46) / 113).floor());
+    final size = (width - 48 - (count - 1) * 6) / count;
     final selection = stack([
       Row(
         spacing: 8,
@@ -559,7 +548,7 @@ extension _Library on _Studio {
           !widget.atlas.blocks.contains(normalizeBlock(model.id)))
         hint('No visible preview model for this block.'),
       if (editState) ...[
-        group('Block states'),
+        inset(label('Block states', size: 13, bold: true), x: 0, y: 6),
         if (props.isEmpty && state.isEmpty)
           hint('This block has no listed states.'),
         for (final key in {...props.keys, ...state.keys})
@@ -682,13 +671,13 @@ extension _Library on _Studio {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: scroll(inset(results, x: 14, y: 10), h, id: 'blocks-$page'),
+          child: scroll(inset(results, x: 18, y: 10), h, id: 'blocks-$page'),
         ),
         if (side > 0) ...[
           paneDivider('Block state',side,h,278,w-460),
           SizedBox(
             width: side-6,
-            child: inset(island(scroll(inset(selection), h - 20)), x: 6, y: 6),
+            child: boxColumn(inset(selection, x: 8), h, dividerLeft: true),
           ),
         ],
       ],

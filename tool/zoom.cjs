@@ -43,6 +43,12 @@ async function check(browser, density) {
   await wheel(-1120);
   await waitForDetail();
   assert.equal(await canvas.evaluate(c=>c.width),1024);
+  // A busy page first shows the detail of a step on the way.
+  await page.waitForFunction(() => {
+    const patch = base.nextElementSibling, zoom = new DOMMatrix(base.style.transform).a;
+    const fit = Math.min(base.clientWidth / base.width,base.clientHeight / base.height);
+    return patch.width * fit * zoom / patch.getBoundingClientRect().width >= 15.5;
+  });
   const stats = await page.evaluate(() => {
     const patch = window.patch = base.nextElementSibling;
     const pixels = patch.getContext('2d').getImageData(0,0,patch.width,patch.height);

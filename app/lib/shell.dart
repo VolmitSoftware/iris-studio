@@ -114,6 +114,7 @@ extension _Shell on _Studio {
                     Expanded(
                       child: inset(
                         label(message, wrap: true, selectable: true),
+                        x: 8,
                       ),
                     ),
                     if (message == AssetsUnavailable.text) ?reloadTool(),
@@ -289,7 +290,7 @@ extension _Shell on _Studio {
               ),
               _ => dialog!(inner, available),
             },
-            x: 7,
+            x: 8,
             y: 0,
           ),
         ], gap: 4),

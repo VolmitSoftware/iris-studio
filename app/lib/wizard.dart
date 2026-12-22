@@ -727,8 +727,7 @@ extension _Wizard on _Studio {
         if (wide)
           SizedBox(
             width: 232,
-            height: height,
-            child: inset(island(scroll(steps, height - 20)), x: 6, y: 6),
+            child: boxColumn(steps, height),
           ),
         if (width >= 1020) ...[
           Expanded(
@@ -741,17 +740,7 @@ extension _Wizard on _Studio {
           paneDivider(previewPane, side, height, 350, maxSide),
           SizedBox(
             width: side - 6,
-            child: inset(
-              island(
-                scroll(
-                  inset(preview, x: 12, y: 10),
-                  height - 20,
-                  id: 'preview-$step',
-                ),
-              ),
-              x: 6,
-              y: 6,
-            ),
+            child: boxColumn(inset(preview, x: 8), height, dividerLeft: true, id: 'preview-$step'),
           ),
         ] else
           Expanded(
@@ -1081,42 +1070,39 @@ extension _Habitats on _Studio {
       if (matches.isNotEmpty)
         island(
           scroll(
-            inset(
-              stack([
-                for (final r in matches)
-                  _Press(
-                    r.name,
-                    () => setState(() {
-                      if (!d.habitats.add(r.id)) d.habitats.remove(r.id);
-                    }),
-                    active: d.habitats.contains(r.id),
-                    fill: true,
-                    height: 52,
-                    tip: [
-                      ...r.land,
-                      ...r.coast,
-                      if (d.caves) ...r.caves,
-                    ].join('  ·  '),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        swatch(r.color),
-                        Expanded(
-                          child: stack([
-                            label(r.name, bold: true),
-                            label(r.land.join('  ·  '), size: 11, muted: true),
-                          ], gap: 2),
-                        ),
-                        if (d.habitats.contains(r.id))
-                          ArcaneIcon.check(size: IconSize.sm),
-                      ],
-                    ),
+            stack([
+              for (final r in matches)
+                _Press(
+                  r.name,
+                  () => setState(() {
+                    if (!d.habitats.add(r.id)) d.habitats.remove(r.id);
+                  }),
+                  active: d.habitats.contains(r.id),
+                  fill: true,
+                  height: 52,
+                  padding: 8,
+                  tip: [
+                    ...r.land,
+                    ...r.coast,
+                    if (d.caves) ...r.caves,
+                  ].join('  ·  '),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      swatch(r.color),
+                      Expanded(
+                        child: stack([
+                          label(r.name, bold: true),
+                          label(r.land.join('  ·  '), size: 11, muted: true),
+                        ], gap: 2),
+                      ),
+                      if (d.habitats.contains(r.id))
+                        ArcaneIcon.check(size: IconSize.sm),
+                    ],
                   ),
-              ], gap: 2),
-              x: 4,
-              y: 4,
-            ),
-            math.min(280, matches.length * 54.0 + 10),
+                ),
+            ], gap: 2),
+            math.min(280, matches.length * 54.0),
             id: 'regions-${d.edition}-${ui.regionQuery}',
           ),
         ),

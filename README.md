@@ -56,7 +56,7 @@ node tool/landscapes.cjs
 node tool/foundations.cjs
 node tool/health.cjs
 node tool/geography.cjs && node tool/shared.cjs
-node tool/defaults.cjs && node tool/webgl.cjs
+node tool/defaults.cjs && node tool/webgl.cjs && node tool/spacing.cjs
 node tool/properties.cjs && python3 tool/check-properties.py
 (cd app && dart run tool/images.dart ../build)
 node tool/design.cjs && python3 tool/check-design.py
