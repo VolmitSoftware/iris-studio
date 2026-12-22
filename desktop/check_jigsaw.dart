@@ -39,9 +39,9 @@ Future<void> main() async {
         }
         final last = replay.steps.length - 1;
         if (seed == 1337) {
-          File('../build/jig-$i.png').writeAsBytesSync(replay.draw(last));
+          File('../build/jig-$i.png').writeAsBytesSync(replay.draw(last).png());
           File('../build/jig-model-$i.png').writeAsBytesSync(
-            replay.model(pack, last, roof: i < 2 ? 1 : null).render(atlas),
+            replay.model(pack, last, roof: i < 2 ? 1 : null).render(atlas).png(),
           );
         }
         for (final n in replay.placed) {

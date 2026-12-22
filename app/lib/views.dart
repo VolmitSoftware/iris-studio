@@ -35,7 +35,7 @@ const _views = [
   _View('Diagnostics', 'Decorator Load', 'profiler', 'F7'),
   _View('Diagnostics', 'Layer Load', 'profiler', 'F8'),
 ];
-const _tiles = mapLayers;
+final Map<String, String> _tiles = mapLayers;
 const _mapMargin = 1.35;
 
 extension _World on _Studio {
@@ -173,6 +173,7 @@ extension _World on _Studio {
 
   void cancelGeneration() {
     _requestId++;
+    _mapJob?.cancel();
     tick?.cancel();
     tick = null;
     wheelTimer?.cancel();
@@ -330,14 +331,32 @@ extension _World on _Studio {
       return link.map(source, targetSeed, request);
     }
     report('Drawing assignment sketch');
-    final revision = _requestId;
-    await Future<void>.delayed(Duration.zero);
-    if (usesTerrainGrid(source, request)) {
-      return estimateTerrainMap(source,targetSeed,request,
-          ()=>mounted && revision==_requestId && history?.current==source,
-          noise:noiseAtlas, pools:explorer?.poolsFor(source,targetSeed));
+    _mapJob?.cancel();
+    final CaveWater? pools = explorer?.poolsFor(source, targetSeed);
+    final SketchJob<WorldMap> job = _mapJob = sketches.map(source, targetSeed, request, pools: pools);
+    return KeptSketches.of(sketches).keepMap(targetSeed, job, pools: pools);
+  }
+
+  /// The desktop engine validates and stages a large pack before its first
+  /// frame. The map labels distinguish this sketch from Iris.
+  Future<void> _sketchFirst(MapRequest request) async {
+    final int id = _requestId;
+    try {
+      _mapJob?.cancel();
+      final WorldMap map = await (_mapJob = sketches.map(pack, seed, request, overrides: const <String, Json>{})).result;
+      if (mounted && _requestId == id && world == null) setState(() => world = map);
+    } on Object {
+      // Invalid input is diagnosed by the engine, which is authoritative.
     }
-    return host.localMap(source,targetSeed,request) ?? sketch(source, request, targetSeed);
+  }
+
+  /// The map on screen, when an edit left everything it shows unchanged.
+  WorldMap? get _unchangedMap {
+    final WorldMap? map = world;
+    if (map == null || history == null || canRenderMaps || worldSeed != seed) return null;
+    if (map.request.highlight != null || map.request.region != null) return null;
+    return KeptSketches.of(sketches)
+        .map(pack, seed, map.request, pools: explorer?.poolsFor(pack, seed));
   }
 
   MapRequest mapRequest(String type) {
@@ -395,7 +414,9 @@ extension _World on _Studio {
     final targetSeed = seed;
     final key=(pack,seed,canRenderMaps);
     final cache=mapCache[key]??<WorldMap>[];
-    final hit=cache.where((v)=>v.request.matches(request)).firstOrNull;
+    final WorldMap? hit=cache.where((v)=>v.request.matches(request)).firstOrNull ??
+        (canRenderMaps ? null : KeptSketches.of(sketches)
+            .map(pack,seed,request,pools:explorer?.poolsFor(pack,seed)));
     void show(WorldMap map) {
       world=map;
       worldSeed=targetSeed;
@@ -413,29 +434,6 @@ extension _World on _Studio {
         worldSeed != seed) {
       world = null;
       hover = '';
-    }
-    // Keep the first frame useful while the desktop engine validates and
-    // stages a large pack. The map labels distinguish the sketch from Iris.
-    if (world == null && canRenderMaps && type != 'RIVER') {
-      try {
-        world = sketch(
-          pack,
-          MapRequest(
-            type,
-            x: mapX,
-            z: mapZ,
-            size: 320,
-            scale: mapScale * 2,
-            shading:shading,borders:borders,water:water,
-            visibleWidth: request.visibleWidth,
-            visibleHeight: request.visibleHeight,
-            region: request.region,
-          ),
-          seed,
-        );
-      } on Object {
-        // Invalid input is diagnosed by the engine, which is authoritative.
-      }
     }
     generateView<WorldMap>((report) async {
       final id = _requestId;
@@ -456,6 +454,21 @@ extension _World on _Studio {
       }
       show(map);
     });
+    if (world == null && canRenderMaps && type != 'RIVER') {
+      _sketchFirst(MapRequest(
+        type,
+        x: mapX,
+        z: mapZ,
+        size: 320,
+        scale: mapScale * 2,
+        shading: shading,
+        borders: borders,
+        water: water,
+        visibleWidth: request.visibleWidth,
+        visibleHeight: request.visibleHeight,
+        region: request.region,
+      ));
+    }
   }
 
   List<Widget> mapOverlays({bool immediate = true}) {
@@ -587,7 +600,7 @@ extension _World on _Studio {
               action(
                 'Save map',
                 () => run(() async {
-                  await host.save('${pack.key}-$view.png', mapPixels(world!));
+                  await host.save('${pack.key}-$view.png', mapPixels(world!).png());
                 }),
               ),
           ]),
@@ -665,7 +678,7 @@ extension _World on _Studio {
                 final z=(r.z+(point.z-r.size/2)*r.scale).floor();
                 final y= i<r.size && j<r.size && map.heights!=null ? map.heights![j*r.size+i] : null;
                 final pos='${map.describe(i,j)}   X $x   Z $z${y==null ? "" : "   Y $y"}';
-                if(hover!=pos) setState(()=>hover=pos);
+                if(!readout.show(pos)) setState((){});
               },
             ),
           ),
@@ -1079,7 +1092,7 @@ extension _World on _Studio {
           ]),
         ] else ...[
           if (world != null)
-            Image.memory(
+            picture(
               world!.image,
               alt: 'Last map',
               height: math.max(180.0, height - 244),

@@ -23,6 +23,7 @@ async function check() {
   try {
     await p.goto(pathToFileURL('build/preview/index.html').href);
     await slider('Sample slice').waitFor();
+    await p.locator('[role=img][aria-label^="Iris region"]').first().click();
     await p.waitForFunction(()=>document.querySelector('canvas')?.width===1024);
     await shot('home');
     const base=await pixels(), box=await canvas.boundingBox(), x=box.x+box.width/2,y=box.y+box.height/2;

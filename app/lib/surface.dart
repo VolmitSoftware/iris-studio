@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:arcane_ui/arcane_ui.dart';
 
+import 'pixels.dart';
 import 'region.dart';
 
 export 'studio_theme.dart' show studioRadius;
@@ -11,7 +11,7 @@ export 'studio_theme.dart' show studioRadius;
 /// Pointer coordinates are in view pixels. Both hosts use the same centered
 /// cover transform for map picking, panning, zooming and resize handles.
 class Surface {
-  final Uint8List? image;
+  final Raster? image;
   final String label;
   final double width, height;
   final void Function(double x, double y)? pick, hover, drag;
@@ -47,20 +47,29 @@ class Surface {
     this.horizontalLayers=false,
     this.vertical=false,
   });
-  Widget widget() => PlatformSlot(
-    surfaceSlot,
-    this,
-    fallback: image == null
-        ? const SizedBox.shrink()
-        : Image.memory(
-            image!,
-            width: width,
-            height: height,
-            alt: label,
-            cover: true,
-          ),
-  );
+  // A fallback is built even when the host has a slot, so it must stay free.
+  Widget widget() =>
+      PlatformSlot(surfaceSlot, this, fallback: const SizedBox.shrink());
 }
+
+/// An inert picture. A [live] one has a fixed size and keeps receiving frames.
+class Picture {
+  final Raster image;
+  final String label;
+  final double? width, height;
+  final bool fillWidth, live;
+  const Picture(this.image, this.label,
+      {this.width, this.height, this.fillWidth = false, this.live = false});
+}
+
+const pictureSlot = Slot<Picture>('iris.studio.picture');
+
+Widget picture(Raster image, {required String alt, double? width, double? height = 160, bool fillWidth = false, bool live = false}) =>
+    PlatformSlot(
+      pictureSlot,
+      Picture(image, alt, width: width, height: height, fillWidth: fillWidth, live: live),
+      fallback: const SizedBox.shrink(),
+    );
 
 class StudioSwitch {
   final String label;
@@ -162,14 +171,17 @@ class TurnGesture {
 }
 
 class TerrainFrame {
-  final Object source;
-  Pixels get frame => source as Pixels;
+  final Raster source;
+  /// Still pictures reset on a double click and never report a viewport.
+  final bool still;
   final void Function(double,double)? pick, hover;
   final double height;
   final String label;
   final Object camera;
   final void Function(double) zoom;
   final TerrainPatch? patch;
+  /// Takes the keyboard when it is first shown.
+  final bool focus;
   final int widthUnits, heightUnits;
   final bool model;
   final void Function(int)? rotate;
@@ -191,7 +203,7 @@ class TerrainFrame {
   )?
   viewport;
   const TerrainFrame(
-    Pixels frame,
+    Pixels this.source,
     this.height,
     this.label,
     this.camera,
@@ -201,20 +213,20 @@ class TerrainFrame {
     this.widthUnits = 0,
     this.heightUnits = 0,
     this.model = false,
+    this.focus = false,
     this.rotate,
     this.orbit,
     this.grab,
     this.walkKey,
     this.pick,
-  }) : source = frame, hover = null;
+  }) : still = false, hover = null;
 
-  // Hosts decode a PNG once and move the resulting image on the GPU.
   // The camera belongs to the resource, independently of the image revision.
-  TerrainFrame.png(Uint8List bytes, this.height, this.label, this.camera,
+  TerrainFrame.still(this.source, this.height, this.label, this.camera,
       {this.pick, this.hover,this.rotate}) :
-      source=bytes, zoom=_ignore, patch=null, viewport=null, model=false, orbit=null, grab=null, walkKey=null,
-      widthUnits=ByteData.sublistView(bytes).getUint32(16),
-      heightUnits=ByteData.sublistView(bytes).getUint32(20);
+      still=true, focus=false, zoom=_ignore, patch=null, viewport=null, model=false, orbit=null, grab=null, walkKey=null,
+      widthUnits=source.width,
+      heightUnits=source.height;
   static void _ignore(double scale) {}
 
   void point(bool click,double x,double y,double width,double height) {
@@ -243,7 +255,8 @@ abstract class RegionWindow {
   void close();
   void send(String command, Map<String, Object> data);
 
-  Pixels? _base, _patch;
+  Raster? _base;
+  Pixels? _patch;
   String? _caption;
   void caption(String text, bool dark) {
     if (_caption == '$dark/$text') return;
@@ -253,19 +266,19 @@ abstract class RegionWindow {
 
   void display(TerrainFrame view, int floor, int top, int y) {
     final patch = view.patch;
-    if (_base == view.frame && _patch == patch?.pixels) return;
-    final change = _base != view.frame;
-    _base = view.frame;
+    if (_base == view.source && _patch == patch?.pixels) return;
+    final change = _base != view.source;
+    _base = view.source;
     _patch = patch?.pixels;
     send('draw', {
       'floor': floor, 'top': top, 'y': y,
       'w': view.widthUnits, 'h': view.heightUnits,
       if (change) ...{
-        'width': view.frame.width, 'height': view.frame.height,
-        'bytes': Uint8List.view(view.frame.rgba.buffer),
+        'width': view.source.width, 'height': view.source.height,
+        'bytes': view.source.pixels().bytes,
       },
       if (patch != null) ...{
-        'detail': Uint8List.view(patch.pixels.rgba.buffer),
+        'detail': patch.pixels.bytes,
         'pw': patch.pixels.width, 'ph': patch.pixels.height,
         'left': patch.bounds.left, 'edge': patch.bounds.top,
         'scale': patch.bounds.scale,

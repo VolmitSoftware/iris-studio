@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'atlas.dart';
+import 'iris_values.dart';
 import 'materials.dart';
 import 'pack.dart';
 import 'preview.dart';
@@ -10,15 +11,16 @@ import 'water_config.dart';
 export 'water_config.dart';
 export 'water_presets.dart';
 
-const riverStyles = ['SMOOTH', 'LINEAR', 'CONCAVE', 'TERRACED', 'CLIFF'];
-
-double bankCurve(Object? style, double u) => switch (style) {
+double bankCurve(String style, double u) => switch (style) {
   'LINEAR' => u,
-  'CONCAVE' => math.sqrt(u),
-  'CLIFF' => u > .5 ? 1.0 : 0.0,
-  'TERRACED' => (u * 2).floor() / 2,
-  _ => u * u * (3 - 2 * u),
+  'CONCAVE' => 1 - (1 - u) * (1 - u),
+  'CLIFF' => ((u - .5) / .2).clamp(0, 1),
+  'SMOOTH' || 'TERRACED' || _ => u * u * (3 - 2 * u),
 };
+
+/// The climb of a bank in blocks. Terraces are three blocks high.
+double bankClimb(String style, double u, double climb) =>
+    style == 'TERRACED' && u < 1 ? (climb / 3).floor() * 3 : climb;
 
 const waterPlants = <String, Json>{
   'Seagrass': {
@@ -73,7 +75,7 @@ const policyDefaults = <String, dynamic>{
   'rainfall': 1,
   'pondDensity': 1,
   'climateZones': true,
-  'wetness': {'min': 0, 'max': 1},
+  'wetness': {'min': IrisHydrologyWetness.min, 'max': IrisHydrologyWetness.max},
   'streams': 'ALLOW',
   'ponds': 'ALLOW',
   'shoreBiomeWidth': 0,
@@ -137,13 +139,18 @@ class WaterPolicy {
   ) {
     final climate = objectOrEmpty(hydro['climate']);
     final bounds = objectOrEmpty(values['wetness']);
-    final low = numberOr(bounds['min'], 0).clamp(0, 1),
-        high = numberOr(bounds['max'], 1).clamp(low, 1);
-    final zoned = values['climateZones'] != false && climate['enabled'] == true;
+    final low = numberOr(bounds['min'], IrisHydrologyWetness.min).clamp(IrisHydrologyWetness.MIN_WETNESS, IrisHydrologyWetness.MAX_WETNESS),
+        high = numberOr(bounds['max'], IrisHydrologyWetness.max).clamp(low, IrisHydrologyWetness.MAX_WETNESS);
+    final zoned =
+        values['climateZones'] != false &&
+        flagOr(climate['enabled'], IrisHydrologyClimate.enabled);
     final rain = numberOr(values['rainfall'], 1).toDouble();
     final ponds = numberOr(values['pondDensity'], 1).toDouble();
     final wet = zoned ? zone.clamp(low, high).toDouble() : 1.0;
-    final loss = numberOr(objectOrEmpty(hydro['ponds'])['dryDrawdown'], 6);
+    final loss = numberOr(
+      objectOrEmpty(hydro['ponds'])['dryDrawdown'],
+      IrisHydrologyPonds.dryDrawdown,
+    );
     return (
       rain: rain * wet,
       ponds: ponds * wet,
@@ -230,12 +237,24 @@ class WaterPlants<T> {
       if (part is! String || blocks is! List || blocks.isEmpty) continue;
       final pick = palette(blocks, part);
       if (pick == null) continue;
-      final min = numberOr(row['stackMin'], 1).round().clamp(1, 4096);
+      final min = numberOr(row['stackMin'], IrisDecorator.stackMin)
+          .round()
+          .clamp(
+            IrisDecorator.stackMinRange.min,
+            IrisDecorator.stackMinRange.max,
+          )
+          .toInt();
       (_groups[part] ??= []).add((
-        chance: numberOr(row['chance'], .1),
+        chance: numberOr(row['chance'], IrisDecorator.chance),
         min: min,
-        max: numberOr(row['stackMax'], 1).round().clamp(min, 4096),
-        threshold: numberOr(row['topThreshold'], 1).clamp(0, 1),
+        max: numberOr(
+          row['stackMax'],
+          IrisDecorator.stackMax,
+        ).round().clamp(min, IrisDecorator.stackMaxRange.max).toInt(),
+        threshold: numberOr(
+          row['topThreshold'],
+          IrisDecorator.topThreshold,
+        ).clamp(0, 1),
         pick: pick,
         tip: tip is List ? palette(tip, part) : null,
       ));
@@ -298,7 +317,10 @@ Model waterSection(
   final d = pack.read(pack.dimension);
   final section = pond ? objectOrEmpty(hydro['ponds']) : tier;
   final mats = objectOrEmpty(section['materials']);
-  final fluid = policy['fluid'] ?? section['fluid'] ?? 'water';
+  final fluid =
+      policy['fluid'] ??
+      section['fluid'] ??
+      (pond ? IrisHydrologyPonds.fluid : IrisHydrologyTier.fluid);
   final profile = waterRows(
     hydro,
     'fluids',
@@ -322,37 +344,53 @@ Model waterSection(
 
   final seeded = objectOrEmpty(section['seeded']);
   final shore = objectOrEmpty(section['shore']);
-  num midpoint(dynamic range, num fallback) =>
-      range is List && range.length == 2
-      ? (numberOr(range.first, fallback) + numberOr(range.last, fallback)) / 2
-      : fallback;
   final radius =
-      (pond ? midpoint(seeded['radius'], 15) : midpoint(tier['halfWidth'], 2))
+      (pond
+              ? middle(seeded['radius'], IrisPondSeeded.radius)
+              : middle(tier['halfWidth'], IrisHydrologyTier.halfWidth))
           .round()
           .clamp(1, 24);
   final deep =
       (pond
               ? math.min(
-                  midpoint(seeded['depth'], 5.5),
-                  numberOr(shore['maxDepth'], 8),
+                  middle(seeded['depth'], IrisPondSeeded.depth),
+                  numberOr(shore['maxDepth'], IrisPondShore.maxDepth),
                 )
-              : radius * numberOr(tier['depthRatio'], .4))
+              : radius *
+                    numberOr(tier['depthRatio'], IrisHydrologyTier.depthRatio))
           .round()
           .clamp(1, 16);
-  final banks = numberOr(
-    pond ? shore['shelf'] : tier['bankBand'],
-    pond ? 6 : 0,
-  ).round().clamp(0, 10);
+  final banks =
+      (pond
+              ? numberOr(shore['shelf'], IrisPondShore.shelf)
+              : numberOr(tier['bankBand'], IrisHydrologyTier.bankBand))
+          .round()
+          .clamp(0, 10);
   final halfLength = pond ? radius + 3 : 6;
-  final taper = pond ? numberOr(shore['taper'], 14).clamp(1, 64) / 7 : 2;
-  final roundness = pond ? numberOr(shore['roundness'], .5).clamp(0, 1) : 0;
+  final taper = pond
+      ? numberOr(shore['taper'], IrisPondShore.taper).clamp(1, 64) / 7
+      : 2;
+  final roundness = pond
+      ? numberOr(shore['roundness'], IrisPondShore.roundness).clamp(0, 1)
+      : 0;
   final span = (radius + math.max(4, banks + 1)).toInt();
-  final slope = numberOr(objectOrEmpty(hydro['deformation'])['bankSlope'], .2);
+  final slope = numberOr(
+    objectOrEmpty(hydro['deformation'])['bankSlope'],
+    IrisHydrologyDeformation.bankSlope,
+  );
+  final String style = '${section['bankStyle'] ?? IrisHydrologyTier.bankStyle}';
   final rows = policy['decorators'] ?? section['decorators'];
-  final plants = rows is List && d['decorate'] != false
+  final plants = rows is List && flagOr(d['decorate'], IrisDimension.decorate)
       ? WaterPlants<String>(pack, rows, (key) => key)
       : null;
-  final soilDepth = numberOr(mats['shoreDepth'], 2).round().clamp(1, 8);
+  final soilDepth =
+      numberOr(mats['shoreDepth'], IrisHydrologyMaterials.shoreDepth)
+          .round()
+          .clamp(
+            IrisHydrologyMaterials.shoreDepthRange.min,
+            IrisHydrologyMaterials.shoreDepthRange.max,
+          )
+          .toInt();
   void put(int x, int y, int z, String id) =>
       model.voxels.add((x: x, y: y, z: z, block: id));
   for (int z = -halfLength; z <= halfLength; z++) {
@@ -363,14 +401,19 @@ Model waterSection(
       final submerged = distance < radius;
       final bank = distance - radius;
       final u = (bank / math.max(1, banks)).clamp(0.0, 1.0);
-      final curve = bankCurve(section['bankStyle'], u);
+      final curve = bankCurve(style, u);
       final ground = submerged
           ? -math.max(
               1,
               (deep * (1 - math.pow(distance / radius, taper))).round(),
             )
-          : ((curve * banks * slope).clamp(0, 7)).round() +
-                (pond ? 0 : numberOr(tier['inset'], 1).round().clamp(0, 5));
+          : bankClimb(style, u, (curve * banks * slope).clamp(0, 7)).round() +
+                (pond
+                    ? 0
+                    : numberOr(
+                        tier['inset'],
+                        IrisHydrologyTier.inset,
+                      ).round().clamp(0, 5));
       for (int y = -deep - 3; y <= ground; y++) {
         final layer = ground - y;
         final material = layer == 0 && submerged
@@ -381,12 +424,18 @@ Model waterSection(
             ? pick(mats['bank'], 'minecraft:grass_block')
             : layer == 1
             ? 'minecraft:dirt'
-            : pick(d['rockPalette'], 'minecraft:stone');
+            : pick(
+                d['rockPalette'] ?? IrisDimension.rockPalette,
+                'minecraft:stone',
+              );
         put(x, y, z, material);
       }
       void emit(int y, String block) => put(x, y, z, block);
       if (submerged) {
-        final liquid = pick(profile?['palette'], 'minecraft:water');
+        final liquid = pick(
+          profile?['palette'] ?? IrisFluidProfile.palette,
+          'minecraft:water',
+        );
         final aquatic = isWaterSource(liquid) ? plants : null;
         final start =
             aquatic?.place('SEA_FLOOR', rng, ground + 1, 0, emit) ?? ground + 1;

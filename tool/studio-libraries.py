@@ -3,9 +3,10 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import sys
 
 cache = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1"
-lib = Path(Path("build/engine-path").read_text().strip()) / "lib"
+lib = Path(sys.argv[1])
 for group, name, version, checksum in [
     ("com.formdev", "flatlaf", "3.8", "8d8489dee6b9512a669be7670fd2d010f6a7dcfb23b622329ce3c61f8529e76b"),
     ("com.formdev", "flatlaf-extras", "3.8", "37b86588d190bfcc669b4bf2f038aaf17eb6a31bcb2eb6303ac6637604db5b03"),

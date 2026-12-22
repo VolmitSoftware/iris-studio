@@ -14,7 +14,7 @@ async function check() {
   const button = name => page.getByRole('button', { name, exact: true }).first();
   const click = async name => {
     trace.push(name);
-    await page.getByRole('button',{name, exact:true}).last().click();
+    await page.getByRole('button',{name, exact:true}).or(page.getByRole('option',{name, exact:true})).last().click();
   };
   const field = name => page.locator('input[name="' + name + '"]').first();
   const fill = (name, value) => page.getByLabel(name,{exact:true}).first().fill(value);
@@ -38,7 +38,8 @@ async function check() {
     await fill('Dimension name','Hill Country');
     await click('Review');
     await click('Create project');
-    await click('World settings');
+    await click('Pack');
+    await file('dimensions/hill-country.json');
     await click('Search nested');
     await field('Search keys, paths and values').fill('hydrology climate enabled');
     await shot('nested');
@@ -96,15 +97,15 @@ async function check() {
     await shot('snippet');
     await file('dimensions/hill-country.json');
     await click('Add property');
-    await fill('Property name','customRules');
-    await click('Array');
-    await click('Add property');
+    await field('Search choices').fill('customRules');
+    await click('Use customRules');
+    await click('array');
     await click('Add item');
     await click('Object');
     await click('Add property');
     await fill('Property name','point');
-    await click('Number');
     await click('Add property');
+    await click('number');
     await enter('point','5.75');
     await click('Up one level');
     await click('Duplicate #1');
@@ -129,7 +130,8 @@ async function check() {
     await (await archive).saveAs('build/properties.zip');
     await page.reload();
     await page.getByText('hill-country', {exact:true}).first().click();
-    await click('World settings');
+    await click('Pack');
+    await file('dimensions/hill-country.json');
     await find('fluidHeight');
     assert.equal(await field('fluidHeight').inputValue(), '77');
     assert.deepEqual(errors, []);

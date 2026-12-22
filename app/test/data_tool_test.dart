@@ -1,0 +1,222 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:iris_studio/bundle.dart';
+import 'package:test/test.dart';
+
+const String _archive = r'''
+import hashlib, json, sys, zipfile
+option = {"open": False, "sources": [{"kind": "resource", "type": "biomes"}]}
+files = {
+    "schemas.json": {
+        "types": {"biomes": {
+            "$id": "x", "$schema": "y", "type": "object", "description": "root", "x-doc": "Root.",
+            "properties": {
+                "description": {"type": "string", "x-free-text": True, "description": "a\nb", "x-doc": "Words."},
+                "next": {"type": "string", "$ref": "#/definitions/erzbiomes", "enum": ["a"], "x-options": option},
+                "mode": {"type": "string", "$ref": "#/definitions/oneof-enum-mode", "x-options": option},
+                "size": {"$ref": "#/definitions/obj-size"},
+            }}},
+        "definitions": {
+            "erzbiomes": {"enum": ["a"]},
+            "oneof-enum-mode": {"oneOf": [{"const": "A", "description": "First."}]},
+            "obj-size": {"type": "object", "properties": {"parent": {"$ref": "#/definitions/obj-size"}}},
+            "obj-irissize": {"anyOf": [{"type": "string"}, {"type": "object", "properties": {
+                "max": {"type": "number", "minimum": 0.5, "maximum": 96.0},
+                "count": {"anyOf": [{"type": "string"}, {"type": "integer", "minimum": 1}]},
+                "steps": {"type": "integer", "enum": [1, 2, 4], "minimum": 1, "maximum": 4},
+                "wide": {"type": "boolean"}}}]},
+            "procedural-value": {"anyOf": [{"type": "number"}, {"type": "object", "required": ["shape"], "properties": {
+                "shape": {"type": "string"}, "from": {"type": "number", "default": 0}}}]},
+        }},
+    "options.json": {
+        "enums": {"Mode": [{"id": "A", "description": "First."}]},
+        "noiseStyles": [{"id": "FLAT", "description": "None.", "family": "Static"}],
+        "interpolators": [], "exportTargets": ["26.4.1"], "exportModes": ["preset"], "componentFlags": ["OBJECT"],
+        "curveShapes": [{"id": "power", "parameters": [{"name": "exponent", "default": 2.0}]}],
+        "mapTileTypes": [{"id": "HEIGHT", "label": "Height", "description": "It's $high", "group": "World"},
+                         {"id": "REGION_PREVIEW"}],
+        "hydrologyFeatures": [{"id": "sea_inlet", "code": 9, "color": "#60a6d6", "mapped": True}],
+        "noisePalettes": [{"id": "SIGNED", "label": "Signed", "minimum": -1.0, "maximum": 1.0,
+                           "stops": ["#173b66", "#4f86c6"], "invalid": "#ff2daa"}],
+        "directions": [{"id": "UP_POSITIVE_Y", "x": 0, "y": 1, "z": 0}],
+        "expressionFunctions": [{"name": "abs", "arguments": 1}],
+        "expressionConstants": [{"name": "pi", "value": 3.5}],
+        "resourceTypes": [{"folder": "images", "extension": "png", "class": "IrisImage"}],
+    },
+    "defaults.json": {
+        "IrisSize": {"max": 96.0, "count": 3, "wide": False, "mode": "A'$", "nested": {"a": 24.0, "b": [1.5]}, "list": [1, 2.5],
+                 "words": ["B", "C"], "none": {}},
+        "IrisHydrology": {"ponds": {"depth": [3, 8.5]}}},
+    "limits.json": {
+        "IrisSize": {"MAX_COUNT": 9}, "PackLimits": {"MIN": 0.5},
+        "hydrologyRanges": {"ponds.depth": {"whole": True, "allowsZero": False}}},
+    "registries.json": {"block": {"minecraft:stone": {}}},
+}
+files = {name: json.dumps(value).encode() for name, value in files.items()}
+files["noise/FLAT"] = bytes(4)
+files["golden/noise.json"] = b"[1]"
+entries = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+if sys.argv[2] == "damaged":
+    files["golden/noise.json"] = b"[2]"
+files["manifest.json"] = json.dumps({
+    "irisVersion": "9.8.7", "minecraftVersion": "26.4.1", "irisCommit": "abcdef0123456789", "entries": entries}).encode()
+with zipfile.ZipFile(sys.argv[1], "w") as archive:
+    for name, data in files.items():
+        archive.writestr(name, data)
+''';
+
+void main() {
+  late Directory work;
+
+  setUp(() {
+    work = Directory.systemTemp.createTempSync('iris-data-');
+    Directory('${work.path}/tool').createSync();
+    Directory('${work.path}/app/lib').createSync(recursive: true);
+    for (final String name in <String>['data.py', 'bundles.py']) {
+      File('../tool/$name').copySync('${work.path}/tool/$name');
+    }
+  });
+  tearDown(() => work.deleteSync(recursive: true));
+
+  ProcessResult run(String kind) {
+    final String zip = '${work.path}/iris.zip';
+    final ProcessResult made = Process.runSync('python3', <String>['-B', '-c', _archive, zip, kind]);
+    expect(made.exitCode, 0, reason: '${made.stderr}');
+    return Process.runSync('python3', <String>['-B', '${work.path}/tool/data.py', zip]);
+  }
+
+  String text(String path) => File('${work.path}/$path').readAsStringSync();
+  Map<String, Uint8List> bundle(String name) => readBundle(Uint8List.fromList(
+    gzip.decode(File('${work.path}/app/lib/assets/iris/$name.gz').readAsBytesSync()),
+  ));
+
+  test('the editor bundle holds each fact once', () {
+    expect(run('whole').exitCode, 0);
+    final Map<String, Uint8List> files = bundle('editor');
+    expect(files.keys, <String>['options.json', 'registries.json', 'schemas.json']);
+    Object? read(String name) => jsonDecode(utf8.decode(files[name]!));
+    const Map<String, Object> option = <String, Object>{
+      'open': false,
+      'sources': <Object>[
+        <String, Object>{'kind': 'resource', 'type': 'biomes'},
+      ],
+    };
+    expect(read('schemas.json'), <String, Object>{
+      'types': <String, Object>{
+        'biomes': <String, Object>{
+          'type': 'object',
+          'x-doc': 'Root.',
+          'properties': <String, Object>{
+            'description': <String, Object>{'type': 'string', 'x-free-text': true, 'x-doc': 'Words.'},
+            'next': <String, Object>{'type': 'string', 'x-options': option},
+            'mode': <String, Object>{
+              'type': 'string',
+              r'$ref': '#/definitions/oneof-enum-mode',
+              'x-options': option,
+            },
+            'size': <String, Object>{r'$ref': '#/definitions/obj-size'},
+          },
+        },
+      },
+      'definitions': <String, Object>{
+        'oneof-enum-mode': <String, Object>{
+          'oneOf': <Object>[
+            <String, Object>{'const': 'A', 'description': 'First.'},
+          ],
+        },
+        'obj-size': <String, Object>{
+          'type': 'object',
+          'properties': <String, Object>{
+            'parent': <String, Object>{r'$ref': '#/definitions/obj-size'},
+          },
+        },
+      },
+    });
+    expect(read('options.json'), <String, Object>{
+      'noiseStyles': <Object>[
+        <String, Object>{'id': 'FLAT', 'description': 'None.', 'family': 'Static'},
+      ],
+    });
+    expect(read('registries.json'), <String, Object>{
+      'block': <String, Object>{'minecraft:stone': <String, Object>{}},
+    });
+    expect(bundle('noise'), <String, List<int>>{'FLAT': <int>[0, 0, 0, 0]});
+  });
+
+  test('defaults and limits become constants of their class', () {
+    expect(run('whole').exitCode, 0);
+    final String values = text('app/lib/iris_values.dart');
+    expect(values, contains('abstract final class IrisSize {'));
+    expect(values, contains('  static const double max = 96.0;'));
+    expect(values, contains('  static const int count = 3;'));
+    expect(values, contains('  static const bool wide = false;'));
+    expect(values, contains(r"  static const String mode = 'A\'\$';"));
+    expect(values, contains('  static const int MAX_COUNT = 9;'));
+    expect(
+      values,
+      contains("  static const Map<String, dynamic> nested = <String, dynamic>{'a': 24, 'b': <dynamic>[1.5]};"),
+    );
+    expect(values, contains('  static const List<num> list = <num>[1, 2.5];'));
+    expect(values, contains("  static const List<String> words = <String>['B', 'C'];"));
+    expect(values, isNot(contains('none')));
+    expect(values, contains('  static const ({num min, num max}) maxRange = (min: 0.5, max: 96);'));
+    expect(values, contains('  static const ({num min, num max}) countRange = (min: 1, max: double.infinity);'));
+    expect(values, isNot(contains('wideRange')));
+    expect(values, contains('  static const List<num> stepsValues = <num>[1, 2, 4];'));
+    expect(values, isNot(contains('countValues')));
+    expect(values, contains('abstract final class CurveValue {\n  static const int from = 0;\n}'));
+    expect(values, contains('abstract final class CurvePower {\n  static const double exponent = 2.0;\n}'));
+    expect(
+      values,
+      contains("  'ponds.depth': (whole: true, allowsZero: false, minimum: 3, maximum: 8.5),"),
+    );
+    expect(text('app/lib/iris_release.dart'), contains("const String irisVersion = '9.8.7';"));
+    final String options = text('app/lib/iris_options.dart');
+    expect(options, contains(r"  MapTile('HEIGHT', 'Height', 'It\'s \$high', 'World'),"));
+    expect(options, isNot(contains('REGION_PREVIEW')));
+    expect(options, contains("  static const List<String> Mode = <String>['A'];"));
+    expect(options, contains("  static const HydrologyFeature seaInlet = HydrologyFeature('sea_inlet', 9, 0x60a6d6);"));
+    expect(options, contains('  static const List<HydrologyFeature> values = <HydrologyFeature>[seaInlet];'));
+    expect(
+      options,
+      contains(
+        "  static const NoisePalette signed = NoisePalette('Signed', -1.0, 1.0, <int>[0x173b66, 0x4f86c6], 0xff2daa);",
+      ),
+    );
+  });
+
+  test('the raw files stay outside the app and equal files are left alone', () {
+    expect(run('whole').exitCode, 0);
+    expect(text('build/iris/golden/noise.json'), '[1]');
+    expect(File('${work.path}/build/iris/noise/FLAT').existsSync(), isFalse);
+    File('${work.path}/build/iris/old.json').writeAsStringSync('{}');
+    final File kept = File('${work.path}/app/lib/iris_values.dart');
+    final DateTime past = DateTime(2020);
+    kept.setLastModifiedSync(past);
+    expect(run('whole').exitCode, 0);
+    expect(kept.lastModifiedSync(), past);
+    expect(File('${work.path}/build/iris/old.json').existsSync(), isFalse);
+  });
+
+  test('the app data is there', () {
+    for (final String path in <String>[
+      'lib/iris_release.dart',
+      'lib/iris_values.dart',
+      'lib/iris_options.dart',
+      'lib/assets/iris/editor.gz',
+      'lib/assets/iris/noise.gz',
+      '../build/iris/golden/noise.json',
+    ]) {
+      expect(File(path).existsSync(), isTrue, reason: 'Run tool/data.sh to write app/$path.');
+    }
+  });
+
+  test('a damaged archive changes nothing', () {
+    final ProcessResult result = run('damaged');
+    expect(result.exitCode, isNot(0));
+    expect(result.stderr, contains('Damaged Iris data'));
+    expect(Directory('${work.path}/app/lib').listSync(recursive: true).whereType<File>(), isEmpty);
+  });
+}

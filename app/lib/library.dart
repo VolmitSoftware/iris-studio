@@ -2,15 +2,188 @@ part of 'studio.dart';
 
 extension _Library on _Studio {
   void openProject(bool folder) => run(() async {
-    final input = await host.open(folder: folder);
-    if (input != null) load(input);
+    sketches.prepare();
+    // A browser shows its file picker only while the click is handled.
+    final Future<Pack?> chosen = host.open(folder: folder);
+    assets.editor().ignore();
+    final Pack? input = await chosen;
+    if (input != null) await openPack(input);
   });
+
+  Future<void> openPack(Pack input) async {
+    await preparePack(input);
+    if (mounted) load(input);
+  }
+
+  /// Everything [load] needs, so that it does not hold up the page.
+  Future<void> preparePack(Pack input) async {
+    await assets.editor();
+    await Future.wait(<Future<void>>[assets.project(input), inspector.prepare(input)]);
+  }
+
+  void selectTemplate(Foundation type) {
+    templateIndex = type.index;
+    galleryRegion = -2;
+    galleryBiome = 0;
+    gallery.select(0);
+    wholeSample = true;
+    regionError = '';
+    if (regionLoading == type) return;
+    regionLoading = null;
+    regionRequest++;
+  }
+
+  /// Replaces the picture of [type] with the region it shows.
+  Future<void> loadRegion(Foundation type) async {
+    if (galleryArea?.$1 == type || regionLoading == type) return;
+    final int request = ++regionRequest;
+    setState(() {
+      regionLoading = type;
+      regionError = '';
+    });
+    try {
+      // Without a short wait the region is painted twice.
+      final Future<void> images = assets.media().timeout(const Duration(seconds: 3), onTimeout: () {});
+      final Future<void> shapes = assets.shapes()..ignore();
+      final RegionVolume area = RegionVolume.read(await host.sampleRegion(type.name));
+      if (area.chunks != 32) throw const FormatException('Expected an MCA region');
+      await shapes;
+      await images;
+      if (!mounted || request != regionRequest) return;
+      setState(() => galleryArea = (type, area));
+    } catch (_) {
+      if (mounted && request == regionRequest) {
+        setState(() => regionError = AssetsUnavailable.text);
+      }
+    } finally {
+      if (mounted && request == regionRequest) setState(() => regionLoading = null);
+    }
+  }
+
+  Widget templateRegion(Foundation type, double height) {
+    final (Foundation, RegionVolume)? loaded = galleryArea;
+    final RegionVolume? area = loaded?.$1 == type ? loaded!.$2 : null;
+    return regionalView(
+      area ?? blankRegions.putIfAbsent(type, () => type.blankRegion),
+      height,
+      1337,
+      type.name,
+      key: ValueKey(type),
+      level: type.entry.cut,
+      example: true,
+      still: area == null
+          ? (name: type.name, wake: () => unawaited(loadRegion(type)), failed: assetsFailed)
+          : null,
+    );
+  }
+
+  List<Widget> regionStatus(Foundation type) => <Widget>[
+    if (regionLoading == type) hint('Loading region…'),
+    if (regionError.isNotEmpty) bar(<Widget>[hint(regionError), ?reloadTool()]),
+  ];
+
+  Widget? reloadTool() => switch (host.reload) {
+    final void Function() reload? => tool('Reload', reload),
+    null => null,
+  };
+
+  Pack examplePack(Foundation type) {
+    if (galleryPack?.$1 != type) {
+      final Creation example = Creation(type, catalog: widget.catalog)
+        ..key = 'preview'
+        ..name = type.title;
+      galleryPack = (type, example.build());
+    }
+    return galleryPack!.$2;
+  }
+
+  Widget _terrainSketch(Foundation type, double height) => _Loaded(
+    'Loading terrain…',
+    height,
+    () {
+      unawaited(assets.media());
+      return Future.wait(<Future<void>>[assets.landscapes(), assets.shapes()]);
+    },
+    () {
+      final Creation draft = Creation(type, catalog: widget.catalog);
+      return stack(<Widget>[
+        picture(
+          thumbnails.putIfAbsent(type, () => landscape.diagram(draft)),
+          alt: '${type.title} terrain sketch',
+          height: height,
+          fillWidth: true,
+        ),
+        bar(<Widget>[
+          blockIcon(draft.surface, 26),
+          label(words(draft.surface)),
+          blockIcon(draft.rock, 26),
+          label(words(draft.rock)),
+        ]),
+        hint(
+          'Terrain sketch   /   Y ${draft.floor} to ${draft.ceiling - 1}   /   Sea Y ${draft.sea}',
+        ),
+      ], gap: 9);
+    },
+    reload: host.reload,
+    key: ValueKey(('terrain', type)),
+  );
+
+  Widget _habitat(Foundation type, int index, double height) => _Loaded(
+    'Loading biomes…',
+    height,
+    () async {
+      await assets.landscapes();
+      await assets.project(examplePack(type));
+    },
+    () {
+      final Creation draft = Creation(type, catalog: widget.catalog);
+      final Habitat region = draft.selectedHabitats.elementAt(index);
+      final String key = region.keys[galleryBiome];
+      return stack(<Widget>[
+        _ResourcePreview(this, examplePack(type), 'biomes/$key.json', draft.seed,
+            height, false, embedded: true, key: ValueKey((type,key))),
+        bar(<Widget>[
+          for (final (int i, String name) in region.land.indexed)
+            tool(
+              name.replaceFirst('Underworld ', ''),
+              () => setState(() => galleryBiome = i),
+              active: galleryBiome == i,
+              tab: true,
+              tip: region.keys[i],
+            ),
+        ], gap: 3),
+        hint('Coast   /   ${region.coast.join("   ·   ")}'),
+        if (draft.caves)
+          hint('Underground   /   ${region.caves.join("   ·   ")}'),
+      ], gap: 9);
+    },
+    reload: host.reload,
+    key: ValueKey(('habitat', type)),
+  );
+
+  Widget _place(Foundation type, double height) => _Loaded(
+    'Loading location…',
+    height,
+    () {
+      unawaited(assets.media());
+      return Future.wait(<Future<void>>[assets.samples(type), assets.shapes()]);
+    },
+    () => chunkView(
+      gallery.load(assets.sampled(type)!),
+      height,
+      type.name,
+      level: type.entry.cut,
+      example: true,
+    ),
+    reload: host.reload,
+    key: ValueKey(('place', type)),
+  );
+
   Widget welcome(double w, double h) {
     final side = w >= 800 ? paneWidth('Projects',232,202,w-556) : 0.0;
     final usable=w-side;
     final templatesWidth=paneWidth('Foundations',270,230,usable-418);
     final chosen = Foundation.values[templateIndex];
-    final samples = widget.samples;
     final recentList = stack([
       group('Project'),
       rowItem(
@@ -41,7 +214,11 @@ extension _Library on _Studio {
         () => templateLibrary(),
         leading: ArcaneIcon.copy(size: IconSize.sm),
       ),
-      rowItem('Browse blocks', () => browse((_) {}), leading: art('palettes')),
+      rowItem('Browse blocks', () => run(() async {
+        unawaited(assets.media());
+        await Future.wait(<Future<void>>[assets.shapes(), assets.editor()]);
+        if (mounted) browse((_) {});
+      }), leading: art('palettes')),
       rule(),
       if (side > 0 || recent.isNotEmpty) group('Recent projects'),
       if (side > 0 && recent.isEmpty)
@@ -68,8 +245,9 @@ extension _Library on _Studio {
               busy
                   ? null
                   : () => run(() async {
-                      await saving;
-                      load(await host.loadDraft(e.key));
+                      sketches.prepare();
+                      final Pack copy = (await storedDraft(e.key)).pack;
+                      if (mounted) load(copy);
                     }),
               icon: ArcaneIcon.copy,
             ),
@@ -90,15 +268,15 @@ extension _Library on _Studio {
           child: Row(
             spacing: 9,
             children: [
-              if (samples == null)
-                blockIcon(type.surface, 34)
-              else
-                Image.memory(
-                  samples.regionIcon(type),
-                  alt: '${type.title} sample',
-                  width: 46,
-                  height: 46,
-                ),
+              Still(
+                'templates',
+                '${type.title} sample',
+                width: 46,
+                height: 46,
+                index: i,
+                count: Foundation.values.length,
+                failed: assetsFailed,
+              ).widget(),
               Expanded(
                 child: stack([
                   label(type.title, bold: templateIndex == i),
@@ -109,34 +287,8 @@ extension _Library on _Studio {
           ),
         ),
     ], gap: 2);
-    final draft = Creation(chosen, catalog: widget.catalog);
-    final selected = draft.selectedHabitats.toList();
-    final region = galleryRegion < 0 || selected.isEmpty
-        ? null
-        : selected[galleryRegion];
-    final key = region?.keys[galleryBiome];
-    Pack examplePack() {
-      if (galleryPack?.$1 != chosen) {
-        final example = Creation(chosen, catalog: widget.catalog)
-          ..key = 'preview'
-          ..name = chosen.title;
-        galleryPack = (chosen, example.build());
-      }
-      return galleryPack!.$2;
-    }
-    final counts = foundationCounts.putIfAbsent(chosen, () {
-      final source = examplePack();
-      int count(String type) =>
-          source.files.keys.where((p) => p.startsWith('$type/')).length;
-      return '${count("regions")} regions   ·   ${count("biomes")} biomes   ·   ${count("generators")} generators   ·   ${count("objects")} models   ·   ${count("procedural")} recipes';
-    });
-    final scene = galleryRegion == -2 && samples != null
-        ? gallery.load(samples, chosen)
-        : null;
-    final level = chosen.roof ? draft.sea + 49 : null;
-    final full = scene != null && wholeSample && galleryArea?.$1 == chosen
-        ? galleryArea!.$2
-        : null;
+    final GalleryEntry entry = chosen.entry;
+    final bool sampled = galleryRegion == -2;
     final previewHeight = math.max(214.0, h - 300);
     final preview = stack([
       bar([
@@ -154,92 +306,58 @@ extension _Library on _Studio {
           ]),
         ),
       ], gap: 14),
-      if (selected.isNotEmpty)
+      if (entry.habitats.isNotEmpty)
         Tooltip(
-          message: 'Includes selected resources from IrisDimensions/${draft.edition}. Available offline.',
-          child: hint('IrisDimensions/${draft.edition}   ·   $counts'),
+          message: 'Includes selected resources from IrisDimensions/${entry.edition}. Available offline.',
+          child: hint('IrisDimensions/${entry.edition}   ·   ${entry.counts}'),
         )
       else hint(chosen.summary),
-      if (selected.isNotEmpty || samples != null)
-        bar([
-          if (samples != null)
-            tool(
-              'Iris samples',
-              () => setState(() => galleryRegion = -2),
-              padding: 5,
-              active: scene != null,
-              tab: true,
-            ),
-          tool(
-            'Terrain',
-            () => setState(() => galleryRegion = -1),
-            padding: 5,
-            active: region == null && scene == null,
-            tab: true,
-          ),
-          for (final (i, r) in selected.indexed)
-            _Press(
-              r.name,
-              () => setState(() {
-                galleryRegion = i;
-                galleryBiome = 0;
-              }),
-              active: region == r,
-              tab: true,
-              padding: 5,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [swatch(r.color, 9), label(r.name)],
-              ),
-            ),
-        ], gap: 2),
-      if (full != null)
-        regionalView(
-          full,
-          previewHeight,
-          1337,
-          chosen.name,
-          level: level,
-          example: true,
-        )
-      else if (scene != null && wholeSample && regionError.isEmpty)
-        Image.memory(
-          samples!.regionIcon(chosen),
-          alt: '${chosen.title} region',
-          height: previewHeight,
-          fillWidth: true,
-        )
-      else if (scene != null)
-        chunkView(
-          scene,
-          previewHeight,
-          chosen.name,
-          level: level,
-          example: true,
-        )
-      else if (region != null && key != null)
-        _ResourcePreview(this, examplePack(), 'biomes/$key.json', draft.seed,
-            previewHeight, false, embedded: true, key: ValueKey((chosen,key)))
-      else
-        Image.memory(
-          thumbnails.putIfAbsent(chosen, () => landscape.diagram(draft)),
-          alt: '${chosen.title} terrain sketch',
-          height: (h * .43).clamp(190, 490),
-          fillWidth: true,
+      bar([
+        tool(
+          'Iris samples',
+          () => setState(() => galleryRegion = -2),
+          padding: 5,
+          active: sampled,
+          tab: true,
         ),
-      if (scene != null && samples != null) ...[
+        tool(
+          'Terrain',
+          () => setState(() => galleryRegion = -1),
+          padding: 5,
+          active: galleryRegion == -1,
+          tab: true,
+        ),
+        for (final (int i, (String name, int color)) in entry.habitats.indexed)
+          _Press(
+            name,
+            () => setState(() {
+              galleryRegion = i;
+              galleryBiome = 0;
+            }),
+            active: galleryRegion == i,
+            tab: true,
+            padding: 5,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [swatch(color, 9), label(name)],
+            ),
+          ),
+      ], gap: 2),
+      if (galleryRegion == -1)
+        _terrainSketch(chosen, (h * .43).clamp(190, 490))
+      else if (!sampled)
+        _habitat(chosen, galleryRegion, previewHeight)
+      else ...[
+        if (wholeSample) templateRegion(chosen, previewHeight) else _place(chosen, previewHeight),
         rule(),
         bar([
           tool(
             'Region 32 × 32',
-            () => setState(() {
-              wholeSample = true;
-              unawaited(loadRegion(chosen));
-            }),
-            active: full != null,
+            () => setState(() => wholeSample = true),
+            active: wholeSample,
           ),
-          for (var i = 0; i < samples.count(chosen); i++)
+          for (int i = 0; i < entry.places; i++)
             _Press(
               'Location ${i + 1}',
               () => setState(() {
@@ -249,40 +367,18 @@ extension _Library on _Studio {
               active: !wholeSample && gallery.location == i,
               height: 48,
               padding: 4,
-              child: Image.memory(
-                samples.icon(chosen, i),
-                alt: 'Location ${i + 1}',
+              child: Still(
+                '${chosen.name}-places',
+                'Location ${i + 1}',
                 width: 42,
                 height: 42,
-              ),
+                index: i,
+                count: entry.places,
+                failed: assetsFailed,
+              ).widget(),
             ),
         ], gap: 3),
-        if (full == null && wholeSample)
-          hint(regionError.isEmpty ? 'Loading region…' : regionError),
-      ] else if (region != null) ...[
-        bar([
-          for (final (i, name) in region.land.indexed)
-            tool(
-              name.replaceFirst('Underworld ', ''),
-              () => setState(() => galleryBiome = i),
-              active: galleryBiome == i,
-              tab: true,
-              tip: region.keys[i],
-            ),
-        ], gap: 3),
-        hint('Coast   /   ${region.coast.join("   ·   ")}'),
-        if (draft.caves)
-          hint('Underground   /   ${region.caves.join("   ·   ")}'),
-      ] else ...[
-        bar([
-          blockIcon(draft.surface, 26),
-          label(words(draft.surface)),
-          blockIcon(draft.rock, 26),
-          label(words(draft.rock)),
-        ]),
-        hint(
-          'Terrain sketch   /   Y ${draft.floor} to ${draft.ceiling - 1}   /   Sea Y ${draft.sea}',
-        ),
+        if (wholeSample) ...regionStatus(chosen),
       ],
     ], gap: 9);
     return Row(
@@ -343,16 +439,25 @@ extension _Library on _Studio {
   BlockAppearance appearance(String key, [Map<String, String>? data]) =>
       resolveBlock(history == null ? null : pack, key, data);
 
-  // Give the vanilla entry its full name when a local resource shadows it.
-  String browserKey(String key) {
-    final id = normalizeBlock(key);
-    if (history != null &&
-        key.startsWith('minecraft:') &&
-        pack.files.containsKey('blocks/$id.json')) {
-      return 'minecraft:$id';
-    }
-    return id;
+  bool packBlock(String id) =>
+      history != null && pack.files.containsKey('blocks/$id.json');
+
+  /// Without a namespace only a block of the pack has its name.
+  String blockId(String value) {
+    final String id = value.split('[').first;
+    return id.contains(':') || packBlock(id) ? id : 'minecraft:$id';
   }
+
+  /// The full name tells a block of Minecraft from the one that replaces it.
+  String blockName(String id) =>
+      packBlock(normalizeBlock(id)) ? id : normalizeBlock(id);
+
+  /// The wizard only takes blocks that every server has.
+  Choices get blockCatalog => draft != null
+      ? widget.schemas.values.vanillaBlocks
+      : history == null
+      ? widget.schemas.values.registry('block')
+      : widget.schemas.values.palette(index);
 
   String stateSuffix(Map<String, String> properties) => properties.isEmpty
       ? ''
@@ -367,7 +472,7 @@ extension _Library on _Studio {
         child: Center(child: ArcaneIcon.box(size: IconSize.sm)),
       );
     }
-    return Image.memory(
+    return picture(
       widget.atlas.icon(id, model.states),
       alt: id,
       width: size,
@@ -382,36 +487,28 @@ extension _Library on _Studio {
     choose = (_) {};
   }
 
+  void pickState(Map<String, Set<String>> props) => pickChoice(
+    'State name',
+    '',
+    Choices.values({...props.keys, ...state.keys}, open: true),
+    (String name) => pickChoice(
+      'State value',
+      state[name] ?? '',
+      Choices.values({...?props[name]}, open: true),
+      (String value) => setState(() => state[name] = value),
+    ),
+  );
+
   Widget blocks(double w, double h) {
-    final local = history == null
-        ? <String>{}
-        : index.targets('blocks').map(loadKey).toSet();
-    final catalog = <String>{
-      ...widget.atlas.blocks,
-      ...?widget.schemas.registry['blocks']?.keys.cast<String>(),
-      ...local,
-      for (final id in local)
-        if (widget.schemas.registry['blocks']?[id] != null) 'minecraft:$id',
-      selectedBlock,
-    }.toList()..sort();
-    final search = blockQuery
-        .toLowerCase()
-        .replaceAll(' ', '_')
-        .replaceFirst('minecraft:', '');
-    final matches = [
-      for (final id in catalog)
-        if ((!packBlocksOnly || local.contains(id)) &&
-            id.toLowerCase().contains(search))
-          id,
+    final int local = history == null ? 0 : index.targets('blocks').length;
+    final Choices catalog = blockCatalog;
+    final List<String> matches = <String>[
+      for (final Choice block in catalog.match(blockQuery))
+        if (!packBlocksOnly || block.file != null) block.key,
     ];
-    final exact =
-        blockQuery.startsWith('minecraft:') &&
-            matches.contains('minecraft:$search')
-        ? 'minecraft:$search'
-        : search;
-    if (matches.remove(exact)) matches.insert(0, exact);
+    if (matches.remove(blockQuery)) matches.insert(0, blockQuery);
     final model = appearance(selectedBlock);
-    final props = widget.schemas.states(model.id, widget.atlas);
+    final props = widget.schemas.values.states(model.id, widget.atlas);
     final browseOnly = inspecting || draft == null && history == null;
     void back() => setState(() {
       inspecting = false;
@@ -429,7 +526,7 @@ extension _Library on _Studio {
           blockIcon(selectedBlock, 68, state),
           Expanded(
             child: stack([
-              label(words(selectedBlock), bold: true, wrap: true),
+              label(words(blockName(selectedBlock)), bold: true, wrap: true),
               label(
                 '$selectedBlock${stateSuffix(state)}',
                 mono: true,
@@ -456,8 +553,7 @@ extension _Library on _Studio {
         hint(
           'Circular block reference. Choose a base block in Blocks and mods.',
         )
-      else if (history != null &&
-          pack.files.containsKey('blocks/$selectedBlock.json'))
+      else if (packBlock(selectedBlock))
         label('Inherits ${model.key}', wrap: true, muted: true),
       if (!model.cyclic &&
           !widget.atlas.blocks.contains(normalizeBlock(model.id)))
@@ -491,30 +587,7 @@ extension _Library on _Studio {
             ], gap: 2),
           ], gap: 4),
         if (history != null && !browseOnly) ...[
-          group('Custom state'),
-          TextInput(
-            label: 'State name',
-            size: ComponentSize.sm,
-            value: customState,
-            onChanged: (s) => setState(() => customState = s),
-          ),
-          TextInput(
-            label: 'State value',
-            size: ComponentSize.sm,
-            value: customValue,
-            onChanged: (s) => setState(() => customValue = s),
-          ),
-          bar([
-            action(
-              'Set state',
-              customState.isEmpty || customValue.isEmpty
-                  ? null
-                  : () => setState(() {
-                      state[customState] = customValue;
-                      customValue = customState = '';
-                    }),
-            ),
-          ]),
+          bar([action('Set state', () => pickState(props))]),
         ],
       ],
     ]);
@@ -523,9 +596,9 @@ extension _Library on _Studio {
       tool('Back', back),
       heading(widget.atlas.sourceLabel),
       label('${matches.length} blocks', size: 12, muted: true),
-      if (local.isNotEmpty)
+      if (local > 0)
         tool(
-          'Pack blocks (${local.length})',
+          'Pack blocks ($local)',
           () => setState(() {
             packBlocksOnly = !packBlocksOnly;
             page = 0;
@@ -554,7 +627,7 @@ extension _Library on _Studio {
       if (history != null &&
           !browseOnly &&
           RegExp(r'^[a-z0-9_.-]+:[a-z0-9_./-]+$').hasMatch(blockQuery) &&
-          !catalog.contains(search))
+          catalog.find(blockQuery) == null)
         bar([
           action(
             'Select $blockQuery',
@@ -581,7 +654,7 @@ extension _Library on _Studio {
           SizedBox(
             width: size,
             child: _Press(
-              id,
+              blockName(id),
               () => setState(() {
                 if (selectedBlock != id) state.clear();
                 selectedBlock = id;
@@ -593,7 +666,7 @@ extension _Library on _Studio {
               child: stack([
                 Center(child: blockIcon(id, 50)),
                 Text(
-                  id.replaceAll('_', ' '),
+                  blockName(id).replaceAll('_', ' '),
                   textAlign: TextAlign.center,
                   size: FontSize.sm,
                   maxLines: 2,

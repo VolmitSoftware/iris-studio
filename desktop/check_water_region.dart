@@ -103,7 +103,7 @@ Future<void> main(List<String> args) async {
     );
     if (starts != 1) throw StateError('Expected one planner, started $starts');
     if (!map.complete) throw StateError('Incomplete river plan');
-    File('../build/$prefix-plan.png').writeAsBytesSync(map.image);
+    File('../build/$prefix-plan.png').writeAsBytesSync(map.image.png());
     bool same(List<int> a, List<int> b) {
       if (a.length != b.length) return false;
       for (var i = 0; i < a.length; i++) {
@@ -127,7 +127,7 @@ Future<void> main(List<String> args) async {
           highlight: feature.subject.path,
         ),
       );
-      if (same(filtered.image, map.image)) {
+      if (same(filtered.image.png(), map.image.png())) {
         throw StateError('Missing highlight');
       }
       if (!same(
@@ -138,7 +138,7 @@ Future<void> main(List<String> args) async {
       }
     }
     final reset = await engine.map(pack, seed, request);
-    if (!same(reset.image, map.image)) {
+    if (!same(reset.image.png(), map.image.png())) {
       throw StateError('Highlight changed cached water pixels');
     }
     log('Restored original pixels and labels after highlighting.');

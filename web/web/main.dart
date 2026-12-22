@@ -4,22 +4,31 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:arcane_ui_jaspr/arcane_ui_jaspr.dart';
-import 'package:iris_studio/atlas.dart';
-import 'package:iris_studio/mojang_assets.dart';
-import 'package:iris_studio/landscapes.dart';
-import 'package:iris_studio/samples.dart';
+import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/direct.dart';
+import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/pack_files.dart';
+import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
+import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
+import 'package:iris_studio/noise.dart' show NoiseAtlas;
+import 'package:iris_studio/sketches.dart';
+import 'package:iris_studio/turn.dart';
 
-import 'mojang_web.dart';
+import 'app_data.dart';
+import 'archives.dart' as archives;
+import 'channel_turn.dart';
+import 'choice_box.dart';
 import 'surface.dart';
 import 'region_download.dart';
 import 'region_window.dart';
-import 'texture_cache.dart';
+import 'start.dart';
+import 'still.dart';
+import 'storage.dart';
+import 'worker_sketches.dart';
 
 import 'package:jaspr/client.dart';
 import 'package:web/web.dart' as web;
@@ -27,64 +36,30 @@ import 'package:web/web.dart' as web;
 @JS('irisCheckpoint')
 external set irisCheckpoint(JSFunction callback);
 
-@JS('irisShapes')
-external String get shapeData;
-@JS('irisNoise')
-external String get noiseData;
-@JS('irisRegistry')
-external String get registryData;
-@JS('irisLandscapes')
-external String get landscapeData;
-@JS('irisSamples')
-external String get sampleData;
-@JS('irisSchemas')
-external String get schemaData;
-
 Future<void> main() async {
   Jaspr.initializeApp();
-  final host = Browser();
-  Map<String, Uint8List> images = const <String, Uint8List>{};
-  String label = 'Minecraft ${MojangAssets.studioVersion}';
-  try {
-    images = Atlas.blockImages(await fileTextures(
-      host, MojangAssets.studioVersion, browserBlockTextures,
-    ));
-  } catch (error) {
-    web.console.warn('Mojang block textures unavailable: $error'.toJS);
-    label = 'Textures offline · Reconnect and reload to restore Minecraft textures';
-  }
-  Map<String, String> models = const {};
-  if (images.isNotEmpty) {
-    try {
-      models = await browserModels(host);
-    } catch (error) {
-      web.console.warn('Using bundled shapes: $error'.toJS);
-    }
-  }
+  nextTurn = channelTurn;
+  // Loading the program is a long task of its own on a weak computer.
+  await nextTurn();
   runApp(
     ArcaneApp(
       slots: webSlots()
         ..registerLayout(paneSlot,(pane,render)=>BrowserPane(pane.window as BrowserPaneWindow,render(pane.child)))
         ..registerLayout(editorTabSlot, (tab, render) =>
             browserEditorTab(tab, render(tab.child)))
+        ..registerLayout(choiceSlot, browserChoices())
         ..register(surfaceSlot, BrowserSurface.new)
+        ..register(pictureSlot, BrowserPicture.new)
+        ..register(stillSlot, BrowserStill.new)
         ..register(terrainSlot, BrowserTerrain.new),
-      child: Studio(
-        Atlas(base64Decode(shapeData), images, sourceLabel: label, modelFiles: models),
-        Schemas(base64Decode(schemaData), base64Decode(registryData)),
-        host,
-        noise: base64Decode(noiseData),
-        catalog: LandscapeCatalog(base64Decode(landscapeData)),
-        samples: TerrainSamples(base64Decode(sampleData)),
-      ),
+      child: Start(() => Studio(StudioAssets(const BrowserAssets()), Browser())),
     ),
   );
 }
 
-@JS('irisRegion')
-external JSPromise<JSUint8Array> _region(JSString name);
-
 class Browser extends StudioHost {
+  @override
+  Sketches createSketches(NoiseAtlas atlas) => WorkerSketches(atlas);
   @override
   PaneWindow createPaneWindow() => BrowserPaneWindow();
   @override
@@ -95,8 +70,7 @@ class Browser extends StudioHost {
   RegionDownload get regionDownload => downloadRegion;
 
   @override
-  Future<Uint8List> sampleRegion(String name) async =>
-      (await _region(name.toJS).toDart).toDart;
+  Future<Uint8List> sampleRegion(String name) => appData('regions/$name', seconds: 180);
 
   JSFunction? _pairingListener;
 
@@ -127,6 +101,9 @@ class Browser extends StudioHost {
       web.window.navigator.platform.startsWith('Mac')
           ? () => web.window.location.assign('iris-studio://connect')
           : null;
+
+  @override
+  void Function()? get reload => () => web.window.location.reload();
 
   final preference = web.window.matchMedia('(prefers-color-scheme: dark)');
   @override
@@ -168,6 +145,7 @@ class Browser extends StudioHost {
       }).toJS,
     );
     web.window.onKeyDown.listen((event) {
+      if (event.isComposing) return;
       final key = event.key.toUpperCase();
       if (key != 'ESCAPE' &&
           key != 'ARROWUP' &&
@@ -263,7 +241,7 @@ class Browser extends StudioHost {
       final selected = await files('zip,.iris');
       if (selected.isEmpty) return null;
       final file = selected.single;
-      return Pack.unzip(await bytes(file), filename: file.name);
+      return Pack.open(await readArchive(await bytes(file)), filename: file.name);
     }
     final selected = await files('', folder: true);
     if (selected.isEmpty) return null;
@@ -287,137 +265,17 @@ class Browser extends StudioHost {
     return true;
   }
 
-  // Packs routinely exceed the localStorage quota. Wait for transaction
-  // completion to catch quota failures before publishing a draft ID.
-  late final Future<web.IDBDatabase> db = _connect();
-  Future<web.IDBDatabase> _connect() {
-    final ready = Completer<web.IDBDatabase>();
-    final request = web.window.indexedDB.open('iris-studio', 2);
-    request.onupgradeneeded = ((web.Event _) {
-      final db = request.result as web.IDBDatabase;
-      if (!db.objectStoreNames.contains('drafts'))
-        db.createObjectStore('drafts');
-      if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
-    }).toJS;
-    request.onsuccess = ((web.Event _) {
-      final db = request.result as web.IDBDatabase;
-      db.onversionchange = ((web.Event _) => db.close()).toJS;
-      ready.complete(db);
-    }).toJS;
-    request.onerror = ((web.Event _) => ready.completeError(
-      StateError('Draft storage unavailable'),
-    )).toJS;
-    return ready.future;
-  }
-
-  // Files and the manifest commit together. A single property edit writes only
-  // that file. Keeping the old archive reader allows opening earlier drafts.
-  String? _loadedId;
-  Pack? _previous;
-  static web.IDBKeyRange _range(String id) =>
-      web.IDBKeyRange.bound('$id/'.toJS, '${id}0'.toJS, false, true);
-
-  Future<void> _complete(web.IDBTransaction tx) {
-    final result = Completer<void>();
-    tx.oncomplete = ((web.Event _) => result.complete()).toJS;
-    tx.onabort = ((web.Event _) => result.completeError(
-      StateError(tx.error?.message ?? 'Could not commit the draft'),
-    )).toJS;
-    return result.future;
-  }
-
+  final BrowserStorage _storage = BrowserStorage();
   @override
-  Future<void> saveDraft(String key, Pack pack) async {
-    final database = await db;
-    final old = key == _loadedId ? _previous : null;
-    final tx = database.transaction(
-      ['drafts'.toJS, 'files'.toJS].toJS,
-      'readwrite',
-    );
-    final done = _complete(tx);
-    final store = tx.objectStore('files');
-    try {
-      if (old == null) {
-        store.delete(_range(key));
-      } else {
-        for (final path in old.files.keys) {
-          if (!pack.files.containsKey(path)) store.delete('$key/$path'.toJS);
-        }
-      }
-      for (final entry in pack.files.entries) {
-        if (old?.files[entry.key] == entry.value) continue;
-        final data = entry.value;
-        final compact = data.buffer.lengthInBytes == data.length
-            ? data
-            : Uint8List.fromList(data);
-        store.put(compact.toJS, '$key/${entry.key}'.toJS);
-      }
-      tx.objectStore('drafts').put('files:${pack.key}'.toJS, key.toJS);
-    } catch (_) {
-      tx.abort();
-      await done;
-      rethrow;
-    }
-    await done;
-    _previous = pack;
-    _loadedId = key;
-  }
-
+  DraftStore createDrafts() => _storage;
   @override
-  Future<Pack> loadDraft(String key) async {
-    final database = await db;
-    final tx = database.transaction(
-      ['drafts'.toJS, 'files'.toJS].toJS,
-      'readonly',
-    );
-    final done = _complete(tx);
-    final manifest = tx.objectStore('drafts').get(key.toJS);
-    final store = tx.objectStore('files');
-    final names = store.getAllKeys(_range(key));
-    final values = store.getAll(_range(key));
-    await done;
-    final descriptor = (manifest.result as JSString?)?.toDart;
-    if (descriptor == null) throw StateError('Draft is missing');
-    if (!descriptor.startsWith('files:')) return Pack.fromDraft(descriptor);
-    final keys = (names.result as JSArray<JSString>).toDart;
-    final data = (values.result as JSArray<JSUint8Array>).toDart;
-    final pack = Pack(descriptor.substring(6), {
-      for (final (i, name) in keys.indexed)
-        name.toDart.substring(key.length + 1): data[i].toDart,
-    });
-    if (!pack.files.containsKey(pack.dimension))
-      throw StateError('Draft dimension is missing');
-    _previous = pack;
-    _loadedId = key;
-    return pack;
-  }
-
-  Future<String?> _draft(String key, [String? value]) async {
-    final database = await db;
-    final done = Completer<String?>();
-    final transaction = database.transaction(
-      'drafts'.toJS,
-      value == null ? 'readonly' : 'readwrite',
-    );
-    final store = transaction.objectStore('drafts');
-    final request = value == null
-        ? store.get(key.toJS)
-        : store.put(value.toJS, key.toJS);
-    transaction.oncomplete = ((web.Event _) {
-      done.complete(
-        value == null ? (request.result as JSString?)?.toDart : null,
-      );
-    }).toJS;
-    transaction.onabort = ((web.Event _) => done.completeError(
-      StateError('Draft transaction failed'),
-    )).toJS;
-    return done.future;
-  }
-
+  Future<String?> read(String key) => _storage.read(key);
   @override
-  Future<String?> read(String key) => _draft(key);
+  Future<void> write(String key, String value) => _storage.write(key, value);
   @override
-  Future<void> write(String key, String value) async {
-    await _draft(key, value);
-  }
+  Future<Map<String, Uint8List>> readArchive(Uint8List bytes) =>
+      archives.readArchive(bytes);
+  @override
+  Future<Uint8List> writeArchive(Map<String, Uint8List> files) =>
+      archives.writeArchive(files);
 }

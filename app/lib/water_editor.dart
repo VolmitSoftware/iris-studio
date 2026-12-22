@@ -44,13 +44,13 @@ class _WaterState {
 
 extension _WaterEditor on _Studio {
   void waterTemplate(_Fields hydro) {
-    pickValue(
+    pickChoice(
       'Water templates',
       '',
-      [
+      Choices.of([
         for (final e in waterTemplates.entries)
-          _Option(e.key, e.value.keys.map(words).join(' · ')),
-      ],
+          Choice(e.key, e.value.keys.map(words).join(' · ')),
+      ]),
       (name) {
         hydro.update((h) => applyWaterTemplate(h, name));
         setState(() {
@@ -232,7 +232,10 @@ extension _WaterEditor on _Studio {
     ui.tier = ui.tier.clamp(0, math.max(0, tiers.length - 1));
     final tier = tiers.isEmpty ? riverTiers.first : tiers[ui.tier];
     final pond = ui.view == 'Pond';
-    final issues = waterIssues(data, policy.values);
+    final issues = <String>[
+      ...waterIssues(data, policy.values),
+      ?inletFloorProblem(data, WorldHeight.read(linked, pack))?.message,
+    ];
     final isDim = fileType == 'dimensions';
     void select(String name) => setState(() {
       ui.tab = name;
@@ -332,7 +335,7 @@ extension _WaterEditor on _Studio {
             icon: ArcaneIcon.download,
           ),
       ], gap: 3),
-      if (data['enabled'] != true)
+      if (!flagOr(data['enabled'], IrisHydrology.enabled))
         bar([
           hint('Hydrology is off in ${loadKey(dim)}.'),
           action(
@@ -359,7 +362,7 @@ extension _WaterEditor on _Studio {
           waterScene(ui, math.max(190.0, h * .53)),
           if (ui.material)
             hint(
-              'Material sketch   ·   ${pond ? "Pond" : "${tier["name"] ?? "Stream"} bank"}   ·   Iris determines the watercourse and depth from terrain.',
+              'Material sketch   ·   ${pond ? "Pond" : "${tier["name"] ?? IrisHydrologyTier.name} bank"}   ·   Iris determines the watercourse and depth from terrain.',
             ),
         ],
         for (final issue in issues) hint(issue),
@@ -412,7 +415,10 @@ extension _WaterEditor on _Studio {
   Widget waterSummary(WaterPolicy policy, Json hydro) {
     final climate = objectOrEmpty(hydro['climate']);
     final dry = policy.at(
-      numberOr(climate['dryRainfall'], 0).toDouble(),
+      numberOr(
+        climate['dryRainfall'],
+        IrisHydrologyClimate.dryRainfall,
+      ).toDouble(),
       hydro,
     );
     final wet = policy.at(1, hydro);
@@ -442,7 +448,7 @@ extension _WaterEditor on _Studio {
       hint(
         'Rainfall ×${range(dry.rain, wet.rain)}     Pond density ×${range(dry.ponds, wet.ponds)}     Drawdown ${dry.drawdown == wet.drawdown ? dry.drawdown : "${wet.drawdown}–${dry.drawdown}"} blocks',
       ),
-      if (hydro['enabled'] != true)
+      if (!flagOr(hydro['enabled'], IrisHydrology.enabled))
         hint('These settings apply when hydrology is enabled.'),
       if (policy.values['streams'] == 'BLOCK')
         hint(
@@ -497,10 +503,15 @@ extension _WaterEditor on _Studio {
       bar([
         action(
           'Policy templates',
-          () => pickValue('Policy templates', '', [
-            for (final e in waterPolicies.entries)
-              _Option(e.key, e.value.keys.map(words).join(' · ')),
-          ], (s) => f.update((d) => d.addAll(waterPolicies[s]!))),
+          () => pickChoice(
+            'Policy templates',
+            '',
+            Choices.of([
+              for (final e in waterPolicies.entries)
+                Choice(e.key, e.value.keys.map(words).join(' · ')),
+            ]),
+            (s) => f.update((d) => d.addAll(waterPolicies[s]!)),
+          ),
         ),
         if (local.isNotEmpty)
           tool('Inherit all', () => mutate((d) => d.remove('hydrologyPolicy'))),
@@ -509,28 +520,31 @@ extension _WaterEditor on _Studio {
         'An arrow marks an inherited value. Restore a local setting to follow the parent again.',
       ),
       for (final key in ['rainfall', 'pondDensity'])
-        inherit(key, f.numeric(key, numberOr(v[key], 1))),
+        inherit(key, f.number(key, numberOr(v[key], policyDefaults[key] as num))),
       inherit(
         'climateZones',
         f.toggle('climateZones', v['climateZones'] == true),
       ),
       inherit('wetness', group('Wetness bounds')),
-      w.numeric('min', numberOr(bounds['min'], 0), title: 'Minimum'),
-      w.numeric('max', numberOr(bounds['max'], 1), title: 'Maximum'),
+      w.number('min', numberOr(bounds['min'], IrisHydrologyWetness.min), title: 'Minimum'),
+      w.number('max', numberOr(bounds['max'], IrisHydrologyWetness.max), title: 'Maximum'),
       hint(
-        'A local range replaces both parent bounds. Omitted ends use 0 and 1.',
+        'A local range replaces both parent bounds. Omitted ends use ${plain(IrisHydrologyWetness.min)} and ${plain(IrisHydrologyWetness.max)}.',
       ),
       for (final key in ['streams', 'ponds'])
-        inherit(key, f.choice(key, '${v[key]}', ['ALLOW', 'BLOCK'])),
+        inherit(key, f.options(key, '${v[key]}')),
       inherit(
         'fluid',
         waterFluidRow(f, hydro, fallback: v['fluid'] ?? 'Tier or pond'),
       ),
       inherit(
         'shoreBiomeWidth',
-        f.numeric(
+        f.number(
           'shoreBiomeWidth',
-          numberOr(v['shoreBiomeWidth'], 0),
+          numberOr(
+            v['shoreBiomeWidth'],
+            policyDefaults['shoreBiomeWidth'] as num,
+          ),
           title: 'Shore width',
         ),
       ),
@@ -552,29 +566,29 @@ extension _WaterEditor on _Studio {
         d = f.child('drainage'),
         b = f.child('deformation');
     return stack([
-      f.toggle('enabled', false, 'Enable hydrology'),
-      f.numeric('density', 1, title: 'Water density'),
+      f.toggle('enabled', IrisHydrology.enabled, 'Enable hydrology'),
+      f.number('density', IrisHydrology.density, title: 'Water density'),
       group('Wet and dry zones'),
-      c.toggle('enabled', false, 'Climate zones'),
-      c.style('style', title: 'Climate', zoom: 24),
-      c.numeric('dryness', .5),
-      c.numeric('transition', .1),
-      c.numeric('dryRainfall', 0),
+      c.toggle('enabled', IrisHydrologyClimate.enabled, 'Climate zones'),
+      c.style('style', IrisHydrologyClimate.style, title: 'Climate'),
+      c.number('dryness', IrisHydrologyClimate.dryness),
+      c.number('transition', IrisHydrologyClimate.transition),
+      c.number('dryRainfall', IrisHydrologyClimate.dryRainfall),
       group('Drainage'),
-      d.numeric('breachDepth', 24),
-      d.numeric('headRelief', 1),
-      d.toggle('wetnessThinning', true),
-      d.numeric('minHeadKeep', .25),
-      d.numeric('fillEpsilon', .001),
-      d.numeric('saturationCatchment', 4194304, title: 'Flow limit'),
+      d.number('breachDepth', IrisHydrologyDrainage.breachDepth),
+      d.number('headRelief', IrisHydrologyDrainage.headRelief),
+      d.toggle('wetnessThinning', IrisHydrologyDrainage.wetnessThinning),
+      d.number('minHeadKeep', IrisHydrologyDrainage.minHeadKeep),
+      d.number('fillEpsilon', IrisHydrologyDrainage.fillEpsilon),
+      d.number('saturationCatchment', IrisHydrologyDrainage.saturationCatchment, title: 'Flow limit'),
       group('Terrain shaping'),
-      b.numeric('maxFill', 6),
-      b.numeric('bankSlope', .2),
-      b.numeric('bankSteepFactor', 3.5, title: 'Steepness'),
-      b.numeric('bankNoise', .2),
-      b.toggle('caveMask', true, 'Seal cave roofs below water'),
-      f.numeric('prefetchRings', 1),
-      f.toggle('persist', true, 'Keep water plans'),
+      b.number('maxFill', IrisHydrologyDeformation.maxFill),
+      b.number('bankSlope', IrisHydrologyDeformation.bankSlope),
+      b.number('bankSteepFactor', IrisHydrologyDeformation.bankSteepFactor, title: 'Steepness'),
+      b.number('bankNoise', IrisHydrologyDeformation.bankNoise),
+      b.toggle('caveMask', IrisHydrologyDeformation.caveMask, 'Seal cave roofs below water'),
+      f.number('prefetchRings', IrisHydrology.prefetchRings),
+      f.toggle('persist', IrisHydrology.persist, 'Keep water plans'),
     ], gap: 7);
   }
 
@@ -582,7 +596,7 @@ extension _WaterEditor on _Studio {
     _Fields field,
     Json hydro, {
     String key = 'fluid',
-    String fallback = 'water',
+    required String fallback,
     String? title,
     void Function(String)? onSelect,
   }) {
@@ -590,12 +604,14 @@ extension _WaterEditor on _Studio {
     if (fluids.isEmpty) {
       return hint('Add a common fluid profile to the dimensions using this resource.');
     }
-    return enumRow(
+    final Object? value = field.get(key);
+    return choiceRow(
       field.name(key),
-      '${field.get(key, fallback)}',
-      fluids,
+      value == null ? null : '$value',
+      Choices.values(fluids, open: true),
       onSelect ?? (s) => field.set(key, s),
       title: title ?? words(key),
+      placeholder: fallback,
     );
   }
 
@@ -606,10 +622,15 @@ extension _WaterEditor on _Studio {
       bar([
         action(
           'Add water plant',
-          () => pickValue('Water plants', '', [
-            for (final e in waterPlants.entries)
-              _Option(e.key, e.value['partOf']),
-          ], (s) => f.append('decorators', waterPlants[s]!)),
+          () => pickChoice(
+            'Water plants',
+            '',
+            Choices.of([
+              for (final e in waterPlants.entries)
+                Choice(e.key, e.value['partOf']),
+            ]),
+            (s) => f.append('decorators', waterPlants[s]!),
+          ),
         ),
         if (allowEmpty) tool('No plants', () => f.set('decorators', [])),
       ]),
@@ -645,9 +666,9 @@ extension _WaterEditor on _Studio {
 
   Widget waterPlant(_Fields f) => stack([
     f.blocks(required: true, title: 'Plant blocks'),
-    f.numeric('chance', .1),
-    f.numeric('stackMin', 1),
-    f.numeric('stackMax', 1),
+    f.number('chance', IrisDecorator.chance),
+    f.number('stackMin', IrisDecorator.stackMin),
+    f.number('stackMax', IrisDecorator.stackMax),
   ], gap: 5);
 
   _Fields waterRow(
@@ -683,11 +704,19 @@ extension _WaterEditor on _Studio {
       final rows = waterRows(objectOrEmpty(hydro.object), 'tiers');
       final high = rows.fold<num>(
         0,
-        (v, item) => math.max(v, numberOr(item['minCatchment'], 1500)),
+        (v, item) => math.max(
+          v,
+          numberOr(item['minCatchment'], IrisHydrologyTier.minCatchment),
+        ),
       );
       rows.add({
         'name': 'channel-${rows.length + 1}',
-        'minCatchment': (high + 1500).clamp(0, 1073741824),
+        'minCatchment': plain(
+          math.min(
+            high + IrisHydrologyTier.minCatchment,
+            IrisHydrologyTier.minCatchmentRange.max,
+          ),
+        ),
         'halfWidth': [2, 8],
       });
       ui.tier = rows.length - 1;
@@ -707,31 +736,35 @@ extension _WaterEditor on _Studio {
             () => hydro.set('tiers', [...tiers]..removeAt(i)),
           ),
       ]),
-      f.text('name', fallback: 'stream', inline: true),
-      f.numeric('minCatchment', 1500, title: 'Catchment'),
-      f.pair('halfWidth', [.5, 2], decimal: true, min: .001, max: 64),
-      f.numeric('widthFactor', 1),
-      f.numeric('depthRatio', .4),
-      f.numeric('inset', 1),
-      f.toggle('cascades', true),
-      f.numeric('waterfallMinDrop', 6, title: 'Waterfall drop'),
-      f.numeric('stepHeight', 2),
-      f.numeric('bankBand', 0),
-      f.choice('bankStyle', 'SMOOTH', riverStyles),
-      waterFluidRow(f, objectOrEmpty(hydro.object)),
+      f.options('name', IrisHydrologyTier.name),
+      f.number('minCatchment', IrisHydrologyTier.minCatchment, title: 'Catchment'),
+      f.pair('halfWidth', IrisHydrologyTier.halfWidth, decimal: true, min: .001, max: HydrologySettings.MAX_HALF_WIDTH),
+      f.number('widthFactor', IrisHydrologyTier.widthFactor),
+      f.number('depthRatio', IrisHydrologyTier.depthRatio),
+      f.number('inset', IrisHydrologyTier.inset),
+      f.toggle('cascades', IrisHydrologyTier.cascades),
+      f.number('waterfallMinDrop', IrisHydrologyTier.waterfallMinDrop, title: 'Waterfall drop'),
+      f.number('stepHeight', IrisHydrologyTier.stepHeight),
+      f.number('bankBand', IrisHydrologyTier.bankBand),
+      f.options('bankStyle', IrisHydrologyTier.bankStyle),
+      waterFluidRow(
+        f,
+        objectOrEmpty(hydro.object),
+        fallback: IrisHydrologyTier.fluid,
+      ),
       group('Estuary'),
-      estuary.numeric('length', 48),
-      estuary.numeric('flare', 2.5),
+      estuary.number('length', IrisHydrologyEstuary.length),
+      estuary.number('flare', IrisHydrologyEstuary.flare),
       group('Delta'),
       enumRow(
         'Delta channels',
-        '${delta.get("channels", 0)}',
-        ['0', '2', '3', '4'],
+        '${delta.get("channels", IrisHydrologyDelta.channels)}',
+        <String>[for (final num n in IrisHydrologyDelta.channelsValues) '$n'],
         (value) => delta.set('channels', int.parse(value)),
         title: 'Branches',
       ),
-      delta.numeric('spreadDegrees', 35),
-      delta.numeric('length', 64),
+      delta.number('spreadDegrees', IrisHydrologyDelta.spreadDegrees),
+      delta.number('length', IrisHydrologyDelta.length),
       waterMaterials(f),
       waterPlantsEditor(f),
     ], gap: 7);
@@ -753,8 +786,8 @@ extension _WaterEditor on _Studio {
             tool('Edit $key', () => m.open(key), icon: ArcaneIcon.pencil),
           ]),
       ],
-      m.numeric('shoreDepth', 2),
-      m.toggle('allowGravityBlocks', true),
+      m.number('shoreDepth', IrisHydrologyMaterials.shoreDepth),
+      m.toggle('allowGravityBlocks', IrisHydrologyMaterials.allowGravityBlocks),
     ], gap: 6);
   }
 
@@ -767,34 +800,38 @@ extension _WaterEditor on _Studio {
     final lakes = hydro.child('lakes', prefix: 'Lakes');
     return stack([
       group('Natural ponds'),
-      n.toggle('enabled', true, 'Fill hollows'),
-      n.numeric('keep', 1),
-      n.numeric('minArea', 256),
-      n.numeric('maxArea', 65536),
-      n.numeric('minDepth', 2),
+      n.toggle('enabled', IrisPondNatural.enabled, 'Fill hollows'),
+      n.number('keep', IrisPondNatural.keep),
+      n.number('minArea', IrisPondNatural.minArea),
+      n.number('maxArea', IrisPondNatural.maxArea),
+      n.number('minDepth', IrisPondNatural.minDepth),
       group('Seeded ponds'),
-      s.toggle('enabled', true, 'Cut new ponds'),
-      s.numeric('density', 4),
-      s.pair('radius', [6, 24], min: 1),
-      s.pair('depth', [3, 8], min: 1),
-      s.numeric('maxSlope', .6),
-      s.toggle('alongChannels', true),
-      s.pair('channelSpacing', [96, 256], min: 1),
+      s.toggle('enabled', IrisPondSeeded.enabled, 'Cut new ponds'),
+      s.number('density', IrisPondSeeded.density),
+      s.pair('radius', IrisPondSeeded.radius, min: 1),
+      s.pair('depth', IrisPondSeeded.depth, min: 1),
+      s.number('maxSlope', IrisPondSeeded.maxSlope),
+      s.toggle('alongChannels', IrisPondSeeded.alongChannels),
+      s.pair('channelSpacing', IrisPondSeeded.channelSpacing, min: 1),
       group('Lakes'),
-      lakes.toggle('enabled', true, 'Fill lakes'),
-      lakes.numeric('minArea', 65536),
-      lakes.numeric('maxArea', 4194304),
+      lakes.toggle('enabled', IrisHydrologyLakes.enabled, 'Fill lakes'),
+      lakes.number('minArea', IrisHydrologyLakes.minArea),
+      lakes.number('maxArea', IrisHydrologyLakes.maxArea),
       group('Water level'),
-      p.pair('freeboard', [1, 3], min: 0),
-      p.numeric('dryDrawdown', 6),
-      d.toggle('enabled', false, 'Raise dams'),
-      d.numeric('maxRaise', 4),
+      p.pair('freeboard', IrisHydrologyPonds.freeboard, min: 0),
+      p.number('dryDrawdown', IrisHydrologyPonds.dryDrawdown),
+      d.toggle('enabled', IrisPondDams.enabled, 'Raise dams'),
+      d.number('maxRaise', IrisPondDams.maxRaise),
       group('Shore shape'),
-      shore.numeric('roundness', .5),
-      shore.numeric('shelf', 6),
-      shore.numeric('taper', 14),
-      shore.numeric('maxDepth', 8),
-      waterFluidRow(p, objectOrEmpty(hydro.object)),
+      shore.number('roundness', IrisPondShore.roundness),
+      shore.number('shelf', IrisPondShore.shelf),
+      shore.number('taper', IrisPondShore.taper),
+      shore.number('maxDepth', IrisPondShore.maxDepth),
+      waterFluidRow(
+        p,
+        objectOrEmpty(hydro.object),
+        fallback: IrisHydrologyPonds.fluid,
+      ),
       waterMaterials(p),
       waterPlantsEditor(p),
     ], gap: 7);
@@ -806,26 +843,26 @@ extension _WaterEditor on _Studio {
         g = u.child('grottos', prefix: 'Grotto');
     return stack([
       group('Sea inlets'),
-      inlet.toggle('enabled', true, 'Carve sea inlets'),
-      inlet.numeric('spacing', 160),
-      inlet.pair('length', [64, 256], min: 1),
-      inlet.numeric('maximumBankHeight', 44, title: 'Bank height'),
-      inlet.pair('mouthHalfWidth', [13, 15], decimal: true, min: 2, max: 32),
-      inlet.pair('headHalfWidth', [2.5, 3], decimal: true, min: 1, max: 8),
-      inlet.numeric('taper', 1.4),
-      inlet.numeric('widthVariation', .18),
-      inlet.numeric('meanderWidth', 4),
-      inlet.pair('depth', [2, 5], min: 2, max: 16),
-      inlet.numeric('bankBand', 32),
-      inlet.choice('bankStyle', 'SMOOTH', riverStyles),
+      inlet.toggle('enabled', IrisSeaInlets.enabled, 'Carve sea inlets'),
+      inlet.number('spacing', IrisSeaInlets.spacing),
+      inlet.pair('length', IrisSeaInlets.length, min: 1),
+      inlet.number('maximumBankHeight', IrisSeaInlets.maximumBankHeight, title: 'Bank height'),
+      inlet.pair('mouthHalfWidth', IrisSeaInlets.mouthHalfWidth, decimal: true, min: HydrologySettings.MIN_INLET_MOUTH, max: HydrologySettings.MAX_INLET_MOUTH),
+      inlet.pair('headHalfWidth', IrisSeaInlets.headHalfWidth, decimal: true, min: HydrologySettings.MIN_INLET_HEAD, max: HydrologySettings.MAX_INLET_HEAD),
+      inlet.number('taper', IrisSeaInlets.taper),
+      inlet.number('widthVariation', IrisSeaInlets.widthVariation),
+      inlet.number('meanderWidth', IrisSeaInlets.meanderWidth),
+      inlet.pair('depth', IrisSeaInlets.depth, min: HydrologySettings.MIN_INLET_DEPTH, max: HydrologySettings.MAX_INLET_DEPTH),
+      inlet.number('bankBand', IrisSeaInlets.bankBand),
+      inlet.options('bankStyle', IrisSeaInlets.bankStyle),
       group('Grottos'),
-      g.toggle('enabled', true, 'Carve grottos'),
-      g.numeric('spacing', 176),
-      g.pair('radius', [4, 7], decimal: true, min: 2, max: 16),
-      g.pair('headroom', [5, 10], min: 3, max: 32),
-      g.pair('mouthWidth', [7, 11], min: 3, max: 24),
-      g.pair('length', [64, 240], min: 1, max: 384),
-      g.numeric('roughness', .6),
+      g.toggle('enabled', IrisGrottos.enabled, 'Carve grottos'),
+      g.number('spacing', IrisGrottos.spacing),
+      g.pair('radius', IrisGrottos.radius, decimal: true, min: HydrologySettings.MIN_GROTTO_RADIUS, max: HydrologySettings.MAX_GROTTO_RADIUS),
+      g.pair('headroom', IrisGrottos.headroom, min: HydrologySettings.MIN_GROTTO_HEADROOM, max: HydrologySettings.MAX_GROTTO_HEADROOM),
+      g.pair('mouthWidth', IrisGrottos.mouthWidth, min: HydrologySettings.MIN_GROTTO_MOUTH, max: HydrologySettings.MAX_GROTTO_MOUTH),
+      g.pair('length', IrisGrottos.length, min: HydrologySettings.MIN_GROTTO_LENGTH, max: HydrologySettings.MAX_GROTTO_LENGTH),
+      g.number('roughness', IrisGrottos.roughness),
     ], gap: 7);
   }
 
@@ -839,18 +876,18 @@ extension _WaterEditor on _Studio {
     final cutoff = (floor + 24).clamp(floor, math.max(top, floor));
     return stack([
       group('Cave pools'),
-      if (dimension['carvingEnabled'] == false)
+      if (!flagOr(dimension['carvingEnabled'], IrisDimension.carvingEnabled))
         hint('Turn on carving in the dimension to generate cave pools.'),
-      pool.toggle('enabled', true, 'Fill cave pools'),
-      pool.numeric('density', .15),
-      pool.numeric('streamChance', 0),
-      pool.numeric('inletChance', 0),
-      pool.numeric('minArea', 6),
-      pool.numeric('maxArea', 400),
-      pool.numeric('maxDepth', 4),
-      pool.numeric('radius', 15),
-      pool.pair('freeboard', [0, 1], min: 0, max: 15),
-      waterFluidRow(pool, data),
+      pool.toggle('enabled', IrisCavePools.enabled, 'Fill cave pools'),
+      pool.number('density', IrisCavePools.density),
+      pool.number('streamChance', IrisCavePools.streamChance),
+      pool.number('inletChance', IrisCavePools.inletChance),
+      pool.number('minArea', IrisCavePools.minArea),
+      pool.number('maxArea', IrisCavePools.maxArea),
+      pool.number('maxDepth', IrisCavePools.maxDepth),
+      pool.number('radius', IrisCavePools.radius),
+      pool.pair('freeboard', IrisCavePools.freeboard, min: 0, max: IrisCavePools.maxDepthRange.max - 1),
+      waterFluidRow(pool, data, fallback: IrisCavePools.fluid),
       waterFluidRow(
         pool,
         data,
@@ -864,10 +901,9 @@ extension _WaterEditor on _Studio {
       if (pool.get('deepFluid') != null) ...[
         pool.number(
           'deepFluidMaxY',
-          cutoff,
+          IrisCavePools.deepFluidMaxY,
           min: floor,
           max: math.max(top, floor),
-          decimal: false,
           title: 'Deep fluid Y',
         ),
         tool(
@@ -882,18 +918,20 @@ extension _WaterEditor on _Studio {
       group('Wall springs'),
       _switch(
         label: 'Generate springs',
-        value: spring.get('enabled') == true,
+        value: spring.get('enabled', IrisCaveSprings.enabled) == true,
         onChanged: (v) => spring.update((d) {
           d['enabled'] = v;
           final names = activeFluids(data);
-          if (v && !names.contains('lava') && names.isNotEmpty) {
+          if (v &&
+              !names.contains(IrisCaveSprings.fluid) &&
+              names.isNotEmpty) {
             d.putIfAbsent('fluid', () => names.first);
           }
         }),
       ),
-      spring.numeric('density', .05),
-      waterFluidRow(spring, data, fallback: 'lava'),
-      spring.numeric('minDepthBelowSurface', 16, title: 'Min cover'),
+      spring.number('density', IrisCaveSprings.density),
+      waterFluidRow(spring, data, fallback: IrisCaveSprings.fluid),
+      spring.number('minDepthBelowSurface', IrisCaveSprings.minDepthBelowSurface, title: 'Min cover'),
       bar([action('Cave explorer', () => showView('Cave explorer'))]),
     ], gap: 7);
   }
@@ -951,7 +989,7 @@ extension _WaterEditor on _Studio {
     bool seam,
     void Function() remove,
   ) {
-    final name = '${row["name"] ?? "water"}';
+    final name = '${row["name"] ?? IrisFluidProfile.name}';
     return stack([
       rule(),
       Row(

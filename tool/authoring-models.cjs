@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
+const {picture,readPicture,changed}=require('./pixels.cjs');
 
 async function check(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -85,9 +86,10 @@ async function check(){
     await shot('placements');
     await page.mouse.click(x,y,{button:'right'});
     await page.getByText(/Selection.*candidate/).first().waitFor({state:'hidden'});
-    const src=await page.locator('img[alt="Structure distribution field"]').first().getAttribute('src');
+    const samples=picture(page,'Structure distribution field').first();
+    const wide=await readPicture(samples);
     await page.mouse.wheel(0,-190);
-    await page.waitForFunction(src=>document.querySelector('img[alt="Structure distribution field"]')?.src!==src,src);
+    await changed(samples,wide);
     await button('View in 3D').waitFor();
     await click('Jigsaw connections');
     await click('3D piece');

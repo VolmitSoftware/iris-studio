@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
+# Link a Java runtime and the libraries of Iris into build/engine.<digest>.
+# The digest covers both, so a changed Iris is linked again.
 set -euo pipefail
+export LC_ALL=C
 cd "$(dirname "$0")/.."
+. tool/release.sh
+tool/data.sh
 # The libraries are the same on every platform. IRIS_ENGINE_LIB reuses a set
 # built elsewhere, so only the Java runtime is linked here.
 libraries=${IRIS_ENGINE_LIB:-}
 if [[ -z $libraries ]]; then
-  iris=${IRIS_DIR:-../Iris}
-  version=$(sed -n 's/^minecraftVersion=//p' "$iris/gradle.properties")
-  if ! grep -Fq "static const String studioVersion = '$version';" app/lib/mojang_assets.dart; then
-    echo "Update MojangAssets.studioVersion for Minecraft $version in app/lib/mojang_assets.dart." >&2
-    exit 1
-  fi
-  "$iris/gradlew" -p "$iris" --offline :probe:installDist
+  iris=${IRIS_HOME:-iris}
+  "$iris/gradlew" -p "$iris" :probe:installDist
   libraries=$iris/probe/build/install/probe/lib
 fi
-mkdir -p build
-# Git Bash paths such as /d/a mean nothing to Dart, Python or Java.
-root=$(pwd -W 2>/dev/null || pwd)
-stage=$(mktemp -d "$root/build/engine.XXXXXX")
+same_iris "$libraries"
 linker=${IRIS_JLINK:-$(command -v jlink)}
 if [[ $(uname -s) == Darwin && -z ${IRIS_JLINK:-} ]]; then
   # Homebrew's font manager links to external libraries that are unavailable
@@ -29,15 +26,34 @@ if [[ $(uname -s) == Darwin && -z ${IRIS_JLINK:-} ]]; then
     fi
   done
 fi
-"$linker" --add-modules java.se,jdk.incubator.vector,jdk.management,jdk.unsupported,jdk.attach,jdk.jfr,jdk.crypto.ec,jdk.zipfs --strip-debug --no-header-files --no-man-pages --output "$stage/runtime"
-cp -R "$libraries" "$stage/lib"
-if [[ $(uname -s) == Darwin ]]; then
-  if otool -L "$stage"/runtime/lib/*.dylib | grep -E '/opt/homebrew/|/usr/local/' >/dev/null; then
-    echo "Use IRIS_JLINK with a self-contained Temurin 25 JDK." >&2
-    exit 1
+mkdir -p build
+# Git Bash paths such as /d/a mean nothing to Dart, Python or Java.
+root=$(pwd -W 2>/dev/null || pwd)
+digest=$({
+  echo "$linker"
+  "$linker" --version
+  ls "$libraries"
+  git hash-object --no-filters tool/engine.sh "$libraries"/*
+} | git hash-object --stdin)
+engine=$root/build/engine.${digest:0:12}
+if [[ ! -d $engine ]]; then
+  stage=$(mktemp -d "$root/build/stage.XXXXXX")
+  trap 'rm -rf "$stage"' EXIT
+  "$linker" --add-modules java.se,jdk.incubator.vector,jdk.management,jdk.unsupported,jdk.attach,jdk.jfr,jdk.crypto.ec,jdk.zipfs --strip-debug --no-header-files --no-man-pages --output "$stage/runtime"
+  cp -R "$libraries" "$stage/lib"
+  if [[ $(uname -s) == Darwin ]]; then
+    if otool -L "$stage"/runtime/lib/*.dylib | grep -E '/opt/homebrew/|/usr/local/' >/dev/null; then
+      echo "Use IRIS_JLINK with a self-contained Temurin 25 JDK." >&2
+      exit 1
+    fi
+    # The Iris GPU backend uses EGL/GLX. On macOS use its Java2D renderer.
+    rm -f "$stage"/lib/lwjgl*.jar
   fi
-  # The Iris GPU backend uses EGL/GLX. On macOS use its Java2D renderer.
-  rm -f "$stage"/lib/lwjgl*.jar
+  mv "$stage" "$engine"
 fi
-echo "$stage" > build/engine-path
-[[ -f "$stage/lib/studio-objects.jar" ]] || tool/objects.sh
+tool/objects.sh "$engine"
+last=$(cat build/engine-path 2>/dev/null || true)
+echo "$engine" > build/engine-path
+if [[ $last != "$engine" && $last == "$root/build/engine."* ]]; then
+  rm -rf "$last"
+fi

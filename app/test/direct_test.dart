@@ -1,7 +1,10 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/direct.dart';
+import 'package:iris_studio/iris_data.dart';
+import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/revisions.dart';
 import 'package:test/test.dart';
@@ -45,6 +48,7 @@ void main() {
     String? pack,
     String? identity,
     int status = 200,
+    Object? version = irisVersion,
   }) => (uri, {body, bearer}) async {
     if (uri.path == '/iris/v1/pair') {
       expect(uri.origin, address);
@@ -57,6 +61,7 @@ void main() {
           'expiresAt': expiry,
           'pack': pack ?? 'demo',
           'fingerprint': identity ?? fingerprint,
+          'version': ?version,
         }),
       );
     }
@@ -273,6 +278,226 @@ void main() {
       throwsFormatException,
     );
   });
+  group('the Iris version of the server', () {
+    /// A server that would take every change, so that only Studio can refuse.
+    Future<(DirectSession, List<String>)> connect(Object? version) async {
+      final List<String> asked = <String>[];
+      final DirectSession session = await code(<String, dynamic>{
+        'scopes': <String>['read', 'apply', 'pregen'],
+      }).exchange((Uri uri, {String? body, String? bearer}) async {
+        asked.add(uri.path);
+        final (int status, String text) = await request(version: version)(
+          uri.path.endsWith('/pair') ? uri : uri.resolve('/iris/v1/project'),
+          body: uri.path.endsWith('/pair') ? body : null,
+          bearer: bearer,
+        );
+        return switch (uri.path) {
+          '/iris/v1/pair' => (
+            status,
+            jsonEncode(<String, dynamic>{...jsonDecode(text) as Json, 'apply': true, 'pregen': true}),
+          ),
+          '/iris/v1/project' => (status, text),
+          '/iris/v1/pregen' || '/iris/v1/status' => (
+            200,
+            '{"pack":"demo","version":"1","active":false,"studio":false,"busy":false}',
+          ),
+          _ => (409, '{}'),
+        };
+      });
+      return (session, asked..clear());
+    }
+
+    test('that equals Studio allows Apply', () async {
+      final (DirectSession session, List<String> asked) = await connect(irisVersion);
+      expect(session.version, irisVersion);
+      expect(session.canApply, isTrue);
+      expect(session.access, 'Apply and pregeneration control');
+      final ServerCopy copy = await session.fetch();
+      await expectLater(
+        session.apply(copy, copy.source.write(dimension, <String, dynamic>{'name': 'New'}), RevisionJournal()),
+        throwsFormatException,
+      );
+      expect(asked, <String>['/iris/v1/project', '/iris/v1/apply']);
+    });
+
+    for (final (String name, Object? version, String? kept) in <(String, Object?, String?)>[
+      ('that differs', '0.0.1', '0.0.1'),
+      ('that only starts the same', '$irisVersion-SNAPSHOT', '$irisVersion-SNAPSHOT'),
+      ('that is missing', null, null),
+      ('that is no text', 440, null),
+      ('that is no version', '<b>$irisVersion</b>', null),
+    ]) {
+      test('$name leaves everything but Apply', () async {
+        final (DirectSession session, List<String> asked) = await connect(version);
+        expect(session.version, kept);
+        expect(session.canApply, isFalse);
+        expect(session.access, 'Pregeneration control');
+        final ServerCopy copy = await session.fetch();
+        await session.status();
+        await session.control('job-1', PregenAction.pause);
+        asked.clear();
+        await expectLater(
+          session.apply(copy, copy.source.write(dimension, <String, dynamic>{'name': 'New'}), RevisionJournal()),
+          throwsFormatException,
+        );
+        expect(asked, isEmpty);
+      });
+    }
+  });
+
+  group('the catalog of the server', () {
+    Json answer([Json changes = const <String, dynamic>{}]) => <String, dynamic>{
+      'version': '0.0.1',
+      'minecraft': '26.4',
+      'digest': 'abc',
+      'registries': <String, dynamic>{
+        'block': <String, dynamic>{
+          'craft:pillar': <String, dynamic>{
+            'axis': <String>['x', 'y'],
+          },
+        },
+        'item': <String>['craft:ruby'],
+      },
+      'providers': <String, dynamic>{
+        'special-entity': <String>['mobs:king'],
+        'terrain-transform': <String, dynamic>{
+          'test:ridge': <String>['1'],
+        },
+      },
+      'incompleteBlocks': <String>[],
+      ...changes,
+    };
+
+    Future<LiveCatalog> read(int status, String text) async {
+      final DirectSession session = await code().exchange((Uri uri, {String? body, String? bearer}) async {
+        if (uri.path != '/iris/v1/catalog') return request(version: '0.0.1')(uri, body: body, bearer: bearer);
+        expect(uri.toString(), '$address/iris/v1/catalog');
+        expect(body, isNull);
+        expect(bearer, token);
+        return (status, text);
+      });
+      return session.catalog();
+    }
+
+    test('is read with a link that cannot write', () async {
+      final LiveCatalog catalog = await read(200, jsonEncode(answer()));
+      expect(catalog.registries.has('item', 'craft:ruby'), isTrue);
+      expect(catalog.registries.states('craft:pillar'), <String, List<String>>{
+        'axis': <String>['x', 'y'],
+      });
+      expect(catalog.specialEntities, <String>['mobs:king']);
+    });
+
+    for (final (String name, int status, String text) in <(String, int, String)>[
+      ('refuses', 401, '{}'),
+      ('cannot read its registries', 503, '{}'),
+      ('sends no JSON', 200, 'Service unavailable'),
+      ('sends a list', 200, '[]'),
+      ('leaves the registries out', 200, '{"version":"1"}'),
+      ('names items by number', 200, jsonEncode(answer(<String, dynamic>{
+        'registries': <String, dynamic>{'item': <int>[1, 2]},
+      }))),
+      ('sends a registry as text', 200, jsonEncode(answer(<String, dynamic>{
+        'registries': <String, dynamic>{'item': 'craft:ruby'},
+      }))),
+      ('sends a block without its properties', 200, jsonEncode(answer(<String, dynamic>{
+        'registries': <String, dynamic>{
+          'block': <String, dynamic>{'craft:pillar': <String>['axis']},
+        },
+      }))),
+      ('names providers by number', 200, jsonEncode(answer(<String, dynamic>{
+        'providers': <String, dynamic>{
+          'special-entity': <int>[1],
+          'terrain-transform': <String, dynamic>{},
+        },
+      }))),
+      ('does not say which blocks are missing', 200, jsonEncode(answer()..remove('incompleteBlocks'))),
+      ('names plugins by number', 200, jsonEncode(answer(<String, dynamic>{
+        'incompleteBlocks': <int>[1],
+      }))),
+    ]) {
+      test('fails cleanly when the server $name', () async {
+        await expectLater(read(status, text), throwsFormatException);
+      });
+    }
+
+    test('may be as large as a server with hundreds of mods needs', () {
+      // Vanilla has 8,030 ids in 344,844 bytes.
+      final int limit = directResponseLimit(Uri.parse('$address/iris/v1/catalog'));
+      expect(limit, greaterThan(344844 * 60));
+      expect(limit, lessThan(directResponseLimit(Uri.parse('$address/iris/v1/project'))));
+    });
+  });
+
+  test('no request or error text carries the code or the bearer', () async {
+    final List<String> addresses = <String>[], problems = <String>[];
+    int status = 200;
+    String? text;
+    final StudioCode grant = code(<String, dynamic>{
+      'scopes': <String>['read', 'apply', 'pregen'],
+    });
+    Future<(int, String)> server(Uri uri, {String? body, String? bearer}) async {
+      addresses.add('$uri');
+      if (!uri.path.endsWith('/pair')) {
+        if (text == null) throw StateError('$uri $body $bearer');
+        return (status, text);
+      }
+      return (
+        200,
+        jsonEncode(<String, dynamic>{
+          'token': token,
+          'expiresAt': expiry,
+          'pack': 'demo',
+          'fingerprint': fingerprint,
+          'version': irisVersion,
+          'apply': true,
+          'pregen': true,
+        }),
+      );
+    }
+
+    Future<void> problem(Future<Object?> Function() work) async {
+      try {
+        await work();
+        fail('Expected a failure');
+      } on FormatException catch (error) {
+        problems.add('$error ${error.message} ${error.source}');
+      }
+    }
+
+    final DirectSession session = await grant.exchange(server);
+    final ServerCopy copy = ServerCopy(base, sha256.convert(bytes).toString());
+    for (final (int, String?) answer in <(int, String?)>[
+      (0, null),
+      (401, '{"error":"$token"}'),
+      (503, token),
+      (200, token),
+      (200, '{"token":"$token"}'),
+    ]) {
+      (status, text) = answer;
+      await problem(session.catalog);
+      await problem(session.fetch);
+      await problem(session.status);
+      await problem(() => session.control('job-1', PregenAction.pause));
+      await problem(
+        () => session.apply(copy, base.write(dimension, <String, dynamic>{'name': 'New'}), RevisionJournal()),
+      );
+      await problem(() => grant.exchange((Uri uri, {String? body, String? bearer}) async {
+        addresses.add('$uri');
+        return text == null ? throw StateError('$body') : (status, text);
+      }));
+    }
+    expect(addresses.toSet(), <String>{
+      for (final String route in <String>['pair', 'catalog', 'project', 'status', 'pregen', 'apply'])
+        '$address/iris/v1/$route',
+    });
+    for (final String text in <String>[...addresses, ...problems]) {
+      for (final String private in <String>[raw, token, tokenId]) {
+        expect(text, isNot(contains(private)));
+      }
+    }
+  });
+
   test('reports aggregate pregen progress and server validation', () {
     final status = ServerStatus.from({
       'version': '4',

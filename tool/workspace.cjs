@@ -32,8 +32,9 @@ async function main(){
     await click('Open ZIP');
     await (await picker).setFiles(resolve('build/browser.zip'));
     await button('Search everywhere').waitFor();
-    await type('oak');
+    await type('oak_log');
     await search.press('ArrowDown');
+    await search.press('ArrowUp');
     await shot('find');
     await search.press('Enter');
     assert.equal(await field('Find a setting').inputValue(),'block');
@@ -41,7 +42,7 @@ async function main(){
     await go('oak_stairs');
     await go('generators/terrain.json');
     await click('Design');
-    await go('structures/landmark.json');
+    await go('generators/highplains.json');
     await click('Switch to generators/terrain.json');
     await button('Create heightmap').waitFor();
     await click('Switch to biomes/dune.json');
@@ -57,7 +58,7 @@ async function main(){
     await page.keyboard.press('Escape');
     await page.setViewportSize({width:390,height:844});
     await click('Open editors');
-    await click('structures/landmark.json');
+    await page.getByRole('option',{name:'generators/highplains.json',exact:true}).click();
     await shot('phone');
     await go('Cave explorer');
     await button('Cave templates').waitFor();

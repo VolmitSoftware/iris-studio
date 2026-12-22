@@ -1,6 +1,9 @@
 part of 'studio.dart';
 
 extension _DraftRecovery on _Studio {
+  Future<bool> saveArchive(String name, Pack source) async =>
+      host.save(name, await host.writeArchive(source.archive));
+
   void returnToProjects() {
     if (history == null || busy) return;
     if (!dirty) {
@@ -74,9 +77,9 @@ extension _DraftRecovery on _Studio {
                   ? null
                   : () => run(() async {
                       final active = dialog;
-                      final saved = await host.save(
+                      final bool saved = await saveArchive(
                         '${snapshot.key}-recovery.zip',
-                        snapshot.zip(),
+                        snapshot,
                       );
                       if (mounted && dialog == active && saved) {
                         setState(() => copied = true);

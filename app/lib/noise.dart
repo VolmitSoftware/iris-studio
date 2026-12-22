@@ -1,38 +1,128 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-import 'package:image/image.dart' as im;
-
 import 'atlas.dart';
 import 'expression.dart';
 import 'host.dart';
 import 'image_map.dart';
+import 'iris_data.dart';
+import 'iris_options.dart';
+import 'iris_values.dart';
 import 'pack.dart';
+import 'pixels.dart';
 import 'schema.dart';
+import 'turn.dart';
+import 'water_config.dart' show flagOr;
 
 part 'noise_seed.dart';
 
 /// These tiles come from real Iris samples at a fixed seed. The draft uses
 /// offsets into them for a responsive sketch between native renders.
 class NoiseAtlas {
-  final Archive archive;
-  NoiseAtlas(Uint8List? bytes)
-    : archive = bytes == null ? Archive() : ZipDecoder().decodeBytes(bytes);
-  List<String> get names => [for (final f in archive) f.name];
-  final _icons = <String, Uint8List>{};
-  Uint8List icon(String name) => _icons.putIfAbsent(name, () {
-    final tile = archive.findFile(name)!.content;
-    final size = math.sqrt(tile.length).round();
-    return NoiseGrid(
-      Float32List.fromList([for (final v in tile) v / 255]),
-      size,
-    ).image();
-  });
+  final Map<String, Uint8List> _tiles = <String, Uint8List>{};
+  final Map<String, Pixels> _icons = <String, Pixels>{};
+  final Set<String> _requested = <String>{}, _flat = <String>{};
+
+  NoiseAtlas([Map<String, Uint8List> tiles = const <String, Uint8List>{}]) {
+    names = tiles.keys.toList();
+    _tiles.addAll(tiles);
+  }
+
+  /// Every style of this Iris version, also those whose tile is not here.
+  List<String> get names => _names;
+  List<String> _names = const <String>[];
+  Set<String> _known = const <String>{};
+  set names(List<String> value) {
+    _names = value;
+    _known = value.toSet();
+  }
+
+  bool knows(String style) => _known.contains(style);
+
+  Map<String, Uint8List> get tiles => _tiles;
+
+  /// Called for a known style that is used before its tile arrives.
+  void Function(String style)? request;
+
+  /// Goes up when a preview drawn with a flat field can be drawn again.
+  int get revision => _revision;
+  int _revision = 0;
+
+  void add(Map<String, Uint8List> tiles) {
+    _tiles.addAll(tiles);
+    _requested.removeAll(tiles.keys);
+    final int waiting = _flat.length;
+    _flat.removeWhere(_tiles.containsKey);
+    if (_flat.length < waiting) _revision++;
+  }
+
+  /// [style] is drawn flat, without another request, until a view loads its tile.
+  void failed(String style) {
+    _requested.add(style);
+    _flat.add(style);
+  }
+
+  Uint8List? _tile(String style) {
+    final Uint8List? tile = _tiles[style];
+    if (tile != null) return tile;
+    if (!_known.contains(style)) throw FormatException('No offline sample for $style.');
+    if (request case final void Function(String style) ask when _requested.add(style)) ask(style);
+    return null;
+  }
+
+  static final Expando<(Set<String>, Set<String>)> _named = Expando<(Set<String>, Set<String>)>();
+
+  /// Styles named in [pack] and [override], and the two that sketches use without a name.
+  Set<String> stylesIn(Pack pack, [Json? override]) => <String>{
+    IrisGeneratorStyle.style,
+    '${IrisNoiseGenerator.style['style']}',
+    for (final MapEntry<String, Uint8List> file in pack.files.entries)
+      if (file.key.endsWith('.json')) ..._stylesIn(file.value),
+    if (override != null) ..._stylesIn(encodeDocument(override)),
+  };
+
+  /// A pack keeps the bytes of files that an edit leaves alone.
+  Set<String> _stylesIn(Uint8List text) {
+    final (Set<String>, Set<String>)? cached = _named[text];
+    if (cached != null && identical(cached.$1, _known)) return cached.$2;
+    final Set<String> found = <String>{};
+    for (int i = 0; i < text.length - 1; i++) {
+      if (text[i] != 0x22 || text[i + 1] < 0x41 || text[i + 1] > 0x5a) continue;
+      final int start = i + 1;
+      i = start;
+      while (i < text.length &&
+          (text[i] >= 0x41 && text[i] <= 0x5a || text[i] >= 0x30 && text[i] <= 0x39 || text[i] == 0x5f)) {
+        i++;
+      }
+      if (i == text.length || text[i] != 0x22) continue;
+      final String name = String.fromCharCodes(text, start, i);
+      if (_known.contains(name)) found.add(name);
+    }
+    _named[text] = (_known, found);
+    return found;
+  }
+
+  Pixels icon(String name) {
+    final Uint8List? tile = _tile(name);
+    if (tile == null) return _blank;
+    return _icons.putIfAbsent(name, () {
+      final int size = math.sqrt(tile.length).round();
+      return NoiseGrid(
+        Float32List.fromList(<double>[for (final int v in tile) v / 255]),
+        size,
+      ).image();
+    });
+  }
+
+  static final Pixels _blank =
+      NoiseGrid(Float32List(160 * 160)..fillRange(0, 160 * 160, .5), 160).image();
+
   Sample source(String style, int salt) {
-    final file = archive.findFile(style);
-    if (file == null) throw FormatException('No offline sample for $style.');
-    final tile = file.content;
+    final Uint8List? tile = _tile(style);
+    if (tile == null) {
+      _flat.add(style);
+      return (double x, double z) => x.isFinite && z.isFinite ? .5 : double.nan;
+    }
     final n = math.sqrt(tile.length).round();
     final ox = n / 2 + (salt * 17).remainder(n ~/ 3),
         oz = n / 2 + (salt * 23).remainder(n ~/ 3);
@@ -234,8 +324,8 @@ class NoiseGraph {
     if (layer is! Map) return '$layer';
     final source = layer['style'];
     return source is Map
-        ? '${source["expression"] ?? source["imageMap"] ?? source["style"] ?? "FLAT"}'
-        : '${source ?? "IRIS"}';
+        ? '${source["expression"] ?? source["imageMap"] ?? source["style"] ?? IrisGeneratorStyle.style}'
+        : '${source ?? IrisNoiseGenerator.style['style']}';
   }
 }
 
@@ -292,17 +382,21 @@ class NoiseSketch {
     throw FormatException('Unresolved noise source $value.');
   }
 
-  double number(Json obj, String name, [double fallback = 0]) {
+  double number(Json obj, String name, double fallback) {
     final value = obj[name];
     return value is num && value.isFinite ? value.toDouble() : fallback;
   }
 
-  double _zoom(Json item) => math.max(.00001, number(item, 'zoom', 1));
+  double _zoom(Json item, double fallback) =>
+      math.max(IrisGeneratorStyle.MIN_SCALE, number(item, 'zoom', fallback));
   Sample _formula(Json doc) {
     final vars = <String, Sample>{};
     for (final item in doc['variables'] is List ? doc['variables'] : const []) {
       final v = _object(item);
       if (v['name'] is! String) continue;
+      if (Formula.names.contains(v['name']) || vars.containsKey(v['name'])) {
+        throw FormatException('Rename the variable ${v['name']}. Iris already has one.');
+      }
       if (v.containsKey('styleValue') ||
           v.containsKey('engineValue') ||
           v.containsKey('engineStreamValue')) {
@@ -310,7 +404,7 @@ class NoiseSketch {
           'Sample this expression with Iris to include its streams.',
         );
       }
-      final value = number(v, 'staticValue', -1);
+      final value = number(v, 'staticValue', IrisExpressionLoad.staticValue);
       vars[v['name']] = (_, _) => value;
     }
     return Formula('${doc["expression"] ?? ""}', vars).parse();
@@ -344,16 +438,17 @@ class NoiseSketch {
       base = image.sample;
       other = _NoiseSeed.secondAxis(base, roll);
     } else {
-      final name = '${style["style"] ?? "FLAT"}';
+      final name = '${style["style"] ?? IrisGeneratorStyle.style}';
       base = atlas.source(name, tile);
       other = atlas.source(name, tile + 71);
     }
-    final zoom = _zoom(style), power = number(style, 'exponent', 1);
+    final zoom = _zoom(style, IrisGeneratorStyle.zoom),
+        power = number(style, 'exponent', IrisGeneratorStyle.exponent);
     final warp = style['fracture'] == null ? null : _object(style['fracture'], 'snippet/style');
     final sample = warp == null ? null : _source(warp, roll + BigInt.from(2934), depth + 1);
-    final multiplier = warp == null ? 0 : number(warp, 'multiplier', 1);
-    final frequency = number(style, 'cellularFrequency') * .01;
-    final cellScale = frequency / math.max(.00001, number(style, 'cellularZoom', 1));
+    final multiplier = warp == null ? 0 : number(warp, 'multiplier', IrisGeneratorStyle.multiplier);
+    final frequency = number(style, 'cellularFrequency', IrisGeneratorStyle.cellularFrequency) * .01;
+    final cellScale = frequency / math.max(.00001, number(style, 'cellularZoom', IrisGeneratorStyle.cellularZoom));
     final cells = frequency > 0 ? _NoiseCells(tile) : null;
     double lastX = double.nan, lastZ = double.nan, dx = 0, dz = 0;
     return (x, z, second) {
@@ -382,31 +477,32 @@ class NoiseSketch {
     if (depth > 18) {
       throw const FormatException('Sample deeply nested layers with Iris.');
     }
-    final oy = number(layer, 'offsetY');
-    if (layer['enabled'] == false) return (_, _, _) => oy;
-    final layerSeed = BigInt.from(number(layer, 'seed').round());
-    final style = layer['style'] == null
-        ? <String, dynamic>{'style': 'IRIS'}
-        : _object(layer['style'], 'snippet/style');
+    final oy = number(layer, 'offsetY', IrisNoiseGenerator.offsetY);
+    if (!flagOr(layer['enabled'], IrisNoiseGenerator.enabled)) return (_, _, _) => oy;
+    final layerSeed = BigInt.from(number(layer, 'seed', IrisNoiseGenerator.seed.toDouble()).round());
+    final style = _object(layer['style'] ?? IrisNoiseGenerator.style, 'snippet/style');
     final source = _source(style, salt + BigInt.from(33955677) - layerSeed, depth);
-    final frequency = _zoom(layer);
-    final ox = number(layer, 'offsetX'), oz = number(layer, 'offsetZ');
-    final octaves = number(layer, 'octaves', 1).round().clamp(1, 16);
-    final opacity = number(layer, 'opacity', 1),
-        exponent = number(layer, 'exponent', 1);
+    final frequency = _zoom(layer, IrisNoiseGenerator.zoom);
+    final ox = number(layer, 'offsetX', IrisNoiseGenerator.offsetX),
+        oz = number(layer, 'offsetZ', IrisNoiseGenerator.offsetZ);
+    final octaves = number(layer, 'octaves', IrisNoiseGenerator.octaves.toDouble())
+        .clamp(IrisNoiseGenerator.octavesRange.min, IrisNoiseGenerator.octavesRange.max)
+        .round();
+    final opacity = number(layer, 'opacity', IrisNoiseGenerator.opacity),
+        exponent = number(layer, 'exponent', IrisNoiseGenerator.exponent);
     final warps = <(_AxisSample, double)>[];
     if (layer['fracture'] case final List children) {
       for (final (i, raw) in children.indexed) {
         final child = _object(raw);
-        if (child['enabled'] == false) continue;
+        if (!flagOr(child['enabled'], IrisNoiseGenerator.enabled)) continue;
         warps.add((_layer(child, salt + layerSeed + BigInt.from(33 + 819 * i), depth + 1),
-          number(child, 'opacity', 1) / 2));
+          number(child, 'opacity', IrisNoiseGenerator.opacity) / 2));
       }
     }
-    final negative = layer['negative'] == true,
-        bezier = layer['bezier'] == true,
-        parametric = layer['parametric'] == true,
-        sin = layer['sinCentered'] == true;
+    final negative = flagOr(layer['negative'], IrisNoiseGenerator.negative),
+        bezier = flagOr(layer['bezier'], IrisNoiseGenerator.bezier),
+        parametric = flagOr(layer['parametric'], IrisNoiseGenerator.parametric),
+        sin = flagOr(layer['sinCentered'], IrisNoiseGenerator.sinCentered);
     // Both axes have the same child offsets. Reuse the displacement for
     // the second read to keep nested fractures linear in the tree size.
     double lastX = double.nan, lastZ = double.nan, dx = 0, dz = 0;
@@ -440,11 +536,12 @@ class NoiseSketch {
   }
 
   Sample _generator(Json doc, List<int>? solo) {
-    final generatorSeed = number(doc, 'seed', 1).round();
-    final low = number(doc, 'cliffHeightMin'), high = number(doc, 'cliffHeightMax');
-    final zoom = _zoom(doc),
-        ox = number(doc, 'offsetX'),
-        oz = number(doc, 'offsetZ');
+    final generatorSeed = number(doc, 'seed', IrisGenerator.seed.toDouble()).round();
+    final low = number(doc, 'cliffHeightMin', IrisGenerator.cliffHeightMin),
+        high = number(doc, 'cliffHeightMax', IrisGenerator.cliffHeightMax);
+    final zoom = _zoom(doc, IrisGenerator.zoom),
+        ox = number(doc, 'offsetX', IrisGenerator.offsetX),
+        oz = number(doc, 'offsetZ', IrisGenerator.offsetZ);
     final hc = (low * 10 + 10 + high * generatorSeed + ox + oz).truncate();
     final s = _NoiseSeed.world(seed) + BigInt.from(generatorSeed + hc);
     if (solo != null && solo.isNotEmpty) {
@@ -452,7 +549,9 @@ class NoiseSketch {
       var salt = s;
       for (var i = 1; i < solo.length; i++) {
         final parent = _object(graph.at(solo.sublist(0, i)));
-        salt += BigInt.from(number(parent, 'seed').round() + 33 + 819 * solo[i]);
+        salt += BigInt.from(
+          number(parent, 'seed', IrisNoiseGenerator.seed.toDouble()).round() + 33 + 819 * solo[i],
+        );
       }
       final selected = _layer(_object(graph.at(solo)), salt, 0);
       return (x, z) => selected((x + ox) / zoom, (z + oz) / zoom, false);
@@ -463,18 +562,19 @@ class NoiseSketch {
       for (final item in doc['composite']) {
         final layer = _object(item);
         parts.add(_layer(layer, s, 0));
-        weight += number(layer, 'opacity', 1);
+        weight += number(layer, 'opacity', IrisNoiseGenerator.opacity);
       }
     }
-    final mult = doc['multiplicitive'] == true;
-    final power = number(doc, 'exponent', 1), gain = number(doc, 'opacity', 1);
+    final mult = flagOr(doc['multiplicitive'], IrisGenerator.multiplicitive);
+    final power = number(doc, 'exponent', IrisGenerator.exponent),
+        gain = number(doc, 'opacity', IrisGenerator.opacity);
     final cliff = high <= 0 || low == high ? null :
-        _layer(_object(doc['cliffHeightGenerator'] ?? <String,dynamic>{}), s + BigInt.from(259739 + hc), 0);
+        _layer(_object(doc['cliffHeightGenerator'] ?? IrisGenerator.cliffHeightGenerator), s + BigInt.from(259739 + hc), 0);
     if (parts.isEmpty || !mult && weight == 0) return (_, _) => 0;
-    final factor = number(doc, 'cellFractureHeight');
-    final scale = math.max(.00001, number(doc, 'cellFractureZoom', 1));
-    final shuffle = number(doc, 'cellFractureShuffle', 12);
-    final size = number(doc, 'cellPercentSize', .75);
+    final factor = number(doc, 'cellFractureHeight', IrisGenerator.cellFractureHeight);
+    final scale = math.max(.00001, number(doc, 'cellFractureZoom', IrisGenerator.cellFractureZoom));
+    final shuffle = number(doc, 'cellFractureShuffle', IrisGenerator.cellFractureShuffle);
+    final size = number(doc, 'cellPercentSize', IrisGenerator.cellPercentSize);
     final cells = factor != 0 ? _NoiseCells(generatorSeed + 46222) : null;
     final warpX = cells != null && shuffle != 0 ? atlas.source('IRIS',generatorSeed + 313) : null;
     final warpZ = cells != null && shuffle != 0 ? atlas.source('IRIS',generatorSeed + 384) : null;
@@ -506,7 +606,7 @@ class NoiseSketch {
       }
       return total;
     }
-    final detail = number(doc, 'surfaceDetail', 1);
+    final detail = number(doc, 'surfaceDetail', IrisGenerator.surfaceDetail);
     if (detail == 1) return height;
     // Iris interpolates the four surrounding six-block lattice heights.
     final cache = <(int,int),double>{};
@@ -564,7 +664,7 @@ class NoiseSketch {
     final clock = Stopwatch()..start();
     for (int j = 0; j < n; j++) {
       if (clock.elapsedMilliseconds >= 6) {
-        await Future<void>.delayed(Duration.zero);
+        await nextTurn();
         if (!active()) return null;
         clock.reset();
       }
@@ -576,27 +676,24 @@ class NoiseSketch {
 
 /// Reuses the stops and invalid-sample colour from Iris NoisePalette.
 enum NoiseColours {
-  terrain('Terrain', [0x071a2f, 0x155e75, 0x2a9d8f, 0xe9c46a, 0xf4f1de]),
-  signed('Signed', [0x173b66, 0x4f86c6, 0xe7edf3, 0xe89555, 0x9d3b35]),
-  grayscale('Grayscale', [0x050505, 0xffffff]);
+  terrain(NoisePalettes.terrain),
+  signed(NoisePalettes.signed),
+  grayscale(NoisePalettes.grayscale);
 
-  final String title;
-  final List<int> stops;
-  const NoiseColours(this.title, this.stops);
-  int color(double value) {
-    if (!value.isFinite) return 0xff2daa;
-    return lookup[slot(value)];
-  }
+  final NoisePalette palette;
+  const NoiseColours(this.palette);
+  int color(double value) => value.isFinite ? lookup[slot(value)] : palette.invalid;
 
   int slot(double value) {
-    final t = (this == signed ? (value + 1) / 2 : value).clamp(0, 1);
-    return (t * 255).round();
+    final double t = (value - palette.minimum) / (palette.maximum - palette.minimum);
+    return (t.clamp(0, 1) * 255).round();
   }
 
   static final _tables = <NoiseColours, List<int>>{};
   List<int> get lookup => _tables.putIfAbsent(
     this,
     () => List.generate(256, (index) {
+      final List<int> stops = palette.stops;
       final t = index * (stops.length - 1) / 255;
       final lo = t.floor(), hi = t.ceil();
       int channel(int offset) {
@@ -623,35 +720,40 @@ class NoiseStats {
         box.x0 >= box.x1 || box.z0 >= box.z1) {
       throw const FormatException('Invalid noise selection.');
     }
-    for (var z = box.z0; z < box.z1; z++) {
-      for (var i = z * grid.size + box.x0; i < z * grid.size + box.x1; i++) {
-        final v = grid.data[i];
+    final Float32List data = grid.data;
+    double low = min, high = max, sum = 0;
+    for (int z = box.z0; z < box.z1; z++) {
+      for (int i = z * grid.size + box.x0; i < z * grid.size + box.x1; i++) {
+        final double v = data[i];
         if (!v.isFinite) {
           invalid++;
           continue;
         }
-        _sum += v;
+        sum += v;
         if (v < 0 || v > 1) clipped++;
-        if (v < min) min = v;
-        if (v > max) max = v;
-        histogram[(v.clamp(0, 1) * 63).round()]++;
+        if (v < low) low = v;
+        if (v > high) high = v;
+        histogram[v <= 0 ? 0 : v >= 1 ? 63 : (v * 63).round()]++;
       }
     }
+    min = low;
+    max = high;
+    _sum = sum;
   }
 
-  Uint8List distribution(NoiseColours palette) {
+  Pixels distribution(NoiseColours palette) {
     final peak = math.max(1, histogram.reduce(math.max));
-    final canvas = im.Image(width: 512, height: 46, numChannels: 4);
+    final canvas = Pixels(512, 46);
     for (int x = 0; x < 512; x++) {
       final c = palette.color(x / 511);
       final height = (histogram[x ~/ 8] / peak * 33).round();
       for (int y = 0; y < 46; y++) {
         if (y >= 38 || y >= 35 - height && y < 35 && x % 8 < 7) {
-          canvas.setPixelRgba(x, y, c >> 16, (c >> 8) & 255, c & 255, 255);
+          canvas.rgba[y * 512 + x] = Pixels.opaque(c);
         }
       }
     }
-    return im.encodePng(canvas, level: 1);
+    return canvas;
   }
 
 }
@@ -665,7 +767,7 @@ class NoiseGrid {
   double get min => stats.min;
   double get max => stats.max;
   List<int> get histogram => stats.histogram;
-  Uint8List distribution(NoiseColours palette) => stats.distribution(palette);
+  Pixels distribution(NoiseColours palette) => stats.distribution(palette);
   NoiseGrid(this.data, this.size) {
     if (data.length != size * size || size < 1) {
       throw const FormatException('Incomplete grid');
@@ -675,54 +777,44 @@ class NoiseGrid {
       data[y.clamp(0, size - 1) * size + x.clamp(0, size - 1)];
   NoiseGrid fitted() {
     if (min >= max) return this;
-    return NoiseGrid(
-      Float32List.fromList([for (final v in data) (v - min) / (max - min)]),
-      size,
-    );
+    final double low = min, range = max - min;
+    final Float32List out = Float32List(data.length);
+    for (int i = 0; i < out.length; i++) {
+      out[i] = (data[i] - low) / range;
+    }
+    return NoiseGrid(out, size);
   }
 
-  Uint8List image({
+  Pixels image({
     NoiseColours colours = NoiseColours.terrain,
     bool relief = false,
     int turn = 0,
     double elevation = 1,
   }) {
     if (relief) return _terrain(colours, turn, elevation);
-    // The map uses exactly 256 stops. Encode those indices directly, except
-    // when invalid samples need the additional magenta diagnostic colour.
-    if (size >= 96 && invalid == 0) {
-      final canvas = im.Image(width: size, height: size, withPalette: true);
-      final lookup = colours.lookup;
-      for (int i = 0; i < lookup.length; i++) {
-        final c = lookup[i];
-        canvas.palette!.setRgb(i, c >> 16, (c >> 8) & 255, c & 255);
-      }
-      final pixels = Uint8List.view(canvas.buffer);
-      for (int i = 0; i < data.length; i++) {
-        pixels[i] = colours.slot(data[i]);
-      }
-      return im.encodePng(canvas, level: 1);
+    final canvas = Pixels(size, size);
+    final Uint32List table = Uint32List.fromList(
+        <int>[for (final int rgb in colours.lookup) Pixels.opaque(rgb)]);
+    final int invalid = Pixels.opaque(colours.color(double.nan));
+    final bool signed = colours == NoiseColours.signed;
+    final Uint32List rgba = canvas.rgba;
+    for (int i = 0; i < rgba.length; i++) {
+      final double v = data[i], t = signed ? (v + 1) / 2 : v;
+      rgba[i] = !v.isFinite ? invalid : table[t <= 0 ? 0 : t >= 1 ? 255 : (t * 255).round()];
     }
-    final canvas = im.Image(width: size, height: size);
-    for (int j = 0; j < size; j++) {
-      for (int i = 0; i < size; i++) {
-        final c = colours.color(data[j * size + i]);
-        canvas.setPixelRgb(i, j, c >> 16, (c >> 8) & 255, c & 255);
-      }
-    }
-    return im.encodePng(canvas, level: 1);
+    return canvas;
   }
 
   // Trace each vertical screen column from the nearest edge to the back
   // of the field. A descending horizon hides slopes behind nearer ridges.
   // Lighting comes from the rotated height gradients, independent of zoom.
-  Uint8List _terrain(NoiseColours colours, int turn, double elevation) {
+  Pixels _terrain(NoiseColours colours, int turn, double elevation) {
     final n=size.clamp(176,512), width=4*n;
     final span=n*.34*elevation.clamp(.01,1.08);
     final base=(span+n*.065).ceil();
     final height=base+2*n+(n*.04).ceil();
-    final image=im.Image(width:width,height:height,numChannels:4);
-    final rgba=Uint32List.view(image.buffer);
+    final image=Pixels(width,height);
+    final rgba=image.rgba;
     final gain=colours==NoiseColours.signed ? .5 : 1.0;
     final cells=Float32List(size*size);
     final pixels=Uint32List(size*size);
@@ -789,6 +881,6 @@ class NoiseGrid {
         horizon=y;
       }
     }
-    return im.encodePng(image,level:1);
+    return image;
   }
 }

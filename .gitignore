@@ -16,3 +16,9 @@ firebase-debug*.log
 
 # Minecraft media fetched from Mojang at build or run time
 .cache/
+
+# Written by tool/data.sh from the data that Iris builds
+app/lib/iris_release.dart
+app/lib/iris_options.dart
+app/lib/iris_values.dart
+app/lib/assets/iris/

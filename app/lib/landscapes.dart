@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'iris_data.dart';
+import 'iris_options.dart';
+import 'iris_values.dart';
 import 'pack.dart';
 
 /// Offline selection of IrisDimensions habitats. Only the files reached from
@@ -12,7 +15,7 @@ class LandscapeCatalog {
   final _editions = <String, Json>{};
   final regions = <String, Habitat>{};
   final landmarks = <String, Landmark>{};
-  LandscapeCatalog(Uint8List archive) : _files = Pack.readArchive(archive) {
+  LandscapeCatalog(this._files) {
     for (final source in ['overworld', 'underworld']) {
       final manifest = _editions[source] = _read('$source/catalog.json');
       for (final entry in (manifest['landmarks'] as Json).entries) {
@@ -30,6 +33,17 @@ class LandscapeCatalog {
       }
     }
   }
+
+  /// The resources with a template. Pools and pieces come with their structure.
+  late final List<String> types = <String>[
+    for (final ResourceType type in resourceTypes)
+      if (!const <String>{
+            'jigsaw-pools',
+            'jigsaw-pieces',
+          }.contains(type.folder) &&
+          _files.keys.any((String path) => path.split('/')[1] == type.folder))
+        type.folder,
+  ];
   Json _read(String path) => jsonDecode(utf8.decode(_files[path]!));
 
   Pack components(String source, {Habitat? only}) {
@@ -134,10 +148,10 @@ class LandscapeCatalog {
               feature['fluidDepth'] == 0
           ? 0
           : (math.min(24, feature['radius'] * .45) *
-                    (feature['shapeWarp'] ?? 0))
+                    (feature['shapeWarp'] ?? IrisSubterrainFeature.shapeWarp))
                 .ceil();
       final chimney = family == 'LAVA_TUBE'
-          ? feature['chimneyHeight'] ?? 16
+          ? feature['chimneyHeight'] ?? IrisSubterrainFeature.chimneyHeight
           : 0;
       final required = feature['height'] + 6 + depth + chimney;
       final low = floor + 4, high = sea - 8;
@@ -217,7 +231,9 @@ class LandscapeCatalog {
         if (island && (doc['generators'] as List?)?.isNotEmpty == true) {
           final id = path.substring('biomes/'.length, path.length - 5);
           final ranges = doc['generators'] as List;
-          if (ranges.every((r) => r is Json && (r['min'] ?? 0) >= 0)) {
+          if (ranges.every(
+            (r) => r is Json && (r['min'] ?? IrisBiomeGeneratorLink.min) >= 0,
+          )) {
             doc['floatingChildBiomes'] = [
               {...floating, 'biome': id},
             ];

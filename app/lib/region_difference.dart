@@ -29,7 +29,7 @@ class RegionDifference {
     ({int x, int y, int z})? nearest;
     for (int u = 0; u < size; u++) {
       if (u % 32 == 0) {
-        await Future<void>.delayed(Duration.zero);
+        await nextTurn();
         if (!active()) return null;
       }
       for (int v = 0; v < size; v++) {

@@ -155,6 +155,7 @@ class _BlockModels {
 class _Geometry {
   final List<_Surface> planes;
   final VoxelShape? shape;
+  late final _Rays rays = shape?._rays ?? _Rays(planes);
   _Geometry(this.planes, this.shape);
 }
 
@@ -345,46 +346,120 @@ List<num> _uvBounds(String side, _Point a, _Point b) => switch (side) {
       _ => throw FormatException(side),
     };
 
-typedef VoxelHit = ({double t, int side, int color});
+/// The nearest face along a ray. The caller owns it, so a frame can test
+/// millions of rays without allocating a result for each.
+class VoxelHit {
+  double t = 0;
+  int side = 0, color = 0, id = 0;
+}
 
-extension _Ray on _Surface {
-  VoxelHit? hit(
-    double x,
-    double y,
-    double z,
-    double dx,
-    double dy,
-    double dz,
-    double near,
-    double far,
-  ) {
-    final n = normal;
-    final d = dx * n.x + dy * n.y + dz * n.z;
-    if (d >= -1e-10) return null;
-    x -= origin.x;
-    y -= origin.y;
-    z -= origin.z;
-    final t = -(x * n.x + y * n.y + z * n.z) / d;
-    if (t < near - 1e-7 || t > far + 1e-7) return null;
-    x += t * dx;
-    y += t * dy;
-    z += t * dz;
-    final h = horizontal, k = vertical;
-    final u = x * h.x + y * h.y + z * h.z;
-    final v = x * k.x + y * k.y + z * k.z;
-    if (u < -1e-7 || u > 1.0000001 || v < -1e-7 || v > 1.0000001) return null;
-    final p = sample(u, v);
-    if (p.a == 0) return null;
-    final color =
-        (p.a.toInt() << 24) |
-        (p.r * (tint >> 16) ~/ 255) |
-        ((p.g * ((tint >> 8) & 255) ~/ 255) << 8) |
-        ((p.b * (tint & 255) ~/ 255) << 16);
-    // The ray consumer uses this index for directional lighting. Flowers,
-    // torches and other unshaded elements keep their top light at any angle.
-    return (t: t, side: shade ? side : 0, color: color);
+/// Textured faces in flat arrays. A ray list holds the origin, the direction,
+/// and the near and far distance, in blocks.
+class _Rays {
+  // Normal, origin, horizontal and vertical of each face, then where its
+  // texture starts in u and v and how far it reaches.
+  static const int _stride = 16;
+  static final Expando<Map<int, Uint32List>> _tints = Expando<Map<int, Uint32List>>();
+  final int length;
+  final Float64List _faces;
+  final List<Uint32List> _texels;
+  final Int32List _widths, _heights, _turns, _sides;
+
+  _Rays(List<_Surface> planes)
+    : length = planes.length,
+      _faces = Float64List(planes.length * _stride),
+      _texels = <Uint32List>[
+        for (final _Surface plane in planes) _tinted(plane.texture, plane.tint),
+      ],
+      _widths = Int32List(planes.length),
+      _heights = Int32List(planes.length),
+      _turns = Int32List(planes.length),
+      _sides = Int32List(planes.length) {
+    for (final (int i, _Surface plane) in planes.indexed) {
+      int k = i * _stride;
+      for (final _Point p in <_Point>[
+        plane.normal,
+        plane.origin,
+        plane.horizontal,
+        plane.vertical,
+      ]) {
+        _faces[k++] = p.x;
+        _faces[k++] = p.y;
+        _faces[k++] = p.z;
+      }
+      _faces[k++] = plane.uv[0].toDouble();
+      _faces[k++] = plane.uv[1].toDouble();
+      _faces[k++] = (plane.uv[2] - plane.uv[0]).toDouble();
+      _faces[k++] = (plane.uv[3] - plane.uv[1]).toDouble();
+      _widths[i] = plane.texture.width;
+      _heights[i] = plane.texture.height;
+      _turns[i] = plane.turns;
+      // The ray consumer uses this index for directional lighting. Flowers,
+      // torches and other unshaded elements keep their top light at any angle.
+      _sides[i] = plane.shade ? plane.side : 0;
+    }
+  }
+
+  static Uint32List _tinted(im.Image texture, int tint) =>
+      (_tints[texture] ??= <int, Uint32List>{})[tint] ??= () {
+        final int red = tint >> 16, green = (tint >> 8) & 255, blue = tint & 255;
+        final Uint32List result = Uint32List(texture.width * texture.height);
+        int i = 0;
+        for (final im.Pixel p in texture) {
+          result[i++] =
+              (p.a.toInt() << 24) |
+              (p.r * red ~/ 255) |
+              ((p.g * green ~/ 255) << 8) |
+              ((p.b * blue ~/ 255) << 16);
+        }
+        return result;
+      }();
+
+  /// The first face from [face] up to [end] that the ray meets, or -1.
+  @pragma('dart2js:index-bounds:trust')
+  int next(int face, int end, Float64List ray, VoxelHit into) {
+    final Float64List f = _faces;
+    final double dx = ray[3], dy = ray[4], dz = ray[5];
+    for (; face < end; face++) {
+      final int k = face * _stride;
+      final double nx = f[k], ny = f[k + 1], nz = f[k + 2];
+      final double d = dx * nx + dy * ny + dz * nz;
+      if (d >= -1e-10) continue;
+      double x = ray[0] - f[k + 3];
+      double y = ray[1] - f[k + 4];
+      double z = ray[2] - f[k + 5];
+      final double t = -(x * nx + y * ny + z * nz) / d;
+      if (t < ray[6] - 1e-7 || t > ray[7] + 1e-7) continue;
+      x += t * dx;
+      y += t * dy;
+      z += t * dz;
+      final double u = x * f[k + 6] + y * f[k + 7] + z * f[k + 8];
+      if (u < -1e-7 || u > 1.0000001) continue;
+      final double v = x * f[k + 9] + y * f[k + 10] + z * f[k + 11];
+      if (v < -1e-7 || v > 1.0000001) continue;
+      final int turns = _turns[face], width = _widths[face];
+      final double across = turns == 0 ? u : turns == 1 ? v : turns == 2 ? 1 - u : 1 - v;
+      final double down = turns == 0 ? v : turns == 1 ? 1 - u : turns == 2 ? 1 - v : u;
+      final int column = _texel((f[k + 12] + f[k + 14] * across) * width / 16, width - 1);
+      final int row = _texel((f[k + 13] + f[k + 15] * down) * width / 16, _heights[face] - 1);
+      final int color = _texels[face][row * width + column];
+      if (color < 0x1000000) continue;
+      into.t = t;
+      into.side = _sides[face];
+      into.color = color;
+      return face;
+    }
+    return -1;
   }
 }
+
+@pragma('vm:prefer-inline')
+@pragma('dart2js:prefer-inline')
+int _texel(double value, int last) => value <= 0
+    ? 0
+    : value >= last
+    ? last
+    : value.toInt();
 
 int _over(int top, int bottom) {
   final alpha = top >>> 24;
@@ -415,16 +490,20 @@ extension _Projection on _Geometry {
         : side == 5
         ? 1.0
         : 0.0;
+    final VoxelHit hit = VoxelHit();
+    final Float64List ray = Float64List(8);
+    final int end = rays.length;
+    ray[3] = dx;
+    ray[4] = dy;
+    ray[5] = dz;
     for (int i = 0; i < 256; i++) {
       final u = ((i & 15) + .5) / 16, v = ((i >> 4) + .5) / 16;
-      final x = dx == 0 ? u : .5 - dx * .5;
-      final y = dy == 0 ? 1 - v : .5 - dy * .5;
-      final z = dz == 0 ? (dy == 0 ? u : v) : .5 - dz * .5;
-      var t = 1.0;
-      for (final plane in planes) {
-        final hit = plane.hit(x, y, z, dx, dy, dz, 0, t);
-        if (hit == null) continue;
-        t = hit.t;
+      ray[0] = dx == 0 ? u : .5 - dx * .5;
+      ray[1] = dy == 0 ? 1 - v : .5 - dy * .5;
+      ray[2] = dz == 0 ? (dy == 0 ? u : v) : .5 - dz * .5;
+      ray[7] = 1;
+      for (int face = rays.next(0, end, ray, hit); face >= 0; face = rays.next(face + 1, end, ray, hit)) {
+        ray[7] = hit.t;
         pixels[i] = _over(hit.color, pixels[i]);
       }
     }

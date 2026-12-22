@@ -2,51 +2,63 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:iris_studio/atlas.dart';
-import 'package:iris_studio/mojang_assets.dart';
-import 'package:iris_studio/mojang_io.dart';
+import 'package:iris_studio/iris_release.dart';
+import 'package:iris_studio/studio_assets.dart';
+import 'package:iris_studio/zip.dart';
 
 /// Block images for the editor and [file], the archive the Java preview window reads.
-class DesktopTextures {
-  final File file;
-  final Map<String, Uint8List> images;
-  final String label;
-  final Map<String, String> models;
-  const DesktopTextures(this.file, this.images, this.label, [this.models = const {}]);
-}
+typedef DesktopTextures = ({File file, StudioMedia media});
 
-/// Vanilla block textures read from Mojang's client download one file at a
-/// time and cached, with a chosen resource pack used when Mojang is unreachable.
+/// Vanilla block textures from Mojang's client download, with a chosen
+/// resource pack used when Mojang is unreachable.
 class TextureSource {
-  static const String version = MojangAssets.studioVersion;
-  final Directory directory;
-  final Future<Map<String, Uint8List>> Function()? vanilla;
+  static const String version = minecraftVersion;
 
-  TextureSource(Directory support, {this.vanilla})
-    : directory = Directory('${support.path}/textures/$version');
+  /// Holds one folder per Minecraft version.
+  final Directory cache;
+  final Future<StudioMedia> Function(Directory cache) vanilla;
+
+  TextureSource(Directory support, this.vanilla) : cache = Directory('${support.path}/textures');
+
+  Directory get directory => Directory('${cache.path}/$version');
 
   File get blocks => File('${directory.path}/minecraft-blocks.zip');
   File get pack => File('${directory.path}/resource-pack.zip');
 
   Future<DesktopTextures> automatic() async {
     try {
-      final assets = vanilla == null ? await openMojangAssets(directory.parent) : null;
-      final files = await (assets?.previewTextures() ?? vanilla!());
-      final Map<String, Uint8List> images = await Isolate.run(() => Atlas.blockImages(files));
-      final archive = blocks;
-      final update = await Isolate.run(() =>
-          _containsImages(archive, images) ? null : _zip(images));
+      final StudioMedia media = await vanilla(cache);
+      final File archive = blocks;
+      final Map<String, Uint8List> images = media.textures;
+      final Uint8List? update =
+          await Isolate.run(() => _containsImages(archive, images) ? null : writeZip(images));
       if (update != null) await _write(archive, update);
-      final models = await assets?.previewModels();
-      return DesktopTextures(blocks, images, 'Minecraft $version', models ?? const {});
-    } on Exception {
-      if (!await pack.exists()) rethrow;
-      return _open(pack);
+      return (file: archive, media: media);
+    } on Exception catch (error) {
+      if (await pack.exists()) return _open(pack);
+      if (error is! FileSystemException) rethrow;
+      throw const MediaProblem(_disk);
     }
   }
 
+  static const String _disk =
+      'Studio could not read or save the texture files. Check folder access and free space.';
+
+  /// Use [source] now and whenever Mojang is unreachable.
   Future<DesktopTextures> choose(File source) async {
+    try {
+      return await _choose(source);
+    } on FileSystemException {
+      throw const MediaProblem(_disk);
+    } on FormatException catch (error) {
+      throw MediaProblem(error.message);
+    } on Exception {
+      throw const MediaProblem('The selected resource pack could not be read.');
+    }
+  }
+
+  Future<DesktopTextures> _choose(File source) async {
     if (!source.path.toLowerCase().endsWith('.zip')) {
       throw const FormatException('Select a ZIP resource pack.');
     }
@@ -62,43 +74,32 @@ class TextureSource {
   Future<DesktopTextures> _open(File file) async => _decode(file, await file.readAsBytes());
 
   static Future<DesktopTextures> _decode(File file, Uint8List bytes) async {
-    final Map<String, Uint8List> images = await Isolate.run(() {
-      final Archive archive = ZipDecoder().decodeBytes(bytes, verify: true);
-      return Atlas.blockImages(<String, Uint8List>{
-        for (final ArchiveFile entry in archive)
-          if (entry.isFile && entry.size <= 4 * 1024 * 1024) entry.name: entry.content,
-      });
-    });
-    return DesktopTextures(file, images, 'Resource pack');
+    final Map<String, Uint8List> images = await Isolate.run(
+      () => Atlas.blockImages(<String, Uint8List>{
+        for (final ZipEntry entry in zipDirectory(bytes))
+          if (!entry.folder && !entry.link && entry.size <= 4 * 1024 * 1024)
+            entry.name: entry.inflate(),
+      }),
+    );
+    return (file: file, media: StudioMedia(images, const <String, String>{}, 'Resource pack'));
   }
 
   // Upgrade the Java preview archive in place only when the cached
   // directory lacks a verified image. Avoid unpacking the archive on boot.
   static bool _containsImages(File archive, Map<String, Uint8List> images) {
     if (!archive.existsSync()) return false;
-    final input = InputFileStream(archive.path);
     try {
-      final pending = images.keys.toSet();
-      for (final entry in ZipDirectory().headers(input, files: false)) {
-        if (pending.contains(entry.filename) &&
-            entry.crc32 == getCrc32(images[entry.filename]!)) {
-          pending.remove(entry.filename);
+      final Set<String> pending = images.keys.toSet();
+      for (final ZipEntry entry in zipDirectory(archive.readAsBytesSync())) {
+        if (pending.contains(entry.name) &&
+            entry.crc == crc32(images[entry.name]!)) {
+          pending.remove(entry.name);
         }
       }
       return pending.isEmpty;
     } on Exception {
       return false;
-    } finally {
-      input.closeSync();
     }
-  }
-
-  static Uint8List _zip(Map<String, Uint8List> images) {
-    final Archive archive = Archive();
-    for (final MapEntry<String, Uint8List> image in images.entries) {
-      archive.add(ArchiveFile.bytes(image.key, image.value));
-    }
-    return Uint8List.fromList(ZipEncoder().encode(archive));
   }
 
   Future<void> _write(File target, Uint8List bytes) async {

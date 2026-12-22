@@ -10,8 +10,9 @@ class VoxelShape {
   final List<VoxelBox> boxes;
   final bool crossed, wet;
   final List<_Surface> _planes;
-  const VoxelShape(this.boxes, this.crossed, this.wet) : _planes = const [];
-  const VoxelShape._(this.boxes, this.crossed, this.wet, this._planes);
+  late final _Rays _rays = _Rays(_planes);
+  VoxelShape(this.boxes, this.crossed, this.wet) : _planes = const [];
+  VoxelShape._(this.boxes, this.crossed, this.wet, this._planes);
 
   bool get hasPlanes => _planes.isNotEmpty;
 
@@ -41,31 +42,181 @@ class VoxelShape {
     return VoxelBox(x0, y0, z0, x1, y1, z1);
   }
 
-  VoxelHit? intersect(
-    double x,
-    double y,
-    double z,
-    double dx,
-    double dy,
-    double dz,
-    double near,
-    double far,
-  ) {
-    VoxelHit? result;
-    for (final plane in _planes) {
-      final hit = plane.hit(x, y, z, dx, dy, dz, near, result?.t ?? far);
-      if (hit == null) continue;
-      if (result != null && (result.t - hit.t).abs() < 1e-7) {
-        result = (
-          t: hit.t,
-          side: hit.side,
-          color: _over(hit.color, result.color),
-        );
-      } else {
-        result = hit;
-      }
+  /// Coplanar faces blend, later over earlier. The ray is a list of origin,
+  /// direction, near and far, since doubles as arguments cost an allocation.
+  bool intersect(Float64List ray, VoxelHit out) {
+    final _Rays rays = _rays;
+    final int end = rays.length;
+    final double far = ray[7];
+    int side = 0, color = 0;
+    bool found = false;
+    for (int face = rays.next(0, end, ray, out); face >= 0; face = rays.next(face + 1, end, ray, out)) {
+      color = found && (ray[7] - out.t).abs() < 1e-7 ? _over(out.color, color) : out.color;
+      ray[7] = out.t;
+      side = out.side;
+      found = true;
     }
-    return result;
+    if (!found) return false;
+    out.t = ray[7];
+    out.side = side;
+    out.color = color;
+    ray[7] = far;
+    return true;
+  }
+}
+
+/// The faces of one shape that a strip of parallel rays can meet. Upright
+/// faces are solved once for the strip, so a row only needs their height.
+class ShapeStrip {
+  static const int _facts = 7, _stride = 8;
+  static final _Rays _none = _Rays(const <_Surface>[]);
+  _Rays _rays = _none;
+  int count = 0;
+
+  /// Every face is upright and none share a plane, nearest first. Rows can
+  /// then be painted one face at a time.
+  bool layered = false;
+
+  // Face, fixed part of the texel index or -1 for a face that is not upright,
+  // texels per step, last step, whether steps run back, light and width.
+  Int32List _layout = Int32List(0);
+  Float64List _values = Float64List(0);
+
+  /// Takes the ray of any row. False when every row passes the shape.
+  bool enter(VoxelShape shape, Float64List ray) {
+    final _Rays rays = _rays = shape._rays;
+    if (rays.length * _facts > _layout.length) {
+      _layout = Int32List(rays.length * _facts);
+      _values = Float64List(rays.length * _stride);
+    }
+    final Float64List f = rays._faces, values = _values;
+    final Int32List layout = _layout;
+    final double dx = ray[3], dy = ray[4], dz = ray[5];
+    int count = 0;
+    bool layered = true;
+    for (int face = 0; face < rays.length; face++) {
+      final int k = face * _Rays._stride;
+      final double nx = f[k], ny = f[k + 1], nz = f[k + 2];
+      final double d = dx * nx + dy * ny + dz * nz;
+      if (d >= -1e-10) continue;
+      final int l = count * _facts;
+      if (ny != 0 || f[k + 7] != 0) {
+        layout[l] = face;
+        layout[l + 1] = -1;
+        count++;
+        layered = false;
+        continue;
+      }
+      double x = ray[0] - f[k + 3], z = ray[2] - f[k + 5];
+      final double t = -(x * nx + z * nz) / d;
+      if (t < ray[6] - 1e-7 || t > ray[7] + 1e-7) continue;
+      x += t * dx;
+      z += t * dz;
+      final double u = x * f[k + 6] + z * f[k + 8];
+      if (u < -1e-7 || u > 1.0000001) continue;
+      final int turns = rays._turns[face], width = rays._widths[face], height = rays._heights[face];
+      final int e = turns & 1, i = count * _stride;
+      final double along = (f[k + 12 + e] + f[k + 14 + e] * (turns == 1 || turns == 2 ? 1 - u : u)) * width / 16;
+      layout[l] = face;
+      layout[l + 1] = e == 0 ? _texel(along, width - 1) : _texel(along, height - 1) * width;
+      layout[l + 2] = e == 0 ? width : 1;
+      layout[l + 3] = e == 0 ? height - 1 : width - 1;
+      layout[l + 4] = turns >= 2 ? 1 : 0;
+      layout[l + 5] = rays._sides[face];
+      layout[l + 6] = width;
+      values[i] = t;
+      values[i + 1] = x * f[k + 9];
+      values[i + 2] = f[k + 4];
+      values[i + 3] = t * dy;
+      values[i + 4] = f[k + 10];
+      values[i + 5] = z * f[k + 11];
+      values[i + 6] = f[k + 13 - e];
+      values[i + 7] = f[k + 15 - e];
+      for (int j = 0; j < i; j += _stride) {
+        if ((values[j] - t).abs() < 1e-6) layered = false;
+      }
+      count++;
+    }
+    this.count = count;
+    this.layered = layered;
+    return count > 0;
+  }
+
+  /// The upright face that is [rank] places behind the nearest.
+  int layer(int rank) {
+    final Float64List values = _values;
+    final int count = this.count;
+    for (int i = 0; i < count; i++) {
+      final double t = values[i * _stride];
+      int ahead = 0;
+      for (int j = 0; j < count; j++) {
+        if (values[j * _stride] < t) ahead++;
+      }
+      if (ahead == rank) return i;
+    }
+    return 0;
+  }
+
+  double distance(int i) => _values[i * _stride];
+  int light(int i) => _layout[i * _facts + 5];
+
+  /// What one upright face shows at the height of the ray, or 0.
+  @pragma('dart2js:index-bounds:trust')
+  int look(int i, Float64List ray) {
+    final int k = i * _stride;
+    final double t = _values[k];
+    return t < ray[6] - 1e-7 || t > ray[7] + 1e-7 ? 0 : _look(i, ray[1]);
+  }
+
+  @pragma('dart2js:prefer-inline')
+  @pragma('dart2js:index-bounds:trust')
+  int _look(int i, double y) {
+    final Float64List values = _values;
+    final int k = i * _stride, l = i * _facts;
+    final double v = values[k + 1] + (y - values[k + 2] + values[k + 3]) * values[k + 4] + values[k + 5];
+    if (v < -1e-7 || v > 1.0000001) return 0;
+    final Int32List layout = _layout;
+    final double at = (values[k + 6] + values[k + 7] * (layout[l + 4] != 0 ? 1 - v : v)) * layout[l + 6] / 16;
+    final int color = _rays._texels[layout[l]][_texel(at, layout[l + 3]) * layout[l + 2] + layout[l + 1]];
+    return color < 0x1000000 ? 0 : color;
+  }
+
+  /// What [VoxelShape.intersect] finds for one row of the strip.
+  @pragma('dart2js:index-bounds:trust')
+  bool cast(Float64List ray, VoxelHit out) {
+    final _Rays rays = _rays;
+    final Int32List layout = _layout;
+    final int count = this.count;
+    final double near = ray[6] - 1e-7, far = ray[7];
+    double best = far;
+    int side = 0, color = 0;
+    bool found = false;
+    for (int i = 0; i < count; i++) {
+      final int face = layout[i * _facts];
+      double t;
+      int texel;
+      if (layout[i * _facts + 1] < 0) {
+        ray[7] = best;
+        if (rays.next(face, face + 1, ray, out) < 0) continue;
+        t = out.t;
+        texel = out.color;
+      } else {
+        t = _values[i * _stride];
+        if (t < near || t > best + 1e-7) continue;
+        texel = _look(i, ray[1]);
+        if (texel == 0) continue;
+      }
+      color = found && (best - t).abs() < 1e-7 ? _over(texel, color) : texel;
+      best = t;
+      side = rays._sides[face];
+      found = true;
+    }
+    ray[7] = far;
+    if (!found) return false;
+    out.t = best;
+    out.side = side;
+    out.color = color;
+    return true;
   }
 }
 

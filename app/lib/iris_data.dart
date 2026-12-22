@@ -1,0 +1,162 @@
+import 'atlas.dart' show Json;
+import 'host.dart' show MapSubject;
+
+/// Ids by registry, all with their namespace. Iris writes this format into
+/// the app data and answers it for a running server.
+class Registries {
+  static final Registries none = Registries(<String, dynamic>{});
+  final Json _lists;
+
+  /// The plugins whose blocks can be missing here.
+  final Set<String> incomplete;
+  Registries(this._lists, {this.incomplete = const <String>{}});
+
+  /// These lists with the blocks of incomplete plugins that [own] has.
+  Registries completed(Registries own) => Registries(<String, dynamic>{
+    ..._lists,
+    'block': <String, dynamic>{
+      for (final MapEntry<String, dynamic> block in ((own._lists['block'] ?? const <String, dynamic>{}) as Json).entries)
+        if (incomplete.contains(_scope(block.key))) block.key: block.value,
+      ...?_lists['block'] as Json?,
+    },
+  }, incomplete: incomplete);
+
+  Iterable<String> get keys => _lists.keys;
+
+  Iterable<String> ids(String key) => switch (_lists[key]) {
+    final Json blocks => blocks.keys,
+    final List<dynamic> list => list.cast<String>(),
+    _ => const <String>[],
+  };
+
+  final Map<String, Set<String>> _known = <String, Set<String>>{};
+
+  bool has(String key, String id) =>
+      (_known[key] ??= ids(key).toSet()).contains(_full(id));
+
+  late final Set<String> _judged = <String>{for (final String block in ids('block')) _scope(block)}..removeAll(incomplete);
+
+  /// Whether all blocks of the mod of [block] are here.
+  bool judges(String block) => _judged.contains(_scope(_full(block)));
+
+  static String _scope(String id) => id.split(':').first;
+
+  /// Whether [start] is the front of a key, up to a separator.
+  bool begins(String key, String start) {
+    final String front = _full(start);
+    final bool whole = front.endsWith(':') || front.endsWith('/') || front.endsWith('_');
+    return ids(key).any((String id) =>
+        id.length > front.length && id.startsWith(front) && (whole || id[front.length] == '/' || id[front.length] == '_'));
+  }
+
+  /// The values of each property of [block]. Null for an unknown block.
+  Map<String, List<String>>? states(String block) => _states.putIfAbsent(_full(block), () {
+    final Object? properties = (_lists['block'] as Json?)?[_full(block)];
+    return properties is! Json
+        ? null
+        : <String, List<String>>{
+            for (final MapEntry<String, dynamic> entry in properties.entries)
+              entry.key: List<String>.from(entry.value as List<dynamic>),
+          };
+  });
+
+  final Map<String, Map<String, List<String>>?> _states = <String, Map<String, List<String>>?>{};
+
+  static String _full(String id) => id.contains(':') ? id : 'minecraft:$id';
+}
+
+/// What a connected server offers: its own registries, with everything mods
+/// and datapacks add, and the providers of its plugins.
+class LiveCatalog {
+  final String version, minecraft, digest;
+  final Registries registries;
+  final List<String> specialEntities;
+
+  /// The versions of each terrain transform.
+  final Map<String, List<String>> terrainTransforms;
+
+  const LiveCatalog({
+    required this.version,
+    required this.minecraft,
+    required this.digest,
+    required this.registries,
+    required this.specialEntities,
+    required this.terrainTransforms,
+  });
+
+  factory LiveCatalog.read(Json answer) {
+    if (answer case {
+      'version': final String version,
+      'minecraft': final String minecraft,
+      'digest': final String digest,
+      'registries': final Json registries,
+      'providers': {
+        'special-entity': final List<dynamic> entities,
+        'terrain-transform': final Json transforms,
+      },
+      'incompleteBlocks': final List<dynamic> incomplete,
+    }) {
+      return LiveCatalog(
+        version: version,
+        minecraft: minecraft,
+        digest: digest,
+        registries: Registries(registries, incomplete: Set<String>.from(incomplete)),
+        specialEntities: List<String>.from(entities),
+        terrainTransforms: <String, List<String>>{
+          for (final MapEntry<String, dynamic> entry in transforms.entries)
+            entry.key: List<String>.from(entry.value as List<dynamic>),
+        },
+      );
+    }
+    throw const FormatException('Iris returned an unreadable catalog.');
+  }
+}
+
+/// A way that Iris fills an area with numbers.
+class NoiseStyle {
+  final String id, description, family;
+  const NoiseStyle(this.id, this.description, this.family);
+}
+
+class MapTile {
+  final String id, label, description, group;
+  const MapTile(this.id, this.label, this.description, this.group);
+}
+
+class HydrologyFeature {
+  final String id;
+  final int code, color;
+  const HydrologyFeature(this.id, this.code, this.color);
+
+  MapSubject get subject => MapSubject(
+    code,
+    color,
+    'water/$id',
+    '${id[0].toUpperCase()}${id.substring(1).replaceAll('_', ' ')}',
+  );
+}
+
+class NoisePalette {
+  final String label;
+  final double minimum, maximum;
+  final List<int> stops;
+  final int invalid;
+  const NoisePalette(this.label, this.minimum, this.maximum, this.stops, this.invalid);
+}
+
+class IrisDirection {
+  final String id;
+  final int x, y, z;
+  const IrisDirection(this.id, this.x, this.y, this.z);
+}
+
+class CurveShape {
+  final String id;
+  final Map<String, double> parameters;
+  const CurveShape(this.id, this.parameters);
+}
+
+class ResourceType {
+  final String folder, extension;
+  const ResourceType(this.folder, this.extension);
+}

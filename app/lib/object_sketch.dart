@@ -6,7 +6,21 @@ class _Footprint {
   final Model model;
   int left = 0, right = 0, near = 0, far = 0, low = 0, high = 0;
   final int centerY;
-  _Footprint(this.model, {this.centerY = 0}) {
+  // One material slot per voxel, resolved once per model and water state.
+  final Int32List slots;
+  final List<bool> empty = [];
+  late final Int32List resolved = Int32List(empty.length * 2)
+    ..fillRange(0, empty.length * 2, -1);
+  _Footprint(this.model, {this.centerY = 0})
+    : slots = Int32List(model.voxels.length) {
+    final Map<String, int> ids = <String, int>{};
+    for (int i = 0; i < slots.length; i++) {
+      final String block = model.voxels[i].block;
+      slots[i] = ids.putIfAbsent(block, () {
+        empty.add(isAir(block));
+        return ids.length;
+      });
+    }
     final first = model.voxels.first;
     left = right = first.x;
     near = far = first.z;
@@ -22,8 +36,38 @@ class _Footprint {
   }
 }
 
+/// The ground under an object that sets its height.
+enum Footing { center, lowest, highest }
+
+/// Every placement mode of Iris. The ones on the center also move the object
+/// or the ground, which this sketch leaves out.
+const Map<String, Footing> placeModes = <String, Footing>{
+  'CENTER_HEIGHT': Footing.center,
+  'MAX_HEIGHT': Footing.highest,
+  'FAST_MAX_HEIGHT': Footing.highest,
+  'MIN_HEIGHT': Footing.lowest,
+  'FAST_MIN_HEIGHT': Footing.lowest,
+  'STILT': Footing.highest,
+  'FAST_STILT': Footing.highest,
+  'MIN_STILT': Footing.lowest,
+  'FAST_MIN_STILT': Footing.lowest,
+  'CENTER_STILT': Footing.center,
+  'ERODE_STILT': Footing.highest,
+  'ORGANIC_STILT': Footing.center,
+  'CEILING_HANG': Footing.center,
+  'VACUUM': Footing.center,
+  'VACUUM_HIGH': Footing.center,
+  'VACUUM_FAST': Footing.center,
+  'VACUUM_ORGANIC': Footing.center,
+  'VACUUM_WAVY': Footing.center,
+  'PAINT': Footing.center,
+  'FLOATING': Footing.center,
+  'STRUCTURE_PIECE': Footing.center,
+};
+
 Future<Map<int, List<int>>> _placeObjects(
   RegionInput source,
+  Map<String, Uint8List> models,
   bool Function() active,
   Map<int, List<Json>> placements,
   Uint16List surface,
@@ -63,24 +107,18 @@ Future<Map<int, List<int>>> _placeObjects(
       final path = '$key.json';
       if (key.startsWith('procedural/') && pack.files.containsKey(path)) {
         final recipe = recipes.putIfAbsent(key, () => Recipe(pack.read(path)));
-        final count = numberOr(recipe.doc['variants'], 6).round().clamp(1, 64);
+        final count = recipe.variants;
         final variant = name.contains('#')
             ? int.tryParse(name.split('#').last)
             : random.nextInt(count);
         if (variant == null || variant < 0 || variant >= count) return null;
         return samples.putIfAbsent((key, variant), () {
-          final seed = recipe.doc['seed'];
-          final model = Growth(
-            pack,
-            recipe,
-            seed is int ? seed : 1337,
-            variant,
-          ).model();
+          final model = Growth(pack, recipe, recipe.seed, variant).model();
           return model.voxels.isEmpty ? null : _Footprint(model);
         });
       }
       return samples.putIfAbsent((key, 0), () {
-        final bytes = pack.files['objects/$key.iob'];
+        final bytes = models['objects/$key.iob'];
         if (bytes == null) return null;
         final fixed = FixedObject.read(bytes);
         return fixed.model.voxels.isEmpty
@@ -91,6 +129,30 @@ Future<Map<int, List<int>>> _placeObjects(
       invalid.add(name);
       return null;
     }
+  }
+
+  int resolve(String block, bool log) {
+    final BlockAppearance resolved = resolveBlock(pack, block);
+    final String name = resolved.id.split(':').last;
+    if ((log || resolved.states['waterlogged'] == 'true') &&
+        (resolved.states.containsKey('waterlogged') ||
+            const [
+              '_stairs',
+              '_slab',
+              '_fence',
+              '_wall',
+              '_leaves',
+              '_trapdoor',
+            ].any(name.endsWith))) {
+      final int wet = register(
+        resolveBlock(pack, block, {'waterlogged': 'true'}).key,
+      );
+      dryMaterials[wet] = register(
+        resolveBlock(pack, block, {'waterlogged': 'false'}).key,
+      );
+      return wet;
+    }
+    return register(resolved.key);
   }
 
   // Keep a separate random stream for each chunk and rule. Adding an object
@@ -105,13 +167,12 @@ Future<Map<int, List<int>>> _placeObjects(
         for (final (index, row) in rows.indexed) {
           final ids = row['place'] as List;
           final key = ids.join(',');
-          final separation = numberOr(
-            row['separation'],
-            0,
-          ).round().clamp(0, 128);
+          final separation = numberOr(row['separation'], IrisObjectPlacement.separation)
+              .round()
+              .clamp(0, IrisObjectPlacement.MAX_SEPARATION);
           final requested = separation > 0
               ? 1
-              : numberOr(row['density'], 1).round();
+              : numberOr(row['density'], IrisObjectPlacement.density).round();
           if (requested < 1) continue;
           final n = math.min(requested, 256);
           final salt =
@@ -121,24 +182,35 @@ Future<Map<int, List<int>>> _placeObjects(
               (index * 83492791) ^
               (id * 65537);
           final random = math.Random(salt);
-          final chance = numberOr(row['chance'], 1).clamp(0, 1);
+          final chance = numberOr(row['chance'], IrisObjectPlacement.chance).clamp(0, 1);
           if (random.nextDouble() >= chance) {
             continue;
           }
           if (requested > n) sampled();
           late final thinning = math.Random(salt ^ 0x49a3f);
-          final under = row['underwater'] == true,
-              afloat = row['onwater'] == true;
-          final mode = row['mode'] ?? 'CENTER_HEIGHT';
+          final under = flagOr(row['underwater'], IrisObjectPlacement.underwater),
+              afloat = flagOr(row['onwater'], IrisObjectPlacement.onwater),
+              loggable = flagOr(row['waterloggable'], IrisObjectPlacement.waterloggable);
+          final mode = '${row['mode'] ?? IrisObjectPlacement.mode}';
+          final Footing footing = placeModes[mode] ?? Footing.center;
           final hanging = mode == 'CEILING_HANG';
-          final cave = hanging || row['carvingSupport'] == 'CARVING_ONLY';
-          final shift = resolveMaterial(pack, row['translate']);
-          final dy = numberOr(shift?['y'], 0).round().clamp(-128, 128);
-          final dx = numberOr(shift?['x'], 0).round().clamp(-128, 128);
-          final dz = numberOr(shift?['z'], 0).round().clamp(-128, 128);
+          final cave =
+              hanging ||
+              (row['carvingSupport'] ?? IrisObjectPlacement.carvingSupport) ==
+                  'CARVING_ONLY';
+          final Json shift =
+              resolveMaterial(pack, row['translate']) ?? IrisObjectPlacement.translate;
+          int moved(String axis, int fallback, ({num min, num max}) range) =>
+              numberOr(shift[axis], fallback)
+                  .round()
+                  .clamp(range.min, range.max)
+                  .toInt();
+          final dy = moved('y', IrisObjectTranslate.y, IrisObjectTranslate.yRange);
+          final dx = moved('x', IrisObjectTranslate.x, IrisObjectTranslate.xRange);
+          final dz = moved('z', IrisObjectTranslate.z, IrisObjectTranslate.zRange);
           for (int j = 0; j < n; j++) {
             if (clock.elapsedMilliseconds >= 9) {
-              await Future<void>.delayed(Duration.zero);
+              await nextTurn();
               if (!active()) throw const FormatException('Estimate cancelled');
               clock.reset();
             }
@@ -180,20 +252,7 @@ Future<Map<int, List<int>>> _placeObjects(
                 ? math.max(ground(a, b), water[b * 512 + a])
                 : ground(a, b);
             var anchor = height(u, v);
-            final minimum = const {
-              'MIN_HEIGHT',
-              'FAST_MIN_HEIGHT',
-              'MIN_STILT',
-              'FAST_MIN_STILT',
-            }.contains(mode);
-            if (minimum ||
-                const {
-                  'MAX_HEIGHT',
-                  'FAST_MAX_HEIGHT',
-                  'STILT',
-                  'FAST_STILT',
-                  'ERODE_STILT',
-                }.contains(mode)) {
+            if (footing != Footing.center) {
               for (
                 int bx = math.max(0, u + object.left);
                 bx <= math.min(511, u + object.right);
@@ -205,7 +264,7 @@ Future<Map<int, List<int>>> _placeObjects(
                   bz++
                 ) {
                   final sample = height(bx, bz);
-                  anchor = minimum
+                  anchor = footing == Footing.lowest
                       ? math.min(anchor, sample)
                       : math.max(anchor, sample);
                 }
@@ -232,11 +291,13 @@ Future<Map<int, List<int>>> _placeObjects(
               continue;
             }
             if (separation > 0) anchors.add((u, v, separation));
-            final stilt = mode.toString().endsWith('STILT');
-            int visited = 0;
-            for (final block in object.model.voxels) {
-              if (++visited % 4096 == 0 && clock.elapsedMilliseconds >= 9) {
-                await Future<void>.delayed(Duration.zero);
+            final stilt = mode.endsWith('STILT');
+            final List<Voxel> voxels = object.model.voxels;
+            for (int cell = 0; cell < voxels.length; cell++) {
+              final Voxel block = voxels[cell];
+              final int slot = object.slots[cell];
+              if ((cell + 1) % 4096 == 0 && clock.elapsedMilliseconds >= 9) {
+                await nextTurn();
                 if (!active()) {
                   throw const FormatException('Estimate cancelled');
                 }
@@ -247,7 +308,7 @@ Future<Map<int, List<int>>> _placeObjects(
                   bx >= 512 ||
                   bz < 0 ||
                   bz >= 512 ||
-                  isAir(block.block)) {
+                  object.empty[slot]) {
                 continue;
               }
               final level =
@@ -269,39 +330,18 @@ Future<Map<int, List<int>>> _placeObjects(
               if (!cave &&
                   !under &&
                   !afloat &&
-                  row['waterloggable'] != true &&
+                  !loggable &&
                   floor < water[column] &&
                   level <= water[column]) {
                 continue;
               }
-              final log = under || row['waterloggable'] == true;
-              final material = memo.putIfAbsent((block.block, log), () {
-                final resolved = resolveBlock(pack, block.block);
-                final name = resolved.id.split(':').last;
-                if ((log || resolved.states['waterlogged'] == 'true') &&
-                    (resolved.states.containsKey('waterlogged') ||
-                        const [
-                          '_stairs',
-                          '_slab',
-                          '_fence',
-                          '_wall',
-                          '_leaves',
-                          '_trapdoor',
-                        ].any(name.endsWith))) {
-                  final wet = register(
-                    resolveBlock(pack, block.block, {
-                      'waterlogged': 'true',
-                    }).key,
-                  );
-                  dryMaterials[wet] = register(
-                    resolveBlock(pack, block.block, {
-                      'waterlogged': 'false',
-                    }).key,
-                  );
-                  return wet;
-                }
-                return register(resolved.key);
-              });
+              final log = under || loggable;
+              final int state = slot * 2 + (log ? 1 : 0);
+              int material = object.resolved[state];
+              if (material < 0) {
+                material = memo.putIfAbsent((block.block, log), () => resolve(block.block, log));
+                object.resolved[state] = material;
+              }
               final start = !cave && stilt && block.y == object.low
                   ? math.min(level, floor + 1)
                   : level;

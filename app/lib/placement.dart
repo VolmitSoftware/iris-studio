@@ -1,10 +1,12 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
 import 'host.dart';
+import 'iris_values.dart';
+import 'pixels.dart';
+import 'water_config.dart' show numberOr;
 
 /// Offline estimate. Sample linked biome and region rules at the center of
 /// each proposed chunk, independently of the viewport's pixel resolution.
@@ -42,7 +44,7 @@ List<StartChunk> estimateStarts(
       final identity = id is String && id.trim().isNotEmpty
           ? id.trim()
           : keys.join('/');
-      int salt = value('salt', 165745296);
+      int salt = value('salt', IrisStructurePlacement.salt);
       for (final c in identity.codeUnits) {
         salt = (salt * 31 + c) & 0xffffffff;
       }
@@ -73,18 +75,18 @@ List<StartChunk> estimateStarts(
         starts.add((x: x, z: z));
       }
 
-      switch (p['distribution'] ?? 'RANDOM_SPREAD') {
+      switch (p['distribution'] ?? IrisStructurePlacement.distribution) {
         case 'DENSITY':
-          final density = p['density'] is num ? p['density'] as num : .02;
+          final density = numberOr(p['density'], IrisStructurePlacement.density);
           for (int z = top; z < bottom; z++) {
             for (int x = left; x < right; x++) {
               if (unit(x, z, 0) < density) add(x, z);
             }
           }
         case 'CONCENTRIC_RINGS':
-          final count = math.max(1, value('ringCount', 128));
-          final distance = math.max(1, value('ringDistance', 32));
-          final spread = math.max(1, value('ringSpread', 3));
+          final count = math.max(1, value('ringCount', IrisStructurePlacement.ringCount));
+          final distance = math.max(1, value('ringDistance', IrisStructurePlacement.ringDistance));
+          final spread = math.max(1, value('ringSpread', IrisStructurePlacement.ringSpread));
           // Avoid unbounded work on the browser UI thread for malformed inputs.
           if (count > 100000) {
             throw const FormatException('Use desktop for large ring sets.');
@@ -101,8 +103,10 @@ List<StartChunk> estimateStarts(
             }
           }
         case 'RANDOM_SPREAD':
-          final spacing = math.max(1, value('spacing', 32));
-          final range = spacing - value('separation', 8).clamp(0, spacing - 1);
+          final spacing = math.max(1, value('spacing', IrisStructurePlacement.spacing));
+          final range =
+              spacing -
+              value('separation', IrisStructurePlacement.separation).clamp(0, spacing - 1);
           for (int z = (top / spacing).floor(); z * spacing < bottom; z++) {
             for (int x = (left / spacing).floor(); x * spacing < right; x++) {
               add(
@@ -148,9 +152,11 @@ extension PlacementMap on WorldMap {
     return found;
   }
 
-  Uint8List placementImage([StartChunk? selected]) {
+  Raster placementImage([StartChunk? selected]) {
     if (starts.isEmpty) return image;
-    final canvas = im.decodePng(image)!;
+    final base = image.pixels();
+    final canvas = im.Image(width: base.width, height: base.height, numChannels: 4)
+      ..toUint8List().setAll(0, base.bytes);
     final edge = im.ColorRgb8(21, 23, 29), amber = im.ColorRgb8(255, 192, 78);
     final radius = starts.length > 1000 ? 1 : 4;
     void dot(StartChunk c, int size, im.Color color) => im.fillCircle(
@@ -169,6 +175,6 @@ extension PlacementMap on WorldMap {
       dot(selected, 6, im.ColorRgb8(255, 255, 255));
       dot(selected, 4, im.ColorRgb8(47, 115, 238));
     }
-    return im.encodePng(canvas, level: 1);
+    return Pixels.of(canvas);
   }
 }

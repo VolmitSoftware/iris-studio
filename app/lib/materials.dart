@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'atlas.dart';
+import 'iris_values.dart';
 import 'pack.dart';
 import 'preview.dart';
 
@@ -56,8 +57,10 @@ List<Json> materialLayers(String preset) => [
 ];
 
 int weightOf(dynamic item) => item is Map && item['weight'] is int
-    ? (item['weight'] as int).clamp(1, 1000)
-    : 1;
+    ? (item['weight'] as int)
+          .clamp(IrisBlockData.weightRange.min, IrisBlockData.weightRange.max)
+          .toInt()
+    : IrisBlockData.weight;
 
 Map<String, String> inlineStates(String key) {
   if (!key.contains('[')) return {};
@@ -74,10 +77,11 @@ Map<String, String> blockStates(String id, dynamic data) => {
     for (final e in data.entries) '${e.key}': '${e.value}',
 };
 
-String blockWithState(Json item) {
-  final name = item['block'] is String
-      ? item['block'] as String
-      : 'minecraft:stone';
+const String missingBlock = 'minecraft:${IrisBlockData.block}';
+
+/// The block of [item], or [usual] where it names none.
+String blockWithState(Json item, {String usual = missingBlock}) {
+  final String name = item['block'] is String ? item['block'] as String : usual;
   if (item['data'] is! Map || item['data'].isEmpty) return name;
   final data = blockStates(name, item['data']);
   return '${name.split("[").first}[${data.entries.map((e) => "${e.key}=${e.value}").join(",")}]';
@@ -155,11 +159,21 @@ class PaletteSample {
         continue;
       }
       final min = layer['minHeight'] is int
-          ? (layer['minHeight'] as int).clamp(0, 2032)
-          : 1;
+          ? (layer['minHeight'] as int)
+                .clamp(
+                  IrisBiomePaletteLayer.minHeightRange.min,
+                  IrisBiomePaletteLayer.minHeightRange.max,
+                )
+                .toInt()
+          : IrisBiomePaletteLayer.minHeight;
       final max = layer['maxHeight'] is int
-          ? (layer['maxHeight'] as int).clamp(1, 2032)
-          : 1;
+          ? (layer['maxHeight'] as int)
+                .clamp(
+                  IrisBiomePaletteLayer.maxHeightRange.min,
+                  IrisBiomePaletteLayer.maxHeightRange.max,
+                )
+                .toInt()
+          : IrisBiomePaletteLayer.maxHeight;
       var total = 0;
       final blocks = <(int, String)>[];
       for (final raw in layer['palette']) {

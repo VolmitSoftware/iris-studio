@@ -10,7 +10,7 @@ async function main(){
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(4500);
   const click=async name=>{
-    const button=page.getByRole('button',{name,exact:true}).last();
+    const button=page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last();
     if(await button.count())return button.click();
     await page.getByText(name,{exact:true}).last().click();
   };
@@ -44,7 +44,7 @@ async function main(){
     await fill('Name tag','Ranger');
     await click('Replace vanilla drops');
     await choose('Spawn in','biomes/starter.json');
-    await choose('Drop item','minecraft:amethyst_shard');
+    await choose('Drop item','amethyst_shard');
     await page.screenshot({path:'build/population-setup.png'});
     await click('Create linked resources');
     await submit('spawns 1 rarity','3');
@@ -52,7 +52,7 @@ async function main(){
     await click('Night');
     await page.screenshot({path:'build/population-group.png'});
     await click('Follow entities/rangers.json');
-    await choose('Helmet','minecraft:iron_helmet');
+    await choose('Helmet','iron_helmet');
     await submit('helmet rarity','2');
     await page.screenshot({path:'build/population-entity.png'});
     await click('Follow loot/rangers.json');
@@ -84,11 +84,11 @@ async function main(){
     assert.deepEqual(group.allowedLightLevels,{min:0,max:7});
     assert.equal(group.spawns[0].rarity,3);
     assert.deepEqual(read('biomes/starter').entitySpawners,['rangers']);
-    assert.equal(read('entities/rangers').helmet.type,'minecraft:iron_helmet');
+    assert.equal(read('entities/rangers').helmet.type,'iron_helmet');
     assert.equal(read('entities/rangers').helmet.rarity,2);
     assert.equal(read('entities/rangers').customName,'Ranger');
     const loot=read('loot/rangers').loot;
-    assert.equal(loot[0].type,'minecraft:amethyst_shard');
+    assert.equal(loot[0].type,'amethyst_shard');
     assert.equal(loot[0].maxAmount,7);
     assert.equal(loot.length,4);
     if(process.env.IRIS_MODEL){

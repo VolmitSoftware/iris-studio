@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_noise.dart';
 import 'package:iris_studio/pack.dart';
@@ -16,7 +17,7 @@ Future<void> main(List<String> args) async {
   final home = File('../build/engine-path').readAsStringSync().trim();
   final full = Engine(home), field = Engine(home);
   final inspector = PackInspector(
-    Schemas(File('../app/lib/assets/schemas.zip').readAsBytesSync()),
+    Schemas(repositoryBundle('..', 'iris/editor')),
   );
   Pack load(String file) => Pack.unzip(File(file).readAsBytesSync());
   const terrain = 'generators/terrain.json';

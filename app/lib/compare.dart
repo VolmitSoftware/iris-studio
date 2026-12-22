@@ -20,8 +20,7 @@ class _Comparison {
   int count(Pack pack, String file) {
     if (file.endsWith('.iob')) return 1;
     if (exact[file] case final models?) return models.length;
-    final n = pack.read(file)['variants'];
-    return n is int ? n.clamp(1, 64) : 6;
+    return Recipe.variantsOf(pack.read(file));
   }
 }
 
@@ -32,8 +31,7 @@ extension _Compare on _Studio {
     if (recipe.issues.isNotEmpty) {
       throw FormatException('$file · ${recipe.issues.first}');
     }
-    final seed = doc['seed'];
-    return Growth(pack, recipe, seed is int ? seed : 1337, variant).model();
+    return Growth(pack, recipe, recipe.seed, variant).model();
   }
 
   void loadComparison(_Comparison c) {

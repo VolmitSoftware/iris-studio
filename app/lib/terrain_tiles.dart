@@ -6,7 +6,7 @@ class _TerrainTile {
   final Uint16List surface, regions;
   final Map<int, MapSubject> subjects;
   final Int32List heights, water;
-  final Uint8List features;
+  final Int8List features;
   final WaterMaterials? waterMaterials;
 
   _TerrainTile(TerrainGrid grid)
@@ -15,13 +15,13 @@ class _TerrainTile {
       subjects = grid.subjects,
       heights = grid.heights,
       water = grid.falls.isEmpty ? grid.water : Int32List.fromList(grid.water),
-      features = Uint8List(grid.courses.length),
+      features = Int8List(grid.courses.length),
       waterMaterials = grid.waterMaterials {
     for (int i = 0; i < features.length; i++) {
-      features[i] = grid.courses[i]?.feature ?? 0;
+      features[i] = grid.courses[i]?.feature.code ?? -1;
     }
     grid.falls.forEach((i, fall) {
-      features[i] = fall.feature;
+      features[i] = fall.feature.code;
       water[i] = fall.top;
     });
   }
@@ -31,22 +31,61 @@ class _TerrainTile {
       regions = Uint16List(size),
       heights = Int32List(size),
       water = Int32List(size),
-      features = Uint8List(size);
+      features = Int8List(size);
 }
 
-// A viewport up to one MCA wide can touch four regions. Tokens let old
-// project snapshots and their image archives be collected after an edit.
-final _tileTokens = Expando<Object>();
-typedef _TileKey = (Object, int, NoiseAtlas?, int, int);
-final _tiles = <_TileKey, _TerrainTile>{};
+typedef _KeptTile = ({
+  int seed,
+  int x,
+  int z,
+  PreviewInputs inputs,
+  _TerrainTile tile,
+});
 
-_TileKey _tileKey(Pack pack, int seed, NoiseAtlas? noise, int x, int z) =>
-    (_tileTokens[pack] ??= Object(), seed, noise, x, z);
+// A viewport up to one MCA wide can touch four regions.
+final List<_KeptTile> _tiles = <_KeptTile>[];
 
-void _remember(_TileKey key, _TerrainTile value) {
-  _tiles.remove(key);
-  _tiles[key] = value;
-  if (_tiles.length > 4) _tiles.remove(_tiles.keys.first);
+void _remember(_KeptTile value) {
+  _tiles.remove(value);
+  _tiles.add(value);
+  if (_tiles.length > 4) _tiles.removeAt(0);
+}
+
+Future<_KeptTile> _tile(
+  Pack pack,
+  int seed,
+  NoiseAtlas? noise,
+  int x,
+  int z,
+  bool Function() active,
+) async {
+  for (final _KeptTile kept in _tiles.reversed) {
+    if (kept.seed == seed &&
+        kept.x == x &&
+        kept.z == z &&
+        identical(kept.inputs.noise, noise) &&
+        kept.inputs.matches(pack)) {
+      return kept;
+    }
+  }
+  final PackTrace trace = PackTrace(pack, noise);
+  final Json dimension = trace.read(trace.dimension);
+  final TerrainGrid grid = await sampleTerrainGrid(
+    trace,
+    seed,
+    MapRequest('RIVER', x: x * 512 + 256, z: z * 512 + 256, size: 512, scale: 1),
+    WorldHeight.read(dimension, trace),
+    dimension,
+    active,
+    noise: noise,
+  );
+  return (
+    seed: seed,
+    x: x,
+    z: z,
+    inputs: trace.inputs,
+    tile: _TerrainTile(grid),
+  );
 }
 
 /// A cropped basin has a different low point. Resolve each complete MCA
@@ -65,7 +104,10 @@ Future<_TerrainTile> _mapTile(
       n % 4 != 0 ||
       scale > 1 ||
       n * scale > 512 ||
-      objectOrEmpty(dimension['hydrology'])['enabled'] != true) {
+      !flagOr(
+        objectOrEmpty(dimension['hydrology'])['enabled'],
+        IrisHydrology.enabled,
+      )) {
     return _TerrainTile(
       await sampleTerrainGrid(
         pack,
@@ -97,28 +139,18 @@ Future<_TerrainTile> _mapTile(
       while (x1 < n && xs[x1] >> 9 == rx) {
         x1++;
       }
-      final key = _tileKey(pack, seed, noise, rx, rz);
-      final tile =
-          _tiles.remove(key) ??
-          _TerrainTile(
-            await sampleTerrainGrid(
-              pack,
-              seed,
-              MapRequest(
-                'RIVER',
-                x: rx * 512 + 256,
-                z: rz * 512 + 256,
-                size: 512,
-                scale: 1,
-              ),
-              bounds,
-              dimension,
-              active,
-              noise: noise,
-            ),
-          );
+      final _KeptTile kept = await _tile(
+        pack is PackTrace ? pack.source : pack,
+        seed,
+        noise,
+        rx,
+        rz,
+        active,
+      );
       if (!active()) throw const FormatException('Estimate cancelled');
-      _remember(key, tile);
+      _remember(kept);
+      if (pack is PackTrace) pack.absorb(kept.inputs);
+      final _TerrainTile tile = kept.tile;
       if (n == 512 && scale == 1 && x1 == n && z1 == n && x0 == 0 && z0 == 0) {
         return tile;
       }

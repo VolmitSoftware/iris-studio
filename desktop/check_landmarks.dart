@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/distribution.dart';
 import 'package:iris_studio/landscapes.dart';
@@ -12,7 +13,7 @@ import 'lib/engine.dart';
 /// Verify the complete catalog with Iris, including the compiled copy.
 Future<void> main() async {
   final catalog = LandscapeCatalog(
-    File('../app/lib/assets/landscapes.zip').readAsBytesSync(),
+    repositoryBundle('..', 'landscapes'),
   );
   final draft = Creation(Foundation.blank, catalog: catalog)
     ..name = 'Landmark survey'
@@ -21,7 +22,7 @@ Future<void> main() async {
     ..landmarks.addAll(catalog.landmarks.keys);
   final pack = draft.build();
   final inspector = PackInspector(
-    Schemas(File('../app/lib/assets/schemas.zip').readAsBytesSync()),
+    Schemas(repositoryBundle('..', 'iris/editor')),
   );
   final index = inspector.index(pack);
   if (index.exportErrors.isNotEmpty) {

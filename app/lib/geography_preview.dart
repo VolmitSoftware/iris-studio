@@ -17,7 +17,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       widget.path,
       widget.app.cx,
       widget.app.cz,
-      noise: widget.app.noiseAtlas,
+      sketches: widget.app.sketches,
     ),
   );
   bool get layers => preview.layer == GeographyLayer.layers;
@@ -25,7 +25,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
   int fit = 0;
   bool measure = false;
   bool? materialOverride;
-  Uint8List pixels(WorldMap frame) =>
+  Raster pixels(WorldMap frame) =>
       showSurfaceMaterials(frame, materialOverride)
       ? waterMaterialImage(frame, widget.app.widget.atlas)
       : frame.image;
@@ -44,10 +44,10 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
   void didUpdateWidget(_ResourcePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
     preview.follow(widget.source, widget.seed, region: widget.previewRegion);
+    remeasure();
   }
 
-  void refresh() {
-    if (!mounted) return;
+  void remeasure() {
     final frame = preview.frame;
     if (measuredFrame != frame) {
       if (selection != null &&
@@ -59,6 +59,11 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       }
       measuredFrame = frame;
     }
+  }
+
+  void refresh() {
+    if (!mounted) return;
+    remeasure();
     setState(() {});
   }
 
@@ -155,7 +160,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
         ? capture?.png()
         : frame == null
         ? null
-        : pixels(frame);
+        : pixels(frame).png();
     if (image == null) return;
     final key = loadKey(widget.path).split('/').last;
     app.run(() async {

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
 import 'package:iris_studio/caves.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:test/test.dart';
 
@@ -151,7 +152,7 @@ void main() {
     a.cells.setAll(0, [1, 0, 4, 2]);
     b.cells.setAll(0, [0, 1, 3, 0]);
     final canvas = im.decodePng(
-      a.render(CavePlane.top, 0, channel: 'Difference', other: b),
+      a.render(CavePlane.top, 0, channel: 'Difference', other: b).png(),
     )!;
     for (final (i, color) in [
       CaveCell.pillar,
@@ -162,6 +163,10 @@ void main() {
       final p = canvas.getPixel(i * 8, 0);
       expect(p.r * 65536 + p.g * 256 + p.b, color.rgb);
     }
-    expect(im.decodePng(a.render(CavePlane.cutaway, 0, turn: 1))!.width, 520);
+    expect(a.render(CavePlane.cutaway, 0, turn: 1).width, 520);
+    final Pixels slice = a.render(CavePlane.top, 0, channel: 'Difference', other: b);
+    for (int i = 0; i < slice.rgba.length; i++) {
+      expect(slice.rgba[i], slice.rgba[(i ~/ 512 & ~7) * 512 + (i % 512 & ~7)]);
+    }
   });
 }

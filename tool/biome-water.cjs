@@ -3,6 +3,7 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
+const {picture,readPicture,changed,restored}=require('./pixels.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -14,14 +15,14 @@ async function check() {
     page.on('pageerror', e=>errors.push(e.message));
     await page.goto(pathToFileURL('build/preview/index.html').href);
   };
-  const click = name => page.getByRole('button',{name,exact:true}).last().click();
+  const click = name => page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const fill = (name,value) => page.getByLabel(name,{exact:true}).last().fill(value);
   const choose = async (name,value) => {
     await click('Choose '+name);
     await click(value);
   };
   const shot = name => page.screenshot({path:'build/biome-water-'+name+'.png'});
-  const field = name => page.locator('img[alt="Preview of biomes/'+name+'.json field"]').last();
+  const field = name => picture(page,'Preview of biomes/'+name+'.json field').last();
   const canvas = name => page.locator('[aria-label="Preview of biomes/'+name+'.json"] canvas').first();
   const toggle = () => page.getByText('Enable hydrology in fen',{exact:true}).click();
   const file = 'build/biome-water.zip';
@@ -48,13 +49,9 @@ async function check() {
     await choose('Water plants','Lily pads');
     await click('Preview Rivers map');
     await field('studio-preview').waitFor();
-    const dry = await field('studio-preview').getAttribute('src');
+    const dry = await readPicture(field('studio-preview'));
     await toggle();
-    await page.waitForFunction(old=>{
-      const img=document.querySelector('img[alt="Preview of biomes/studio-preview.json field"]');
-      return img && img.src!==old;
-    },dry);
-    const wet = await field('studio-preview').getAttribute('src');
+    const wet = await changed(field('studio-preview'),dry);
     await page.getByText(/Pond .*%/).last().waitFor();
     await click('Show surface materials');
     await page.getByText(/Water .*%/).last().waitFor();
@@ -62,7 +59,7 @@ async function check() {
     await shot('rivers');
     await click('In region');
     await page.getByRole('button',{name:'Preview Biome map',exact:true}).last().waitFor();
-    await page.waitForFunction(old=>document.querySelector('img[alt="Preview of biomes/studio-preview.json field"]')?.src!==old,wet);
+    await changed(field('studio-preview'),wet);
     await click('Preview Height map');
     await field('studio-preview').waitFor();
     await click('Preview 3D terrain');
@@ -97,7 +94,7 @@ async function check() {
     await field('studio-preview').waitFor();
     await click('Choose Climate');
     await click('Close choices');
-    assert.ok(await field('studio-preview').getAttribute('src')===wet);
+    await restored(field('studio-preview'),wet);
     await click('Preview Height map');
     await field('studio-preview').waitFor();
     await click('Preview Layers');
@@ -113,7 +110,7 @@ async function check() {
     await click('biomes/upper.json');
     await click('Preview Rivers map');
     await field('upper').waitFor();
-    assert.ok(await field('upper').getAttribute('src')===wet,'Saved map changed');
+    await restored(field('upper'),wet,'Saved map changed');
     await click('Export dimension');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
@@ -136,7 +133,7 @@ async function check() {
     await click('biomes/upper.json');
     await click('Preview Rivers map');
     await field('upper').waitFor();
-    assert.ok(await field('upper').getAttribute('src')===wet,'Reopened map changed');
+    await restored(field('upper'),wet,'Reopened map changed');
     await click('Preview 3D terrain');
     await canvas('upper').waitFor();
     await shot('reopened');

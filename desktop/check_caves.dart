@@ -39,7 +39,7 @@ Future<void> main() async {
       }
       for (final mode in CavePlane.values) {
         File('../build/cave-$i-${mode.name}.png')
-            .writeAsBytesSync(data.render(mode, 52));
+            .writeAsBytesSync(data.render(mode, 52).png());
       }
     }
     final chunk = await engine.generate(pack, 1337, 0, 0);

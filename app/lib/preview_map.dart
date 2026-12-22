@@ -3,20 +3,17 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'host.dart';
+import 'iris_data.dart';
+import 'iris_options.dart';
 import 'pack.dart';
+import 'pixels.dart';
 
-/// The same map layers are selectable on desktop and through a local share.
-const mapLayers = {
-  'Biomes': 'BIOME',
-  'Regions': 'REGION',
-  'Height': 'HEIGHT',
-  'Rivers': 'RIVER',
-  'Land biomes': 'BIOME_LAND',
-  'Sea biomes': 'BIOME_SEA',
-  'Cave land': 'CAVE_LAND',
-  'Object Load': 'OBJECT_LOAD',
-  'Decorator Load': 'DECORATOR_LOAD',
-  'Layer Load': 'LAYER_LOAD',
+/// The same map layers are selectable on desktop and through a local share,
+/// one group after the other.
+final Map<String, String> mapLayers = <String, String>{
+  for (final String group in <String>{for (final MapTile tile in mapTiles) tile.group})
+    for (final MapTile tile in mapTiles)
+      if (tile.group == group) tile.label: tile.id,
 };
 
 /// Only resource keys from the shared pack can be passed to the renderer.
@@ -104,7 +101,7 @@ class PreviewMap {
     'seed': seed,
     'map': options(map.request),
     'complete': map.complete,
-    'png': base64Encode(map.image),
+    'png': base64Encode(map.image.png()),
     'labels': base64Encode(Uint8List.sublistView(map.labels)),
     if (map.waterMaterials case final water?)
       'waterMaterials': {
@@ -224,7 +221,7 @@ class PreviewMap {
       }
       return WorldMap(
         expected,
-        png,
+        PngImage(png),
         ids,
         subjects,
         complete: response['complete'],

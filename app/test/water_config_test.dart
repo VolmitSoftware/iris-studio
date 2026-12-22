@@ -1,7 +1,9 @@
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iris_data.dart';
+import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/water.dart';
@@ -16,7 +18,7 @@ void main() {
               ..name = 'Water')
             .build();
     final inspector = PackInspector(
-      Schemas(File('lib/assets/schemas.zip').readAsBytesSync()),
+      Schemas(repositoryBundle('..', 'iris/editor')),
     );
     final invalid = base.write(base.dimension, {
       ...base.read(base.dimension),
@@ -77,19 +79,20 @@ void main() {
     'only contiguous basins share a head, with no wrapping across a row',
     () async {
       final plan = WaterSketch({});
-      WaterColumn cell(int kind) => plan.column({}, {}, kind, 2, 1);
+      WaterColumn cell(HydrologyFeature kind) =>
+          plan.column({}, {}, kind, 2, 1);
       final water = Int32List.fromList([8, 12, 11, 6, 4, 5, 0, 2, 0]);
       final ground = Int32List.fromList([6, 10, 9, 4, 2, 3, 0, 0, 0]);
       await levelBasins(
         [
-          cell(4),
-          cell(3),
-          cell(3),
-          cell(2),
-          cell(1),
-          cell(5),
+          cell(HydrologyFeatures.lake),
+          cell(HydrologyFeatures.pond),
+          cell(HydrologyFeatures.pond),
+          cell(HydrologyFeatures.river),
+          cell(HydrologyFeatures.stream),
+          cell(HydrologyFeatures.majorRiver),
           null,
-          cell(3),
+          cell(HydrologyFeatures.pond),
           null,
         ],
         water,

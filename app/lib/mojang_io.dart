@@ -1,30 +1,17 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'atlas.dart';
-import 'entity_textures.dart';
+import 'bundle_io.dart';
+import 'iris_release.dart';
 import 'mojang_assets.dart';
 
 /// Range requests through dart:io.
 class IoRangeReader implements RangeReader {
-  final File? localClient;
-  IoRangeReader({this.localClient});
-
   @override
   Future<Uint8List> get(Uri url, {int? start, int? end}) async {
-    final local = localClient;
-    if (local != null && start != null && end != null) {
-      final file = await local.open();
-      try {
-        await file.setPosition(start);
-        return await file.read(end - start + 1);
-      } finally {
-        await file.close();
-      }
-    }
     final HttpClient http = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
       final HttpClientRequest request = await http.getUrl(url);
@@ -49,8 +36,7 @@ class IoRangeReader implements RangeReader {
 /// One folder per Minecraft version, written atomically.
 class DirectoryStore implements AssetStore {
   final Directory root;
-  final bool localClient;
-  DirectoryStore(this.root, {this.localClient = false});
+  DirectoryStore(this.root);
 
   File _file(String key) {
     final String path = '${root.absolute.path}/$key';
@@ -68,8 +54,6 @@ class DirectoryStore implements AssetStore {
 
   @override
   Future<void> write(String key, Uint8List value) async {
-    // Existing clients can supply small entity sheets directly by offset.
-    if (localClient && key.startsWith('files/$entityPrefix')) return;
     final File file = _file(key);
     await file.parent.create(recursive: true);
     // Isolates share a pid and may fetch the same file at once.
@@ -79,26 +63,23 @@ class DirectoryStore implements AssetStore {
   }
 }
 
-/// Opens [version] cached under `cache/<version>`.
-Future<MojangAssets> openMojangAssets(Directory cache, [String version = MojangAssets.studioVersion]) async {
-  final root = Directory('${cache.path}/$version');
-  // Reuse a matching client from older installations. Entries still have to
-  // match the size and CRC in the cached Mojang directory.
-  final jar = File('${root.path}/minecraft-client-$version.jar');
-  final store = DirectoryStore(root);
-  final client = await jar.exists() ? await store.read('client.json') : null;
-  final local = client != null && jsonDecode(utf8.decode(client))['size'] == await jar.length();
-  return MojangAssets.open(version, IoRangeReader(localClient: local ? jar : null), local ? DirectoryStore(root, localClient: true) : store);
-}
+/// The media of [index], cached under `cache/<version>/spans`.
+Future<MojangMedia> openMojangMedia(Directory cache, MediaIndex index) =>
+    MojangAssets.load(index, IoRangeReader(), DirectoryStore(Directory('${cache.path}/${index.version}/spans')));
 
-/// Atlas for command-line tools and tests in this repository. Mojang images
-/// are cached in `<repository>/.cache/mojang`.
+/// Minecraft media for command-line tools and tests in this repository,
+/// cached in `<repository>/.cache/mojang`.
+Future<MojangMedia> repositoryMedia(String repository) => openMojangMedia(
+  Directory('$repository/.cache/mojang'),
+  MediaIndex.read(repositoryBundle(repository, 'media')),
+);
+
 Future<Atlas> repositoryAtlas(String repository) async {
-  final MojangAssets assets = await openMojangAssets(Directory('$repository/.cache/mojang'));
+  final MojangMedia media = await repositoryMedia(repository);
   return Atlas(
-    File('$repository/app/lib/assets/shapes.zip').readAsBytesSync(),
-    Atlas.blockImages(await assets.previewTextures()),
-    modelFiles: await assets.previewModels(),
-    sourceLabel: 'Minecraft ${assets.version}',
+    repositoryBundle(repository, 'shapes'),
+    media.textures,
+    modelFiles: media.models,
+    sourceLabel: 'Minecraft $minecraftVersion',
   );
 }

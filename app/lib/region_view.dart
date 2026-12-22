@@ -6,9 +6,9 @@ class _RegionLoader extends StatelessWidget {
   final double height;
   final bool failed;
   const _RegionLoader(this.status, this.height, {this.failed = false});
-  static final _icons = <int, Uint8List>{};
-  static Uint8List cube(int color) => _icons.putIfAbsent(color, () {
-    final image = im.Image(width: 112, height: 128, numChannels: 4);
+  static final _icons = <int, Pixels>{};
+  static Pixels cube(int color) => _icons.putIfAbsent(color, () {
+    final image = Pixels(112, 128);
     for (int j = 0; j < 128; j++) {
       for (int i = 0; i < 112; i++) {
         final x = (i + .5 - 56) / 55.4256, y = (j + .5 - 64) / 32;
@@ -19,10 +19,10 @@ class _RegionLoader extends StatelessWidget {
             ? .78
             : .6;
         int channel(int shift) => (((color >> shift) & 255) * light).round();
-        image.setPixelRgba(i, j, channel(16), channel(8), channel(0), 255);
+        image.rgba[j * 112 + i] = Pixels.channels(channel(16), channel(8), channel(0));
       }
     }
-    return im.encodePng(image);
+    return image;
   });
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -37,7 +37,7 @@ class _RegionLoader extends StatelessWidget {
             if (failed)
               ArcaneIcon.triangleAlert(size: IconSize.sm)
             else
-              Image.memory(
+              picture(
                 cube(StudioColors(context.isDark).palette.accent),
                 width: 28,
                 height: 32,
@@ -65,7 +65,7 @@ extension _Regions on _Studio {
       ]);
 
   Widget regionExplorer(double width, double height, {bool caves = false}) {
-    final session = explorer ??= LiveRegion(host, refresh, noise: noiseAtlas);
+    final session = explorer ??= LiveRegion(host, refresh, sketches);
     session.follow(pack, seed, cx, cz, link: previewLink);
     final input = session.input!;
     final x = input.x ~/ 32, z = input.z ~/ 32;
@@ -198,34 +198,6 @@ extension _Regions on _Studio {
     );
   }
 
-  void selectTemplate(Foundation type) {
-    templateIndex = type.index;
-    galleryRegion = -2;
-    galleryBiome = 0;
-    gallery.select(0);
-    wholeSample = true;
-    if (widget.samples != null) unawaited(loadRegion(type));
-  }
-
-  Future<void> loadRegion(Foundation type) async {
-    final request = ++regionRequest;
-    regionError = '';
-    if (galleryArea?.$1 == type) return;
-    try {
-      final bytes = await host.sampleRegion(type.name);
-      if (!mounted || request != regionRequest) return;
-      final area = RegionVolume.read(bytes);
-      if (area.chunks != 32) {
-        throw const FormatException('Expected an MCA region');
-      }
-      setState(() => galleryArea = (type, area));
-    } catch (_) {
-      if (mounted && request == regionRequest) {
-        setState(() => regionError = 'Region unavailable. Showing a chunk.');
-      }
-    }
-  }
-
   void generateArea() {
     final x = cx, z = cz, source = pack, worldSeed = seed;
     generateView<RegionVolume>(
@@ -254,7 +226,11 @@ extension _Regions on _Studio {
     String name, {
     int? level,
     bool example = false,
+    _StillPicture? still,
+    Key? key,
   }) => _TerrainView(
+    key: key,
+    still: still,
     area: area,
     atlas: widget.atlas,
     height: height,
@@ -288,7 +264,28 @@ extension _Regions on _Studio {
   );
 }
 
+/// Everything a frame depends on besides its size.
+typedef _Aim = ({
+  RegionRenderer region,
+  SliceBox? bounds,
+  SliceBox? pivot,
+  OrbitAnchor? anchor,
+  double yaw,
+  double pitch,
+  String? highlight,
+});
+
+/// The renderer and last full frame of a volume, object or chunk.
+class _Kept {
+  final Atlas atlas;
+  final RegionRenderer region;
+  _Aim? view;
+  Pixels? frame;
+  _Kept(this.atlas, this.region);
+}
+
 class _TerrainView extends StatefulWidget {
+  final _StillPicture? still;
   final Widget? dock;
   final Model? model;
   final bool minimal;
@@ -309,6 +306,7 @@ class _TerrainView extends StatefulWidget {
 
   const _TerrainView({
     super.key,
+    this.still,
     this.model,
     this.minimal = false,
     this.highlight,
@@ -328,7 +326,7 @@ class _TerrainView extends StatefulWidget {
     this.capture,
   }) : assert(model != null || (area == null) != (chunk == null));
   @override
-  State<_TerrainView> createState() => _TerrainState();
+  State<_TerrainView> createState() => still == null ? _TerrainState() : _GalleryState();
 }
 
 class _TerrainState extends State<_TerrainView> {
@@ -374,7 +372,38 @@ class _TerrainState extends State<_TerrainView> {
   late Pixels frame, base;
   Timer? pending, settle, focusTimer;
   TerrainPatch? patch;
-  int focusId = 0;
+  _Aim? _patchView;
+  int focusId = 0, _frameId = 0;
+  // A stale base still shows the camera from before the patch over it.
+  bool _baseStale = false, _finishing = false, _again = false, _relabel = false;
+  bool get _unsettled =>
+      pending != null || settle?.isActive == true || _finishing || _baseStale;
+  final Map<Ruler, Pixels> _rulers = <Ruler, Pixels>{};
+
+  // Entries go when their volume does, so a preview mounted again with the
+  // same camera starts from the frame it ended with.
+  static final Expando<_Kept> _frames = Expando<_Kept>();
+  _Kept get _kept {
+    final Object source = widget.model ?? widget.area ?? widget.chunk!;
+    final _Kept? known = _frames[source];
+    if (known != null && identical(known.atlas, widget.atlas)) return known;
+    final Model? model = widget.model;
+    final RegionVolume area = model != null
+        ? RegionVolume.model(model)
+        : widget.area ?? RegionVolume.chunk(widget.chunk!);
+    return _frames[source] = _Kept(widget.atlas, area.renderer(widget.atlas));
+  }
+
+  _Aim _aimed(RegionOrbit scene) => (
+    region: scene.region,
+    bounds: scene.bounds,
+    pivot: scene.pivot,
+    anchor: scene.anchor,
+    yaw: scene.yaw,
+    pitch: scene.pitch,
+    highlight: scene.highlight,
+  );
+
   ({double w, double h, double dx, double dy, double ratio})? camera;
   int? plane;
   late SliceBox limits = region?.area.limits ?? widget.chunk!.limits;
@@ -479,43 +508,56 @@ class _TerrainState extends State<_TerrainView> {
   @override
   void didUpdateWidget(_TerrainView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.area != oldWidget.area ||
-        widget.model != oldWidget.model ||
-        widget.chunk != oldWidget.chunk ||
-        widget.atlas != oldWidget.atlas) {
+    final bool same = widget.area == oldWidget.area &&
+        widget.model == oldWidget.model &&
+        widget.chunk == oldWidget.chunk;
+    if (!same || widget.atlas != oldWidget.atlas) {
       reset(
         hold:
+            same ||
+            oldWidget.still != null ||
             widget.model != null ||
             caves ||
             widget.live != null && widget.live == oldWidget.live,
       );
     } else if (widget.initial != oldWidget.initial && widget.initial != null) {
       if (!section) bounds = bounds.withCut('Y', widget.initial);
-      refreshFrame();
+      _renew();
     } else if (widget.highlight != oldWidget.highlight) {
       orbit?.highlight = widget.highlight;
+      _renew();
+    }
+  }
+
+  /// New content under the same camera. The last picture stays until it is drawn.
+  void _renew() {
+    if (walking != null) return;
+    if (section) {
       stop();
       draw(false);
+    } else {
+      _halt();
+      unawaited(_finish());
     }
   }
 
   void reset({bool hold = false}) {
-    stop();
-    final model = widget.model;
-    final area = model != null
-        ? RegionVolume.model(model)
-        : widget.area ?? RegionVolume.chunk(widget.chunk!);
+    final bool first = region == null;
+    _halt();
+    final _Kept kept = _kept;
+    final RegionVolume area = kept.region.area;
     if (hold &&
         region != null &&
         (region!.area.x != area.x || region!.area.z != area.z)) {
       hold = false;
     }
     if (!hold) {
+      patch = null;
       walking = null;
       placing = false;
       walkError = null;
     }
-    region = area.renderer(widget.atlas);
+    region = kept.region;
     final next = area.limits;
     final saved =
         widget.savedCamera ??
@@ -565,13 +607,47 @@ class _TerrainState extends State<_TerrainView> {
       final player = RegionWalk(scene);
       if (player.resume(previous)) walking = player;
     }
-    if (walking == null) draw(false);
+    if (walking != null) return;
+    _aim();
+    if (section) {
+      draw(false);
+    } else if (kept.frame case final Pixels known? when kept.view == _aimed(scene)) {
+      remember();
+      _present(kept.view!, known);
+      focus();
+    } else {
+      if (first) draw(true);
+      unawaited(_finish());
+    }
   }
 
   void stopFocus() {
     focusTimer?.cancel();
     focusId++;
-    patch = null;
+  }
+
+  /// Whether the patch still hides the whole base at the current zoom and pan.
+  bool get _covered {
+    final RegionCrop? shown = patch?.bounds;
+    final ({double w, double h, double dx, double dy, double ratio})? view = camera;
+    if (view == null || shown == null) return false;
+    final RegionCrop? visible = RegionCrop.visible(
+      orbit!.width,
+      orbit!.height,
+      view.w,
+      view.h,
+      zoom,
+      view.dx,
+      view.dy,
+      1,
+      pad: false,
+      modelScale: 1,
+    );
+    return visible != null &&
+        shown.left <= visible.left &&
+        shown.top <= visible.top &&
+        shown.right >= visible.right &&
+        shown.bottom >= visible.bottom;
   }
 
   void viewport(
@@ -585,7 +661,11 @@ class _TerrainState extends State<_TerrainView> {
     if (!mounted) return;
     zoom = scale;
     camera = (w: w, h: h, dx: dx, dy: dy, ratio: ratio);
-    focus();
+    if (_baseStale && walking == null && !_covered) {
+      _move();
+    } else {
+      focus();
+    }
   }
 
   void focus() {
@@ -597,12 +677,13 @@ class _TerrainState extends State<_TerrainView> {
         orbit == null ||
         walking != null ||
         settle?.isActive == true ||
-        pending != null) {
+        pending != null ||
+        _finishing) {
       return;
     }
     RegionCrop? bounds(bool pad) => RegionCrop.visible(
-      base.width,
-      base.height,
+      orbit!.width,
+      orbit!.height,
       view.w,
       view.h,
       zoom,
@@ -617,17 +698,28 @@ class _TerrainState extends State<_TerrainView> {
     final crop = bounds(true)!;
     focusTimer = Timer(const Duration(milliseconds: 105), () async {
       bool active() => mounted && focusId == request;
-      final pixels = await orbit!.refine(null, crop, active);
+      final RegionOrbit scene = orbit!;
+      final Pixels? pixels = await scene.refine(null, crop, active);
       if (!active() || pixels == null) return;
-      setState(() => patch = (bounds: crop, pixels: pixels));
+      _patchView = _aimed(scene);
+      patch = (bounds: crop, pixels: pixels);
+      display?.show();
     });
   }
 
-  void stop() {
+  /// Drops every queued and unfinished frame.
+  void _halt() {
     stopFocus();
     pending?.cancel();
     pending = null;
     settle?.cancel();
+    _frameId++;
+    _again = false;
+  }
+
+  void stop() {
+    _halt();
+    patch = null;
   }
 
   @override
@@ -649,15 +741,9 @@ class _TerrainState extends State<_TerrainView> {
     refreshFrame();
   }
 
-  void draw(bool dragging) {
-    remember();
-    if (section) {
-      base = frame = region!.section(axis, level, bounds: bounds);
-      if (!dragging) widget.capture?.call(frame);
-      return;
-    }
-    final scene = orbit!;
-    scene.bounds = bounds;
+  /// Points the camera at the current bounds.
+  RegionOrbit _aim() {
+    final RegionOrbit scene = orbit!..bounds = bounds;
     if (widget.chunk case final sample?
         when scene.pivot == null ||
             !clipped ||
@@ -670,22 +756,124 @@ class _TerrainState extends State<_TerrainView> {
           sample.minY;
       scene.pivot = limits.withRange('Y', (peak - 23, peak + 3));
     }
-    base = frame = scene.render(moving: dragging);
+    return scene;
+  }
+
+  void draw(bool dragging) {
+    remember();
+    if (section) {
+      patch = null;
+      _baseStale = false;
+      base = frame = region!.section(axis, level, bounds: bounds);
+      if (!dragging) widget.capture?.call(frame);
+      return;
+    }
+    final RegionOrbit scene = _aim();
     if (dragging && zoom >= 3 && camera != null) {
       final c = camera!;
       patch = scene.movingDetail(c.w, c.h, zoom, c.dx, c.dy);
+      if (patch != null) {
+        _patchView = _aimed(scene);
+        _baseStale = true;
+        return;
+      }
     }
-    if (!dragging) widget.capture?.call(frame);
-    if (!dragging) focus();
+    if (dragging) {
+      patch = null;
+      _baseStale = false;
+      base = frame = scene.render(moving: true);
+      return;
+    }
+    final _Kept kept = _kept;
+    final _Aim view = _aimed(scene);
+    _present(view, kept.view == view ? kept.frame! : scene.render());
+    focus();
   }
 
+  void _present(_Aim view, Pixels full) {
+    _kept
+      ..view = view
+      ..frame = full;
+    base = frame = full;
+    _baseStale = false;
+    if (_patchView != view) patch = null;
+    widget.capture?.call(full);
+  }
+
+  /// Draws the full frame in turns that leave room for input. A camera move
+  /// drops it. New terrain waits for it, so a growing region shows progress.
+  Future<void> _finish() async {
+    if (_finishing) {
+      _again = true;
+      return;
+    }
+    _finishing = true;
+    try {
+      do {
+        _again = false;
+        final int id = _frameId;
+        remember();
+        final RegionOrbit scene = _aim();
+        final _Aim view = _aimed(scene);
+        final Pixels? full = await scene.finish(() => mounted && _frameId == id);
+        if (!mounted) return;
+        if (full != null && _frameId == id) {
+          _present(view, full);
+          display?.show();
+        }
+      } while (_again);
+    } finally {
+      _finishing = false;
+    }
+    focus();
+  }
+
+  /// The last picture stays until the camera of now has its full frame. A
+  /// section, or a base from before the last move, gives way to a small frame.
   void refreshFrame() {
+    if (section || _kept.view == _aimed(_aim())) return _drawNow();
+    final bool stale = _baseStale || frame.width == region!.area.width;
+    stop();
+    setState(() {
+      if (stale) draw(true);
+    });
+    unawaited(_finish());
+  }
+
+  void _drawNow() {
     stop();
     setState(() => draw(false));
   }
 
+  /// Queues one moving frame for any number of pointer events. The full one
+  /// follows when they stop. [labels] also redraws the sliders and readouts.
+  void _move({bool labels = false, int rest = 110}) {
+    stopFocus();
+    _frameId++;
+    _again = false;
+    _relabel |= labels;
+    settle?.cancel();
+    pending ??= Timer(const Duration(milliseconds: 12), () {
+      pending = null;
+      if (_relabel) {
+        _relabel = false;
+        setState(() => draw(true));
+      } else {
+        draw(true);
+        display?.show();
+      }
+      settle = Timer(Duration(milliseconds: rest), () {
+        if (section) {
+          refreshFrame();
+        } else {
+          unawaited(_finish());
+        }
+      });
+    });
+  }
+
   Future<void> saveVisible() async {
-    if (pending != null || settle?.isActive == true) refreshFrame();
+    if (_unsettled) _drawNow();
     final view = camera, scene = orbit, image = frame, save = widget.save;
     if (!section && scene != null && view != null && zoom > 1) {
       final crop = RegionCrop.visible(
@@ -728,18 +916,15 @@ class _TerrainState extends State<_TerrainView> {
         lower ? (value, range.$2) : (range.$1, value),
       );
     }
-    scheduleSlice();
+    _move(labels: true, rest: 95);
   }
 
-  void scheduleSlice() {
-    stopFocus();
-    pending ??= Timer(const Duration(milliseconds: 12), () {
-      pending = null;
-      setState(() => draw(true));
-    });
-    settle?.cancel();
-    settle = Timer(const Duration(milliseconds: 95), refreshFrame);
-  }
+  _FrameHostState? display;
+
+  /// The picture in this place had the keyboard when the region replaced it.
+  bool get hadFocus => false;
+
+  Widget scene(TerrainFrame Function() terrain) => _FrameHost(this, terrain);
 
   @override
   Widget build(BuildContext context) {
@@ -762,7 +947,7 @@ class _TerrainState extends State<_TerrainView> {
     final bars = widget.height >= 96;
     final canvasHeight = widget.height - (bars ? 28 : 0);
     final paint = StudioColors(context.isDark);
-    final terrain = TerrainFrame(
+    TerrainFrame terrain() => TerrainFrame(
       frame,
       canvasHeight,
       widget.model != null || widget.minimal
@@ -784,20 +969,22 @@ class _TerrainState extends State<_TerrainView> {
       widthUnits: section ? base.width : orbit?.width ?? base.width,
       heightUnits: section ? base.height : orbit?.height ?? base.height,
       model: orbit != null,
+      focus: hadFocus,
       orbit: orbit == null || section
           ? null
           : (dx, dy) {
               orbit!.turn(dx, dy, zoom: zoom);
-              stopFocus();
-              pending ??= Timer(const Duration(milliseconds: 12), () {
-                pending = null;
-                setState(() => draw(true));
-              });
-              settle?.cancel();
-              settle = Timer(const Duration(milliseconds: 110), refreshFrame);
+              _move();
             },
       viewport: !section ? viewport : null,
-      grab: section ? null : orbit?.grab,
+      grab: section || orbit == null
+          ? null
+          : (u, v, density) {
+              orbit!.grab(u, v, density);
+              if (!_finishing) return;
+              _frameId++;
+              _again = true;
+            },
       pick: placing ? (u, v) => enterWalk(u, v) : null,
       patch: patch,
     );
@@ -830,7 +1017,7 @@ class _TerrainState extends State<_TerrainView> {
           Expanded(
             child: Stack(
               children: [
-                terrain.widget(),
+                scene(terrain),
                 if (placing || walkError != null)
                   Positioned(
                     top: 6,
@@ -958,7 +1145,7 @@ class _TerrainState extends State<_TerrainView> {
                 tool(
                   'Save model image',
                   () {
-                    if (settle?.isActive == true) refreshFrame();
+                    if (_unsettled) _drawNow();
                     widget.save(frame.png());
                   },
                   icon: ArcaneIcon.download,
@@ -1087,8 +1274,22 @@ class _TerrainState extends State<_TerrainView> {
     final margin = horizontal
         ? math.min(width * .24, barWidth(a) / 2 + 2)
         : 12.0;
-    final spacing = (extent - 2 * margin) / math.max(1, max - min);
-    final stride = math.max(1, (5 / spacing).ceil());
+    final Ruler ruler = Ruler(
+      horizontal: horizontal,
+      extent: extent,
+      margin: margin,
+      min: min,
+      max: max,
+      color: paint.border.value,
+    );
+    if (_rulers.length > 8 && !_rulers.containsKey(ruler)) _rulers.clear();
+    final Widget ticks = picture(
+      _rulers.putIfAbsent(ruler, ruler.paint),
+      alt: '',
+      width: (horizontal ? ruler.length : Ruler.thickness).toDouble(),
+      height: (horizontal ? Ruler.thickness : ruler.length).toDouble(),
+    );
+    final double spacing = ruler.spacing;
     double at(int layer) => margin + (max - layer) * spacing;
     final upper = at(high), under = at(low);
     // Leave a visible blue grip even when both handles point at one block.
@@ -1149,7 +1350,7 @@ class _TerrainState extends State<_TerrainView> {
       if (bounds.along(a) == next) return;
       input = null;
       bounds = bounds.withRange(a, next);
-      scheduleSlice();
+      _move(labels: true, rest: 95);
     }
 
     final name = caves
@@ -1172,21 +1373,7 @@ class _TerrainState extends State<_TerrainView> {
         child: Stack(
           children: [
             if (horizontal) ...[
-              Positioned(
-                left: margin,
-                right: margin,
-                top: 12,
-                height: 1,
-                child: Container(color: paint.border),
-              ),
-              for (int layer = min; layer <= max; layer += stride)
-                Positioned(
-                  right: at(layer),
-                  top: layer % (stride * 5) == 0 ? 6 : 9,
-                  height: layer % (stride * 5) == 0 ? 13 : 7,
-                  width: 1,
-                  child: Container(color: paint.border),
-                ),
+              Positioned(right: 0, top: 6, child: ticks),
               Positioned(
                 right: above,
                 top: 10,
@@ -1218,21 +1405,7 @@ class _TerrainState extends State<_TerrainView> {
                   ),
                 ),
             ] else ...[
-              Positioned(
-                left: middle,
-                top: 12,
-                bottom: 12,
-                width: 1,
-                child: Container(color: paint.border),
-              ),
-              for (int layer = min; layer <= max; layer += stride)
-                Positioned(
-                  left: middle - (layer % (stride * 5) == 0 ? 6 : 3),
-                  top: at(layer),
-                  height: 1,
-                  width: layer % (stride * 5) == 0 ? 13 : 7,
-                  child: Container(color: paint.border),
-                ),
+              Positioned(left: middle - 6, top: 0, child: ticks),
               Positioned(
                 left: middle - 2,
                 top: above,
@@ -1316,7 +1489,7 @@ class _DraftTerrain {
     _owner = owner;
     _listener = notify;
     return region ??= LiveRegion(
-      app.host.createBiomeWorker(), () => _listener?.call(), noise: app.noiseAtlas,
+      app.host.createBiomeWorker(), () => _listener?.call(), app.sketches,
     );
   }
 
@@ -1441,5 +1614,30 @@ class _DraftWorldState extends State<_DraftWorld> {
         action('Retry region', () => setState(() => follow(force: true))),
       if (!widget.detached) hint(location),
     ], gap: 6);
+  }
+}
+
+/// Repaints the canvas alone while the camera moves.
+class _FrameHost extends StatefulWidget {
+  final _TerrainState view;
+  final TerrainFrame Function() frame;
+  const _FrameHost(this.view, this.frame);
+  @override
+  State<_FrameHost> createState() => _FrameHostState();
+}
+
+class _FrameHostState extends State<_FrameHost> {
+  void show() => setState(() {});
+
+  @override
+  void dispose() {
+    if (widget.view.display == this) widget.view.display = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    widget.view.display = this;
+    return widget.frame().widget();
   }
 }

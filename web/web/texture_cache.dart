@@ -1,103 +1,63 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
-import 'package:iris_studio/entity_textures.dart';
-import 'package:iris_studio/host.dart';
 import 'package:iris_studio/mojang_assets.dart';
-import 'mojang_web.dart';
 import 'package:web/web.dart' as web;
 
-@JS('irisPreviewBlocks')
-external JSObject? get _previewBlocks;
+@JS('irisPreviewSpans')
+external JSObject? get _localSpans;
 
-@JS('irisPreviewModels')
-external String? get _previewModels;
+/// Spans of Mojang's client jar in a database of their own, so they never mix
+/// with drafts. Only the spans of [index] are kept.
+class SpanStore implements AssetStore {
+  static const String _spans = 'spans';
+  final Set<String> _wanted;
+  SpanStore(MediaIndex index)
+    : _wanted = <String>{for (final MediaSpan span in index.spans) span.digest};
 
-Future<Map<String, String>> browserModels(StudioHost host) async {
-  if (web.window.location.protocol != 'file:') {
-    return (await browserAssets).previewModels();
-  }
-  if (web.document.documentElement?.hasAttribute('data-studio-preview') == true) {
-    final local = _previewModels;
-    if (local != null) return MojangAssets.decodeModels(base64Decode(local));
-    if (_previewBlocks != null) return const {};
-  }
-  const key = 'minecraft-models/${MojangAssets.studioVersion}';
-  try {
-    final cached = await host.read(key);
-    if (cached != null) return MojangAssets.decodeModels(base64Decode(cached));
-  } catch (_) {
-    // Retry through the client directory if the local record is damaged.
-  }
-  final models = await (await browserAssets).blockModels();
-  if (models.isNotEmpty) {
-    try {
-      await host.write(key, base64Encode(MojangAssets.encodeModels(models)));
-    } catch (_) {
-      // Storage can be disabled for local pages.
-    }
-  }
-  return models;
-}
+  late final Future<web.IDBDatabase> _database = _open();
 
-/// File URLs cannot reliably store HTTP responses in Cache Storage. Keep
-/// one complete set of block PNGs per version next to local preferences in
-/// IndexedDB. These keys never enter the project manifest or ZIP.
-Future<Map<String, Uint8List>> fileTextures(
-  StudioHost host,
-  String version,
-  Future<Map<String, Uint8List>> Function() fetch,
-) async {
-  if (web.window.location.protocol != 'file:') return fetch();
-  const prefix = MojangAssets.blocks;
-  const textures = 'assets/minecraft/textures/';
-  final key = 'minecraft-blocks/$version';
-  Map<String, Uint8List> decode(Map images) => {
-    for (final entry in images.entries)
-      if (entityFiles.contains('$textures${entry.key}'))
-        '$textures${entry.key}': base64Decode(entry.value as String)
-      else if (!(entry.key as String).contains('/'))
-        '$prefix${entry.key}': base64Decode(entry.value as String),
-  };
+  Future<web.IDBDatabase> _open() {
+    final Completer<web.IDBDatabase> ready = Completer<web.IDBDatabase>();
+    final web.IDBOpenDBRequest request = web.window.indexedDB.open('iris-studio-minecraft', 1);
+    request.onupgradeneeded = ((web.Event _) {
+      (request.result! as web.IDBDatabase).createObjectStore(_spans);
+    }).toJS;
+    request.onsuccess = ((web.Event _) {
+      final web.IDBDatabase database = request.result! as web.IDBDatabase;
+      database.onversionchange = ((web.Event _) => database.close()).toJS;
+      ready.complete(database);
+    }).toJS;
+    request.onerror = ((web.Event _) => ready.completeError(StateError('Texture cache unavailable'))).toJS;
+    return ready.future;
+  }
 
-  if (web.document.documentElement?.hasAttribute('data-studio-preview') ==
-      true) {
-    final local = _previewBlocks?.dartify() as Map?;
-    if (local != null) return decode(local);
+  Future<JSAny?> _run(web.IDBRequest Function(web.IDBObjectStore store) work, String mode) async {
+    final web.IDBTransaction transaction = (await _database).transaction(_spans.toJS, mode);
+    final Completer<JSAny?> done = Completer<JSAny?>();
+    final web.IDBRequest request = work(transaction.objectStore(_spans));
+    transaction.oncomplete = ((web.Event _) => done.complete(request.result)).toJS;
+    transaction.onabort = ((web.Event _) => done.completeError(StateError('Texture cache failed'))).toJS;
+    return done.future;
   }
-  final images = <String, Uint8List>{};
-  try {
-    final cached = await host.read(key);
-    if (cached != null) images.addAll(decode(jsonDecode(cached) as Map));
-  } catch (_) {
-    // A blocked or damaged cache must not prevent a fresh download.
+
+  @override
+  Future<Uint8List?> read(String key) async {
+    final Object? local = (_localSpans?.dartify() as Map<Object?, Object?>?)?[key];
+    if (local is String) return base64Decode(local);
+    return (await _run((web.IDBObjectStore store) => store.get(key.toJS), 'readonly') as JSUint8Array?)?.toDart;
   }
-  if (images.isEmpty) {
-    images.addAll(await fetch());
-  } else {
-    final missing = entityFiles.where((path) => !images.containsKey(path));
-    if (missing.isEmpty) return images;
-    try {
-      // Upgrade older IndexedDB records without fetching the block set again.
-      images.addAll(await (await browserAssets).fetch(missing));
-    } catch (_) {
-      return images;
-    }
-  }
-  try {
-    await host.write(
-      key,
-      jsonEncode({
-        for (final entry in images.entries)
-          if (entry.key.startsWith(prefix))
-            entry.key.substring(prefix.length): base64Encode(entry.value)
-          else if (entityFiles.contains(entry.key))
-            entry.key.substring(textures.length): base64Encode(entry.value),
-      }),
-    );
-  } catch (_) {
-    // Private browsing can disallow IndexedDB. The current session still works.
-  }
-  return images;
+
+  @override
+  Future<void> write(String key, Uint8List value) => _run((web.IDBObjectStore store) {
+    final web.IDBRequest keys = store.getAllKeys();
+    keys.onsuccess = ((web.Event _) {
+      for (final JSString old in (keys.result! as JSArray<JSString>).toDart) {
+        if (!_wanted.contains(old.toDart)) store.delete(old);
+      }
+    }).toJS;
+    return store.put(value.toJS, key.toJS);
+  }, 'readwrite');
 }

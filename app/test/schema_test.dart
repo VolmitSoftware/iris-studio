@@ -1,91 +1,98 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/setting_options.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final schemas = Schemas(
-    File('lib/assets/schemas.zip').readAsBytesSync(),
-    File('lib/assets/registry.zip').readAsBytesSync(),
-  );
-  test('all registered settings and snippet roots have typed controls', () {
-    var fields = 0;
-    final names = <String>{};
-    for (final type in schemas.types) {
-      final root = schemas.root(type);
-      void walk(Json node) {
-        for (final entry in (node['properties'] as Json? ?? {}).entries) {
-          fields++;
-          names.add(entry.key);
-          final options = schemas.choices(type, entry.value);
-          expect(options, isNotEmpty, reason: '$type/${entry.key}');
-          for (final option in options) {
-            expect(option['type'], isIn([...Schemas.freeTypes, 'integer']));
-            expect(option['x-free'], isNull, reason: '$type/${entry.key}');
-            if (option['type'] == 'array') expect(option['items'], isNotNull);
-            final initial = schemas.initial(type, option);
-            final actual = Schemas.kind(initial);
-            expect(
-              actual == option['type'] ||
-                  (option['type'] == 'number' && actual == 'integer'),
-              isTrue,
-              reason: '$type/${entry.key} ${option['type']} $initial',
-            );
-          }
-        }
-        for (final sub in node['anyOf'] ?? const []) {
-          walk(sub);
-        }
-      }
+  final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
+  final Json exported = jsonDecode(File('../build/iris/schemas.json').readAsStringSync()) as Json;
 
-      walk(root);
-      for (final def in root['definitions'].values) {
-        walk(def);
+  /// Every setting that a pack can hold, once per definition.
+  final Map<String, Json> settings = <String, Json>{};
+  final Set<String> seen = <String>{};
+  void walk(String where, Json node) {
+    for (final Setting form in schemas.forms(node)) {
+      if (form.definition case final String name when !seen.add('$name ${form.label}')) continue;
+      final String owner = form.definition ?? where;
+      for (final MapEntry<String, dynamic> entry in (form['properties'] as Json? ?? const <String, dynamic>{}).entries) {
+        settings['$owner.${entry.key}'] = entry.value as Json;
+        walk('$owner.${entry.key}', entry.value as Json);
+      }
+      if (form['items'] case final Json items) {
+        settings['$owner[]'] = items;
+        walk('$owner[]', items);
+      }
+      if (form['additionalProperties'] case final Json value) {
+        settings['$owner{}'] = value;
+        walk('$owner{}', value);
       }
     }
-    expect(fields, 2873);
-    expect(names, hasLength(1021));
-    expect(schemas.snippets, hasLength(73));
-    for (final type in schemas.snippets.keys) {
-      expect(
-        schemas.resolve(type, schemas.root(type))['properties'],
-        isNotEmpty,
-        reason: type,
-      );
+  }
+
+  for (final String type in schemas.types) {
+    walk(type, schemas.root(type));
+  }
+
+  test('every type and snippet of Iris is here', () {
+    expect(schemas.types.toSet(), (exported['types'] as Json).keys.toSet());
+    for (final String type in <String>[...schemas.types, ...schemas.snippets.keys]) {
+      expect(schemas.resolve(schemas.root(type))['properties'], isNotEmpty, reason: type);
+    }
+    expect(schemas.snippets.keys, everyElement(startsWith('snippet/')));
+    expect(settings, hasLength(greaterThan(1500)));
+  });
+
+  test('a string takes listed values or is marked as free text', () {
+    final List<String> guesses = <String>[
+      for (final MapEntry<String, Json> entry in settings.entries)
+        for (final Setting form in schemas.forms(entry.value))
+          if (form['type'] == 'string' && form.options == null && form['x-free-text'] != true && !form.free) entry.key,
+    ];
+    expect(guesses, isEmpty);
+  });
+
+  test('only NBT and the settings of a plugin have keys that nothing lists', () {
+    final Set<String> open = <String>{
+      for (final MapEntry<String, Json> entry in settings.entries)
+        for (final Setting form in schemas.forms(entry.value))
+          if (form['additionalProperties'] is Json && form.keyOptions == null && !form.states) entry.key.split('.').last,
+    };
+    expect(open, <String>{'tileData', 'customNbt', 'settings'});
+  });
+
+  test('only NBT takes a value of any type', () {
+    expect(<String>{
+      for (final MapEntry<String, Json> entry in settings.entries)
+        if (schemas.forms(entry.value).any((Setting form) => form.free)) entry.key.split('.').last,
+    }, <String>{'tileData{}', 'customNbt{}'});
+  });
+
+  test('a new value has the type of its form and only what Iris would not fill in', () {
+    for (final MapEntry<String, Json> entry in settings.entries) {
+      for (final Setting form in schemas.forms(entry.value)) {
+        final Object? value = schemas.initial(form);
+        final String kind = Schemas.kind(value);
+        expect(kind == form['type'] || form['type'] == 'number' && kind == 'integer', isTrue,
+            reason: '${entry.key} ${form.label} $value');
+      }
     }
   });
 
-  test('finds state-only properties, typed arrays, registries and curves', () async {
-    final Atlas atlas = await repositoryAtlas('..');
-    final block = schemas.resolve('blocks', schemas.root('blocks'));
-    expect(block['properties']['data']['x-states'], isTrue);
-    expect(
-      schemas.states('minecraft:oak_stairs', atlas).keys,
-      containsAll(['facing', 'shape', 'half', 'waterlogged']),
-    );
-    expect(schemas.registry['blocks'], hasLength(1311));
-    final derivative = schemas.resolve(
-      'biomes',
-      schemas.root('biomes')['properties']['derivative'],
-    );
-    expect(schemas.registryValues(derivative), contains('minecraft:plains'));
-    final type = schemas.resolve(
-      'entities',
-      schemas.root('entities')['properties']['type'],
-    );
-    expect(schemas.registryValues(type), contains('minecraft:zombie'));
-    final recipe = Creation(Foundation.overworld).tree();
-    final length = schemas.at('procedural', recipe, [
+  test('a setting without a value has the form of its default', () {
+    final Json length = schemas.at('procedural', Creation(Foundation.overworld).tree(), <dynamic>[
       'parts',
       0,
       'stem',
       'length',
     ]);
-    expect(schemas.choices('procedural', length).map((n) => n['x-label']), [
+    expect(schemas.forms(length).map((Setting form) => form.label), <String>[
       'Constant',
       'Range',
       'Keyframes',
@@ -93,18 +100,36 @@ void main() {
       'Curve',
     ]);
     expect(
-      schemas.resolve('procedural', length, [
-        [0, 1],
-        [1, 0],
-      ])['x-label'],
+      schemas.resolve(length, <dynamic>[
+        <num>[0, 1],
+        <num>[1, 0],
+      ]).label,
       'Keyframes',
     );
-    final choices = schemas.choices(
-      'dimensions',
-      schemas.root('dimensions')['properties']['regions']['items'],
-    );
-    expect(choices.map((c) => c['type']), ['string', 'object']);
-    expect(choices.first['x-target'], 'regions');
+    final Json layer = schemas.at('biomes', null, <dynamic>['layers', 0]);
+    expect(schemas.resolve(layer)['type'], 'object');
+    expect(schemas.resolve(layer, 'snippet/biome-palette/soft').snippet, isTrue);
+  });
+
+  test('a block has its states, and their values come from Minecraft', () async {
+    final Atlas atlas = await repositoryAtlas('..');
+    final Setting block = schemas.resolve(schemas.root('blocks'));
+    final Json properties = block['properties'] as Json;
+    expect(schemas.resolve(properties['data'] as Json).states, isTrue);
+    for (final String id in <String>['minecraft:oak_stairs', 'oak_stairs', 'minecraft:oak_stairs[half=top]']) {
+      expect(schemas.values.states(id, atlas).keys, containsAll(<String>['facing', 'shape', 'half', 'waterlogged']));
+    }
+    expect(schemas.values.states('minecraft:none', atlas), isEmpty);
+  });
+
+  test('a reference can be a file or its contents', () {
+    final Json region = schemas.at('dimensions', null, <dynamic>['regions', 0]);
+    expect(schemas.forms(region).first.resource, 'regions');
+    final Json layer = schemas.at('biomes', null, <dynamic>['layers', 0]);
+    final List<Setting> forms = schemas.forms(layer);
+    expect(forms.map((Setting form) => form['type']), <String>['object', 'string']);
+    expect(forms.last.resource, 'snippet/biome-palette');
+    expect(forms.last.snippet, isTrue);
   });
 
   test('traces nested, weighted and snippet dependencies and rewrites renames atomically', () {

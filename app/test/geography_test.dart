@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/geography.dart';
 import 'package:iris_studio/host.dart';
@@ -12,7 +11,7 @@ import 'package:test/test.dart';
 
 void main() {
   final inspector = PackInspector(
-    Schemas(File('lib/assets/schemas.zip').readAsBytesSync()),
+    Schemas(repositoryBundle('..', 'iris/editor')),
   );
   final pack =
       (Creation(Foundation.standard)

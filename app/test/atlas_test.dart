@@ -1,6 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+import 'package:image/image.dart' as im;
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/region.dart';
 import 'region_test.dart' show volume;
@@ -8,17 +11,40 @@ import 'package:iris_studio/mojang_io.dart';
 import 'package:test/test.dart';
 
 Future<void> main() async {
-  final Uint8List bytes = File('lib/assets/shapes.zip').readAsBytesSync();
+  final Map<String, Uint8List> shapes = repositoryBundle('..', 'shapes');
   final Atlas atlas = await repositoryAtlas('..');
-  test('rejects modified archives', () {
+  test('the shapes are the reviewed ones', () {
+    expect(shapes, hasLength(3160));
     expect(
-      () => Atlas(Uint8List.fromList(bytes)..[5] ^= 1, const {}, sourceLabel: 'test'),
-      throwsFormatException,
+      sha256.convert(gzip.decode(File('lib/assets/shapes.gz').readAsBytesSync())).toString(),
+      'a74a3cfc803911525b544b37410727049a12327c34043d123b0025d3f20af3ea',
     );
   });
+  test('an atlas gets its images later without changing what was drawn before', () {
+    final Atlas early = Atlas(shapes, const <String, Uint8List>{}, sourceLabel: 'early');
+    expect(early.render('stone').any((p) => p.a > 0), isFalse);
+    final Uint8List stone = im.encodePng(im.Image(width: 16, height: 16, numChannels: 4)..clear(im.ColorRgba8(9, 8, 7, 255)));
+    final Atlas late = early.withImages(
+      <String, Uint8List>{'assets/minecraft/textures/block/stone.png': stone},
+      sourceLabel: 'late',
+    );
+    expect(late, isNot(same(early)));
+    expect(late.sourceLabel, 'late');
+    expect(late.blocks, early.blocks);
+    expect(late.render('stone').any((p) => p.a > 0), isTrue);
+    expect(early.render('stone').any((p) => p.a > 0), isFalse);
+  });
   test('missing images leave faces transparent', () {
-    final Atlas bare = Atlas(bytes, const {}, sourceLabel: 'test');
+    final Atlas bare = Atlas(shapes, const {}, sourceLabel: 'test');
     expect(bare.render('stone').any((p) => p.a > 0), isFalse);
+  });
+  test('icons are plain blocks until there are images', () {
+    final Atlas bare = Atlas(shapes, const <String, Uint8List>{}, sourceLabel: 'test');
+    bool drawn(String block) => bare.icon(block).rgba.any((int p) => p != 0);
+    expect(drawn('stone'), isTrue);
+    expect(bare.icon('oak_log').rgba, isNot(bare.icon('stone').rgba));
+    expect(drawn('air'), isFalse);
+    expect(drawn('barrier'), isFalse);
   });
   test(
     'the Studio fluid renderer tints unmarked faces and preserves transparency',
@@ -48,8 +74,8 @@ Future<void> main() async {
         ('oak_fence', {'east': 'true'}),
       ]) {
         expect(
-          atlas.icon(name, state),
-          isNot(equals(atlas.icon(name))),
+          atlas.icon(name, state).rgba,
+          isNot(equals(atlas.icon(name).rgba)),
           reason: name,
         );
       }

@@ -2,8 +2,9 @@ part of 'studio.dart';
 
 class _WizardState {
   Object? version, visual;
+  final LatestSketch<CaveVolume> _shape = LatestSketch<CaveVolume>();
   Pack? pack;
-  Uint8List? bytes;
+  Pixels? image;
   Model? model;
   RegionVolume? caves;
   int? cut;
@@ -71,6 +72,7 @@ class _WizardState {
       app.seed,
     );
     if (visual == current) return;
+    final (kept, level) = step == 8 && d.caves ? (caves, cut) : (null, null);
     visual = current;
     error = '';
     description = 'Terrain sketch';
@@ -78,33 +80,42 @@ class _WizardState {
     model = null;
     caves = null;
     cut = null;
-    bytes = null;
-    Uint8List diagram() => app.landscape.diagram(d);
+    image = null;
+    Pixels diagram() => app.landscape.diagram(d);
     if (source == null) {
-      bytes = diagram();
+      image = diagram();
       return;
     }
     final biome = source.read('biomes/starter.json');
     try {
       if (step == 2) {
         description = 'Vertical section   ·   world Y';
-        bytes = heightDiagram(d);
+        image = heightDiagram(d);
       } else if (step == 6) {
         final material = PaletteSample(source, biome['layers'], d.seed);
         model = material.model;
         description =
             'Surface layers   ·   ${material.counts.length} materials';
       } else if (step == 8 && d.caves) {
-        final volume = caveSketch(
-          source.read('caves/halls.json'),
-          source.read(source.dimension),
-          const CavePosition('caves/halls.json'),
-          app.seed,
-          pack: source,
-        );
-        caves = volume.openings('Geometry');
-        cut = volume.y + 44;
+        caves = kept;
+        cut = level;
         description = '${d.caveTemplate}   ·   cutaway sketch';
+        final cave = source.read('caves/halls.json');
+        _shape.ask(() => app.sketches.cave(source, app.seed, const CavePosition('caves/halls.json'), cave),
+            (volume) {
+          if (!app.mounted || visual != current) return;
+          app.setState(() {
+            caves = volume.openings('Geometry');
+            cut = volume.y + 44;
+          });
+        }, (problem) {
+          if (!app.mounted || visual != current) return;
+          app.setState(() {
+            caves = null;
+            image = diagram();
+            error = problem is FormatException ? problem.message : '$problem';
+          });
+        });
       } else if (step == 9 && d.trees) {
         final recipe = Recipe(source.read('procedural/trees/canopy.json'));
         model = Growth(source, recipe, d.seed, 0).model();
@@ -128,16 +139,16 @@ class _WizardState {
         model = app.objectUI.fixed(d.model!).model;
         description = 'Imported landmark';
       } else {
-        bytes = diagram();
+        image = diagram();
       }
     } on FormatException catch (e) {
       model = null;
-      bytes = diagram();
+      image = diagram();
       error = e.message;
     }
   }
 
-  Uint8List heightDiagram(Creation d) {
+  Pixels heightDiagram(Creation d) {
     final canvas = im.Image(width: 486, height: 440, numChannels: 4);
     int y(int level) =>
         401 -
@@ -203,7 +214,7 @@ class _WizardState {
         color: white,
       );
     }
-    return im.encodePng(canvas, level: 1);
+    return Pixels.of(canvas);
   }
 }
 
@@ -216,9 +227,7 @@ extension _WizardPreview on _Studio {
         d.model == null) {
       ui.landmark = d.catalog!.landmarks[d.landmarks.first];
     }
-    final sample = step <= 1 && galleryArea?.$1 == d.base
-        ? galleryArea!.$2
-        : null;
+    final bool sample = step <= 1;
     final distribution = step == 10 && d.hasStructures && ui.distribution;
     final fields = switch (step) {
       3 => {'Height': 'HEIGHT'},
@@ -252,8 +261,8 @@ extension _WizardPreview on _Studio {
       ui.releaseTerrain();
     }
     final area = ui.camera(step);
-    if (sample == null && !live) ui.draw(this, d, step);
-    final preview = ui.bytes;
+    if (!sample && !live) ui.draw(this, d, step);
+    final preview = ui.image;
     final source = ui.pack;
     final names = [
       for (final f in source?.files.keys ?? const <String>[])
@@ -381,16 +390,10 @@ extension _WizardPreview on _Studio {
         hint(
           '3D and Review open region ${ui.rx}, ${ui.rz} at the center of the ${ui.selection == null ? "map" : "selection"}.',
         ),
-      ] else if (sample != null)
-        regionalView(
-          sample,
-          265,
-          1337,
-          d.base.name,
-          level: d.base.roof ? d.base.sea + 49 : null,
-          example: true,
-        )
-      else ...[
+      ] else if (sample) ...[
+        templateRegion(d.base, 265),
+        ...regionStatus(d.base),
+      ] else ...[
         if (ui.caves case final caves?)
           _TerrainView(
             area: caves,
@@ -407,12 +410,14 @@ extension _WizardPreview on _Studio {
               .putIfAbsent(step, _ModelPreview.new)
               .show(this, model, ui.description, sceneHeight, initial: ui.cut)
         else if (preview != null)
-          TerrainFrame.png(
+          TerrainFrame.still(
             preview,
             step == 2 ? 298 : 245,
             ui.description,
             step,
-          ).widget(),
+          ).widget()
+        else
+          _RegionLoader('Sampling…', sceneHeight),
         hint(ui.description),
         if (ui.error.isNotEmpty) hint(ui.error),
       ],

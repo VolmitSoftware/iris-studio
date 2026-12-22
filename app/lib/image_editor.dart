@@ -11,7 +11,7 @@ class _ImageState {
   ImagePreview? preview;
   NoiseGrid? sample;
   NoiseRequest? sampleGrid;
-  Uint8List? sampleImage;
+  Pixels? sampleImage;
   void clearSample() {
     sample = null;
     sampleGrid = null;
@@ -208,8 +208,8 @@ extension _ImageEditor on _Studio {
       (w, h) => scroll(
         stack([
           heading(image),
-          Image.memory(
-            bytes,
+          picture(
+            PngImage(bytes),
             alt: 'Replacement pixels',
             height: math.min(310.0, h * .55),
             fillWidth: true,
@@ -301,7 +301,7 @@ extension _ImageEditor on _Studio {
         width / source.width,
         math.min(440.0, h * .57) / source.height,
       );
-      return TerrainFrame.png(source.bytes,source.height*factor,'Source pixels',raw,
+      return TerrainFrame.still(PngImage(source.bytes),source.height*factor,'Source pixels',raw,
         pick:(u,v)=>read((u*source.width).floor(),(v*source.height).floor())).widget();
     }
 
@@ -312,7 +312,7 @@ extension _ImageEditor on _Studio {
       final side = math.min(width, math.min(440.0, h * .57));
       return Center(
         child: Surface(
-          world.png,
+          world.pixels,
           side,
           side,
           'World sampling',
@@ -363,7 +363,7 @@ extension _ImageEditor on _Studio {
               () => run(() async {
                 await host.save(
                   '${loadKey(path).split("/").last}-world.png',
-                  world.png,
+                  world.pixels.png(),
                 );
               }),
               icon: ArcaneIcon.download,
@@ -430,7 +430,7 @@ extension _ImageEditor on _Studio {
             hint(
               'Normalized source before masks and overlays   ·   ${ui.sample!.min.toStringAsFixed(4)} – ${ui.sample!.max.toStringAsFixed(4)}',
             ),
-            TerrainFrame.png(ui.sampleImage!,math.min(360, h * .42),
+            TerrainFrame.still(ui.sampleImage!,math.min(360, h * .42),
               'Iris normalized source',path).widget(),
           ],
           if (ui.readout.isEmpty)
@@ -470,30 +470,10 @@ extension _ImageEditor on _Studio {
 
   Widget imageSettings(Json doc) {
     final ui = imageUI, source = ui.source;
-    final type = '${doc['type'] ?? 'GRAYSCALE_HEIGHT'}';
+    final type = '${doc['type'] ?? IrisImageMap.type}';
     final exact = type == 'COLOR_MAP' || type == 'BINARY_MASK';
+    final _Fields root = _Fields(this, doc);
     void update(String field, dynamic v) => mutate((d) => d[field] = v);
-    Widget number(
-      String key,
-      num fallback, {
-      bool integer = false,
-      num? min,
-      num? max,
-    }) => inspectorField(
-      key,
-      doc[key] ?? fallback,
-      (v) => update(key, v),
-      title: words(key),
-      width: 130,
-      decimal: !integer,
-      min: min,
-      max: max,
-    );
-    Widget toggle(String key, [bool fallback = false]) => _switch(
-      label: words(key),
-      value: (doc[key] ?? fallback) == true,
-      onChanged: (v) => update(key, v),
-    );
     return stack([
       rowItem(
         'Choose PNG',
@@ -507,18 +487,13 @@ extension _ImageEditor on _Studio {
         leading: art('image-maps'),
         trailing: ArcaneIcon.chevronDown(size: IconSize.xs),
       ),
-      enumRow(
+      choiceRow(
         'map type',
         type,
-        source?.types ??
-            [
-              'GRAYSCALE_HEIGHT',
-              'BINARY_MASK',
-              'GRAYSCALE_MASK',
-              'RGB_HEIGHT',
-              'COLOR_MAP',
-              'ALPHA_MASK',
-            ],
+        Choices.of(<Choice>[
+          for (final Choice choice in root.choicesAt('type')!.items)
+            if (source?.types.contains(choice.key) ?? true) choice,
+        ]),
         (next) => mutate((d) {
           d['type'] = next;
           if (next == 'BINARY_MASK' || next == 'COLOR_MAP') {
@@ -528,32 +503,21 @@ extension _ImageEditor on _Studio {
           if (next == 'COLOR_MAP') d['smoothingRadius'] = 0;
         }),
       ),
-      enumRow('sampling', doc['sampling'] ?? 'NEAREST', [
-        'NEAREST',
-        if (!exact) ...['BILINEAR', 'BICUBIC'],
-      ], (s) => update('sampling', s)),
-      enumRow('outOfBounds', doc['outOfBounds'] ?? 'FALLBACK', [
-        'FALLBACK',
-        'CLAMP',
-        'REPEAT',
-        'MIRROR',
-        'ERROR',
-      ], (s) => update('outOfBounds', s)),
-      if (type != 'ALPHA_MASK')
-        enumRow('alpha', doc['alpha'] ?? 'IGNORE', [
-          'IGNORE',
-          'MASK',
-          'TRANSPARENT_IS_FALLBACK',
-          'ERROR',
-        ], (s) => update('alpha', s)),
+      choiceRow(
+        'sampling',
+        '${doc['sampling'] ?? IrisImageMap.sampling}',
+        Choices.of(<Choice>[
+          for (final Choice choice in root.choicesAt('sampling')!.items)
+            if (!exact || choice.key == 'NEAREST') choice,
+        ]),
+        (s) => update('sampling', s),
+      ),
+      root.options('outOfBounds', IrisImageMap.outOfBounds),
+      if (type != 'ALPHA_MASK') root.options('alpha', IrisImageMap.alpha),
       if (type == 'COLOR_MAP') ...[
         group('Color matching'),
-        number('colorTolerance', 0, min: 0, max: 441.672956),
-        enumRow('unknownColor', doc['unknownColor'] ?? 'ERROR', [
-          'ERROR',
-          'FALLBACK',
-          'IGNORE',
-        ], (s) => update('unknownColor', s)),
+        root.number('colorTolerance', IrisImageMap.colorTolerance, width: 130),
+        root.options('unknownColor', IrisImageMap.unknownColor),
         rowItem(
           'Fallback target',
           () => imageTarget(null),
@@ -566,20 +530,20 @@ extension _ImageEditor on _Studio {
       ] else ...[
         if (type.endsWith('_HEIGHT')) ...[
           group('Height'),
-          number('minimumHeight', -64),
-          number('maximumHeight', 320),
-          number('verticalOffset', 0),
-          toggle('clamp', true),
+          root.number('minimumHeight', IrisImageMap.minimumHeight, width: 130),
+          root.number('maximumHeight', IrisImageMap.maximumHeight, width: 130),
+          root.number('verticalOffset', IrisImageMap.verticalOffset, width: 130),
+          root.toggle('clamp', IrisImageMap.clamp),
         ],
         if (type == 'BINARY_MASK') ...[
           group('Threshold'),
-          number('threshold', .5, min: 0, max: 1),
-          number('falloff', 0, min: 0, max: 1),
+          root.number('threshold', IrisImageMap.threshold, width: 130),
+          root.number('falloff', IrisImageMap.falloff, width: 130),
         ],
-        toggle('inverted'),
-        number('curveExponent', 1, min: .000001),
-        number('smoothingRadius', 0, integer: true, min: 0, max: 32),
-        number('fallbackValue', 0, min: 0, max: 1),
+        root.toggle('inverted', IrisImageMap.inverted),
+        root.number('curveExponent', IrisImageMap.curveExponent, width: 130),
+        root.number('smoothingRadius', IrisImageMap.smoothingRadius, width: 130),
+        root.number('fallbackValue', IrisImageMap.fallbackValue, width: 130),
       ],
     ], gap: 7);
   }
@@ -590,29 +554,30 @@ extension _ImageEditor on _Studio {
       heading('World placement'),
       inspectorField(
         'Blocks per pixel',
-        doc['blocksPerPixel'] ?? 1,
+        doc['blocksPerPixel'] ?? plain(IrisImageMap.blocksPerPixel),
         (n) => mutate((d) => d['blocksPerPixel'] = n),
-        min: .000001,
+        min: IrisImageMap.blocksPerPixelRange.min,
         decimal: true,
       ),
-      enumRow('rotation', doc['rotation'] ?? 'DEG_0', [
-        'DEG_0',
-        'DEG_90',
-        'DEG_180',
-        'DEG_270',
-      ], (v) => mutate((d) => d['rotation'] = v)),
-      for (final k in ['mirrorX', 'mirrorZ'])
+      _Fields(this, doc).options('rotation', IrisImageMap.rotation),
+      for (final (String k, bool fallback) in const [
+        ('mirrorX', IrisImageMap.mirrorX),
+        ('mirrorZ', IrisImageMap.mirrorZ),
+      ])
         _switch(
           label: words(k),
-          value: doc[k] == true,
+          value: flagOr(doc[k], fallback),
           onChanged: (v) => mutate((d) => d[k] = v),
         ),
       for (final pair in ['origin', 'sourceOrigin']) ...[
         group(pair == 'origin' ? 'World origin' : 'Source pixel'),
-        for (final key in ['x', 'z'])
+        for (final (String key, double fallback) in const [
+          ('x', IrisImageMapOrigin.x),
+          ('z', IrisImageMapOrigin.z),
+        ])
           inspectorField(
             '$pair $key',
-            doc[pair] is Json ? doc[pair][key] ?? 0 : 0,
+            objectOrEmpty(doc[pair])[key] ?? plain(fallback),
             (v) => mutate((d) {
               final origin = d.putIfAbsent(pair, () => <String, dynamic>{});
               origin[key] = v;
@@ -652,15 +617,7 @@ extension _ImageEditor on _Studio {
       colors[rgbKey(colour)] = key;
     });
     if (ui.channel == 'SURFACE_BLOCK') {
-      browse(
-        (block) => done(
-          block.contains(':') ||
-                  index.byType['blocks']?.contains('blocks/$block.json') == true
-              ? block
-              : 'minecraft:$block',
-        ),
-        'grass_block',
-      );
+      browse(done);
     } else {
       final type = ui.channel == 'REGION' ? 'regions' : 'biomes';
       selectAsset(
@@ -681,11 +638,12 @@ extension _ImageEditor on _Studio {
     }.toList();
     final selected = ui.chosen;
     return stack([
-      enumRow('legend targets', ui.channel, [
-        'SURFACE_BLOCK',
-        'REGION',
-        'BIOME',
-      ], (s) => setState(() => ui.channel = s)),
+      enumRow(
+        'legend targets',
+        ui.channel,
+        colorApplications,
+        (s) => setState(() => ui.channel = s),
+      ),
       hint(
         'Choose a source color to assign its target. Click the image for colors outside this list.',
       ),
@@ -759,7 +717,7 @@ extension _ImageEditor on _Studio {
   void addBinding(Json doc, MapBindings model) {
     final ui = imageUI;
     final applications = imageApplications(
-      '${doc["type"] ?? "GRAYSCALE_HEIGHT"}',
+      '${doc["type"] ?? IrisImageMap.type}',
     );
     var name = loadKey(path).replaceAll('/', '-');
     var app = applications.contains(ui.channel)
@@ -768,7 +726,7 @@ extension _ImageEditor on _Studio {
     panel('Bind to dimension', (w, h) {
       final duplicate = model.binding(name) != null;
       final occupied =
-          !['MASK', 'CUSTOM'].contains(app) &&
+          !repeatedApplications.contains(app) &&
           model.items.any((e) => e['application'] == app);
       return scroll(
         stack([
@@ -795,11 +753,7 @@ extension _ImageEditor on _Studio {
                       mutate((d) {
                         MapBindings(d).add(name, loadKey(path), app);
                         ui.binding = name;
-                        if ([
-                          'SURFACE_BLOCK',
-                          'REGION',
-                          'BIOME',
-                        ].contains(app)) {
+                        if (colorApplications.contains(app)) {
                           ui.channel = app;
                         }
                       }, resource: ui.dimension);
@@ -862,7 +816,7 @@ extension _ImageEditor on _Studio {
           text: '${entry["key"]}',
           active: entry == current,
           trailing: label(
-            '${entry["application"] ?? "CUSTOM"}',
+            '${entry["application"] ?? IrisImageMapBinding.application}',
             muted: true,
             size: 11,
           ),
@@ -892,11 +846,12 @@ extension _ImageEditor on _Studio {
           bar([
             action(
               'Add mask',
-              () => pickValue('Mask binding', '', [
-                for (final mask in model.items)
-                  if (mask['application'] == 'MASK' && mask['key'] is String)
-                    _Option(mask['key'], 'image-maps/${mask["map"]}.json'),
-              ], (s) => edit((m) => m.applyMask(name, s))),
+              () => pickChoice(
+                'Mask binding',
+                '',
+                widget.schemas.values.masks(model),
+                (s) => edit((m) => m.applyMask(name, s)),
+              ),
             ),
           ]),
           if (!model.items.any((e) => e['application'] == 'MASK'))
@@ -932,26 +887,37 @@ extension _ImageEditor on _Studio {
                     ),
                   ],
                 ),
-                enumRow('operation', mask['operation'] ?? 'MULTIPLY', [
-                  'MULTIPLY',
-                  'MINIMUM',
-                  'MAXIMUM',
-                  'ADD',
-                  'SUBTRACT',
-                ], (s) => layer(i, 'operation', s)),
+                _Fields(
+                  this,
+                  model.dimension,
+                  file: ui.dimension,
+                  trail: ['imageMaps', model.list.indexOf(current), 'masks', i],
+                ).options('operation', IrisImageMapMask.operation),
                 _switch(
                   label: 'Invert mask',
-                  value: mask['inverted'] == true,
+                  value: flagOr(mask['inverted'], IrisImageMapMask.inverted),
                   onChanged: (v) => layer(i, 'inverted', v),
                 ),
-                for (final k in ['threshold', 'falloff'])
+                for (final (String k, double fallback, ({num min, num max}) range)
+                    in const [
+                      (
+                        'threshold',
+                        IrisImageMapMask.threshold,
+                        IrisImageMapMask.thresholdRange,
+                      ),
+                      (
+                        'falloff',
+                        IrisImageMapMask.falloff,
+                        IrisImageMapMask.falloffRange,
+                      ),
+                    ])
                   inspectorField(
                     'Mask ${i + 1} $k',
-                    mask[k] ?? 0,
+                    mask[k] ?? plain(fallback),
                     (v) => layer(i, k, v),
                     title: words(k),
-                    min: 0,
-                    max: 1,
+                    min: range.min,
+                    max: range.max,
                     decimal: true,
                   ),
               ],
@@ -971,10 +937,10 @@ extension _ImageEditor on _Studio {
     final current =
         matches.where((item) => item['key'] == ui.binding).firstOrNull ??
         matches.firstOrNull;
-    ui.binding = '${current?['key'] ?? ''}';
+    ui.binding = '${current?['key'] ?? IrisImageMapBinding.key}';
     if (ui.file != path &&
         current != null &&
-        ['BIOME', 'REGION', 'SURFACE_BLOCK'].contains(current['application'])) {
+        colorApplications.contains(current['application'])) {
       ui.channel = current['application'];
     }
     ui.load(pack, path, doc, bindings, current);

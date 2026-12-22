@@ -7,14 +7,17 @@ import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/jigsaw.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/file_tree.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/live_noise.dart';
 import 'package:iris_studio/live_water.dart';
 import 'package:iris_studio/water_map.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_files.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/preview_map.dart';
 import 'package:iris_studio/preview_tools.dart';
@@ -22,6 +25,7 @@ import 'package:iris_studio/region.dart';
 import 'package:iris_studio/resource_render.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/setting_options.dart';
 
 import 'engine.dart';
 
@@ -122,20 +126,18 @@ class McpWorkspace {
           'canRedo': _redo?.$1 == pack,
         });
       case 'iris_catalog':
-        final registry = draft.schemas.registry;
+        final Registries registries = draft.schemas.values.registries;
         if (args['block'] case final String block) {
-          final states = draft.schemas.states(block, draft.atlas);
+          final states = draft.schemas.values.states(block, draft.atlas);
           return result({
             'block': block,
             'states': {for (final e in states.entries) e.key: e.value.toList()},
           });
         }
-        final entries = switch (args['catalog'] ?? 'blocks') {
-          'blocks' => draft.atlas.blocks,
-          'registries' => registry.keys.where((k) => registry[k] is List),
+        final Iterable<String> entries = switch (args['catalog'] ?? 'block') {
+          'registries' => registries.keys,
           'types' => types,
-          final key when registry[key] is List =>
-            (registry[key] as List).cast<String>(),
+          final String key when registries.keys.contains(key) => registries.ids(key),
           _ => throw const FormatException(
             'Unknown registry. List registries first.',
           ),
@@ -204,7 +206,7 @@ class McpWorkspace {
         dynamic value = path == null ? null : pack.read(path);
         Json node = schema.root(type);
         for (final field in _pointer(args['pointer'] ?? '')) {
-          final parent = schema.resolve(type, node, value);
+          final Setting parent = schema.resolve(node, value);
           if (parent['type'] == 'array' || value is List) {
             final i = int.tryParse(field);
             if (field != '-' && (i == null || i < 0)) {
@@ -220,7 +222,7 @@ class McpWorkspace {
           }
           if (node.isEmpty) throw FormatException('No schema for $field.');
         }
-        final resolved = schema.resolve(type, node, value);
+        final Setting resolved = schema.resolve(node, value);
         return result({
           'type': type,
           'schema': {
@@ -230,7 +232,6 @@ class McpWorkspace {
           },
           'properties': resolved['properties'] ?? {},
           'initial': schema.initial(
-            type,
             node,
             reference: (target) {
               final file = index.byType[target]?.firstOrNull;
@@ -238,8 +239,7 @@ class McpWorkspace {
             },
           ),
           'alternatives': [
-            for (final option in schema.choices(type, node))
-              option['x-label'] ?? option['type'],
+            for (final Setting form in schema.forms(node)) form.label,
           ],
         });
       case 'iris_references':
@@ -303,7 +303,7 @@ class McpWorkspace {
         );
         final byBlock = showSurfaceMaterials(map, args['surfaceMaterials']);
         final image = byBlock ? waterMaterialImage(map, draft.atlas) : map.image;
-        return picture(image, {
+        return picture(image.png(), {
           if (rivers) ...{
             'surfaceMaterials': byBlock,
             'materialSamples': map.visible.materials,
@@ -395,7 +395,7 @@ class McpWorkspace {
           }
           final last = replay.steps.length - 1;
           if (args['alternate'] == true) {
-            return picture(replay.draw(last), meta);
+            return picture(replay.draw(last).png(), meta);
           }
           model = replay.model(pack, last);
         } else if (exact &&
@@ -423,7 +423,7 @@ class McpWorkspace {
               colours: grid.min < 0
                   ? NoiseColours.signed
                   : NoiseColours.terrain,
-            ),
+            ).png(),
             {
               ...meta,
               'source': 'Iris',
@@ -468,7 +468,7 @@ class McpWorkspace {
           meta.addAll({'source': preview.title, 'caption': preview.caption});
           model = preview.object;
           area = preview.volume;
-          if (model == null && area == null) return picture(preview.png, meta);
+          if (model == null && area == null) return picture(preview.image.png(), meta);
         }
         if (model != null) {
           final size = model.size;

@@ -16,7 +16,15 @@ async function check(browser, density) {
   const slider = page.getByRole('slider',{name:'Sample slice'});
   const waitForDetail = () => page.waitForFunction(() =>
     base.nextElementSibling?.width > 0 && base.style.clipPath);
+  // A moving view repaints only the detail while it still covers the base.
+  const repainted = async move => {
+    const before = await page.evaluate(() => paints[0] + paints[1]);
+    await move();
+    await page.waitForFunction(n => paints[0] + paints[1] > n, before);
+    await waitForDetail();
+  };
   await page.goto(pathToFileURL(resolve('build/preview/index.html')).href);
+  await page.locator('[role=img][aria-label^="Iris region"]').first().click();
   await page.waitForFunction(() => document.querySelector('canvas')?.width === 1024);
   await canvas.evaluate(c => {
     window.base = c;
@@ -56,19 +64,15 @@ async function check(browser, density) {
   if (density === 1) await page.screenshot({path:'build/zoom-redwood.png'});
   const ruler=await slider.boundingBox();
   const min=Number(await slider.getAttribute('aria-valuemin')),max=Number(await slider.getAttribute('aria-valuemax'));
-  for(const value of [60,18,75]){
-    const y=ruler.y+12+(max-value)*(ruler.height-24)/(max-min);
-    await page.mouse.click(ruler.x+10,y);
-  }
-  await page.waitForFunction(()=>!base.style.clipPath);
-  await waitForDetail();
+  for(const value of [60,18,75]) await repainted(() =>
+    page.mouse.click(ruler.x+10,ruler.y+12+(max-value)*(ruler.height-24)/(max-min)));
   assert.match(await canvas.evaluate(c=>c.parentNode.getAttribute('aria-label')), /Y 75$/);
   await page.mouse.move(x,y);
-  await page.mouse.down({button:'right'});
-  await page.mouse.move(x+6,y-3);
-  await page.mouse.up({button:'right'});
-  await page.waitForFunction(()=>!base.style.clipPath);
-  await waitForDetail();
+  await repainted(async () => {
+    await page.mouse.down({button:'right'});
+    await page.mouse.move(x+6,y-3);
+    await page.mouse.up({button:'right'});
+  });
   await page.mouse.move(x,y);
   await wheel(1170);
   await page.waitForFunction(()=>new DOMMatrix(base.style.transform).a < 4);

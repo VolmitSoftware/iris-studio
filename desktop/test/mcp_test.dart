@@ -2,12 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/agent_port.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/region.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio_desktop/engine.dart';
@@ -23,7 +24,7 @@ class _Atlas implements Atlas {
 
 void main() {
   final schemas = Schemas(
-    File('../app/lib/assets/schemas.zip').readAsBytesSync(),
+    repositoryBundle('..', 'iris/editor'),
   );
   final inspector = PackInspector(schemas);
   final initial =
@@ -35,9 +36,9 @@ void main() {
   late Pack pack;
   final png = Pixels(16, 16).png();
   AgentDraft grant(bool edit) => AgentDraft(
-    atlas: _Atlas(),
+    atlas: _Atlas.new,
     schemas: schemas,
-    noise: NoiseAtlas(null),
+    noise: NoiseAtlas(),
     current: () => pack,
     index: () => inspector.index(pack),
     selection: () => {'seed': 42},

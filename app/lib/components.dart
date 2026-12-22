@@ -1,6 +1,7 @@
 import 'atlas.dart';
 import 'caves.dart';
 import 'creation.dart';
+import 'iris_values.dart';
 import 'pack.dart';
 
 enum BiomeRole {
@@ -92,7 +93,11 @@ extension Components on Pack {
         }
         add(role.field, key);
       case 'caves':
-        return placeCave(asset, parent, mode: owner['caveMode'] ?? 'ADD');
+        return placeCave(
+          asset,
+          parent,
+          mode: owner['caveMode'] ?? IrisDimension.caveMode,
+        );
       case 'procedural':
       case 'objects':
         add('objects', {
@@ -104,8 +109,8 @@ extension Components on Pack {
         add('structures', {
           'structures': [key],
           'anchor': 'SURFACE',
-          'spacing': 32,
-          'separation': 8,
+          'spacing': IrisStructurePlacement.spacing,
+          'separation': IrisStructurePlacement.separation,
         });
       case 'spawners':
         add('entitySpawners', key);

@@ -66,7 +66,7 @@ Future<void> main(List<String> args) async {
         report(
           '$step  complete=${result.complete}   ${result.shares.map((s) => "${s.subject.name} ${s.fraction.toStringAsFixed(4)}").join(", ")}',
         );
-        File('../build/rain-$step.png').writeAsBytesSync(result.image);
+        File('../build/rain-$step.png').writeAsBytesSync(result.image.png());
         if (result.subjects.length != 12 ||
             result.shares.isEmpty ||
             !result.complete) {

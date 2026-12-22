@@ -7,11 +7,17 @@ case $(uname -s) in
   MINGW* | MSYS*) platform=windows suffix=.exe ;;
   *) echo "Use tool/macos.sh on macOS." >&2; exit 1 ;;
 esac
-[[ -f build/engine-path ]] || tool/engine.sh
+. tool/release.sh
+tool/engine.sh
 engine=$(cat build/engine-path)
 tool/arcane.sh
 tool/mcp.sh
-(cd desktop && flutter pub get --enforce-lockfile && flutter build "$platform" --release --no-pub)
+version=$(release irisVersion)
+(
+  cd desktop
+  flutter pub get --enforce-lockfile
+  flutter build "$platform" --release --no-pub --build-name="$version" --build-number="${GITHUB_RUN_NUMBER:-1}"
+)
 
 app=build/package/iris-studio
 rm -rf "$app"

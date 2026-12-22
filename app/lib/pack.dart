@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-
 import 'atlas.dart';
+import 'iris_values.dart';
+import 'pack_files.dart';
+import 'zip.dart';
 
 part 'world_height.dart';
 
@@ -11,42 +12,19 @@ final identifier = RegExp(r'^[a-z0-9_-]{1,64}$');
 Uint8List encodeDocument(Object data) =>
     utf8.encode('${const JsonEncoder.withIndent('  ').convert(data)}\n');
 
-void checkPath(String path) {
-  if (path.contains(RegExp(r'[\\:\x00-\x1f]')) ||
-      path
-          .split('/')
-          .any(
-            (s) =>
-                s.isEmpty ||
-                s == '.' ||
-                s == '..' ||
-                s.toLowerCase() == '.git' ||
-                s.toLowerCase() == 'service-account.json' ||
-                s.endsWith('.') ||
-                s.endsWith(' '),
-          )) {
-    throw FormatException('Unsafe pack path: $path');
-  }
-}
-
 /// Snapshots share unmodified bytes. Decode only the resource being edited.
 class Pack {
   final String key;
-  final Map<String, Uint8List> files;
-  Pack(this.key, Map<String, Uint8List> source)
-    : files = Map.unmodifiable(source) {
+  final PackFiles files;
+  Pack(this.key, Map<String, Uint8List> source) : files = PackFiles(source) {
     if (!identifier.hasMatch(key)) {
       throw const FormatException('Invalid pack identifier');
     }
-    final names = <String>{};
-    for (final name in files.keys) {
-      checkPath(name);
-      if (!names.add(name.toLowerCase())) {
-        throw FormatException('Duplicate path: $name');
-      }
-    }
   }
-  factory Pack.open(Map<String, Uint8List> input) {
+
+  /// Finds the pack inside the files of an archive or a folder. A compiled
+  /// .iris file names its main dimension.
+  factory Pack.open(Map<String, Uint8List> input, {String? filename}) {
     final roots = <String>{};
     final dimensions = <String>[];
     final pattern = RegExp(r'^(.*?)(?:dimensions/)([a-z0-9_-]{1,64})\.json$');
@@ -65,47 +43,25 @@ class Pack {
     }
     final prefix = roots.single;
     final folder = prefix.split('/').reversed.skip(1).firstOrNull;
-    return Pack(dimensions.contains(folder) ? folder! : dimensions.first, {
+    final Map<String, Uint8List> files = <String, Uint8List>{
       for (final e in input.entries)
         if (e.key.startsWith(prefix)) e.key.substring(prefix.length): e.value,
-    });
-  }
-  factory Pack.unzip(Uint8List bytes, {String? filename}) {
-    final pack = Pack.open(readArchive(bytes));
+    };
     if (filename != null && filename.toLowerCase().endsWith('.iris')) {
       final id = filename.substring(0, filename.length - 5);
-      if (identifier.hasMatch(id) &&
-          pack.files.containsKey('dimensions/$id.json')) {
-        return Pack(id, pack.files);
+      if (identifier.hasMatch(id) && files.containsKey('dimensions/$id.json')) {
+        return Pack(id, files);
       }
     }
-    return pack;
+    return Pack(
+      dimensions.contains(folder) ? folder! : dimensions.first,
+      files,
+    );
   }
 
-  static Map<String, Uint8List> readArchive(Uint8List bytes) {
-    final entries = <String, Uint8List>{};
-    var total = 0;
-    ZipDecoder().decodeBytes(
-      bytes,
-      verify: true,
-      callback: (file) {
-        if (file.isSymbolicLink || file.mode & 0xf000 == 0xa000) {
-          throw const FormatException('Links are not supported');
-        }
-        if (file.isDirectory) return;
-        checkPath(file.name);
-        total += file.size;
-        if (total > 512 * 1024 * 1024 || file.size < 0) {
-          throw const FormatException('Expanded pack exceeds 512 MiB');
-        }
-        if (entries.containsKey(file.name)) {
-          throw FormatException('Duplicate file: ${file.name}');
-        }
-        entries[file.name] = file.content;
-      },
-    );
-    return entries;
-  }
+  /// Inflates on the current thread. The UI uses StudioHost.readArchive.
+  factory Pack.unzip(Uint8List bytes, {String? filename}) =>
+      Pack.open(unzip(bytes), filename: filename);
 
   String get dimension => 'dimensions/$key.json';
   Json read(String path) {
@@ -114,35 +70,111 @@ class Pack {
     return data;
   }
 
-  Pack write(String path, Object data) => Pack(key, {
-    ...files,
-    path: data is Uint8List ? data : encodeDocument(data),
-  });
-  Pack remove(String path) => Pack(key, {...files}..remove(path));
-  String asDraft() => base64Encode(zip());
-  factory Pack.fromDraft(String value) => Pack.unzip(base64Decode(value));
+  /// Writes the given files in one step. A null removes one.
+  Pack edit(Map<String, Uint8List?> changes, {String? key}) =>
+      Pack(key ?? this.key, files.change(changes));
+  Pack write(String path, Object data) =>
+      edit(<String, Uint8List?>{path: data is Uint8List ? data : encodeDocument(data)});
+  Pack remove(String path) => edit(<String, Uint8List?>{path: null});
 
-  Uint8List zip() {
-    final result = Archive();
-    for (final e in files.entries) {
-      result.add(ArchiveFile.bytes('$key/${e.key}', e.value));
+  /// The files as an archive names them, inside a folder with the pack key.
+  Map<String, Uint8List> get archive => <String, Uint8List>{
+    for (final MapEntry<String, Uint8List> e in files.entries) '$key/${e.key}': e.value,
+  };
+
+  /// Deflates on the current thread. The UI uses StudioHost.writeArchive.
+  Uint8List zip() => writeZip(archive);
+
+  Map<String, int> get counts {
+    final Map<String, int> counts = <String, int>{};
+    for (final String path in files.keys) {
+      final String folder = path.split('/').first;
+      if (!path.contains('/') || folder.startsWith('.')) continue;
+      counts[folder] = (counts[folder] ?? 0) + 1;
     }
-    return ZipEncoder().encodeBytes(result);
+    return counts;
   }
-
-  late final health = Health(this);
 }
 
+/// The undo steps of a draft. The oldest are dropped once there are too many
+/// or once the files only they need take too much memory.
 class History {
+  static const int maxVersions = 200;
+  final int maxBytes;
   final List<Pack> versions;
-  int index = 0;
-  History(Pack pack) : versions = [pack];
+  final List<int> _replaced;
+  int index;
+
+  /// How many versions came before the first one that is still here.
+  int dropped;
+  History(Pack pack, {this.maxBytes = 64 << 20})
+    : versions = <Pack>[pack],
+      _replaced = <int>[],
+      index = 0,
+      dropped = 0;
+  History.of(
+    this.versions,
+    this.index, {
+    this.dropped = 0,
+    this.maxBytes = 64 << 20,
+  }) : _replaced = <int>[] {
+    for (int i = 1; i < versions.length; i++) {
+      _replaced.add(_cost(versions[i - 1], versions[i]));
+    }
+    _trim();
+  }
+
+  History._(
+    this.versions,
+    this._replaced,
+    this.index,
+    this.dropped,
+    this.maxBytes,
+  );
+
+  /// The same steps in lists that later edits do not touch.
+  History copy() => History._(
+    List<Pack>.of(versions),
+    List<int>.of(_replaced),
+    index,
+    dropped,
+    maxBytes,
+  );
+
   Pack get current => versions[index];
   bool get canUndo => index > 0;
   bool get canRedo => index + 1 < versions.length;
   void edit(Pack next) {
-    versions.removeRange(++index, versions.length);
-    versions.add(next);
+    _replaced
+      ..removeRange(index, _replaced.length)
+      ..add(_cost(current, next));
+    versions
+      ..removeRange(++index, versions.length)
+      ..add(next);
+    _trim();
+  }
+
+  // The bytes that only the older of two neighbours holds.
+  static int _cost(Pack older, Pack newer) {
+    int total = 0;
+    for (final String path in newer.files.difference(older.files)) {
+      total += older.files[path]?.length ?? 0;
+    }
+    return total;
+  }
+
+  void _trim() {
+    int total = _replaced.fold(0, (int sum, int bytes) => sum + bytes);
+    int count = 0;
+    while (index - count > 1 &&
+        (versions.length - count > maxVersions || total > maxBytes)) {
+      total -= _replaced[count++];
+    }
+    if (count == 0) return;
+    versions.removeRange(0, count);
+    _replaced.removeRange(0, count);
+    index -= count;
+    dropped += count;
   }
 
   void undo() {
@@ -151,123 +183,5 @@ class History {
 
   void redo() {
     if (canRedo) index++;
-  }
-}
-
-class Health {
-  final errors = <String>[], notes = <String>[];
-  final heightIssues = <String, String>{};
-  // These checks do not depend on inferred references. The editor uses its
-  // schema index for link checks, including snippets and weighted entries.
-  final configurationErrors = <String>[], designNotes = <String>[];
-  final links = <String, Set<String>>{};
-  final counts = <String, int>{};
-  static const refs = {
-    'regions': 'regions',
-    'landBiomes': 'biomes',
-    'seaBiomes': 'biomes',
-    'shoreBiomes': 'biomes',
-    'caveBiomes': 'biomes',
-    'generator': 'generators',
-    'entitySpawners': 'spawners',
-    'entity': 'entities',
-    'caves': 'caves',
-    'structures': 'structures',
-    'startPool': 'jigsaw-pools',
-    'piece': 'jigsaw-pieces',
-    'object': 'objects',
-    'place': 'objects',
-    'tables': 'loot',
-  };
-
-  Health(Pack pack) {
-    for (final path in pack.files.keys) {
-      final folder = path.split('/').first;
-      if (!path.contains('/') || folder.startsWith('.')) continue;
-      counts[folder] = (counts[folder] ?? 0) + 1;
-      if (!path.endsWith('.json')) continue;
-      try {
-        final data = pack.read(path);
-        if (folder == 'dimensions') {
-          if (data['regions'] is! List || data['regions'].isEmpty) {
-            errors.add('$path needs a region');
-          }
-          final height = WorldHeight.read(data, pack);
-          if (height.issue case final issue?) {
-            final detail = '$path  /  $issue';
-            heightIssues[detail] = path;
-            errors.add(detail);
-          }
-        }
-        if (folder == 'regions' &&
-            (data['landBiomes'] is! List || data['landBiomes'].isEmpty)) {
-          errors.add('$path needs land biomes');
-        }
-        if (folder == 'biomes' &&
-            !data.containsKey('objects') &&
-            !data.containsKey('proceduralObjects') &&
-            !data.containsKey('decorators')) {
-          notes.add('$path has no vegetation');
-        }
-        _scan(data, links[path] = {});
-      } on FormatException {
-        if (refs.values.contains(folder) ||
-            ['dimensions', 'procedural'].contains(folder)) {
-          errors.add('Cannot read $path');
-        }
-      }
-    }
-    configurationErrors.addAll(errors);
-    designNotes.addAll(notes);
-    final reachable = <String>{};
-    void walk(String path) {
-      if (!reachable.add(path)) return;
-      for (final target in links[path] ?? <String>{}) {
-        if (!pack.files.containsKey(target)) {
-          errors.add('$path needs $target');
-        } else {
-          walk(target);
-        }
-      }
-    }
-
-    for (final path in pack.files.keys.where(
-      (p) => p.startsWith('dimensions/'),
-    )) {
-      walk(path);
-    }
-    for (final path in links.keys.where(
-      (p) => p.startsWith('generators/') || p.startsWith('caves/'),
-    )) {
-      if (!reachable.contains(path)) notes.add('No direct link to $path');
-    }
-  }
-
-  void _scan(dynamic value, Set<String> out, [String? field]) {
-    if (value is Json) {
-      for (final e in value.entries) {
-        _scan(
-          e.value,
-          out,
-          e.key == 'biome' && refs[field] == 'biomes'
-              ? field
-              : e.key == 'region' && field == 'regions'
-              ? 'regions'
-              : e.key,
-        );
-      }
-    } else if (value is List) {
-      for (final child in value) {
-        _scan(child, out, field);
-      }
-    } else if (value is String && value.isNotEmpty && !value.contains(':')) {
-      final kind = refs[field];
-      if (kind == null) return;
-      if (kind == 'objects' && value.startsWith('procedural/')) {
-        out.add('${value.split('#').first}.json');
-      } else {
-        out.add('$kind/$value.${kind == 'objects' ? 'iob' : 'json'}');
-      }
-    }
   }
 }

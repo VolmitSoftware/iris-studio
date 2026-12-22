@@ -1,6 +1,6 @@
-import 'dart:io';
-
 import 'package:image/image.dart' as im;
+import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/live_region.dart';
@@ -16,8 +16,8 @@ import 'package:test/test.dart';
 
 Future<void> main() async {
   final atlas=await repositoryAtlas('..');
-  final noise=NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
-  final schemas=Schemas(File('lib/assets/schemas.zip').readAsBytesSync());
+  final noise=NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final schemas=Schemas(repositoryBundle('..', 'iris/editor'));
   final world=(Creation(Foundation.overworld)..name='Hills'..key='hills'
     ..trees=true..flowers=true..spawns=true..caves=true..landShare=1).build();
   final pack=world.insertKit('ruins',jigsawTemplates[2],parent:world.dimension)
@@ -36,7 +36,7 @@ Future<void> main() async {
     test('renders $type from an unexported draft',(){
       final key=pack.files.keys.firstWhere((k)=>k.startsWith('$type/'));
       final preview=render(pack).render(key);
-      final image=im.decodePng(preview.png)!;
+      final image=im.decodePng(preview.image.png())!;
       expect(image.any((p)=>p.a!=0),isTrue,reason:key);
       expect(preview.title,isNot('Settings'),reason:key);
     });
@@ -61,11 +61,30 @@ Future<void> main() async {
   });
   test('linked edits change the image, missing models report the broken link',(){
     const key='biomes/starter.json';
-    final before=render(pack).render(key).png;
+    final before=render(pack).render(key).image.png();
     final next=pack.write(key,{'layers':[{'palette':[{'block':'sand'}]}]});
-    expect(render(next).render(key).png,isNot(equals(before)));
+    expect(render(next).render(key).image.png(),isNot(equals(before)));
     const missing='jigsaw-pieces/missing.json';
     expect(()=>render(pack.write(missing,{'object':'missing'})).render(missing),throwsFormatException);
+  });
+  test('blocks without an image are drawn plain in every preview', () async {
+    final Json modded = <String, dynamic>{
+      'palette': <Json>[<String, dynamic>{'block': 'create:cogwheel', 'data': <String, String>{'axis': 'x'}}],
+    };
+    final Pack draft = world
+        .write('biomes/gears.json', <String, dynamic>{'layers': <Json>[modded]})
+        .write('blocks/gear.json', <String, dynamic>{'block': 'create:cogwheel[axis=x]'});
+    for (final String key in <String>['biomes/gears.json', 'blocks/gear.json']) {
+      final ResourceImage preview = render(draft).render(key);
+      expect(im.decodePng(preview.image.png())!.any((im.Pixel p) => p.a != 0), isTrue, reason: key);
+    }
+    final Pack focused = terrainSource(draft, 'biomes/gears.json');
+    final RegionVolume area =
+        await estimateRegion((pack: focused, seed: 12, x: 0, z: 0), () => true, noise: noise);
+    expect(area.palette, contains(startsWith('create:cogwheel')));
+    expect(RegionOrbit(area.renderer(atlas)).render().rgba.any((int v) => v != 0), isTrue);
+    expect(() => render(draft.write('blocks/typo.json', <String, dynamic>{'block': 'minecraft:stoen'}))
+        .render('blocks/typo.json'), throwsFormatException);
   });
   test('metadata is hidden from navigation and retained in the archive',(){
     final hidden=['README.md','IrisDimensions-license.md','Schema.json','foo.code-workspace',

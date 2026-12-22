@@ -80,21 +80,28 @@ extension _Resume on _Studio {
     });
   }
 
-  Future<void> reopenDraft(String id) async {
+  Future<StoredDraft> storedDraft(String id) async {
     await saving;
-    final source = await host.loadDraft(id);
-    final revisions = await readRevisions(id);
+    final StoredDraft? saved = await host.drafts.load(id);
+    if (saved == null) throw StateError('Draft is missing');
+    await preparePack(saved.pack);
+    return saved;
+  }
+
+  Future<void> reopenDraft(String id) async {
+    sketches.prepare();
+    final StoredDraft saved = await storedDraft(id);
     Json? workspace;
     try {
       final raw = await host.read('workspace-$id');
-      final saved = raw == null ? null : jsonDecode(raw);
-      if (saved is Json && saved['id'] == id) workspace = saved;
+      final Object? state = raw == null ? null : jsonDecode(raw);
+      if (state is Json && state['id'] == id) workspace = state;
     } catch (_) {
       // A missing or unreadable layout uses the normal starting view.
     }
     if (!mounted) return;
-    load(source, id, revisions);
-    if (workspace != null) restoreWorkspace(source, workspace, revisions);
+    load(saved.pack, id, saved);
+    if (workspace != null) restoreWorkspace(workspace, saved);
   }
 
   Future<void> resumeSavedView() async {
@@ -102,8 +109,8 @@ extension _Resume on _Studio {
     if (raw == null || raw.isEmpty || raw == '{}') return;
     final state = jsonDecode(raw);
     if (state is! Json || !recent.containsKey(state['id'])) return;
-    final source = await host.loadDraft(state['id']);
-    final revisions = await readRevisions(state['id']);
+    sketches.prepare();
+    final StoredDraft saved = await storedDraft(state['id']);
     if (!mounted ||
         history != null ||
         draft != null ||
@@ -112,12 +119,13 @@ extension _Resume on _Studio {
       return;
     }
     setState(() {
-      load(source, state['id'], revisions);
-      restoreWorkspace(source, state, revisions);
+      load(saved.pack, state['id'], saved);
+      restoreWorkspace(state, saved);
     });
   }
 
-  void restoreWorkspace(Pack source, Json state, String? revisions) {
+  void restoreWorkspace(Json state, StoredDraft stored) {
+    final Pack source = stored.pack;
     try {
       if (state['editors'] case final Json saved) {
         for (final entry in saved.entries) {
@@ -164,7 +172,7 @@ extension _Resume on _Studio {
       final terrain = SliceCamera.read(state['region']);
       final caves = SliceCamera.read(state['caves']);
       if (terrain != null || caves != null) {
-        explorer = LiveRegion(host, refresh, noise: noiseAtlas)
+        explorer = LiveRegion(host, refresh, sketches)
           ..terrainSlice = terrain
           ..caveSlice = caves;
       }
@@ -225,7 +233,7 @@ extension _Resume on _Studio {
           }
       }
     } catch (_) {
-      load(source, draftId, revisions);
+      load(source, draftId, stored);
       message = 'Draft opened with the default workspace layout.';
     }
   }

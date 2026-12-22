@@ -2,6 +2,8 @@ import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:test/test.dart';
 
+import 'trace.dart';
+
 void main() async {
   final atlas = await repositoryAtlas('..');
   test('legacy chains use the client model in all three axes with water', () {
@@ -12,8 +14,8 @@ void main() async {
       expect(shape.hasPlanes, isTrue);
       expect(shape.wet, isTrue);
       final icon = atlas.icon('chain', state);
-      expect(icon, atlas.icon('iron_chain', state));
-      icons.add(icon.toString());
+      expect(icon.rgba, atlas.icon('iron_chain', state).rgba);
+      icons.add('${icon.rgba}');
     }
     expect(icons, hasLength(3));
   });
@@ -44,9 +46,9 @@ void main() async {
   test('portal has two recessed surfaces and gateway covers all six faces', () {
     final portal = atlas.shape('end_portal', {})!;
     expect(portal.hasPlanes, isTrue);
-    expect(portal.intersect(.4, 1, .7, 0, -1, 0, 0, 1)!.t, closeTo(.25, 1e-6));
-    expect(portal.intersect(.4, 0, .7, 0, 1, 0, 0, 1)!.t, closeTo(.375, 1e-6));
-    expect(portal.intersect(.4, .5, 0, 0, 0, 1, 0, 1), isNull);
+    expect(trace(portal, .4, 1, .7, 0, -1, 0, 0, 1)!.t, closeTo(.25, 1e-6));
+    expect(trace(portal, .4, 0, .7, 0, 1, 0, 0, 1)!.t, closeTo(.375, 1e-6));
+    expect(trace(portal, .4, .5, 0, 0, 0, 1, 0, 1), isNull);
     expect(atlas.shape('end_gateway', {}), isNull);
     for (final side in ['up', 'down', 'east', 'west', 'north', 'south']) {
       final face = atlas.face('end_gateway', {}, side);
@@ -54,6 +56,6 @@ void main() async {
       expect(face.toSet().length, greaterThan(8));
       expect(face.any((p) => (p >> 8 & 255) > (p & 255)), isTrue);
     }
-    expect(atlas.icon('end_portal'), isNot(equals(atlas.icon('end_gateway'))));
+    expect(atlas.icon('end_portal').rgba, isNot(equals(atlas.icon('end_gateway').rgba)));
   });
 }

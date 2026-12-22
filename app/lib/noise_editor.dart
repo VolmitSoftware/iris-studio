@@ -7,43 +7,27 @@ class _NoiseState {
   double span = 512, elevation = 1;
   Pack? source;
   NoiseInputs? inputs;
-  bool get provisional => !exact && grid?.size == 96;
   bool connecting = false, measuring = false;
   MapBounds? selection;
   (int, int)? point;
   String? sampleError;
   NoiseStats? stats;
   Object? _extent, _statsKey;
-  late final _thumbnails = <String, Uint8List?>{};
-  Object? _thumbnailKey;
 
-  Uint8List? thumbnail(List<int> node, NoiseGraph graph, NoiseAtlas atlas) {
-    final data = source;
-    if (data == null) return null;
-    final next = (inputs, file, seed, x, z, span, palette, fit);
-    if (_thumbnailKey != next) {
-      _thumbnailKey = next;
-      _thumbnails.clear();
-    }
-    return _thumbnails.putIfAbsent(node.join('.'), () {
-      try {
-        final grid = NoiseSketch(
-          data,
-          atlas,
-          seed,
-        ).sample(request(36), solo: node, override: graph.doc);
-        return (fit ? grid.fitted() : grid).image(colours: palette);
-      } on FormatException {
-        return null;
-      }
-    });
-  }
+  /// The size sampled for the current settings. Until then [grid] and [shown]
+  /// belong to the settings before them.
+  int detail = 0;
+  NoiseRequest? shown;
+  bool get provisional => !exact && error.isEmpty && detail < 512;
+  int _revision = 0;
 
   List<int> node = [0];
   NoiseColours palette = NoiseColours.terrain;
   NoiseGrid? grid;
-  Object? renderKey;
-  Uint8List? png, histogram;
+  Object? drawn;
+  bool drawnRelief = false;
+  Pixels? image, histogram;
+  NoiseLook get look => (colours: palette, fit: fit, relief: relief, turn: turn % 4, elevation: elevation);
   void reset() {
     x = z = turn = 0;
     span = 512;
@@ -57,20 +41,28 @@ class _NoiseState {
   String get key => '$file/$x/$z/$span/$seed/${solo ? node : "all"}';
   NoiseRequest request(int size) =>
       NoiseRequest(file, x: x, z: z, span: span, size: size);
+  void receive(NoiseGrid? value, NoiseRequest request, int size) {
+    grid = value;
+    shown = request;
+    detail = size;
+  }
+
   void selectFile(String path) {
     if (path != file) {
       file = path;
+      grid = null;
       node = [0];
       solo = false;
       section = 'Layer';
     }
   }
 
-  void load(String path, ResourceIndex index, NoiseAtlas atlas) {
+  void load(String path, ResourceIndex index, int revision) {
     final pack = index.pack;
     selectFile(path);
     final changed = source == null || inputs?.matches(pack, path) != true ||
-        sampleError != null && source != pack;
+        sampleError != null && source != pack || !exact && _revision != revision;
+    _revision = revision;
     if (changed) inputs = NoiseInputs(index, path);
     source = pack;
     if (changed || key != cacheKey) {
@@ -79,24 +71,15 @@ class _NoiseState {
       error = note = '';
       sampleError = null;
       exact = false;
-      try {
-        grid = NoiseSketch(
-          pack,
-          atlas,
-          seed,
-        ).sample(request(96), solo: solo ? node : null);
-      } on FormatException catch (e) {
-        grid = null;
-        error = e.message;
-      }
+      detail = 0;
     }
     final extent = (path, x, z, span);
     if (_extent != extent) point = null;
     if (_extent != extent || relief || !measuring) selection = null;
     _extent = extent;
-    final statistics = (grid, palette, selection);
+    final field = grid;
+    final statistics = (field, palette, selection);
     if (_statsKey != statistics) {
-      final field = grid;
       // Selections and cursor coordinates stay on a fixed 512-cell grid
       // when a quick sketch is replaced by a full or paired sample.
       final box = selection;
@@ -114,15 +97,13 @@ class _NoiseState {
       histogram = stats?.distribution(palette);
       _statsKey = statistics;
     }
-    final next = (grid, palette, relief, turn % 4, elevation, fit);
-    if (next != renderKey) {
-      png = (fit ? grid?.fitted() : grid)?.image(
-        colours: palette,
-        relief: relief,
-        turn: turn,
-        elevation: elevation,
-      );
-      renderKey = next;
+    if (field == null) {
+      image = null;
+      drawn = null;
+    } else if (!relief && drawn != (field, look)) {
+      image = (fit ? field.fitted() : field).image(colours: palette);
+      drawn = (field, look);
+      drawnRelief = false;
     }
   }
 }
@@ -140,15 +121,66 @@ class _NoiseCanvas extends StatefulWidget {
 
 class _NoiseCanvasState extends State<_NoiseCanvas> {
   LiveNoise? live;
-  Object? refining;
+  Object? asked, refining, shading;
+  SketchJob<NoiseGrid>? _job;
+  final LatestSketch<NoiseGrid> _quick = LatestSketch<NoiseGrid>();
+  final LatestSketch<Pixels> _relief = LatestSketch<Pixels>();
+
+  /// A coarse field first. It keeps up with a moving slider.
+  void sketch() {
+    final app = widget.app, ui = widget.ui;
+    if (ui.detail > 0 || !ui.provisional) return;
+    final Pack source = ui.source!;
+    final NoiseRequest request = ui.request(96);
+    final String key = ui.cacheKey;
+    final NoiseInputs? inputs = ui.inputs;
+    if (asked == (ui, inputs, key)) return;
+    asked = (ui, inputs, key);
+    final List<int>? solo = ui.solo ? List<int>.of(ui.node) : null;
+    final int seed = ui.seed;
+    bool wanted() => mounted && app.mounted && widget.ui == ui && ui.file == request.path && ui.detail == 0;
+    bool current() => ui.cacheKey == key && ui.inputs == inputs;
+    _quick.ask(() => app.sketches.noise(source, seed, request, solo: solo), (NoiseGrid grid) {
+      if (wanted()) app.setState(() => ui.receive(grid, request, current() ? 96 : 0));
+    }, (Object error) {
+      if (wanted() && current()) app.setState(() => fail(error));
+    });
+  }
+
+  void fail(Object error) {
+    widget.ui
+      ..grid = null
+      ..error = error is FormatException ? error.message : '$error';
+  }
+
+  void shade() {
+    final app = widget.app, ui = widget.ui;
+    final NoiseGrid? grid = ui.grid;
+    final NoiseLook look = ui.look;
+    final (NoiseGrid?, NoiseLook) key = (grid, look);
+    if (!ui.relief || grid == null || ui.drawn == key || shading == key) return;
+    shading = key;
+    _relief.ask(() => app.sketches.shade(grid, look), (Pixels image) {
+      if (shading == key) shading = null;
+      if (!mounted || !app.mounted || widget.ui != ui || !ui.relief || ui.grid == null) return;
+      app.setState(() {
+        ui
+          ..image = image
+          ..drawn = key
+          ..drawnRelief = true;
+      });
+    }, (Object error) {
+      if (mounted && app.mounted && widget.ui == ui) app.setState(() => fail(error));
+    });
+  }
 
   void refine() {
     final app = widget.app, ui = widget.ui;
     final key = (ui, ui.inputs, ui.cacheKey, ui.grid);
-    if (refining == key || !ui.provisional) return;
+    if (refining == key || ui.detail == 0 || !ui.provisional) return;
     refining = key;
+    _job?.cancel();
     final source = ui.source!, request = ui.request(512);
-    final sketch = NoiseSketch(source, app.noiseAtlas, ui.seed);
     final solo = ui.solo ? List<int>.of(ui.node) : null;
     bool active() =>
         mounted &&
@@ -163,21 +195,23 @@ class _NoiseCanvasState extends State<_NoiseCanvas> {
     Future<void>.delayed(const Duration(milliseconds: 75), () async {
       if (!active()) return;
       try {
-        final grid = await sketch.refine(request, active, solo: solo);
-        if (grid != null && active()) app.setState(() => ui.grid = grid);
-      } on FormatException catch (e) {
-        if (active()) {
-          app.setState(() {
-            ui.grid = null;
-            ui.error = e.message;
-          });
-        }
+        final SketchJob<NoiseGrid> job =
+            _job = app.sketches.noise(source, ui.seed, request, solo: solo);
+        final NoiseGrid grid = await job.result;
+        if (active()) app.setState(() => ui.receive(grid, request, 512));
+      } on SketchCancelled {
+        return;
+      } catch (error) {
+        if (active()) app.setState(() => fail(error));
       }
     });
   }
 
   void follow() {
     final app = widget.app, ui = widget.ui;
+    if (ui.detail == 0) _job?.cancel();
+    sketch();
+    shade();
     if (ui.solo || !app.host.hasEngine) {
       live?.dispose();
       live = null;
@@ -214,7 +248,7 @@ class _NoiseCanvasState extends State<_NoiseCanvas> {
     app.setState(() {
       ui.sampleError = live!.error;
       if (live!.grid case final grid?) {
-        ui.grid = grid;
+        ui.receive(grid, ui.request(grid.size), grid.size);
         ui.exact = true;
         ui.error = '';
       }
@@ -233,7 +267,7 @@ class _NoiseCanvasState extends State<_NoiseCanvas> {
     if (oldWidget.ui != widget.ui) {
       live?.dispose();
       live = null;
-      refining = null;
+      asked = refining = shading = null;
     }
     follow();
   }
@@ -241,6 +275,9 @@ class _NoiseCanvasState extends State<_NoiseCanvas> {
   @override
   void dispose() {
     live?.dispose();
+    _job?.cancel();
+    _quick.close();
+    _relief.close();
     super.dispose();
   }
 
@@ -252,7 +289,7 @@ extension _NoiseEditor on _Studio {
   void sampleNoise() {
     final ui = noiseUI;
     setState(() => ui.solo = false);
-    ui.load(path, index, noiseAtlas);
+    ui.load(path, index, noiseAtlas.revision);
     final key = ui.key, request = ui.request(480), source = pack;
     generateView<Float32List>(
       (report) => renderTool(
@@ -262,7 +299,7 @@ extension _NoiseEditor on _Studio {
       ),
       (values) {
         if (source != pack || key != ui.key || path != request.path) return;
-        ui.grid = NoiseGrid(values, request.size);
+        ui.receive(NoiseGrid(values, request.size), request, request.size);
         ui.exact = true;
         ui.sampleError = null;
         ui.error = ui.note = '';
@@ -271,46 +308,21 @@ extension _NoiseEditor on _Studio {
   }
 
   void chooseNoise(String selected, void Function(String) update) {
-    var filter = '';
-    final names = noiseAtlas.names;
-    panel('Noise styles', (w, h) {
-      final list = names
-          .where((s) => s.toLowerCase().contains(filter.toLowerCase()))
-          .toList();
-      return stack([
-        searchBox(
-          'Search noise styles',
-          filter,
-          (s) => setState(() => filter = s),
-          autofocus: true,
-        ),
-        hint('${list.length} styles · Iris samples at seed 1337'),
-        ListView.builder(
-          key: ValueKey('noise-$filter'),
-          height: math.max(1, h - 73),
-          itemExtent: 64,
-          itemCount: list.length,
-          itemBuilder: (_, i) {
-            final style = list[i];
-            return rowItem(
-              style,
-              () {
-                closePanel();
-                update(style);
-              },
-              leading: Image.memory(
-                noiseAtlas.icon(style),
-                width: 57,
-                height: 57,
-                alt: style,
-              ),
-              height: 64,
-              active: style == selected,
-            );
-          },
-        ),
-      ], gap: 6);
-    });
+    final SettingValues values = widget.schemas.values;
+    unawaited(assets.styles(values.noiseNames.toSet()).catchError(assetsFailed));
+    pickChoice(
+      'Noise styles',
+      selected,
+      values.noise,
+      update,
+      art: (Choice style) => picture(
+        noiseAtlas.icon(style.key),
+        width: 57,
+        height: 57,
+        alt: '',
+      ),
+      artHeight: 64,
+    );
   }
 
   void buildNoise(String template) {
@@ -339,10 +351,20 @@ extension _NoiseEditor on _Studio {
       final links = source is List ? source : [];
       final pos = links.indexWhere((e) => e is Map && e['generator'] == key);
       final existing = pos < 0 ? {} : links[pos] as Map;
-      var low = existing['min'] is int ? existing['min'] as int : 4;
-      var high = existing['max'] is int ? existing['max'] as int : 42;
-      final water = pack.read(pack.dimension)['fluidHeight'];
-      final sea = water is num ? water : 63;
+      var low = pos < 0
+          ? 4
+          : existing['min'] is int
+          ? existing['min'] as int
+          : IrisBiomeGeneratorLink.min;
+      var high = pos < 0
+          ? 42
+          : existing['max'] is int
+          ? existing['max'] as int
+          : IrisBiomeGeneratorLink.max;
+      final num sea = numberOr(
+        pack.read(pack.dimension)['fluidHeight'],
+        IrisDimension.fluidHeight,
+      );
       panel(
         'Terrain band',
         (w, h) => scroll(
@@ -403,11 +425,11 @@ extension _NoiseEditor on _Studio {
   }
 
   Widget noiseViewport(_NoiseState ui, double h, {bool detached = false}) {
-    final data = ui.grid!, png = ui.png!;
+    final data = ui.grid!, image = ui.image!, shown = ui.shown!;
     if (ui.point case (final u, final v)) {
       final i = u * data.size ~/ 512, j = v * data.size ~/ 512;
-      final sx = ui.x + (i - data.size ~/ 2) * ui.span / data.size;
-      final sz = ui.z + (j - data.size ~/ 2) * ui.span / data.size;
+      final sx = shown.x + (i - data.size ~/ 2) * shown.span / data.size;
+      final sz = shown.z + (j - data.size ~/ 2) * shown.span / data.size;
       ui.note =
           'X ${sx.toStringAsFixed(1)}   Z ${sz.toStringAsFixed(1)}   value ${data.at(i, j).toStringAsFixed(5)}';
     }
@@ -417,9 +439,9 @@ extension _NoiseEditor on _Studio {
         final height = detached
             ? h
             : math.min(width * .88, math.max(210.0, h * .55));
-        if (ui.relief) {
-          return TerrainFrame.png(
-            png,
+        if (ui.drawnRelief) {
+          return TerrainFrame.still(
+            image,
             height,
             'Noise terrain',
             ui.file,
@@ -427,11 +449,11 @@ extension _NoiseEditor on _Studio {
           ).widget();
         }
         return _FieldView(
-          png,
+          image,
           'Noise samples',
           width,
           height,
-          (x: ui.x, z: ui.z, span: ui.span),
+          (x: shown.x, z: shown.z, span: shown.span),
           (area) => setState(() {
             ui.x = area.x;
             ui.z = area.z;
@@ -460,7 +482,7 @@ extension _NoiseEditor on _Studio {
   }
 
   Widget detachedNoise(_NoiseState ui, double h) {
-    ui.load(ui.file, index, noiseAtlas);
+    ui.load(ui.file, index, noiseAtlas.revision);
     final height = math.max(1.0, h - 35);
     final error = ui.sampleError ?? ui.error;
     final pending =
@@ -474,12 +496,13 @@ extension _NoiseEditor on _Studio {
         : ui.provisional
         ? 'Refining…'
         : 'Sketch';
-    final surface = ui.png != null
+    final waiting = pending || error.isEmpty;
+    final surface = ui.image != null
         ? noiseViewport(ui, height, detached: true)
         : _RegionLoader(
-            pending ? 'Sampling with Iris…' : error,
+            pending ? 'Sampling with Iris…' : waiting ? 'Sampling…' : error,
             height,
-            failed: !pending,
+            failed: !waiting,
           );
     final stats = ui.stats;
     final measurement = ui.selection != null && stats != null
@@ -523,13 +546,13 @@ extension _NoiseEditor on _Studio {
                 () => setState(ui.reset),
                 icon: ArcaneIcon.rotateCcw,
               ),
-              if (!ui.provisional && ui.png != null)
+              if (!ui.provisional && ui.image != null)
                 tool(
                   'Save noise image',
                   () => run(() async {
                     await host.save(
                       '${loadKey(ui.file).split("/").last}-noise.png',
-                      ui.png!,
+                      ui.image!.png(),
                     );
                   }),
                   icon: ArcaneIcon.download,
@@ -557,7 +580,7 @@ extension _NoiseEditor on _Studio {
   );
 
   Widget noiseCanvas(double h) {
-    final ui = noiseUI, data = ui.grid, png = ui.png, stats = ui.stats;
+    final ui = noiseUI, data = ui.grid, image = ui.image, stats = ui.stats;
     final automatic = host.hasEngine && !ui.solo;
     final sampling = automatic && !ui.exact && ui.sampleError == null;
     return stack([
@@ -571,7 +594,7 @@ extension _NoiseEditor on _Studio {
             ),
           for (final p in NoiseColours.values)
             tool(
-              p.title,
+              p.palette.label,
               () => setState(() => ui.palette = p),
               active: ui.palette == p,
             ),
@@ -596,13 +619,13 @@ extension _NoiseEditor on _Studio {
           ),
           if (!ui.provisional && data != null && data.invalid == 0)
             tool('Create heightmap', imageFromNoise),
-          if (!ui.provisional && png != null)
+          if (!ui.provisional && image != null)
             tool(
               'Save noise image',
               () => run(() async {
                 await host.save(
                   '${loadKey(path).split("/").last}-noise.png',
-                  png,
+                  image.png(),
                 );
               }),
               icon: ArcaneIcon.download,
@@ -613,20 +636,20 @@ extension _NoiseEditor on _Studio {
       ),
       if (viewError.isNotEmpty) inset(hint(viewError)),
       if (ui.sampleError case final error?) inset(hint('Iris · $error')),
-      if (sampling && data == null)
+      if (image == null && (sampling || ui.error.isEmpty))
         _RegionLoader(
-          'Sampling with Iris…',
+          sampling ? 'Sampling with Iris…' : 'Sampling…',
           math.max(210.0, h * .55),
           failed: false,
         )
       else if (ui.error.isNotEmpty && ui.sampleError == null)
         inset(hint(ui.error)),
-      if (png != null && data != null && stats != null) ...[
+      if (image != null && data != null && stats != null) ...[
         noiseViewport(ui, h),
         inset(
           stack([
             if (ui.histogram != null)
-              Image.memory(
+              picture(
                 ui.histogram!,
                 alt: 'Samples from zero to one',
                 height: 32,
@@ -704,7 +727,7 @@ extension _NoiseEditor on _Studio {
     void styleEdit(void Function(Json) write) => onLayer((d) {
       final style = d.putIfAbsent(
         'style',
-        () => <String, dynamic>{'style': 'IRIS'},
+        () => <String, dynamic>{'style': IrisNoiseGenerator.style['style']},
       );
       if (style is! Json) {
         throw const FormatException('Open the linked style first.');
@@ -734,7 +757,9 @@ extension _NoiseEditor on _Studio {
               .move(indices, delta, duplicate: copy, remove: remove);
         });
     final style = layer is Json ? layer['style'] : null;
-    final id = style is Json ? style['style'] ?? 'FLAT' : 'IRIS';
+    final id = style is Json
+        ? style['style'] ?? IrisGeneratorStyle.style
+        : IrisNoiseGenerator.style['style'];
     final parent = indices.isEmpty
         ? <int>[]
         : indices.sublist(0, indices.length - 1);
@@ -743,29 +768,8 @@ extension _NoiseEditor on _Studio {
         ? siblings[parent.isEmpty ? 'composite' : 'fracture']
         : null;
     final count = rows is List ? rows.length : 0;
-    final interp = doc['interpolator'];
-    final method = interp is Json
-        ? interp['function'] ?? 'BILINEAR_STARCAST_6'
-        : 'BILINEAR_STARCAST_6';
-    final generator = widget.schemas.root('generators');
-    final interpolation = widget.schemas.resolve(
-      'generators',
-      widget.schemas.property(generator, 'interpolator'),
-    );
-    final methods = widget.schemas.resolve(
-      'generators',
-      widget.schemas.property(interpolation, 'function'),
-    )['enum'];
-    void interpEdit(String k, dynamic v) => mutate((d) {
-      final data = d.putIfAbsent(
-        'interpolator',
-        () => <String, dynamic>{
-          'function': 'BILINEAR_STARCAST_6',
-          'horizontalScale': 7,
-        },
-      );
-      data[k] = v;
-    });
+    final _Fields interpolation = _Fields(this, doc, trail: <dynamic>['interpolator'], prefix: 'Interpolator');
+    final Object? interp = interpolation.object;
     return stack([
       bar([
         for (final option in ['Layer', 'Output', 'View'])
@@ -785,69 +789,52 @@ extension _NoiseEditor on _Studio {
         heading('Composite output'),
         enumRow(
           'combine',
-          doc['multiplicitive'] == true ? 'Multiply' : 'Average',
+          flagOr(doc['multiplicitive'], IrisGenerator.multiplicitive)
+              ? 'Multiply'
+              : 'Average',
           ['Average', 'Multiply'],
           (v) => mutate((d) => d['multiplicitive'] = v == 'Multiply'),
         ),
-        for (final field in [
-          ('seed', 1, null, null),
-          ('zoom', 1, .001, null),
-          ('opacity', 1, 0, null),
-          ('exponent', 1, .001, null),
-          ('surfaceDetail', 1, 0, 1),
-          ('offsetX', 0, null, null),
-          ('offsetZ', 0, null, null),
+        for (final (String key, num fallback) in const [
+          ('seed', IrisGenerator.seed),
+          ('zoom', IrisGenerator.zoom),
+          ('opacity', IrisGenerator.opacity),
+          ('exponent', IrisGenerator.exponent),
+          ('surfaceDetail', IrisGenerator.surfaceDetail),
+          ('offsetX', IrisGenerator.offsetX),
+          ('offsetZ', IrisGenerator.offsetZ),
         ])
-          inspectorField(
-            'Generator ${field.$1}',
-            doc[field.$1] ?? field.$2,
-            (v) => mutate((d) => d[field.$1] = v),
-            title: words(field.$1),
-            width: 137,
-            decimal: field.$1 != 'seed',
-            min: field.$3,
-            max: field.$4,
-          ),
+          _Fields(
+            this,
+            doc,
+            prefix: 'Generator',
+          ).number(key, fallback, width: 137),
         group('Interpolation'),
         if (interp is String)
           rowItem(interp, () => openResource('$interp.json'))
         else ...[
-          if (methods is List)
-            enumRow(
-              'interpolation',
-              method,
-              methods.cast<String>(),
-              (v) => interpEdit('function', v),
-            ),
-          inspectorField(
-            'Horizontal scale',
-            interp is Json ? interp['horizontalScale'] ?? 7 : 7,
-            (n) => interpEdit('horizontalScale', n),
+          interpolation.options(
+            'function',
+            '${IrisGenerator.interpolator['function']}',
+            title: 'Interpolation',
+          ),
+          interpolation.number(
+            'horizontalScale',
+            IrisGenerator.interpolator['horizontalScale'] as num,
+            title: 'Horizontal scale',
             width: 137,
-            decimal: true,
-            min: 1,
-            max: 8192,
           ),
         ],
         group('Cliffs and cells'),
-        for (final field in [
-          ('cliffHeightMin', 0, 0, 8192),
-          ('cliffHeightMax', 0, 0, 8192),
-          ('cellFractureHeight', 0, null, null),
-          ('cellFractureZoom', 1, .001, null),
-          ('cellFractureShuffle', 12, 0, null),
-          ('cellPercentSize', .75, 0, 1),
+        for (final (String key, double fallback) in const [
+          ('cliffHeightMin', IrisGenerator.cliffHeightMin),
+          ('cliffHeightMax', IrisGenerator.cliffHeightMax),
+          ('cellFractureHeight', IrisGenerator.cellFractureHeight),
+          ('cellFractureZoom', IrisGenerator.cellFractureZoom),
+          ('cellFractureShuffle', IrisGenerator.cellFractureShuffle),
+          ('cellPercentSize', IrisGenerator.cellPercentSize),
         ])
-          inspectorField(
-            field.$1,
-            doc[field.$1] ?? field.$2,
-            (v) => mutate((d) => d[field.$1] = v),
-            title: words(field.$1),
-            decimal: true,
-            min: field.$3,
-            max: field.$4,
-            width: 137,
-          ),
+          _Fields(this, doc).number(key, fallback, width: 137),
         if (doc['cliffHeightGenerator'] case final String snippet)
           rowItem(
             'Open cliff generator',
@@ -866,7 +853,7 @@ extension _NoiseEditor on _Studio {
             doc,
             trail: ['cliffHeightGenerator'],
             prefix: 'Cliff',
-          ).number('zoom', 1, title: 'Cliff zoom', min: .0001, width: 137),
+          ).number('zoom', IrisNoiseGenerator.zoom, title: 'Cliff zoom', width: 137),
           tool(
             'Reset cliff source',
             () => mutate((d) => d.remove('cliffHeightGenerator')),
@@ -875,7 +862,7 @@ extension _NoiseEditor on _Studio {
           rowItem(
             'Choose cliff source',
             () => chooseNoise(
-              'IRIS',
+              '${IrisNoiseGenerator.style['style']}',
               (name) => mutate((d) {
                 d['cliffHeightGenerator'] = {
                   'seed': 0,
@@ -952,9 +939,9 @@ extension _NoiseEditor on _Studio {
                 () => chooseNoise('$id', (s) => source('style', s)),
                 text: NoiseGraph.label(layer),
                 height: 55,
-                leading: noiseAtlas.archive.findFile('$id') == null
+                leading: !noiseAtlas.knows('$id')
                     ? null
-                    : Image.memory(
+                    : picture(
                         noiseAtlas.icon('$id'),
                         alt: 'Style preview',
                         width: 46,
@@ -969,15 +956,12 @@ extension _NoiseEditor on _Studio {
                 ])
                   tool(
                     pair.$3,
-                    () => pickValue(
+                    () => pickChoice(
                       pair.$3,
-                      style is Json ? style[pair.$2] ?? '' : '',
-                      [
-                        for (final f in index.byType[pair.$1] ?? <String>[])
-                          _Option(loadKey(f), f, f),
-                      ],
+                      style is Json ? '${style[pair.$2] ?? ''}' : '',
+                      widget.schemas.values.resource(pair.$1, index),
                       (s) => source(pair.$2, s),
-                      create: () => newResource(
+                      other: createResource(
                         type: pair.$1,
                         linked: (next, key) {
                           final root = next.read(path);
@@ -1015,32 +999,34 @@ extension _NoiseEditor on _Studio {
               ],
               inspectorField(
                 'Style zoom',
-                style is Json ? style['zoom'] ?? 1 : 1,
+                objectOrEmpty(style)['zoom'] ?? plain(IrisGeneratorStyle.zoom),
                 (v) => styleEdit((d) => d['zoom'] = v),
                 decimal: true,
-                min: .00001,
+                min: IrisGeneratorStyle.zoomRange.min,
               ),
               inspectorField(
                 'Style exponent',
-                style is Json ? style['exponent'] ?? 1 : 1,
+                objectOrEmpty(style)['exponent'] ??
+                    plain(IrisGeneratorStyle.exponent),
                 (v) => styleEdit((d) => d['exponent'] = v),
                 decimal: true,
-                min: .01562,
-                max: 64,
+                min: IrisGeneratorStyle.exponentRange.min,
+                max: IrisGeneratorStyle.exponentRange.max,
               ),
               inspectorField(
                 'Cell frequency',
-                style is Json ? style['cellularFrequency'] ?? 0 : 0,
+                objectOrEmpty(style)['cellularFrequency'] ??
+                    plain(IrisGeneratorStyle.cellularFrequency),
                 (v) => styleEdit((d) => d['cellularFrequency'] = v),
                 decimal: true,
-                min: 0,
+                min: IrisGeneratorStyle.cellularFrequencyRange.min,
               ),
               if (style is Json &&
                   style['cellularFrequency'] is num &&
                   style['cellularFrequency'] > 0)
                 inspectorField(
                   'Cell zoom',
-                  style['cellularZoom'] ?? 1,
+                  style['cellularZoom'] ?? plain(IrisGeneratorStyle.cellularZoom),
                   (v) => styleEdit((d) => d['cellularZoom'] = v),
                   decimal: true,
                   min: .00001,
@@ -1065,7 +1051,7 @@ extension _NoiseEditor on _Studio {
               else
                 rowItem(
                   'Set style seed',
-                  () => styleEdit((d) => d['seed'] = layer['seed'] ?? 0),
+                  () => styleEdit((d) => d['seed'] = layer['seed'] ?? IrisNoiseGenerator.seed),
                   leading: ArcaneIcon.plus(size: IconSize.sm),
                   tip: 'Use the same seed on multiple styles to align their patterns',
                 ),
@@ -1076,37 +1062,34 @@ extension _NoiseEditor on _Studio {
             ),
             _switch(
               label: 'Enabled',
-              value: layer['enabled'] != false,
+              value: flagOr(layer['enabled'], IrisNoiseGenerator.enabled),
               onChanged: (v) => field('enabled', v),
             ),
-            for (final f in [
-              ('seed', 0, null, null),
-              ('zoom', 1, .0001, null),
-              ('opacity', 1, 0, 1),
-              ('octaves', 1, 1, 16),
-              ('exponent', 1, .0001, null),
-              ('offsetX', 0, null, null),
-              ('offsetZ', 0, null, null),
-              ('offsetY', 0, null, null),
+            for (final (String key, num fallback) in const [
+              ('seed', IrisNoiseGenerator.seed),
+              ('zoom', IrisNoiseGenerator.zoom),
+              ('opacity', IrisNoiseGenerator.opacity),
+              ('octaves', IrisNoiseGenerator.octaves),
+              ('exponent', IrisNoiseGenerator.exponent),
+              ('offsetX', IrisNoiseGenerator.offsetX),
+              ('offsetZ', IrisNoiseGenerator.offsetZ),
+              ('offsetY', IrisNoiseGenerator.offsetY),
             ])
-              inspectorField(
-                'Layer ${f.$1}',
-                layer[f.$1] ?? f.$2,
-                (v) => field(f.$1, v),
-                title: words(f.$1),
-                decimal: !['seed', 'octaves'].contains(f.$1),
-                min: f.$3,
-                max: f.$4,
-              ),
-            for (final key in [
-              'negative',
-              'parametric',
-              'bezier',
-              'sinCentered',
+              _Fields(
+                this,
+                doc,
+                trail: trail,
+                prefix: 'Layer',
+              ).number(key, fallback),
+            for (final (String key, bool fallback) in const [
+              ('negative', IrisNoiseGenerator.negative),
+              ('parametric', IrisNoiseGenerator.parametric),
+              ('bezier', IrisNoiseGenerator.bezier),
+              ('sinCentered', IrisNoiseGenerator.sinCentered),
             ])
               _switch(
                 label: words(key),
-                value: layer[key] == true,
+                value: flagOr(layer[key], fallback),
                 onChanged: (v) => field(key, v),
               ),
           ],
@@ -1294,7 +1277,7 @@ extension _NoiseEditor on _Studio {
       ui.node = graph.nodes().firstOrNull ?? [];
       ui.solo = false;
     }
-    ui.load(path, index, noiseAtlas);
+    ui.load(path, index, noiseAtlas.revision);
     final targets = index.usedBy[path] ?? [];
     final actions = stack([
       if (formula) ...[
@@ -1314,7 +1297,7 @@ extension _NoiseEditor on _Studio {
       ] else ...[
         bar([
           heading(
-            doc['multiplicitive'] == true
+            flagOr(doc['multiplicitive'], IrisGenerator.multiplicitive)
                 ? 'Multiply layers'
                 : 'Weighted average',
           ),

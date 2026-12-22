@@ -50,7 +50,7 @@ Iterable<Json> _diagnostics(ResourceIndex index) sync* {
     for (final message in error ? index.exportErrors : index.warnings) {
       final broken = index.broken[message], loc = index.locations[message];
       final path =
-          broken?.from ?? loc?.file ?? index.pack.health.heightIssues[message];
+          broken?.from ?? loc?.file ?? index.heightIssues[message];
       yield {
         'severity': error ? 'error' : 'warning',
         'message': message,

@@ -7,7 +7,8 @@ import 'schema.dart';
 /// A grant is tied to one open editor. No paths outside the pack, application
 /// credentials, pairing actions, publication or server controls are exposed.
 class AgentDraft {
-  final Atlas atlas;
+  final Atlas Function() _atlas;
+  Atlas get atlas => _atlas();
   final Schemas schemas;
   final NoiseAtlas noise;
   final Pack Function() current;
@@ -17,7 +18,7 @@ class AgentDraft {
   final void Function(String path, String section) reveal;
 
   const AgentDraft({
-    required this.atlas,
+    required this._atlas,
     required this.schemas,
     required this.noise,
     required this.current,

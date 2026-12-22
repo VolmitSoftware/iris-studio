@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/noise.dart';
@@ -13,7 +12,7 @@ void main() {
     'zoom and pan keep river features, fluids and beds on their MCA blocks',
     () async {
       final pack = mixedWaterPack();
-      final noise = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+      final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
       Future<WorldMap> map(
         String layer,
         int x,
@@ -70,10 +69,10 @@ void main() {
       final reset = await map('RIVER', -256, 256, 1);
       expect(reset.waterMaterials?[dry], isNull);
       expect(west.waterMaterials?[dry], isNull);
-      expect(reset.image, west.image);
+      expect(reset.image.png(), west.image.png());
       expect(
-        (await map('RIVER', -256, 256, 1, seed: 234)).image,
-        isNot(equals(west.image)),
+        (await map('RIVER', -256, 256, 1, seed: 234)).image.png(),
+        isNot(equals(west.image.png())),
       );
     },
   );

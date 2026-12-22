@@ -1,8 +1,9 @@
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/distribution.dart';
+import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -21,7 +22,7 @@ void main() {
         .write('biomes/unused.json', {})
         .write('blocks/moss.json', {'block': 'minecraft:moss_block'});
     final index = PackInspector(
-      Schemas(File('lib/assets/schemas.zip').readAsBytesSync()),
+      Schemas(repositoryBundle('..', 'iris/editor')),
     ).index(source);
     final output = distributionFiles(index);
     expect(
@@ -65,7 +66,7 @@ void main() {
     );
     expect(const ExportRequest(ExportKind.datapack).arguments, [
       'datapack',
-      '26.4.1',
+      minecraftVersion,
       'overworld',
       'iris_export',
       'true',

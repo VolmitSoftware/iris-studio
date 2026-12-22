@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/live_region.dart';
+import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/object_placement.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/region.dart';
+import 'package:iris_studio/sketches.dart';
 
 import 'lib/engine.dart';
 import 'lib/river_jobs.dart';
@@ -22,7 +24,7 @@ Future<RegionVolume> sample(Engine parent, Pack pack) async {
     } else if (live.ready && live.exact) {
       done.complete(live.area!);
     }
-  });
+  }, LocalSketches(NoiseAtlas()));
   try {
     live.follow(pack, 1337, -1, 0);
     return await done.future.timeout(const Duration(minutes: 4));

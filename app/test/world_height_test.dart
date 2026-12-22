@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/pack.dart';
@@ -9,7 +8,7 @@ import 'package:iris_studio/setting_guide.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final schemas = Schemas(File('lib/assets/schemas.zip').readAsBytesSync());
+  final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final inspector = PackInspector(schemas);
   final draft = Creation(Foundation.blank)
     ..key = 'ice'
@@ -60,7 +59,7 @@ void main() {
     expect(limits({'logicalHeight': 384}).issue, isNull);
     for (final bad in [-1, 385, 12.5, 'two', true]) {
       expect(
-        withHeight({'logicalHeight': bad}).health.heightIssues,
+        inspector.index(withHeight({'logicalHeight': bad})).heightIssues,
         isNotEmpty,
       );
     }
@@ -74,7 +73,7 @@ void main() {
       {'min': 'NaN'},
     ]) {
       expect(
-        withHeight({'dimensionHeight': bad}).health.heightIssues,
+        inspector.index(withHeight({'dimensionHeight': bad})).heightIssues,
         isNotEmpty,
       );
     }
@@ -92,7 +91,7 @@ void main() {
           'dimensionHeight': {'min': floor, 'max': top},
           'logicalHeight': top - floor,
         });
-        expect(p.health.configurationErrors, isEmpty);
+        expect(inspector.index(p).layoutErrors, isEmpty);
       }
       for (final (floor, top) in [
         (-2048, 0),
@@ -110,7 +109,7 @@ void main() {
         ..floor = -2032
         ..ceiling = 2032;
       expect(tall.errors, isEmpty);
-      expect(tall.build().health.configurationErrors, isEmpty);
+      expect(inspector.index(tall.build()).layoutErrors, isEmpty);
     },
   );
   test(
@@ -129,7 +128,6 @@ void main() {
           [],
           'fluidHeight',
           schemas.resolve(
-            'dimensions',
             schemas.property(schemas.root('dimensions'), 'fluidHeight'),
           ),
           doc,
@@ -140,7 +138,7 @@ void main() {
         final invalid = p.write(file, {'min': 1, 'max': 97});
         expect(inspector.index(invalid).exportErrors.join(), contains('floor'));
         expect(inspector.index(p.remove(file)).exportErrors, isNotEmpty);
-        expect(p.write(file, [1, 2]).health.heightIssues, isNotEmpty);
+        expect(inspector.index(p.write(file, [1, 2])).heightIssues, isNotEmpty);
         const WorldHeight(16, 96, 70, 48).apply(doc, WorldHeight.read(doc, p));
         expect(doc['dimensionHeight'], name);
         expect(doc['fluidHeight'], 48);

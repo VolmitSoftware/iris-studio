@@ -5,6 +5,8 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 
 import 'atlas.dart';
+import 'iris_options.dart';
+import 'iris_release.dart';
 import 'pack.dart';
 import 'resources.dart';
 
@@ -18,15 +20,15 @@ class ExportRequest {
     this.kind, {
     this.minify = true,
     this.objects = true,
-    this.version = '26.4.1',
+    this.version = minecraftVersion,
     this.mode = 'overworld',
     this.namespace = 'iris_export',
   });
 
   List<String> get arguments {
     if (kind == ExportKind.datapack &&
-        (!['26.3', '26.4.1'].contains(version) ||
-            !['overworld', 'dimension', 'preset'].contains(mode) ||
+        (!exportTargets.contains(version) ||
+            !exportModes.contains(mode) ||
             !identifier.hasMatch(namespace))) {
       throw const FormatException('Check the datapack target and namespace.');
     }

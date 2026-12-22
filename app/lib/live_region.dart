@@ -7,14 +7,19 @@ import 'caves.dart';
 import 'cave_water.dart';
 import 'host.dart';
 import 'iob.dart';
+import 'iris_values.dart';
+import 'kept_sketches.dart';
 import 'materials.dart';
 import 'noise.dart';
 import 'pack.dart';
 import 'preview.dart';
+import 'preview_inputs.dart';
 import 'preview_link.dart';
 import 'recipes.dart';
 import 'region.dart';
+import 'sketches.dart';
 import 'terrain_grid.dart';
+import 'turn.dart';
 import 'water.dart';
 
 export 'terrain_source.dart';
@@ -130,8 +135,9 @@ typedef RegionInput = ({Pack pack, int seed, int x, int z});
 class LiveRegion {
   final RegionWorker host;
   final void Function() refresh;
-  final NoiseAtlas? noise;
-  LiveRegion(this.host, this.refresh, {this.noise});
+  final Sketches sketches;
+  SketchJob<RegionSketch>? _job;
+  LiveRegion(this.host, this.refresh, this.sketches);
   PreviewLink? _link;
   bool get _engine => host.hasEngine || _link != null;
 
@@ -155,8 +161,12 @@ class LiveRegion {
   // surface plan from before that build does not include those records.
   bool waterChanged = false;
   CaveWater? _pools;
+  PreviewInputs? _inputs;
   CaveWater? poolsFor(Pack pack, int seed) =>
-      ready && !exact && input?.pack == pack && input?.seed == seed
+      ready &&
+          !exact &&
+          input?.seed == seed &&
+          (input?.pack == pack || _inputs?.matches(pack) == true)
       ? _pools
       : null;
 
@@ -174,17 +184,32 @@ class LiveRegion {
         input == next && _link == link && !force && !(exact && area == null)) {
       return;
     }
+    if (!force && !host.hasEngine && link == null && _link == null) {
+      final KeptRegion? kept = KeptSketches.of(sketches).region(next);
+      if (kept != null) {
+        final bool shown = ready && identical(_lastFrame, kept.value.volume);
+        input = next;
+        if (shown) return;
+        _version++;
+        _timer?.cancel();
+        _job?.cancel();
+        _show(kept.value, kept.inputs);
+        return;
+      }
+    }
     final first = input == null;
     final reuse =
         ready && _link == link && input?.pack == pack && input?.seed == seed;
     input = next;
     final id = ++_version;
     _timer?.cancel();
+    _job?.cancel();
     // An idle Iris engine can continue the water plan in a neighboring MCA.
     if (!first && _engine && (!reuse || force)) host.cancelLiveRegion();
     _link = link;
     waterChanged = false;
     _pools = null;
+    _inputs = null;
     exact = ready = false;
     error = null;
     status = area == null ? 'Preparing terrain…' : 'Updating…';
@@ -192,6 +217,19 @@ class LiveRegion {
       Duration(milliseconds: first || force ? 0 : 360),
       () => _render(next, id),
     );
+  }
+
+  void _show(RegionSketch estimate, PreviewInputs? inputs) {
+    _inputs = inputs;
+    _pools = estimate.pools;
+    _lastFrame = estimate.volume;
+    waterChanged = _pools != null;
+    ready = true;
+    exact = false;
+    error = null;
+    status = estimate.sampled
+        ? 'Offline sketch · Approximate terrain · Sampled objects'
+        : 'Offline sketch · Approximate terrain';
   }
 
   Future<void> _render(RegionInput source, int id) async {
@@ -206,24 +244,13 @@ class LiveRegion {
 
     if (!_engine) {
       try {
-        var sampled = false;
-        final estimate = await estimateRegion(
-          source,
-          current,
-          noise: noise,
-          onSampled: () => sampled = true,
-          onPools: (pools) {
-            if (current()) _pools = pools;
-          },
-        );
+        final SketchJob<RegionSketch> job = _job = sketches.region(source);
+        final RegionSketch estimate = await job.result;
+        if (job.inputs case final inputs?) {
+          KeptSketches.of(sketches).addRegion(source.seed, estimate, inputs);
+        }
         if (!current()) return;
-        _lastFrame = estimate;
-        waterChanged = _pools != null;
-        ready = true;
-        exact = false;
-        status = sampled
-            ? 'Offline sketch · Approximate terrain · Sampled objects'
-            : 'Offline sketch · Approximate terrain';
+        _show(estimate, job.inputs);
         refresh();
       } catch (e) {
         if (!current()) return;
@@ -292,6 +319,7 @@ class LiveRegion {
   void dispose() {
     _closed = true;
     _timer?.cancel();
+    _job?.cancel();
     if (_engine) host.cancelLiveRegion();
   }
 }
@@ -302,10 +330,12 @@ Future<RegionVolume> estimateRegion(
   RegionInput source,
   bool Function() active, {
   NoiseAtlas? noise,
+  ModelSource? models,
   void Function()? onSampled,
   void Function(CaveWater)? onPools,
 }) async {
-  final pack = source.pack;
+  final PackTrace pack = PackTrace.of(source.pack, noise);
+  source = (pack: pack, seed: source.seed, x: source.x, z: source.z);
   final dimension = pack.read(pack.dimension);
   final bounds = WorldHeight.read(dimension, pack);
   if (bounds.boundsIssue case final issue?) throw FormatException(issue);
@@ -402,7 +432,7 @@ Future<RegionVolume> estimateRegion(
         final row = resolveMaterial(pack, item);
         if (row == null || row['palette'] is! List) continue;
         decorators.add((
-          numberOr(row['chance'], .1),
+          numberOr(row['chance'], IrisDecorator.chance),
           material(row, 'minecraft:air'),
         ));
       }
@@ -411,8 +441,14 @@ Future<RegionVolume> estimateRegion(
     if (raw is List) {
       for (final layer in raw.take(12)) {
         final row = resolveMaterial(pack, layer);
-        final min = numberOr(row?['minHeight'], 1).round().clamp(1, top);
-        final max = numberOr(row?['maxHeight'], min).round().clamp(min, top);
+        final min = numberOr(
+          row?['minHeight'],
+          IrisBiomePaletteLayer.minHeight,
+        ).round().clamp(1, top);
+        final max = numberOr(
+          row?['maxHeight'],
+          IrisBiomePaletteLayer.maxHeight,
+        ).round().clamp(min, top);
         stack.add((min, max, material(layer, 'minecraft:stone')));
       }
     }
@@ -496,8 +532,19 @@ Future<RegionVolume> estimateRegion(
     },
   );
   final dryMaterials = <int, int>{};
+  final Map<String, Uint8List> files = models == null
+      ? pack.files
+      : await models(<String>{
+          for (final List<Json> rows in placements.values)
+            for (final Json row in rows)
+              for (final Object? name in row['place'] as List)
+                if (name is String && !name.startsWith('procedural/'))
+                  'objects/${name.split('#').first}.iob',
+        });
+  if (!active()) throw const FormatException('Estimate cancelled');
   final props = await _placeObjects(
     source,
+    files,
     active,
     placements,
     surface,
@@ -683,7 +730,7 @@ Future<Map<int, List<(int, int, int)>>> _caveRuns(
   final lava = register('minecraft:lava'), water = register('minecraft:water');
   for (int u = 0; u < 128; u += 64) {
     for (int v = 0; v < 128; v += 64) {
-      await Future<void>.delayed(Duration.zero);
+      await nextTurn();
       if (!active()) throw const FormatException('Estimate cancelled');
       final volume = caveSketch(
         doc,

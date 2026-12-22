@@ -10,7 +10,7 @@ async function main(){
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(6500);
-  const click=name=>page.getByRole('button',{name,exact:true}).last().click();
+  const click=name=>page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const fill=(name,v)=>page.getByLabel(name,{exact:true}).last().fill(v);
   const submit=async(name,v)=>{
     const input=page.locator('input[name="'+name+'"]').first();

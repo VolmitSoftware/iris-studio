@@ -1,14 +1,21 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
 import 'atlas.dart';
+import 'iris_data.dart';
+import 'iris_release.dart';
 import 'pack.dart';
 import 'revisions.dart';
+import 'zip.dart';
 
-// A 48 MiB archive expands to 64 MiB in the JSON transport.
+// A 48 MiB archive expands to 64 MiB in the JSON transport. An id in the
+// catalog takes 43 bytes on average, a block with its states 94, so 100,000
+// each of blocks, items, loot tables and sounds need 22 MB.
 int directResponseLimit(Uri uri) => switch (uri.path) {
   '/iris/v1/project' => (64 << 20) + 4096,
+  '/iris/v1/catalog' => 32 << 20,
   '/iris/v1/preview' => 8 << 20,
   _ => 16384,
 };
@@ -18,6 +25,9 @@ typedef DirectRequest = Future<(int, String)> Function(
   String? body,
   String? bearer,
 });
+
+typedef ArchiveReader = Future<Map<String, Uint8List>> Function(Uint8List bytes);
+Future<Map<String, Uint8List>> _unzip(Uint8List bytes) async => unzip(bytes);
 
 /// VolmLib editor-link v1. A link is only exchanged after the author sees the
 /// selected pack and endpoint. No URL fragment or credential goes into a draft.
@@ -99,7 +109,10 @@ class StudioCode {
     }
   }
 
-  Future<DirectSession> exchange(DirectRequest request) async {
+  Future<DirectSession> exchange(
+    DirectRequest request, [
+    ArchiveReader read = _unzip,
+  ]) async {
     if (!expires.isAfter(DateTime.now())) {
       throw const FormatException(
         'This code expired. Request another from Iris.',
@@ -112,6 +125,7 @@ class StudioCode {
     );
     final token = answer['token'];
     final until = DateTime.tryParse('${answer["expiresAt"]}');
+    final Object? version = answer['version'];
     if (answer['fingerprint'] != fingerprint ||
         answer['pack'] != pack ||
         (answer['apply'] ?? false) != writable ||
@@ -134,7 +148,11 @@ class StudioCode {
       until,
       writable,
       pregen,
+      version is String && RegExp(r'^[0-9A-Za-z.+-]{1,40}$').hasMatch(version)
+          ? version
+          : null,
       request,
+      read,
     );
   }
 }
@@ -164,10 +182,9 @@ Future<Json> _send(
       'Cannot reach Iris. Check the server and local network access.',
     );
   }
+  if (response.$1 == 401 || response.$1 == 410) throw const LinkExpired();
   if (response.$1 != 200) {
     throw FormatException(switch (response.$1) {
-      401 ||
-      410 => 'This link expired or was used. Request a fresh code in Iris.',
       403 when url.path.endsWith('/pregen') =>
         'This link cannot control pregeneration. Connect with a new code.',
       403 => 'No Apply grant. Connect with a new code from the console.',
@@ -191,6 +208,18 @@ Future<Json> _send(
   }
 }
 
+class LinkExpired extends FormatException {
+  const LinkExpired()
+    : super('This link expired or was used. Request a fresh code in Iris.');
+}
+
+bool _texts(Object? value) =>
+    value is List && value.every((Object? item) => item is String);
+
+bool _blocks(Object? value) =>
+    value is Json &&
+    value.values.every((Object? block) => block is Json && block.values.every(_texts));
+
 enum PregenAction { pause, resume, cancel }
 
 class DirectSession {
@@ -198,7 +227,11 @@ class DirectSession {
   final String key, _token;
   final DateTime expires;
   final bool writable, pregen;
+
+  /// The Iris version of the server. Null when it did not send a usable one.
+  final String? version;
   final DirectRequest _request;
+  final ArchiveReader _read;
   DirectSession._(
     this.address,
     this.key,
@@ -206,10 +239,16 @@ class DirectSession {
     this.expires,
     this.writable,
     this.pregen,
+    this.version,
     this._request,
+    this._read,
   );
 
-  String get access => _access(writable, pregen);
+  /// Another Iris version may read the same files in another way.
+  bool get sameVersion => version == irisVersion;
+  bool get canApply => writable && sameVersion;
+
+  String get access => _access(canApply, pregen);
 
   Future<(ServerCopy, String)> apply(
     ServerCopy base,
@@ -221,6 +260,9 @@ class DirectSession {
         draft.key != key ||
         !expires.isAfter(DateTime.now())) {
       throw const FormatException('Request an Apply code for this pack.');
+    }
+    if (!sameVersion) {
+      throw const FormatException('Apply needs the same version of Iris and Studio.');
     }
     final paths = journal.changed(base.source, draft);
     if (paths.isEmpty || !draft.files.containsKey(draft.dimension)) {
@@ -265,6 +307,27 @@ class DirectSession {
       );
     }
     return (verified, backup);
+  }
+
+  /// The ids of the server, with everything its plugins and datapacks add.
+  Future<LiveCatalog> catalog() async {
+    final Json answer = await _send(
+      _request,
+      address.resolve('/iris/v1/catalog'),
+      bearer: _token,
+    );
+    try {
+      final Json registries = answer['registries'] as Json;
+      if (registries.entries.every(
+        (MapEntry<String, dynamic> registry) =>
+            registry.key == 'block' ? _blocks(registry.value) : _texts(registry.value),
+      )) {
+        return LiveCatalog.read(answer);
+      }
+    } catch (_) {
+      // No part of the answer belongs in an error text.
+    }
+    throw const FormatException('Iris returned an unreadable catalog.');
   }
 
   Future<ServerStatus> status() async => _status(
@@ -315,7 +378,7 @@ class DirectSession {
       final bytes = base64Decode(doc['archive']);
       final revision = sha256.convert(bytes).toString();
       if (doc['pack'] == key && revision == doc['revision']) {
-        final pack = Pack.unzip(bytes);
+        final Pack pack = Pack.open(await _read(bytes));
         if (pack.key == key && pack.files.containsKey(pack.dimension)) {
           return ServerCopy(pack, revision);
         }
@@ -392,15 +455,9 @@ class ServerReview {
   }
 
   Pack merge(Set<String> selection) {
-    final files = {...local.files};
-    for (final path in paths.where(selection.contains)) {
-      final bytes = incoming.files[path];
-      if (bytes == null) {
-        files.remove(path);
-      } else {
-        files[path] = bytes;
-      }
-    }
-    return Pack(local.key, files);
+    return local.edit(<String, Uint8List?>{
+      for (final String path in paths.where(selection.contains))
+        path: incoming.files[path],
+    });
   }
 }

@@ -2,7 +2,12 @@ part of 'studio.dart';
 
 class _ObjectState {
   final _objects = <Uint8List, FixedObject>{};
-  final _icons = <Uint8List, Uint8List>{};
+  final Map<(Uint8List, Atlas), Pixels> _icons = <(Uint8List, Atlas), Pixels>{};
+  final Set<(Uint8List, Atlas)> _waiting = <(Uint8List, Atlas)>{};
+  final Map<Uint8List, Object> _unreadable = <Uint8List, Object>{};
+  Timer? _drawing;
+  // A refresh rebuilds the page, so finished thumbnails appear in groups.
+  final Stopwatch _shown = Stopwatch()..start();
   String comparison = '', material = '', materialQuery = '';
   int page = 0;
   void clear() {
@@ -10,6 +15,10 @@ class _ObjectState {
     page = 0;
     _objects.clear();
     _icons.clear();
+    _unreadable.clear();
+    _waiting.clear();
+    _drawing?.cancel();
+    _drawing = null;
   }
 
   FixedObject fixed(Uint8List bytes) {
@@ -18,14 +27,42 @@ class _ObjectState {
     return _objects[bytes] = FixedObject.read(bytes);
   }
 
-  Uint8List icon(Uint8List bytes, Atlas atlas) {
-    if (_icons.length >= 96 && !_icons.containsKey(bytes)) {
+  Pixels icon(Uint8List bytes, Atlas atlas) {
+    final (Uint8List, Atlas) key = (bytes, atlas);
+    if (_icons.length >= 96 && !_icons.containsKey(key)) {
       _icons.remove(_icons.keys.first);
     }
     return _icons.putIfAbsent(
-      bytes,
+      key,
       () => fixed(bytes).model.render(atlas, pixels: 140),
     );
+  }
+
+  /// Null until the drawing is ready. Large models draw one per task.
+  Pixels? thumb(Uint8List bytes, Atlas atlas, void Function() refresh) {
+    if (_unreadable[bytes] case final error?) throw error;
+    final (Uint8List, Atlas) key = (bytes, atlas);
+    if (_icons[key] case final ready?) return ready;
+    _waiting.add(key);
+    _drawing ??= Timer(Duration.zero, () => _draw(refresh));
+    return null;
+  }
+
+  void _draw(void Function() refresh) {
+    final Stopwatch clock = Stopwatch()..start();
+    while (_waiting.isNotEmpty && clock.elapsedMilliseconds < 12) {
+      final (Uint8List bytes, Atlas atlas) = _waiting.first;
+      _waiting.remove((bytes, atlas));
+      try {
+        icon(bytes, atlas);
+      } catch (error) {
+        _unreadable[bytes] = error;
+      }
+    }
+    _drawing = _waiting.isEmpty ? null : Timer(Duration.zero, () => _draw(refresh));
+    if (_waiting.isNotEmpty && _shown.elapsedMilliseconds < 100) return;
+    _shown.reset();
+    refresh();
   }
 }
 
@@ -233,14 +270,27 @@ extension _Lab on _Studio {
     ], gap: 5);
   }
 
+  Widget objectThumb(
+    Uint8List bytes,
+    String alt, {
+    double? width,
+    required double height,
+  }) {
+    final Pixels? image = objectUI.thumb(bytes, widget.atlas, refresh);
+    return image == null
+        ? SizedBox(width: width, height: height)
+        : picture(
+            image,
+            alt: alt,
+            width: width,
+            height: height,
+            fillWidth: width == null,
+          );
+  }
+
   Widget fixedThumb(String file) {
     try {
-      return Image.memory(
-        objectUI.icon(pack.files[file]!, widget.atlas),
-        alt: file,
-        height: 80,
-        fillWidth: true,
-      );
+      return objectThumb(pack.files[file]!, file, height: 80);
     } on FormatException {
       return const SizedBox(
         height: 80,

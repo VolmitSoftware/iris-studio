@@ -12,7 +12,7 @@ async function main() {
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(8500);
   const button = name => page.getByRole('button',{name,exact:true}).last();
-  const click = name => button(name).click();
+  const click = name => page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const search = (name,value) => page.locator('input[name="'+name+'"]').last().fill(value);
   const fill = (name,value) => page.getByLabel(name,{exact:true}).last().fill(value);
   const shot = name => page.screenshot({path:'build/landscape-'+name+'.png'});
@@ -23,8 +23,13 @@ async function main() {
     const canvas=page.locator('canvas').first();
     const slider=page.getByRole('slider',{name:'Sample slice'});
     const painted=()=>page.waitForFunction(()=>document.querySelector('canvas')?.width>300);
+    const press=async()=>{
+      await page.locator('[role=img][aria-label^="Iris region"]').first().click();
+      await painted();
+    };
     await region.waitFor();
-    await painted();
+    assert.equal(await canvas.count(),0);
+    await press();
     assert.equal(await button('Flat Sandbox').count(),0);
     await shot('gallery');
     const rotate=async()=>{

@@ -27,14 +27,14 @@ Future<void> main(List<String> args) async {
       final variants = await engine.models(trees, 'procedural/trees/canopy');
       if (variants.length != 6) throw StateError('Missing variants');
       File('../build/tree.png')
-          .writeAsBytesSync(variants.first.render(scene.atlas));
+          .writeAsBytesSync(variants.first.render(scene.atlas).png());
     }
     final chunk = await engine.generate(pack, 1337, 0, 0);
     if (type == Foundation.blank &&
         chunk.surface(0, null) + chunk.minY != 159) {
       throw StateError('Incorrect starter height');
     }
-    File('../build/${type.name}.png').writeAsBytesSync(scene.surface(chunk));
+    File('../build/${type.name}.png').writeAsBytesSync(scene.surface(chunk).png());
     stdout.writeln('${type.name} ${chunk.palette}');
   }
   await engine.close();

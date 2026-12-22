@@ -10,6 +10,7 @@ import 'host.dart';
 import 'image_map.dart';
 import 'image_preview.dart';
 import 'iob.dart';
+import 'iris_values.dart';
 import 'jigsaw.dart';
 import 'materials.dart';
 import 'noise.dart';
@@ -17,6 +18,7 @@ import 'pack.dart';
 import 'population.dart';
 import 'preview.dart';
 import 'recipes.dart';
+import 'pixels.dart';
 import 'region.dart';
 import 'resources.dart';
 import 'schema.dart';
@@ -26,17 +28,17 @@ import 'water.dart';
 class ResourceImage {
   final Model? object;
   final RegionVolume? volume;
-  final Uint8List? _encoded;
+  final Raster? _image;
   final ModelScene? scene;
   final Pixels? frame;
-  late final Uint8List png = _encoded ?? frame!.png();
+  Raster get image => _image ?? frame!;
   final String title, caption;
   final bool rotate;
   final String? alternate;
   final ({int x,int z,double span})? field;
   final NoiseGrid? samples;
   ResourceImage(
-    this._encoded,
+    this._image,
     this.title,
     this.caption, {
     this.rotate = false,
@@ -88,7 +90,7 @@ class ResourceRenderer {
     if (path.endsWith('.png')) {
       final png = PngSource(pack.files[path]!);
       return ResourceImage(
-        png.bytes,
+        PngImage(png.bytes),
         'Source image',
         '${png.width} × ${png.height}   ·   ${png.layout}   ·   ${png.depth} bit',
       );
@@ -135,7 +137,9 @@ class ResourceRenderer {
         if (block.cyclic) {
           throw const FormatException('This block references itself.');
         }
-        if (!atlas.blocks.contains(block.id.split(':').last)) {
+        // Only Minecraft's own blocks have images. A block of a mod is drawn plain.
+        final String own = block.id.replaceFirst('minecraft:', '');
+        if (!own.contains(':') && !atlas.blocks.contains(own)) {
           throw FormatException('Missing block ${block.id}.');
         }
         return _model(Model()..voxels.add((x:0,y:0,z:0,block:block.key)),
@@ -192,14 +196,14 @@ class ResourceRenderer {
             'composite': [doc],
           },
           'snippet/terrain-3d' => <String, dynamic>{
-            'seed': doc['seed'],
+            'seed': doc['seed'] ?? IrisTerrain3D.seed,
             'composite': [
-              {'style': doc['densityStyle']},
+              {'style': doc['densityStyle'] ?? IrisTerrain3D.densityStyle},
             ],
-            'zoom': numberOr(doc['horizontalScale'], 128) / 128,
-            'opacity': doc['enabled'] == false
-                ? 0
-                : numberOr(doc['amplitude'], 16) / 32,
+            'zoom': numberOr(doc['horizontalScale'], IrisTerrain3D.horizontalScale) / 128,
+            'opacity': flagOr(doc['enabled'], IrisTerrain3D.enabled)
+                ? numberOr(doc['amplitude'], IrisTerrain3D.amplitude) / 32
+                : 0,
           },
           _ => doc,
         };
@@ -253,14 +257,7 @@ class ResourceRenderer {
       case 'snippet/decorator':
         final layers = pack.read(pack.dimension)['rockPalette'];
         final sample = <String, dynamic>{
-          'layers': [
-            layers ??
-                {
-                  'palette': [
-                    {'block': 'minecraft:stone'},
-                  ],
-                },
-          ],
+          'layers': [layers ?? IrisDimension.rockPalette],
           'decorators': [doc],
         };
         return _model(biomeSketch(pack, sample, seed), 'Ground cover');
@@ -346,7 +343,7 @@ class ResourceRenderer {
       );
     }
     return ResourceImage(
-      alternate && !field.heights ? source.bytes : preview.png,
+      alternate && !field.heights ? PngImage(source.bytes) : preview.pixels,
       alternate && !field.heights ? 'Source image' : 'Mapped image',
       caption,
       alternate: field.heights
@@ -363,11 +360,12 @@ class ResourceRenderer {
     final profile = path.startsWith('snippet/cave-profile/')
         ? doc
         : resolveMaterial(pack, doc['noise']);
-    final vertical = profile?['verticalRange'];
-    final range = objectOrEmpty(vertical ?? doc['depth']);
-    final base = vertical == null ? 0 : world.floor;
-    final lo = base + caveNumber(range['min'], world.floor - base.toDouble());
-    final hi = base + caveNumber(range['max'], world.sea - base.toDouble());
+    final (double lo, double hi) = caveHeights(
+      doc['depth'],
+      profile,
+      world.floor,
+      world.sea,
+    );
     final y = ((lo + math.min(hi, world.sea + 14)) / 2).round();
     final volume = caveSketch(
       {...doc, 'noise': ?profile},
@@ -413,7 +411,7 @@ class ResourceRenderer {
       for (int i = 0; i < 64; i++) {
         final before = from[i % from.length];
         int n = random.nextInt(total);
-        final after = random.nextDouble() < numberOr(rule['chance'], 1)
+        final after = random.nextDouble() < numberOr(rule['chance'], IrisObjectReplace.chance)
             ? to.firstWhere((row) => (n -= weightOf(row)) < 0)
             : before;
         scene.voxels.add((
@@ -444,10 +442,10 @@ class ResourceRenderer {
         rows.add((clean(label), clean(value), fraction));
     void drops(Json table) {
       for (final item in _rows(table['loot'])) {
-        final rarity = math.max(1, numberOr(item['rarity'], 1));
+        final rarity = math.max(1, numberOr(item['rarity'], IrisLoot.rarity));
         add(
           '${item['type']}',
-          '${item["minAmount"] ?? 1}-${item["maxAmount"] ?? 1}   1/$rarity',
+          '${item["minAmount"] ?? IrisLoot.minAmount}-${item["maxAmount"] ?? IrisLoot.maxAmount}   1/$rarity',
           1 / rarity,
         );
       }
@@ -458,10 +456,13 @@ class ResourceRenderer {
       for (final group in ['initialSpawns', 'spawns']) {
         for (final item in _rows(source[group])) {
           final entity = _linked('entities/${item['entity']}.json');
-          final rarity = math.max(1, numberOr(item['rarity'], 1));
+          final rarity = math.max(
+            1,
+            numberOr(item['rarity'], IrisEntitySpawn.rarity),
+          );
           add(
             '${entity?['type'] ?? item['entity']}',
-            '${item["minSpawns"] ?? 1}-${item["maxSpawns"] ?? 1}   ${group == 'spawns' ? '1/$rarity' : 'initial'}',
+            '${item["minSpawns"] ?? IrisEntitySpawn.minSpawns}-${item["maxSpawns"] ?? IrisEntitySpawn.maxSpawns}   ${group == 'spawns' ? '1/$rarity' : 'initial'}',
             1 / rarity,
           );
         }
@@ -493,7 +494,7 @@ class ResourceRenderer {
       case 'entities':
         title = 'Entity loadout';
         add('Entity', doc['type'] ?? 'Unset');
-        add('Surface', doc['surface'] ?? 'Any');
+        add('Surface', doc['surface'] ?? IrisEntity.surface);
         for (final key in [
           'helmet',
           'chestplate',
@@ -507,7 +508,7 @@ class ResourceRenderer {
             add(
               key,
               item['type'],
-              1 / math.max(1, numberOr(item['rarity'], 1)),
+              1 / math.max(1, numberOr(item['rarity'], IrisLoot.rarity)),
             );
           }
         }
@@ -586,8 +587,8 @@ class ResourceRenderer {
       color: color(rgb),
     );
     if (clock case final time?) {
-      final start = numberOr(time['startHour'], 0),
-          end = numberOr(time['endHour'], 0);
+      final start = numberOr(time['startHour'], IrisTimeBlock.startHour),
+          end = numberOr(time['endHour'], IrisTimeBlock.endHour);
       for (int h = 0; h < 24; h++) {
         final x = 12 + h * 24;
         if (h % 6 == 0) text('$h:00', x, 8, 0xc7d4e0);
@@ -610,7 +611,7 @@ class ResourceRenderer {
       }
     }
     return ResourceImage(
-      im.encodePng(canvas),
+      Pixels.of(canvas),
       title,
       rows.length > visible.length
           ? 'First ${visible.length} of ${rows.length}'

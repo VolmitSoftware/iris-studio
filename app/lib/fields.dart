@@ -25,6 +25,20 @@ class _Fields {
     trail: [...trail, key],
     prefix: prefix ?? this.prefix,
   );
+
+  /// The object at [key]. Once a pack writes one, Iris drops all of
+  /// [fallback], so the first edit writes the rest of it as well.
+  _Fields whole(String key, Json fallback, {String? prefix}) => _Fields(
+    app,
+    doc,
+    file: file,
+    initialize: (Json root) {
+      initialize?.call(root);
+      _target(root).putIfAbsent(key, () => <String, dynamic>{...fallback});
+    },
+    trail: [...trail, key],
+    prefix: prefix ?? this.prefix,
+  );
   dynamic get object {
     dynamic v = doc;
     for (final key in trail) {
@@ -41,28 +55,35 @@ class _Fields {
 
   dynamic get(String field, [dynamic fallback]) {
     final v = object;
-    return v is Map ? v[field] ?? fallback : fallback;
+    return (v is Map ? v[field] : null) ?? (fallback is num ? plain(fallback) : fallback);
   }
 
   String name(String field) => prefix.isEmpty ? field : '$prefix $field';
   void update(void Function(Json) write) {
     app.mutate((d) {
       initialize?.call(d);
-      dynamic v = d;
-      for (final key in trail) {
-        if (v is Json) {
-          v = v.putIfAbsent(key, () => <String, dynamic>{});
-        } else if (v is List && key is int && key >= 0 && key < v.length) {
-          v = v[key];
-        } else {
-          throw FormatException('Open $file in Settings to edit this value.');
-        }
-      }
-      if (v is! Json) {
-        throw FormatException('Open the linked value in Settings.');
-      }
-      write(v);
+      write(_target(d));
     }, resource: file);
+  }
+
+  Json _target(Json root) {
+    Object? value = root;
+    for (final Object? step in trail) {
+      if (value is Json) {
+        value = value.putIfAbsent('$step', () => <String, dynamic>{});
+      } else if (value is List &&
+          step is int &&
+          step >= 0 &&
+          step < value.length) {
+        value = value[step];
+      } else {
+        throw FormatException('Open $file in Settings to edit this value.');
+      }
+    }
+    if (value is! Json) {
+      throw FormatException('Open the linked value in Settings.');
+    }
+    return value;
   }
 
   void set(String field, dynamic value) => update((d) {
@@ -90,18 +111,20 @@ class _Fields {
     String? title,
     num? min,
     num? max,
-    bool decimal = true,
-    double width = 120,
-  }) => app.inspectorField(
-    name(key),
-    get(key, fallback),
-    (v) => set(key, v),
-    title: title ?? words(key),
-    decimal: decimal,
-    min: min,
-    max: max,
-    width: width,
-  );
+    double width = 125,
+  }) {
+    final Setting spec = schema(key);
+    return app.inspectorField(
+      name(key),
+      get(key, fallback),
+      (v) => set(key, v),
+      title: title ?? words(key),
+      decimal: spec['type'] != 'integer',
+      min: min ?? spec['minimum'],
+      max: max ?? spec['maximum'],
+      width: width,
+    );
+  }
   Widget text(
     String key, {
     String? title,
@@ -114,73 +137,50 @@ class _Fields {
     title: title ?? words(key),
     inline: inline,
   );
-  Widget toggle(String key, [bool fallback = false, String? title]) => _switch(
+  Widget toggle(String key, bool fallback, [String? title]) => _switch(
     label: title ?? words(key),
     value: get(key, fallback) == true,
     onChanged: (v) => set(key, v),
   );
-  Widget choice(
-    String key,
-    String fallback,
-    Iterable<String> values, {
-    String? title,
-  }) => app.enumRow(
-    name(key),
-    '${get(key, fallback)}',
-    values,
-    (s) => set(key, s),
-    title: title ?? words(key),
+  Choices? choicesAt(String key) => app.widget.schemas.values.choicesFor(
+    schema(key),
+    (file: file, trail: [...trail, key]),
+    doc,
+    app.index,
   );
+
+  /// Creates a resource and links it to this object in one edit.
+  PanelAction create(String type, void Function(Json owner, String id) link) =>
+      app.createResource(
+        type: type,
+        linked: (Pack next, String id) {
+          final Json root = next.read(file);
+          initialize?.call(root);
+          link(_target(root), id);
+          app.change(() => app.history!.edit(next.write(file, root)));
+        },
+      );
+
   Widget reference(
     String key,
     String type, {
     String? title,
     bool optional = true,
   }) {
-    final value = '${get(key, '')}';
-    final path = targetPath(type, value);
+    final String value = '${get(key, '')}';
+    final String? path = targetPath(type, value);
     return Row(
       spacing: 2,
       children: [
         Expanded(
-          child: app.rowItem(
-            'Choose ${name(key)}',
-            () => app.pickValue(
-              title ?? words(key),
-              value,
-              [
-                for (final f in app.index.targets(type))
-                  _Option(referenceKey(type, f), f, f),
-              ],
-              (s) => set(key, s),
-              custom: true,
-              type: type,
-              create: () => app.newResource(
-                type: type,
-                linked: (next, keyValue) {
-                  dynamic root = next.read(file);
-                  initialize?.call(root);
-                  dynamic holder = root;
-                  for (final k in trail) {
-                    if (holder is Json) {
-                      holder.putIfAbsent(k, () => <String, dynamic>{});
-                    }
-                    holder = holder[k];
-                  }
-                  holder[key] = keyValue;
-                  app.change(() => app.history!.edit(next.write(file, root)));
-                },
-              ),
-            ),
-            text: title ?? words(key),
-            trailing: Container(
-              constraints: const BoxConstraints(maxWidth: 140),
-              child: label(
-                value.isEmpty ? 'Choose' : value,
-                color: app.paint.link,
-                size: 12,
-              ),
-            ),
+          child: app.choiceRow(
+            name(key),
+            value,
+            app.widget.schemas.values.resource(type, app.index),
+            (String s) => set(key, s),
+            title: title ?? words(key),
+            placeholder: 'Choose',
+            other: create(type, (Json owner, String id) => owner[key] = id),
           ),
         ),
         if (path != null && app.pack.files.containsKey(path))
@@ -195,18 +195,14 @@ class _Fields {
     );
   }
 
-  Widget style(
-    String key, {
-    String? title,
-    String fallback = 'SIMPLEX',
-    num zoom = 1,
-  }) {
+  Widget style(String key, Json fallback, {String? title}) {
     final raw = get(key);
     if (raw is String) {
       return app.rowItem(raw, () => app.openResource('$raw.json'), text: raw);
     }
     final linked = child(key);
-    final id = '${linked.get('style', fallback)}';
+    final id = '${linked.get('style', raw == null ? fallback['style'] : IrisGeneratorStyle.style)}';
+    final Object? zoom = fallback['zoom'];
     return stack([
       Row(
         spacing: 3,
@@ -218,14 +214,14 @@ class _Fields {
                 id,
                 (value) => linked.update((d) {
                   d['style'] = value;
-                  if (raw == null && zoom != 1) d['zoom'] = zoom;
+                  if (raw == null && zoom != IrisGeneratorStyle.zoom) d['zoom'] = zoom;
                 }),
               ),
               text: id,
               height: 39,
               tip: title ?? words(key),
-              leading: app.noiseAtlas.archive.findFile(id) != null
-                  ? Image.memory(
+              leading: app.noiseAtlas.knows(id)
+                  ? picture(
                       app.noiseAtlas.icon(id),
                       width: 33,
                       height: 33,
@@ -248,8 +244,7 @@ class _Fields {
       if (raw is Json)
         child(key, prefix: name(key)).number(
           'zoom',
-          zoom,
-          min: .00001,
+          IrisGeneratorStyle.zoom,
           title: '${title ?? words(key)} zoom',
         ),
     ], gap: 4);
@@ -263,27 +258,20 @@ class _Fields {
   }) {
     final id = '${get(key, fallback)}';
     final props = blockStates(id, data ? get('data') : null);
+    final bool known = app.widget.schemas.values.knowsBlock(id, app.index);
     return app.rowItem(
       'Choose ${name(key)}',
       () => app.browse(
-        (raw) {
-          final block =
-              raw.contains(':') ||
-                  app.index.byType['blocks']?.contains('blocks/$raw.json') ==
-                      true
-              ? raw
-              : 'minecraft:$raw';
-          update((d) {
-            d[key] = data ? block : '$block${app.stateSuffix(app.state)}';
-            if (data) {
-              if (app.state.isEmpty) {
-                d.remove('data');
-              } else {
-                d['data'] = Map.of(app.state);
-              }
+        (String block) => update((Json d) {
+          d[key] = data ? block : '$block${app.stateSuffix(app.state)}';
+          if (data) {
+            if (app.state.isEmpty) {
+              d.remove('data');
+            } else {
+              d['data'] = Map<String, String>.of(app.state);
             }
-          });
-        },
+          }
+        }),
         id,
         props,
       ),
@@ -291,45 +279,23 @@ class _Fields {
       leading: app.blockIcon(id, 32, props),
       height: 40,
       tip: id,
-      trailing: ArcaneIcon.pencil(size: IconSize.xs),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          if (!known) app.unknownMark(),
+          ArcaneIcon.pencil(size: IconSize.xs),
+        ],
+      ),
     );
   }
 }
 
 extension _FieldGroups on _Fields {
-  Json schema(String field) {
-    final s = app.widget.schemas;
-    final type = Schemas.forPath(file);
-    Json node = s.root(type);
-    dynamic current = doc;
-    for (final step in [...trail, field]) {
-      node = s.property(s.resolve(type, node, current), step);
-      current = current is Map
-          ? current[step]
-          : current is List && step is int && step >= 0 && step < current.length
-          ? current[step]
-          : null;
-    }
-    return s.resolve(type, node, current);
-  }
-
-  Widget numeric(
-    String key,
-    num fallback, {
-    String? title,
-    double width = 125,
-  }) {
-    final spec = schema(key);
-    return number(
-      key,
-      fallback,
-      title: title,
-      min: spec['minimum'],
-      max: spec['maximum'],
-      decimal: spec['type'] != 'integer',
-      width: width,
-    );
-  }
+  Setting schema(String field) => app.widget.schemas.resolve(
+    app.widget.schemas.at(Schemas.forPath(file), doc, <dynamic>[...trail, field]),
+    get(field),
+  );
 
   Widget pair(
     String key,
@@ -387,32 +353,12 @@ extension _FieldGroups on _Fields {
       if (!unique || !list.contains(s)) list.add(wrap?.call(s) ?? s);
     }
 
-    app.pickValue(
+    app.pickChoice(
       title ?? words(key),
       '',
-      [
-        for (final path in app.index.targets(type))
-          _Option(referenceKey(type, path), path, path),
-      ],
-      (s) => update((d) => add(d, s)),
-      type: type,
-      custom: true,
-      create: () => app.newResource(
-        type: type,
-        linked: (next, s) {
-          final root = next.read(file);
-          initialize?.call(root);
-          dynamic target = root;
-          for (final step in trail) {
-            if (target is Json) {
-              target.putIfAbsent(step, () => <String, dynamic>{});
-            }
-            target = target[step];
-          }
-          add(target, s);
-          app.change(() => app.history!.edit(next.write(file, root)));
-        },
-      ),
+      app.widget.schemas.values.resource(type, app.index),
+      (String s) => update((Json d) => add(d, s)),
+      other: create(type, add),
     );
   }
 
@@ -424,6 +370,7 @@ extension _FieldGroups on _Fields {
     String? single,
   }) {
     final values = get(key);
+    final Choices choices = app.widget.schemas.values.resource(type, app.index);
     return stack([
       Row(
         children: [
@@ -448,8 +395,22 @@ extension _FieldGroups on _Fields {
               Expanded(
                 child: app.rowItem(
                   'Edit ${name(key)} ${i + 1}',
-                  () => open(key),
+                  v is! String
+                      ? () => open(key)
+                      : () => app.pickChoice(
+                          title ?? words(key),
+                          v,
+                          choices,
+                          (String s) => update((Json d) => d[key][i] = s),
+                          other: create(
+                            type,
+                            (Json owner, String id) => owner[key][i] = id,
+                          ),
+                        ),
                   text: '$v',
+                  trailing: v is String && !choices.has(v)
+                      ? app.unknownMark()
+                      : null,
                 ),
               ),
               if (v is String &&
@@ -505,7 +466,7 @@ extension _FieldGroups on _Fields {
                 child: v is Json
                     ? child(key)
                           .child(i, prefix: '${name(key)} ${i + 1}')
-                          .block('block', 'minecraft:stone', data: true)
+                          .block('block', IrisBlockData.block, data: true)
                     : app.rowItem('$v', () => open(key)),
               ),
               if (!required || entries.length > 1)
@@ -522,14 +483,47 @@ extension _FieldGroups on _Fields {
   }
 }
 
-extension _RegisteredChoices on _Fields {
-  Widget options(String key, String fallback, {String? title}) {
-    final spec = schema(key);
-    final values = spec['enum'];
-    final choices = values is List
-        ? values.whereType<String>().toList()
-        : app.widget.schemas.registryValues(spec);
-    if (choices.isEmpty) return text(key, title: title, fallback: fallback);
-    return choice(key, fallback, choices, title: title);
+extension _NewResource on _Studio {
+  /// What a setting takes in a resource that has no file yet.
+  Choices choicesOf(String type, List<dynamic> trail) {
+    final Schemas schemas = widget.schemas;
+    return schemas.values.choicesFor(
+      schemas.resolve(schemas.at(type, null, trail)),
+      (file: '$type/', trail: trail),
+      null,
+      index,
+    )!;
+  }
+}
+
+extension _SettingChoices on _Fields {
+  /// The values the setting lists, or its text where nothing lists them.
+  Widget options(
+    String key,
+    String fallback, {
+    String? title,
+    bool optional = false,
+  }) {
+    final Choices? choices = choicesAt(key);
+    if (choices == null) return text(key, title: title, fallback: fallback);
+    final Object? value = get(key);
+    final Widget row = app.choiceRow(
+      name(key),
+      value == null ? null : '$value',
+      choices,
+      (String s) {
+        if (s != value) set(key, s);
+      },
+      title: title ?? words(key),
+      placeholder: fallback,
+    );
+    if (!optional || value == null || value == '') return row;
+    return Row(
+      spacing: 2,
+      children: [
+        Expanded(child: row),
+        tool('Clear ${name(key)}', () => set(key, null), icon: ArcaneIcon.x),
+      ],
+    );
   }
 }

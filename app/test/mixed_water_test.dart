@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/noise.dart';
@@ -14,7 +13,7 @@ void main() {
     'underwater and floating decorators stay in the water of a mixed region',
     () async {
       final pack = Pack.unzip(mixedWaterPack(vegetation: true).zip());
-      final noise = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+      final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
       final rivers = await estimateTerrainMap(
         pack,
         1337,
@@ -35,7 +34,7 @@ void main() {
     'a biome fluid override survives export and matches the western 3D region',
     () async {
       final pack = Pack.unzip(mixedWaterPack().zip());
-      final noise = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+      final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
       Future<WorldMap> frame(String layer) => estimateTerrainMap(
         pack,
         1337,

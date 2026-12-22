@@ -3,10 +3,10 @@ part of 'studio.dart';
 extension _SharedEditor on _Studio {
   Widget blockDesigner(double w, double h, Json doc) {
     final f = _Fields(this, doc);
-    final raw = f.get('block', 'minecraft:air').toString();
+    final raw = f.get('block', IrisBlockData.block).toString();
     final values = blockStates(raw, doc['data']);
     final model = appearance(raw, values);
-    final options = widget.schemas.states(model.id, widget.atlas);
+    final options = widget.schemas.values.states(model.id, widget.atlas);
     final links = index.usedBy[path] ?? [];
     final related = 'blocks/${raw.split("[").first}.json';
     final fallback = f.get('backup');
@@ -52,10 +52,13 @@ extension _SharedEditor on _Studio {
           if (options.isEmpty && values.isEmpty)
             hint('No states in the bundled block catalog.'),
           for (final name in {...options.keys, ...values.keys})
-            enumRow(
+            choiceRow(
               'State $name',
-              values[name] ?? 'Default',
-              {'Default', ...?options[name], ?values[name]},
+              values[name],
+              Choices.values({
+                'Default',
+                ...options[name] ?? {?values[name]},
+              }, open: true),
               (s) {
                 f.update((data) {
                   final props = <String, dynamic>{
@@ -76,6 +79,7 @@ extension _SharedEditor on _Studio {
                 });
               },
               title: words(name),
+              placeholder: 'Default',
             ),
           rule(),
           group('Used by   ·   ${links.length}'),
@@ -101,14 +105,14 @@ extension _SharedEditor on _Studio {
       ),
       stack([
         heading('Reusable block'),
-        f.block('block', 'minecraft:air', data: true),
-        f.numeric('weight', 1),
-        f.toggle('debug'),
+        f.block('block', IrisBlockData.block, data: true),
+        f.number('weight', IrisBlockData.weight),
+        f.toggle('debug', IrisBlockData.debug),
         group('Backup'),
         if (fallback is Json) ...[
           f
               .child('backup', prefix: 'Backup')
-              .block('block', 'minecraft:air', data: true),
+              .block('block', IrisBlockData.block, data: true),
           action('Clear backup', () => f.set('backup', null)),
         ] else if (fallback != null)
           rowItem('Open linked backup', () => f.open('backup'))
@@ -165,8 +169,12 @@ extension _SharedEditor on _Studio {
             rule
                 .child('replace')
                 .blocks(title: 'Replacement palette', required: true),
-          rule.toggle('exact', false, 'Match block states exactly'),
-          rule.numeric('chance', 1),
+          rule.toggle(
+            'exact',
+            IrisObjectReplace.exact,
+            'Match block states exactly',
+          ),
+          rule.number('chance', IrisObjectReplace.chance),
         ],
       ]);
     }
@@ -211,8 +219,8 @@ extension _SharedEditor on _Studio {
         }
         return stack([
           rule.references('place', 'objects', title: 'Objects'),
-          rule.numeric('chance', .1),
-          rule.numeric('density', 1),
+          rule.number('chance', IrisObjectPlacement.chance),
+          rule.number('density', IrisObjectPlacement.density),
           action('Placement settings ${i + 1}.${j + 1}', () => rule.open()),
         ]);
       }
@@ -246,12 +254,9 @@ extension _SharedEditor on _Studio {
       final rows = doc[field];
       final section = f.child(field);
       void add() {
-        final choices = type == 'style'
-            ? noiseAtlas.names
-            : [
-                for (final file in index.targets(type))
-                  referenceKey(type, file),
-              ];
+        final List<Choice> choices = type == 'style'
+            ? widget.schemas.values.noise.items
+            : widget.schemas.values.resource(type, index).items;
         if (choices.length < 2) {
           setState(
             () =>
@@ -259,16 +264,11 @@ extension _SharedEditor on _Studio {
           );
           return;
         }
-        pickValue('Find $type', '', [for (final id in choices) _Option(id)], (
-          first,
-        ) {
-          pickValue(
+        pickChoice('Find $type', '', Choices.of(choices), (first) {
+          pickChoice(
             'Replace with',
             '',
-            [
-              for (final id in choices)
-                if (id != first) _Option(id),
-            ],
+            Choices.of(choices.where((choice) => choice.key != first)),
             (last) {
               f.append(
                 field,
@@ -306,7 +306,10 @@ extension _SharedEditor on _Studio {
               if (type == 'style')
                 section
                     .child(i, prefix: 'Style ${i + 1}')
-                    .toggle('replaceTypeOnly')
+                    .toggle(
+                      'replaceTypeOnly',
+                      IrisModNoiseStyleReplacer.replaceTypeOnly,
+                    )
               else
                 section
                     .child(i, prefix: '$field ${i + 1}')
@@ -403,7 +406,11 @@ extension _SharedEditor on _Studio {
         heading('Pack modification'),
         f.text('name'),
         f.reference('forDimension', 'dimensions', title: 'Dimension'),
-        f.numeric('overrideFluidHeight', -1, title: 'Sea level'),
+        f.number(
+          'overrideFluidHeight',
+          IrisMod.overrideFluidHeight,
+          title: 'Sea level',
+        ),
         hint(
           'Leave the dimension empty to allow any target. Use −1 to keep the original fluid height.',
         ),

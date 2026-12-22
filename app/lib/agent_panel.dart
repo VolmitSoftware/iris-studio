@@ -41,7 +41,7 @@ extension _Agents on _Studio {
         } else {
           port.start(
             AgentDraft(
-              atlas: widget.atlas,
+              atlas: () => widget.atlas,
               schemas: widget.schemas,
               noise: noiseAtlas,
               current: () => project.current,

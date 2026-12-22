@@ -86,7 +86,7 @@ extension _PropertySearch on _Studio {
               final row = found[i];
               final short = row.exists
                   ? summary(row.value)
-                  : Schemas.description(row.schema);
+                  : row.schema.doc;
               final action = row.buildsParents ? 'Add path' : 'Locate';
               return _Press(
                 '$action ${row.label}',
@@ -106,7 +106,7 @@ extension _PropertySearch on _Studio {
                       child: stack([
                         label(row.label, mono: true, size: 12),
                         label(
-                          '${row.schema["x-label"]}   ·   ${row.exists ? "Set" : "Available"}   $short',
+                          '${row.schema.label}   ·   ${row.exists ? "Set" : "Available"}   $short',
                           muted: true,
                           size: 11,
                         ),

@@ -13,22 +13,23 @@ async function check(browser, download) {
   const folder = download ? 'hosting' : 'preview';
   await page.goto(pathToFileURL(resolve('build', folder, 'index.html')).href);
   const sample = async () => {
-    await page.getByText(/^Minecraft \d/).first().waitFor();
+    await page.getByText(/Minecraft \d/).first().waitFor();
+    await page.locator('[role=img][aria-label^="Iris region"]').first().click();
     const canvas = page.locator('canvas').first();
     await canvas.waitFor();
     const box = await canvas.boundingBox();
     await page.mouse.move(box.x + box.width * .489, box.y + box.height * .40);
     await page.mouse.wheel(0, -940);
     await page.waitForFunction(() => document.querySelector('canvas')?.style.clipPath);
-    // Compare actual pixels under the redwood in the Standard Overworld.
-    return canvas.evaluate(c => {
-      const detail=c.nextElementSibling;
+    // Compare actual pixels under the redwood in the Standard Overworld. The
+    // region is drawn in plain colors when Mojang takes longer than it does.
+    const pixels = await page.waitForFunction(() => {
+      const detail = document.querySelector('canvas').nextElementSibling;
+      if (!detail?.width) return null;
       const pixels = detail.getContext('2d').getImageData(detail.width/2-160, detail.height/2-120, 320, 240).data;
-      if (new Set(new Uint32Array(pixels.buffer)).size < 300) {
-        throw Error('Expected textured terrain under the redwood');
-      }
-      return pixels;
+      return new Set(new Uint32Array(pixels.buffer)).size < 300 ? null : [...pixels];
     });
+    return pixels.jsonValue();
   };
   const initial = await sample();
   await page.context().setOffline(true);

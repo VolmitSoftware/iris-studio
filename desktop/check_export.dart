@@ -1,10 +1,14 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/distribution.dart';
+import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/zip.dart';
 
 import 'lib/engine.dart';
 
@@ -12,7 +16,7 @@ Future<void> main(List<String> args) async {
   final home = File('../build/engine-path').readAsStringSync().trim();
   final engine = Engine(home);
   final schemas = Schemas(
-    File('../app/lib/assets/schemas.zip').readAsBytesSync(),
+    repositoryBundle('..', 'iris/editor'),
   );
   final inspector = PackInspector(schemas);
   void verify(bool ok, String message) {
@@ -56,9 +60,9 @@ Future<void> main(List<String> args) async {
       );
     }
     for (final (mode, version) in [
-      ('overworld', '26.4.1'),
+      ('overworld', minecraftVersion),
       ('preset', '26.3'),
-      ('dimension', '26.4.1'),
+      ('dimension', minecraftVersion),
     ]) {
       final req = ExportRequest(
         ExportKind.datapack,
@@ -67,7 +71,7 @@ Future<void> main(List<String> args) async {
       );
       final result = await engine.prepareExport(pack, req);
       verify(result.errors.isEmpty, '$mode   ${result.errors}');
-      final files = Pack.readArchive(result.product!);
+      final Map<String, Uint8List> files = unzip(result.product!);
       verify(
         files.containsKey('pack.mcmeta') &&
             files.keys.any((k) => k.contains('worldgen/biome/')),

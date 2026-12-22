@@ -1,15 +1,11 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/navigation.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final schemas = Schemas(
-    File('lib/assets/schemas.zip').readAsBytesSync(),
-    File('lib/assets/registry.zip').readAsBytesSync(),
-  );
+  final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   test(
     'create only the missing containers down to a deeply nested setting',
     () {
@@ -63,7 +59,7 @@ void main() {
       expect(
         paths.map((e) => e.key),
         containsAll(
-          schemas.resolve(type, schemas.root(type))['properties'].keys,
+          schemas.resolve(schemas.root(type))['properties'].keys,
         ),
         reason: type,
       );

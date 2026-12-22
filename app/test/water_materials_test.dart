@@ -1,12 +1,13 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/terrain_grid.dart';
 import 'package:iris_studio/water.dart';
 import 'package:iris_studio/water_map.dart';
@@ -19,7 +20,7 @@ void main() {
     'block colors are cached and keep highlights, dry pixels and measurements',
     () {
       final atlas = Atlas(
-        File('lib/assets/shapes.zip').readAsBytesSync(),
+        repositoryBundle('..', 'shapes'),
         const {},
         sourceLabel: 'test',
       );
@@ -38,7 +39,7 @@ void main() {
       );
       final map = WorldMap(
         const MapRequest('RIVER', size: 2),
-        im.encodePng(image),
+        Pixels.of(image),
         labels,
         const {0: MapSubject(0, 0x646464, 'water/river', 'River')},
         waterMaterials: materials,
@@ -52,11 +53,11 @@ void main() {
       final before = map.visible;
       final pixels = waterMaterialImage(map, atlas);
       expect(waterMaterialImage(map, atlas), same(pixels));
-      final recolored = im.decodePng(pixels)!;
+      final recolored = im.decodePng(pixels.png())!;
       expect(recolored.getPixel(0, 0).r, greaterThan(150));
       expect(recolored.getPixel(1, 0).r, lessThan(65));
       expect(recolored.getPixel(0, 1).b, 90);
-      expect(im.decodePng(map.image)!.getPixel(0, 0).r, 100);
+      expect(im.decodePng(map.image.png())!.getPixel(0, 0).r, 100);
       expect(map.measure().materials, before.materials);
       expect(map.measure(const MapBounds(0, 1, 2, 2)).materials, isEmpty);
       expect(map.describe(-1, 1), isEmpty);
@@ -69,7 +70,7 @@ void main() {
       ..biomePolicies['starter'] = 'Wetlands'
       ..channelFluid = 'lava';
     final p = Pack.unzip(d.build().zip());
-    final noise = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+    final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
     Future<WorldMap> frame(String layer) => estimateTerrainMap(
       p,
       1337,

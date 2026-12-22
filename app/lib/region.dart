@@ -6,9 +6,15 @@ import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
 import 'materials.dart' show inlineStates;
+import 'pixels.dart';
 import 'preview.dart';
+import 'turn.dart';
 
 part 'orbit.dart';
+part 'orbit_lens.dart';
+part 'orbit_paint.dart';
+part 'region_materials.dart';
+part 'sprites.dart';
 part 'region_difference.dart';
 part 'slice.dart';
 part 'walk.dart';
@@ -23,6 +29,7 @@ class RegionVolume {
   final Uint32List _runs, _offsets;
   // Objects only allocate occupied columns. Index zero is the empty column.
   final Map<int, int>? _modelColumns;
+  final Uint32List? _modelCells;
   final int? modelSpan;
   final int? _modelX, _modelZ;
   final SliceBox? _modelLimits;
@@ -61,11 +68,23 @@ class RegionVolume {
     this._chunkColumns,
     this.diagnosticColors,
     this._modelX, this._modelZ, this._modelLimits,
-  ]);
+  ]) : _modelCells = _dense(_modelColumns, modelSpan);
+
+  /// A 32 by 32 chunk estimate, rebuilt from the arrays of another thread.
+  factory RegionVolume.sketch(int x, int z, int floor, int height, List<String> palette,
+      Uint32List runs, Uint32List offsets,
+      {required Uint32List cavityRuns, required Uint32List cavityOffsets, required bool openings}) {
+    final RegionVolume out = RegionVolume._(x, z, floor, height, 32, palette, runs, offsets);
+    out._cavities = out._gaps(cavityRuns, cavityOffsets).._openings = openings;
+    return out;
+  }
+  Uint32List get runs => _runs;
+  Uint32List get offsets => _offsets;
 
   /// Reuse the generator's runs and chunk addressing. Only gaps between
   /// terrain layers count, so open sky and surface oceans stay invisible.
-  late final RegionVolume cavities = _invert();
+  RegionVolume get cavities => _cavities ??= _invert();
+  RegionVolume? _cavities;
   late final RegionVolume caveFluids = _invert(fluidsOnly: true);
   RegionVolume _invert({bool fluidsOnly = false}) {
     final kinds = <int>[];
@@ -101,12 +120,14 @@ class RegionVolume {
       }
       offsets[i] = length;
     }
-    return RegionVolume._(x,z,floor,height,chunks,
-      const ['air','opening','water','lava'], Uint32List.sublistView(runs,0,length), offsets, _modelColumns,
-      modelSpan, _chunkColumns, const [0,0x83ebcf,0x489bff,0xff6935], _modelX, _modelZ, _modelLimits);
+    return _gaps(Uint32List.sublistView(runs,0,length), offsets);
   }
+  RegionVolume _gaps(Uint32List runs, Uint32List offsets) => RegionVolume._(x,z,floor,height,chunks,
+      const ['air','opening','water','lava'], runs, offsets, _modelColumns,
+      modelSpan, _chunkColumns, const [0,0x83ebcf,0x489bff,0xff6935], _modelX, _modelZ, _modelLimits);
 
-  late final bool hasOpenings = _runs.any((entry) => entry >>> 16 != 0);
+  bool get hasOpenings => _openings ??= _runs.any((entry) => entry >>> 16 != 0);
+  bool? _openings;
 
   /// Starting a section at the build ceiling would usually show empty sky.
   /// Choose the layer with the most visible cells using interval endpoints.
@@ -287,7 +308,18 @@ class RegionVolume {
     return RegionVolume._(x, z, floor, height, chunks, palette, runs, offsets);
   }
 
+  // The same table without hashing, for objects that a small one can cover.
+  static Uint32List? _dense(Map<int, int>? columns, int? span) {
+    if (columns == null || span == null || span > 512) return null;
+    final Uint32List cells = Uint32List(span * span);
+    for (final MapEntry<int, int> entry in columns.entries) {
+      cells[entry.key] = entry.value;
+    }
+    return cells;
+  }
+
   int _column(int u, int v) {
+    if (_modelCells case final Uint32List cells?) return cells[u * width + v];
     if (_modelColumns case final columns?) return columns[u * width + v] ?? 0;
     final chunk = (u >> 4) * chunks + (v >> 4);
     return (_chunkColumns?[chunk] ?? (chunk << 8)) + ((u & 15) << 4) + (v & 15);
@@ -312,7 +344,7 @@ class RegionVolume {
     }
     for (int i = 0; i < width * width; i++) {
       if (i % 16384 == 0) {
-        await Future<void>.delayed(Duration.zero);
+        await nextTurn();
         if (!active()) throw const FormatException('Estimate cancelled');
       }
       offsets[i] = count;
@@ -323,6 +355,8 @@ class RegionVolume {
     return RegionVolume._(x, z, floor, height, 32, palette,
         Uint32List.sublistView(runs, 0, count), offsets);
   }
+
+  late final _Peaks _peaks = _Peaks(this);
 
   int _run(int column, int y) {
     int lo = _offsets[column], hi = _offsets[column + 1];
@@ -398,20 +432,6 @@ class RegionStream {
   }
 }
 
-class Pixels {
-  final int width, height;
-  final Uint32List rgba;
-  Pixels(this.width, this.height) : rgba = Uint32List(width * height);
-  Uint8List png() => im.encodePng(
-    im.Image.fromBytes(
-      width: width,
-      height: height,
-      bytes: rgba.buffer,
-      numChannels: 4,
-    ),
-  );
-}
-
 /// Coordinates are measured on the unscaled 2:1 projection. A patch can
 /// move with the camera even as the full-region backing image sharpens.
 class RegionCrop {
@@ -480,30 +500,60 @@ class RegionCrop {
 class ModelScene {
   final _Sprites _sprites;
   final int turn;
-  final List<({int x,int y,int light,String block})> _faces=[];
+  // Column, row, light and block of each face, back to front.
+  late final Int32List _faces;
+  final List<String> _blocks=<String>[];
   late final int width,height;
-  ModelScene(Atlas atlas,Model model,this.turn):_sprites=_Sprites(atlas) {
+  ModelScene(Atlas atlas,Model model,this.turn):_sprites=_Sprites.of(atlas) {
     final frame=model.project(turn);
     width=frame.width;
     height=frame.height;
-    final peaks=<(int,int),int>{};
+    if(model.voxels.isEmpty) {
+      _faces=Int32List(0);
+      return;
+    }
+    int minX=model.voxels.first.x,minZ=model.voxels.first.z,maxZ=minZ;
     for(final v in model.voxels) {
-      if(isAir(v.block)) continue;
-      final key=(v.x,v.z);
+      minX=math.min(minX,v.x);
+      minZ=math.min(minZ,v.z);
+      maxZ=math.max(maxZ,v.z);
+    }
+    // Shadow rays look up to two rows north of a block.
+    final int depth=maxZ-minZ+3;
+    int column(int x,int z)=>(x-minX)*depth+z-minZ+2;
+    // An object may be a few blocks far apart, so its columns stay sparse.
+    final Map<int,int> peaks=<int,int>{};
+    final Map<String,int> ids=<String,int>{};
+    // Air keeps -1, so each block name is parsed once.
+    int id(String block)=>ids.putIfAbsent(block,() {
+      if(isAir(block)) return -1;
+      _blocks.add(block);
+      return _blocks.length-1;
+    });
+    for(final v in model.voxels) {
+      if(id(v.block)<0) continue;
+      final int key=column(v.x,v.z);
       if((peaks[key]??v.y)<=v.y) peaks[key]=v.y;
     }
+    final Int32List faces=Int32List(frame.points.length*4);
+    int count=0;
     for(final p in frame.points) {
       final v=p.voxel;
-      if(isAir(v.block)) continue;
+      final int block=ids[v.block]!;
+      if(block<0) continue;
       // Sample the canopy in the light direction. Nearby elevated blocks
       // cast a stronger shadow than distant foliage.
       int shadow=0;
       for(int d=0;d<=5;d++) {
-        final y=peaks[(v.x-d,v.z-(d>>1))];
+        final int? y=peaks[column(v.x-d,v.z-(d>>1))];
         if(y!=null && y>v.y+d) shadow+=d==0 ? 27 : 10;
       }
-      _faces.add((x:p.u-frame.left,y:p.v-frame.top,light:256-shadow,block:v.block));
+      faces[count++]=p.u-frame.left;
+      faces[count++]=p.v-frame.top;
+      faces[count++]=256-shadow;
+      faces[count++]=block;
     }
+    _faces=Int32List.sublistView(faces,0,count);
   }
 
   int overviewScale(int pixels) =>
@@ -512,17 +562,33 @@ class ModelScene {
   Iterable<void> _paint(Pixels pixels,RegionCrop crop) sync* {
     final edge=4*crop.scale;
     final clock=Stopwatch()..start();
-    for(final face in _faces) {
-      if(clock.elapsedMilliseconds>=8) {
-        yield null;
-        clock.reset();
+    final List<Uint32List?> tiles=List<Uint32List?>.filled(_blocks.length,null);
+    // Above this size the sprite cache drops tiles, so do not hold them here.
+    final bool keep=_blocks.length*edge*edge*4<32000000;
+    final Int32List faces=_faces;
+    int drawn=0;
+    for(int i=0;i<faces.length;i+=4) {
+      // Reading the clock for every face costs as much as a small sprite.
+      if(drawn>=65536) {
+        drawn=0;
+        if(clock.elapsedMilliseconds>=8) {
+          yield null;
+          clock.reset();
+        }
       }
-      if(face.x+2<=crop.left || face.x-2>=crop.right ||
-          face.y+2<=crop.top || face.y-2>=crop.bottom) {
+      final int x=faces[i], y=faces[i+1], block=faces[i+3];
+      if(x+2<=crop.left || x-2>=crop.right ||
+          y+2<=crop.top || y-2>=crop.bottom) {
         continue;
       }
-      pixels.blit(_sprites.tile(face.block,turn,edge),edge,
-        (face.x-2-crop.left)*crop.scale,(face.y-2-crop.top)*crop.scale,light:face.light);
+      drawn+=edge*edge;
+      Uint32List? tile=tiles[block];
+      if(tile==null) {
+        tile=_sprites.tile(_blocks[block],turn,edge);
+        if(keep) tiles[block]=tile;
+      }
+      pixels.blit(tile,edge,
+        (x-2-crop.left)*crop.scale,(y-2-crop.top)*crop.scale,light:faces[i+2]);
     }
   }
 
@@ -536,7 +602,7 @@ class ModelScene {
     if(!current()) return null;
     final result=Pixels(crop.width*crop.scale,crop.height*crop.scale);
     for(final _ in _paint(result,crop)) {
-      await Future<void>.delayed(Duration.zero);
+      await nextTurn();
       if(!current()) return null;
     }
     return result;
@@ -546,7 +612,13 @@ class ModelScene {
 class RegionRenderer {
   final RegionVolume area;
   final Atlas _atlas;
-  final _colors = <String, int>{};
+  late final _Materials _materials = _Materials.of(_atlas);
+  // Six sides per material, resolved on first sight.
+  late final List<Uint32List?> _faces = List<Uint32List?>.filled(area.palette.length * 6, null);
+  late final List<VoxelShape?> _shapes = List<VoxelShape?>.generate(area.palette.length, (int i) =>
+      area.diagnosticColors != null || area._air[i] != 0 ? null : _materials[area.palette[i]].shape);
+  late final _Overhangs _overhangs = _Overhangs(area, _shapes);
+  late final Uint32List _fluid = _atlas.face('water', const <String, String>{}, 'up');
   late final _base = Uint32List(area.palette.length);
   late final _coverage=Uint16List(area.palette.length);
   late final _cursor = Uint32List.fromList(area._offsets);
@@ -555,17 +627,20 @@ class RegionRenderer {
 
   RegionRenderer._(this.area, this._atlas);
 
-  late final _sprites = _Sprites(_atlas);
-  late final int _origin = _extent();
+  late final _Sprites _sprites = _Sprites.of(_atlas);
+
+  /// One past the highest block, and the row where a picture starts.
+  late final int _summit = _extent();
+  late final int _origin = _summit == area.height ? area.height + 2 : (_summit + 3) & ~1;
   int get surfaceY => area.floor + math.min(area.height-1, _origin-2);
   int _extent() {
     int peak = 0;
     for (int i = 1; i < area._offsets.length; i++) {
       final last = area._runs[area._offsets[i] - 1];
-      if (area._air[last >>> 16] == 0) return area.height + 2;
+      if (area._air[last >>> 16] == 0) return area.height;
       peak = math.max(peak, last & 65535);
     }
-    return (peak + 3) & ~1;
+    return peak;
   }
 
   int _color(int id) {
@@ -575,34 +650,17 @@ class RegionRenderer {
       _coverage[id] = 256;
       return _base[id] = 0xff000000 | (rgb >> 16) | (rgb & 0xff00) | ((rgb & 255) << 16);
     }
-    final block = area.palette[id];
-    final name = block.split('[').first.split(':').last;
-    return _base[id] = _colors.putIfAbsent(block, () {
-      int r = 0, g = 0, b = 0, count = 0;
-      if (_atlas.blocks.contains(name)) {
-        final tile = Model.blockSprite(_atlas, block, 0);
-        for (final p in tile) {
-          // Prefer the lit top. Very low models such as lily pads sit
-          // entirely below the midpoint, so sample their visible pixels too.
-          if (p.y == tile.height ~/ 2 && p.x == 0 && count != 0) break;
-          if (p.a == 0) continue;
-          r += p.r.toInt();
-          g += p.g.toInt();
-          b += p.b.toInt();
-          count++;
-        }
-      }
-      if (count == 0) {
-        _coverage[id]=256;
-        final rgb = Model.materialColor(name);
-        return 0xff000000 | (rgb >> 16) | (rgb & 0xff00) | ((rgb & 255) << 16);
-      }
-      _coverage[id]=(count~/6).clamp(0,256);
-      return 0xff000000 |
-          (r ~/ count) |
-          ((g ~/ count) << 8) |
-          ((b ~/ count) << 16);
-    });
+    final _Material material = _materials[area.palette[id]];
+    _coverage[id] = material.coverage;
+    return _base[id] = material.color;
+  }
+
+  /// The color on top of each column, in the cells of [_Peaks]. Zero is unknown.
+  late final Uint32List _tops = Uint32List(area._peaks.cells.length);
+
+  Uint32List _face(int id, int side) {
+    final Uint32List data = _materials[area.palette[id]].face(side);
+    return data.any((int v) => v != 0) ? data : (Uint32List(256)..fillRange(0, 256, _color(id)));
   }
 
   static int _shade(int c, int light) =>
@@ -854,7 +912,7 @@ class RegionRenderer {
     final layers = Uint32List(area.height);
     for (int x = 0; x < n; x++) {
       if (clock.elapsedMilliseconds >= 7) {
-        await Future<void>.delayed(Duration.zero);
+        await nextTurn();
         if (!current()) return null;
         clock.reset();
       }
@@ -937,148 +995,12 @@ int _waterKind(String block) {
   return Atlas.containsWater(id, state) ? 2 : 0;
 }
 
-/// Atlas faces are oriented and scaled once per material and zoom tier.
-class _Sprites {
-  final Atlas atlas;
-  _Sprites(this.atlas);
-  final _cache = <(String, int, int), Uint32List>{};
-
-  // Project the pack's tinted top diamond onto either visible face. The
-  // four variants keep the expensive texture sampling out of the draw loop.
-  List<Uint32List> grassFaces(Uint32List tile, int scale) {
-    final edge = scale * 2;
-    final faces = [
-      tile,
-      for (int i = 1; i <= 3; i++) Uint32List.fromList(tile),
-    ];
-    for (int x = 0; x < edge; x++) {
-      final right = x >= scale;
-      final u = right ? x - scale : x;
-      final start = scale - ((x + .5 - scale).abs() / 2).round();
-      for (int v = 0; v < scale; v++) {
-        final p = (start + v) * edge + x;
-        final top = ((u + v) ~/ 2) * edge + scale + u - v - (u > v ? 1 : 0);
-        final color = RegionRenderer._shade(tile[top], right ? 179 : 220);
-        faces[right ? 2 : 1][p] = faces[3][p] = color;
-      }
-    }
-    return faces;
-  }
-
-  int _bytes = 0;
-  Uint32List tile(String block, int turn, int edge) =>
-      _cache.putIfAbsent((block, turn & 3, edge), () {
-        _bytes += edge*edge*4;
-        if(_bytes>32000000) {
-          _cache.clear();
-          _bytes=edge*edge*4;
-        }
-        final density = (edge ~/ 64).clamp(1,8);
-        final sprite = Model.blockSprite(atlas, block, turn, fallback: true,density:density);
-        final pixels = Uint32List(edge * edge);
-        final size = sprite.width == 68*density ? 64*density : sprite.width;
-        final margin = (sprite.width - size) ~/ 2;
-        final material = block.split('[').first.split(':').last;
-        final fluid = edge <= 8 && _waterKind(block) != 0;
-        final leaves =
-            material.endsWith('_leaves') && size > edge && size % edge == 0;
-        for (var i = 0; i < pixels.length; i++) {
-          final x = ((i % edge + .5) * size / edge).floor();
-          final y = ((i ~/ edge + .5) * size / edge).floor();
-          final p = sprite.getPixel(margin + x, margin + y);
-          if (leaves) {
-            // Integrate alpha over the texel footprint. Point sampling repeats
-            // the same oversized holes on every distant leaf block.
-            final step = size ~/ edge;
-            int red = 0, green = 0, blue = 0, alpha = 0;
-            for (int v = y - step ~/ 2; v < y - step ~/ 2 + step; v++) {
-              for (int u = x - step ~/ 2; u < x - step ~/ 2 + step; u++) {
-                final sample = sprite.getPixel(margin + u, margin + v);
-                final a = sample.a.toInt();
-                alpha += a;
-                red += sample.r.toInt() * a;
-                green += sample.g.toInt() * a;
-                blue += sample.b.toInt() * a;
-              }
-            }
-            if (alpha != 0) {
-              pixels[i] =
-                  red ~/ alpha |
-                  (green ~/ alpha) << 8 |
-                  (blue ~/ alpha) << 16 |
-                  (alpha ~/ (step * step)) << 24;
-            }
-            continue;
-          }
-          if (fluid && p.a > 0) {
-            // A single bright texel repeated on every water block reads as
-            // a dot grid. Average the covered texels, keeping the silhouette
-            // and translucency of the original water model.
-            final radius = size ~/ edge ~/ 2;
-            int red = 0, green = 0, blue = 0, count = 0;
-            for (int v = y - radius; v < y + radius; v++) {
-              for (int u = x - radius; u < x + radius; u++) {
-                final sample = sprite.getPixel(margin + u, margin + v);
-                if (sample.a == 0) continue;
-                red += sample.r.toInt();
-                green += sample.g.toInt();
-                blue += sample.b.toInt();
-                count++;
-              }
-            }
-            pixels[i] =
-                red ~/ count |
-                (green ~/ count) << 8 |
-                (blue ~/ count) << 16 |
-                p.a.toInt() << 24;
-            continue;
-          }
-          pixels[i] =
-              p.r.toInt() |
-              p.g.toInt() << 8 |
-              p.b.toInt() << 16 |
-              p.a.toInt() << 24;
-        }
-        return pixels;
-      });
-}
-
-extension on Pixels {
-  void blit(Uint32List sprite, int edge, int left, int top,{int light=256}) {
-    final x0 = math.max(0, -left), x1 = math.min(edge, width - left);
-    final y0 = math.max(0, -top), y1 = math.min(edge, height - top);
-    for (int y = y0; y < y1; y++) {
-      int pos = (top + y) * width + left + x0;
-      int i = y * edge + x0;
-      for (int x = x0; x < x1; x++, i++, pos++) {
-        final sample = sprite[i], alpha = sample >>> 24;
-        if (alpha == 0) continue;
-        final pixel=light==256 ? sample :
-            (RegionRenderer._shade(sample,light)&0xffffff) | (alpha<<24);
-        final back = rgba[pos];
-        if (alpha == 255 || back == 0) {
-          rgba[pos] = pixel;
-        } else {
-          final behind = (back >>> 24) * (255 - alpha) ~/ 255;
-          final total = alpha + behind;
-          int channel(int shift) =>
-              (((pixel >>> shift) & 255) * alpha +
-                  ((back >>> shift) & 255) * behind) ~/
-              total;
-          rgba[pos] =
-              channel(0) | channel(8) << 8 | channel(16) << 16 | total << 24;
-        }
-      }
-    }
-  }
-}
-
 /// Small textured location previews use the same persistent sprite cache as
 /// zoomed regions. The viewport follows the cut, with a fixed block scale.
 class ChunkRenderer {
   final Chunk chunk;
   final _Sprites _sprites;
-  ChunkRenderer(this.chunk, Atlas atlas) : _sprites = _Sprites(atlas);
+  ChunkRenderer(this.chunk, Atlas atlas) : _sprites = _Sprites.of(atlas);
 
   Pixels render({int? cut, int turn = 0, int scale = 16, SliceBox? bounds}) {
     final box = (bounds ?? chunk.limits).withCut('Y',cut);

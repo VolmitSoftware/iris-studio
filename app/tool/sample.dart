@@ -1,9 +1,15 @@
 import 'dart:io';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/resources.dart';
+import 'package:iris_studio/schema.dart';
 
 void main(List<String> args) {
+  final PackInspector inspector = PackInspector(
+    Schemas(repositoryBundle('..', 'iris/editor')),
+  );
   final dir = Directory(args.first)..createSync(recursive: true);
   final full = Creation(Foundation.overworld)
     ..key = 'valley'
@@ -26,8 +32,9 @@ void main(List<String> args) {
     full,
   ]) {
     final pack = Pack.unzip(draft.build().zip());
-    if (pack.health.errors.isNotEmpty) {
-      throw StateError(pack.health.errors.join('\n'));
+    final Set<String> errors = inspector.index(pack).exportErrors;
+    if (errors.isNotEmpty) {
+      throw StateError(errors.join('\n'));
     }
     for (final file in pack.files.entries) {
       File('${dir.path}/${pack.key}/${file.key}')

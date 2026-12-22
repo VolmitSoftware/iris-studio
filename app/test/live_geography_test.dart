@@ -4,7 +4,10 @@ import 'dart:typed_data';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_geography.dart';
+import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pixels.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
 
 class _Worker implements MapWorker, RegionWorker {
@@ -42,7 +45,7 @@ class _Worker implements MapWorker, RegionWorker {
 
   WorldMap reply(int index, {bool complete = true}) {
     final call = calls[index];
-    final frame = WorldMap(call.grid, Uint8List(0), ByteData(2 * 512 * 512), {
+    final frame = WorldMap(call.grid, Pixels(512, 512), ByteData(2 * 512 * 512), {
       0: const MapSubject(0, 0x3388bb, 'water/stream', 'Stream'),
     }, complete: complete);
     call.result.complete(frame);
@@ -59,10 +62,11 @@ void main() {
   const file = 'regions/starter.json';
   late _Worker worker;
   late LiveGeography preview;
+  final LocalSketches sketches = LocalSketches(NoiseAtlas());
   Future<void> pump() => Future<void>.delayed(Duration.zero);
   setUp(() {
     worker = _Worker();
-    preview = LiveGeography(worker, file, -1, -33, delay: Duration.zero);
+    preview = LiveGeography(worker, file, -1, -33, sketches: sketches, delay: Duration.zero);
   });
   tearDown(() => preview.dispose());
 
@@ -75,6 +79,7 @@ void main() {
         'biomes/starter.json',
         -1,
         -33,
+        sketches: sketches,
         delay: Duration.zero,
       );
       preview.follow(pack, 7);
@@ -114,6 +119,7 @@ void main() {
       'biomes/starter.json',
       -1,
       1,
+      sketches: sketches,
       delay: Duration.zero,
     );
     preview.follow(pack, 13);
@@ -234,7 +240,9 @@ void main() {
       worker.hasEngine = false;
       preview.follow(pack, 19);
       preview.select(GeographyLayer.rivers);
-      await pump();
+      while (preview.pending) {
+        await pump();
+      }
       expect(preview.frame!.exact, isFalse);
       expect(preview.frame!.regionAt(null), (-1, -2));
       expect(preview.frame!.shares, isEmpty);

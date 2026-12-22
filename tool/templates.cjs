@@ -10,7 +10,7 @@ async function main(){
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(5000);
-  const click=name=>page.getByRole('button',{name,exact:true}).last().click();
+  const click=name=>page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const fill=(name,v)=>page.getByLabel(name,{exact:true}).last().fill(v);
   const download=async(name,path)=>{
     const pending=page.waitForEvent('download');
@@ -33,7 +33,7 @@ async function main(){
     await click('Rolling hills');
     await click('Review');
     await click('Create project');
-    await click('World settings');
+    await click('Open world settings');
     await page.locator('input[name="Search pack"]').first().fill('biomes/starter.json');
     await click('biomes/starter.json');
     await click('Manage resource');

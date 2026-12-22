@@ -1,21 +1,25 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'atlas.dart';
-import 'pack.dart';
-import 'materials.dart' show blockStates;
-import 'population.dart';
-import 'schema.dart';
+import 'file_tree.dart';
 import 'image_map.dart';
+import 'iris_data.dart' show Registries;
+import 'iris_values.dart';
+import 'materials.dart' show blockStates;
+import 'pack.dart';
+import 'pack_files.dart';
+import 'population.dart';
+import 'project_search.dart';
+import 'schema.dart';
+import 'setting_options.dart';
+import 'setting_values.dart';
+import 'turn.dart';
 import 'water_config.dart';
 
-/// Iris load keys omit the folder and extension. A procedural object or a
-/// snippet keeps its prefix. The optional permutation suffix is not a file.
-String extensionFor(String type) => switch (type) {
-  'objects' => 'iob',
-  'images' => 'png',
-  _ => 'json',
-};
+part 'resource_checks.dart';
+part 'resource_facts.dart';
 
 String loadKey(String file) {
   final type = Schemas.forPath(file);
@@ -52,7 +56,10 @@ String referenceKey(String type, String file) {
 class Link {
   final String from, to, type, key;
   final List<dynamic> trail;
-  const Link(this.from, this.to, this.type, this.key, this.trail);
+
+  /// The value can also name something that is not a file.
+  final bool optional;
+  const Link(this.from, this.to, this.type, this.key, this.trail, {this.optional = false});
 
   void retarget(dynamic root, String newFile) {
     dynamic parent = root;
@@ -76,485 +83,415 @@ class Link {
   }
 }
 
-typedef SettingLocation = ({String file, List<dynamic> trail});
-
-class ResourceFacts {
-  Json? waterPolicy;
-  Set<String>? fillingFluids;
-  final locations = <String, SettingLocation>{};
-  final links = <Link>[];
-  final issues = <String>[];
-  final observations = <String>[];
-  final compatibility = <String>[];
-  final blocks = <String>{};
-  final unrecognized = <String>{};
-}
-
-/// Keeps the index incremental even for a pack containing thousands of files.
-/// An edit assigns new bytes to the changed document alone.
+/// Keeps the index of the pack on screen. An edit assigns new bytes to the
+/// changed document alone, so the next index reads that document only.
 class PackInspector {
   final Schemas schemas;
-  final _facts = Expando<Map<String, ResourceFacts>>();
-  Pack? _last;
+  final ProjectSearch search = ProjectSearch();
+  final Expando<Map<String, ResourceFacts>> _facts =
+      Expando<Map<String, ResourceFacts>>();
+  // Undo returns to these files. Older ones are read again when needed.
+  final Queue<(String, Uint8List)> _replaced = Queue<(String, Uint8List)>();
+  static const int _maxReplaced = 64;
   ResourceIndex? _index;
   PackInspector(this.schemas);
 
   ResourceIndex index(Pack pack) {
-    if (!identical(pack, _last)) {
-      _index = ResourceIndex(pack, this);
-      _last = pack;
+    final ResourceIndex? last = _index;
+    if (last == null) return _index = ResourceIndex(pack, this);
+    return identical(last.pack, pack) ? last : _index = last._update(pack, this);
+  }
+
+  /// Makes the next [index] of a new pack in turns short enough for the UI.
+  Future<void> prepare(Pack pack) async {
+    final Stopwatch turn = Stopwatch()..start();
+    for (final String path in pack.files.keys) {
+      _factsOf(pack, path);
+      if (turn.elapsedMilliseconds < 8) continue;
+      await nextTurn();
+      turn.reset();
     }
-    return _index!;
+    await nextTurn();
+    index(pack);
+    await nextTurn();
   }
 
   ResourceFacts inspect(String path, Uint8List bytes) {
-    final cached = _facts[bytes] ??= {};
-    if (cached.containsKey(path)) return cached[path]!;
-    final facts = ResourceFacts();
-    final type = Schemas.forPath(path);
-    final schema = schemas.root(type);
-    final trace = <dynamic>[];
-    String location() => '$path  /  ${trace.join(" › ")}';
-    void scan(dynamic value, Json raw) {
-      if (raw.isEmpty) {
-        if (value is Map) {
-          for (final entry in value.entries) {
-            trace.add(entry.key);
-            scan(entry.value, const {});
-            trace.removeLast();
-          }
-        } else if (value is List) {
-          for (final (i, item) in value.indexed) {
-            trace.add(i);
-            scan(item, const {});
-            trace.removeLast();
-          }
-        }
-        return;
-      }
-      final node = schemas.resolve(type, raw, value);
-      final target = node['x-target'] as String?;
-      // PackDimensionValidator rejects intermediate sampling intervals,
-      // even when they fall inside the numeric range.
-      if (type == 'dimensions' &&
-          trace.length == 1 &&
-          const {
-            'terrainSamplingStep',
-            'biomeBoundsSamplingStep',
-            'caveDensitySamplingStep',
-          }.contains(trace.first) &&
-          node['enum'] is List) {
-        final options = node['enum'] as List;
-        if (!options.contains(value)) {
-          final issue = '${location()} must be one of ${options.join(", ")}';
-          facts.issues.add(issue);
-          facts.locations[issue] = (file: path, trail: List.of(trace));
-          return;
-        }
-      }
-      if (value is Json) {
-        final block = value['block'], catalog = schemas.registry['blocks'];
-        if (block is String &&
-            catalog is Json &&
-            block.startsWith('minecraft:')) {
-          void warn(String text, List<dynamic> steps) {
-            final detail = '${location()}   $text';
-            facts.compatibility.add(detail);
-            facts.locations[detail] = (file: path, trail: [...trace, ...steps]);
-          }
+    final Map<String, ResourceFacts> cached =
+        _facts[bytes] ??= <String, ResourceFacts>{};
+    return cached[path] ??= _read(path, bytes, Schemas.forPath(path)).._unlistedIn(schemas.values.registries, path);
+  }
 
-          final id = block.split('[').first.substring(10);
-          final states = catalog[id];
-          if (states is! Json) {
-            warn('$block is outside the block catalog', ['block']);
-          } else {
-            final data = value['data'];
-            final properties = blockStates(block, data);
-            for (final e in properties.entries) {
-              final valid = states[e.key];
-              if (valid is! List || !valid.contains(e.value)) {
-                warn(
-                  '$id has no listed state ${e.key}=${e.value}',
-                  data is Json && data.containsKey(e.key)
-                      ? ['data', e.key]
-                      : ['block'],
-                );
-              }
-            }
-          }
-        }
-        for (final entry in value.entries) {
-          trace.add(entry.key);
-          final child = schemas.property(node, entry.key);
-          if (child.isEmpty &&
-              node['properties'] != null &&
-              entry.key != r'$schema') {
-            facts.unrecognized.add(
-              '${node["x-definition"]?.split("-").last}/${entry.key}',
-            );
-          }
-          scan(entry.value, child);
-          trace.removeLast();
-        }
-      } else if (value is List) {
-        final item = schemas.property(node, 0);
-        for (final (i, entry) in value.indexed) {
-          trace.add(i);
-          scan(entry, item);
-          trace.removeLast();
-        }
-      } else if (value is String) {
-        if (node['x-block'] == true) {
-          facts.blocks.add(value);
-          final file = targetPath('blocks', value);
-          if (file != null && trace.isNotEmpty) {
-            facts.links.add(Link(path, file, 'blocks', value, List.of(trace)));
-          }
-        }
-        if (target != null) {
-          final file = targetPath(target, value);
-          if (file != null && trace.isNotEmpty) {
-            facts.links.add(Link(path, file, target, value, List.of(trace)));
-          }
-        }
-        if (node['enum'] case final List options
-            when options.isNotEmpty && !options.contains(value)) {
-          final issue = '${location()} has an unlisted value “$value”';
-          facts.observations.add(issue);
-          facts.locations[issue] = (file: path, trail: List.of(trace));
-        }
-      } else if (value is num &&
-          (value < (node['minimum'] ?? -double.infinity) ||
-              value > (node['maximum'] ?? double.infinity))) {
-        final issue = '${location()} is outside the suggested range';
-        facts.observations.add(issue);
-        facts.locations[issue] = (file: path, trail: List.of(trace));
-      }
-    }
+  bool _hasSchema(String path, String type) =>
+      isResource(path) && schemas.root(type).isNotEmpty;
 
-    try {
-      final doc = jsonDecode(utf8.decode(bytes));
-      if (doc is! Json && schema.isNotEmpty) {
-        facts.issues.add('$path must contain a JSON object');
-      }
-      if (doc is Json && (type == 'loot' || type == 'spawners')) {
-        facts.issues.addAll(
-          populationErrors(type, doc).map((s) => '$path   /   $s'),
-        );
-      }
-      if (doc is Json && const {'dimensions', 'regions', 'biomes'}.contains(type)) {
-        if (doc['hydrologyPolicy'] case final Json policy) {
-          facts.waterPolicy = policy;
-        }
-      }
-      if (doc is Json && type == 'dimensions') {
-        final hydro = objectOrEmpty(doc['hydrology']);
-        if (doc.containsKey('hydrology') && doc['hydrology'] is! Json) {
-          final issue = '$path  /  hydrology must be an object.';
-          facts.issues.add(issue);
-          facts.locations[issue] = (file: path, trail: ['hydrology']);
-        }
-        if (hydro['enabled'] == true) {
-          facts.fillingFluids = activeFluids(hydro);
-          for (final issue in waterProblems(hydro, objectOrEmpty(doc['hydrologyPolicy']))) {
-            final detail = '$path  /  ${issue.trail.join(" › ")}   ${issue.message}';
-            facts.issues.add(detail);
-            // Default settings can refer to a tier or group that the draft
-            // has never written. Stop at the first editable parent.
-            dynamic cursor = doc;
-            final trail = <dynamic>[];
-            for (final key in issue.trail) {
-              if (cursor is Json && key is String) {
-                cursor = cursor[key];
-              } else if (cursor is List && key is int && key < cursor.length) {
-                cursor = cursor[key];
-              } else {
-                break;
-              }
-              trail.add(key);
-            }
-            facts.locations[detail] = (file: path, trail: trail);
-          }
-        }
-      }
-      scan(doc, schema);
-    } on FormatException catch (error) {
-      facts.issues.add('$path  •  ${error.message}');
+  ResourceFacts? _factsOf(Pack pack, String path) {
+    if (!path.endsWith('.json') || !path.contains('/') || path.startsWith('.')) {
+      return null;
     }
-    cached[path] = facts;
-    return facts;
+    final Uint8List? bytes = pack.files[path];
+    if (bytes == null ||
+        !_required.contains(path.split('/').first) &&
+            !_hasSchema(path, Schemas.forPath(path))) {
+      return null;
+    }
+    return inspect(path, bytes);
+  }
+
+  void _replace(String path, Uint8List bytes, Pack current) {
+    _replaced.add((path, bytes));
+    while (_replaced.length > _maxReplaced) {
+      final (String file, Uint8List old) = _replaced.removeFirst();
+      if (identical(current.files[file], old)) continue;
+      _facts[old] = null;
+      search.forget(old);
+    }
   }
 }
 
+bool _sameLinks(List<Link> a, List<Link> b) {
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    final Link x = a[i], y = b[i];
+    if (identical(x, y)) continue;
+    if (x.to != y.to ||
+        x.type != y.type ||
+        x.key != y.key ||
+        x.trail.length != y.trail.length) {
+      return false;
+    }
+    for (int n = x.trail.length - 1; n >= 0; n--) {
+      if (x.trail[n] != y.trail[n]) return false;
+    }
+  }
+  return true;
+}
+
+/// What depends on the ids of the app data or of a connected server.
+class _CatalogFindings {
+  final Registries registries;
+  final List<_Finding> _blocks;
+  final ResourceIndex _index;
+  _CatalogFindings(this._index, this.registries)
+    : _blocks = <_Finding>[
+        for (final (String path, ResourceFacts facts) in _index._findings) ...facts._unlistedIn(registries, path),
+      ];
+
+  late final List<String> compatibility = <String>[for (final _Finding finding in _blocks) finding.text];
+  late final Map<String, SettingLocation> locations = <String, SettingLocation>{
+    ..._index._locations,
+    for (final _Finding finding in _blocks) finding.text: finding.at,
+  };
+  late final Set<String> warnings = <String>{...compatibility, ..._index._notices}..removeAll(_index.exportErrors);
+}
+
+/// The links, checks and search results of one pack revision.
 class ResourceIndex {
   final Pack pack;
-  final Map<String, List<String>> byType = {};
-  final Map<String, List<Link>> uses = {}, usedBy = {};
-  final Map<String, Set<String>> blocks = {};
-  final List<String> errors = [], notes = [], compatibility = [];
-  final Map<String, Link> broken = {};
-  final locations = <String, SettingLocation>{};
-  late final exportErrors = {...pack.health.configurationErrors, ...errors};
-  late final warnings = <String>{
-    ...compatibility, ...notes, ...pack.health.designNotes,
-    for (final entry in unrecognized.entries)
-      '${entry.key}   Unlisted keys: ${entry.value.map((s) => s.split("/").last).toSet().join(", ")}',
-  }..removeAll(exportErrors);
-  final reachable = <String>{};
-  final _waterOwners = <String, Set<String>>{};
-  final _waterMaps = <String, Set<(String, String)>>{};
-  final _dimensionFluids = <String, Set<String>>{};
-  final unrecognized = <String, Set<String>>{};
-  final List<String> files;
-  // Navigation is a view of the pack. Preserve metadata bytes on export.
-  late final visibleFiles = files.where((path) {
-    final parts = path.toLowerCase().split('/');
-    if (parts.any((part)=>part.startsWith('.') || part=='__macosx')) return false;
-    final name = parts.last;
-    if (name.endsWith('.code-workspace') || name.endsWith('.iml')) return false;
-    if (parts.length > 1) return true;
-    return !name.endsWith('.md') && name!='schema.json' &&
-        !{'license','license.txt','readme','readme.txt','thumbs.db','desktop.ini'}.contains(name);
-  }).toList(growable:false);
-  late final Map<String, List<String>> children = _tree();
-  Map<String, List<String>> _tree() {
-    final tree = <String, Set<String>>{};
-    for (final path in visibleFiles) {
-      var parent = '';
-      for (final name in path.split('/')) {
-        final child = parent.isEmpty ? name : '$parent/$name';
-        tree.putIfAbsent(parent, () => {}).add(child);
-        parent = child;
+  final SettingValues _values;
+  final FileTree tree;
+  final Layered<List<Link>> uses, usedBy;
+  final Layered<ResourceFacts> _facts;
+  // Files whose facts contain findings, in order.
+  final List<String> _flagged;
+  final Set<String> _missing;
+  final _ImageLinks _images;
+  final _Reach _reach;
+  final _WaterUse _water;
+  ResourceIndex._(
+    this.pack,
+    this._values,
+    this.tree,
+    this.uses,
+    this.usedBy,
+    this._facts,
+    this._flagged,
+    this._missing,
+    this._images,
+    this._reach,
+    this._water,
+  );
+
+  factory ResourceIndex(Pack pack, PackInspector inspector) {
+    final FileTree tree = FileTree(pack.files.keys);
+    final Map<String, ResourceFacts> facts = <String, ResourceFacts>{
+      for (final String path in tree.files)
+        path: ?inspector._factsOf(pack, path),
+    };
+    final _ImageLinks images = _ImageLinks(pack, tree, facts);
+    final Map<String, List<Link>> uses = <String, List<Link>>{};
+    final Map<String, List<Link>> usedBy = <String, List<Link>>{};
+    for (final String path in tree.files) {
+      final List<Link> links = _linksOf(pack, path, facts[path], images);
+      if (links.isEmpty) continue;
+      uses[path] = links;
+      for (final Link link in links) {
+        (usedBy[link.to] ??= <Link>[]).add(link);
       }
     }
-    return {
-      for (final e in tree.entries)
-        e.key: e.value.toList()
-          ..sort((a, b) {
-            final aFolder = tree.containsKey(a), bFolder = tree.containsKey(b);
-            if (a.startsWith('.') != b.startsWith('.')) {
-              return a.startsWith('.') ? 1 : -1;
-            }
-            return aFolder == bFolder
-                ? a.compareTo(b)
-                : aFolder
-                ? -1
-                : 1;
-          }),
+    final _Reach reach = _Reach(pack, tree, uses);
+    return ResourceIndex._(
+      pack,
+      inspector.schemas.values,
+      tree,
+      Layered<List<Link>>(uses),
+      Layered<List<Link>>(usedBy),
+      Layered<ResourceFacts>(facts),
+      <String>[
+        for (final String path in tree.files)
+          if (facts[path]?._flagged ?? false) path,
+      ],
+      <String>{
+        for (final String path in usedBy.keys)
+          if (!pack.files.containsKey(path)) path,
+      },
+      images,
+      reach,
+      _WaterUse(pack, tree, facts, uses, images),
+    );
+  }
+
+  // Only the files of optional links change how other files are read.
+  static List<Link> _linksOf(
+    Pack pack,
+    String path,
+    ResourceFacts? facts,
+    _ImageLinks images,
+  ) => <Link>[
+    for (final Link link in facts?.links ?? const <Link>[])
+      if (!link.optional || pack.files.containsKey(link.to)) link,
+    ...?images.links[path],
+  ];
+
+  /// Whether an optional link points at one of [paths], or would. The colours
+  /// of an image map can name a block too.
+  bool _optional(Set<String> paths) =>
+      paths.any((String path) => path.startsWith('blocks/')) ||
+      paths.isNotEmpty &&
+          files.any((String path) =>
+              _facts[path]?.links.any((Link link) => link.optional && paths.contains(link.to)) ?? false);
+
+  ResourceIndex _update(Pack next, PackInspector inspector) {
+    final Set<String> changed = next.files.difference(pack.files);
+    final List<String> added = <String>[
+      for (final String path in changed)
+        if (!pack.files.containsKey(path)) path,
+    ];
+    final List<String> removed = <String>[
+      for (final String path in changed)
+        if (!next.files.containsKey(path)) path,
+    ];
+    if (changed.length > 256 || _optional(added.followedBy(removed).toSet())) {
+      return ResourceIndex(next, inspector);
+    }
+    final FileTree tree = added.isEmpty && removed.isEmpty
+        ? this.tree
+        : this.tree.change(added, removed);
+    final Map<String, ResourceFacts?> read = <String, ResourceFacts?>{
+      for (final String path in changed) path: inspector._factsOf(next, path),
+    };
+    final Layered<ResourceFacts> facts = _facts.change(read);
+    final _ImageLinks images =
+        changed.any(
+          (String path) =>
+              path.startsWith('dimensions/') || path.startsWith('image-maps/'),
+        )
+        ? _ImageLinks(next, tree, facts)
+        : _images;
+
+    final Map<String, List<Link>?> links = <String, List<Link>?>{};
+    for (final String path in <String>{
+      ...changed,
+      if (!identical(images, _images)) ...images.links.keys,
+      if (!identical(images, _images)) ..._images.links.keys,
+    }) {
+      final List<Link> now = _linksOf(next, path, facts[path], images);
+      if (_sameLinks(now, uses[path] ?? const <Link>[])) continue;
+      links[path] = now.isEmpty ? null : now;
+    }
+    final Layered<List<Link>> uses_ = uses.change(links);
+    final Map<String, List<Link>?> targets = _retarget(links);
+    final Layered<List<Link>> usedBy_ = usedBy.change(targets);
+    final Set<String> missing = <String>{..._missing};
+    for (final String path in <String>{
+      ...targets.keys,
+      ...added,
+      ...removed,
+    }) {
+      usedBy_.containsKey(path) && !next.files.containsKey(path)
+          ? missing.add(path)
+          : missing.remove(path);
+    }
+
+    final bool walk =
+        links.keys.any(_reach.files.contains) ||
+        removed.any(_reach.files.contains) ||
+        added.any(
+          (String path) =>
+              path.startsWith('dimensions/') || _missing.contains(path),
+        );
+    final bool water =
+        links.isNotEmpty ||
+        added.isNotEmpty ||
+        removed.isNotEmpty ||
+        !identical(images, _images) ||
+        changed.any((String path) => !_sameWater(_facts[path], facts[path]));
+    for (final String path in changed) {
+      if (pack.files[path] case final Uint8List old) {
+        inspector._replace(path, old, next);
+      }
+    }
+    return ResourceIndex._(
+      next,
+      _values,
+      tree,
+      uses_,
+      usedBy_,
+      facts,
+      mergePaths(
+        _flagged,
+        changed.where((String path) => facts[path]?._flagged ?? false),
+        changed,
+      ),
+      missing,
+      images,
+      walk ? _Reach(next, tree, uses_) : _reach,
+      water ? _WaterUse(next, tree, facts, uses_, images) : _water,
+    );
+  }
+
+  /// The incoming links of every file that a change of [links] touches.
+  Map<String, List<Link>?> _retarget(Map<String, List<Link>?> links) {
+    final Map<String, List<Link>> result = <String, List<Link>>{};
+    List<Link> incoming(String path) =>
+        result[path] ??= <Link>[...?usedBy[path]];
+    for (final String source in links.keys) {
+      for (final String path in <String>{
+        for (final Link link in uses[source] ?? const <Link>[]) link.to,
+      }) {
+        incoming(path).removeWhere((Link link) => link.from == source);
+      }
+      final Map<String, List<Link>> outgoing = <String, List<Link>>{};
+      for (final Link link in links[source] ?? const <Link>[]) {
+        (outgoing[link.to] ??= <Link>[]).add(link);
+      }
+      outgoing.forEach((String path, List<Link> added) {
+        final List<Link> list = incoming(path);
+        final int at = list.indexWhere(
+          (Link link) => link.from.compareTo(source) > 0,
+        );
+        list.insertAll(at < 0 ? list.length : at, added);
+      });
+    }
+    return <String, List<Link>?>{
+      for (final MapEntry<String, List<Link>> entry in result.entries)
+        entry.key: entry.value.isEmpty ? null : entry.value,
     };
   }
 
-  ResourceIndex(this.pack, PackInspector inspector)
-    : files = pack.files.keys.toList()..sort() {
-    final policies = <String, Json>{};
-    for (final path in files) {
-      final type = Schemas.forPath(path);
-      if (!path.contains('/') ||
-          path.startsWith('.') ||
-          !path.endsWith('.${extensionFor(type)}')) {
-        continue;
-      }
-      byType.putIfAbsent(type, () => []).add(path);
-      if (!path.endsWith('.json') || inspector.schemas.root(type).isEmpty) {
-        continue;
-      }
-      final facts = inspector.inspect(path, pack.files[path]!);
-      if (facts.waterPolicy case final policy?) policies[path] = policy;
-      if (facts.fillingFluids case final names?) _dimensionFluids[path] = names;
-      errors.addAll(facts.issues);
-      notes.addAll(facts.observations);
-      compatibility.addAll(facts.compatibility);
-      locations.addAll(facts.locations);
-      if (facts.unrecognized.isNotEmpty) {
-        unrecognized[path] = facts.unrecognized;
-      }
-      for (final block in facts.blocks) {
-        blocks.putIfAbsent(block, () => {}).add(path);
-      }
-      for (final link in facts.links) {
-        if (link.type == 'blocks' && !pack.files.containsKey(link.to)) continue;
-        uses.putIfAbsent(path, () => []).add(link);
-        usedBy.putIfAbsent(link.to, () => []).add(link);
-      }
-    }
-    final visiting = <String>{};
-    void visit(String path) {
-      if (!reachable.add(path)) return;
-      visiting.add(path);
-      for (final link in uses[path] ?? const <Link>[]) {
-        if (link.type == 'blocks' && visiting.contains(link.to)) {
-          final detail =
-              '$path  /  ${link.trail.join(" › ")} creates a circular block reference to ${link.to}';
-          errors.add(detail);
-          locations[detail] = (file: path, trail: link.trail);
-        } else if (!pack.files.containsKey(link.to)) {
-          final message =
-              '$path  /  ${link.trail.join(" › ")} needs ${link.to}';
-          broken[message] = link;
-          errors.add(message);
-        } else {
-          visit(link.to);
-        }
-      }
-      visiting.remove(path);
-    }
+  List<String> get files => tree.files;
+  List<String> get visibleFiles => tree.visible;
+  Map<String, List<String>> get byType => tree.byType;
+  Map<String, List<String>> get children => tree.children;
+  Set<String> get reachable => _reach.files;
+  Map<String, Link> get broken => _reach.broken;
 
-    _imageBindings();
-    _checkWaterPolicies(policies);
-    for (final path in byType['dimensions'] ?? const <String>[]) {
-      visit(path);
-    }
-    for (final path in usedBy.keys.where((p) => !pack.files.containsKey(p))) {
-      if (usedBy[path]!.every((e) => !reachable.contains(e.from))) {
-        final issue = 'Unused resources refer to $path';
-        notes.add(issue);
-        final source = usedBy[path]!.first;
-        locations[issue] = (file: source.from, trail: source.trail);
+  Iterable<(String, ResourceFacts)> get _findings => _flagged.map(
+    (String path) => (path, _facts[path]!),
+  );
+
+  late final Map<String, Set<String>> blocks = _blocks();
+  Map<String, Set<String>> _blocks() {
+    final Map<String, Set<String>> result = <String, Set<String>>{};
+    for (final String path in files) {
+      for (final String block in _facts[path]?.blocks ?? const <String>{}) {
+        (result[block] ??= <String>{}).add(path);
       }
     }
+    return result;
   }
 
-  /// Only offer fluid names that work in every enabled dimension using
-  /// this policy. A disconnected draft can still use its primary dimension.
-  Set<String>? sharedFluids(String path) {
-    final owners = _waterOwners[path];
-    if (owners == null) return null;
-    final allowed = {..._dimensionFluids[owners.first]!};
-    for (final dimension in owners.skip(1)) {
-      allowed.retainAll(_dimensionFluids[dimension]!);
-    }
-    return allowed;
-  }
+  late final List<String> errors = <String>[
+    for (final (_, ResourceFacts facts) in _findings) ...facts.issues,
+    ..._images.errors,
+    ..._water.errors,
+    ..._inletFloors.keys,
+    ..._reach.errors,
+  ];
+  late final Map<String, Link> _unused = <String, Link>{
+    for (final String path in _missing.toList()..sort())
+      if (usedBy[path]!.every((Link link) => !reachable.contains(link.from)))
+        'Unused resources refer to $path': usedBy[path]!.first,
+  };
+  late final List<String> notes = <String>[
+    for (final (_, ResourceFacts facts) in _findings) ...facts.observations,
+    ..._unused.keys,
+  ];
+  late final Map<String, Set<String>> unrecognized = <String, Set<String>>{
+    for (final (String path, ResourceFacts facts) in _findings)
+      if (facts.unrecognized.isNotEmpty) path: facts.unrecognized,
+  };
 
-  // Reachability and available profiles change when a different file is
-  // edited. Keep those decisions out of the per-document fact cache.
-  void _checkWaterPolicies(Map<String, Json> policies) {
-    for (final dimension in _dimensionFluids.keys) {
-      final doc = pack.read(dimension);
-      // A positive width and a biome list can come from different levels.
-      // Only follow an inherited list when a surface biome can place it.
-      final pending = <(String, bool, String?)>[(dimension, false, null)];
-      final seen = <(String, bool, String?)>{};
-      final maps = _waterMaps[dimension] ?? const <(String, String)>{};
-      final base = policies[dimension];
-      for (final (source, type) in maps) {
-        for (final link in uses[source] ?? const <Link>[]) {
-          if (link.type == type) {
-            pending.add((
-              link.to,
-              numberOr(base?['shoreBiomeWidth'], 0) > 0,
-              base?['shoreBiomes'] is List ? dimension : null,
-            ));
-          }
-        }
-      }
-      while (pending.isNotEmpty) {
-        final state = pending.removeLast();
-        final (path, inheritedWidth, inheritedList) = state;
-        if (!seen.add(state) || !pack.files.containsKey(path)) continue;
-        final biome = path.startsWith('biomes/');
-        if (biome || path.startsWith('regions/')) {
-          _waterOwners.putIfAbsent(path, () => {}).add(dimension);
-        }
-        final policy = policies[path];
-        final width = policy?['shoreBiomeWidth'];
-        final wide = width is num ? width > 0 : inheritedWidth;
-        final source = policy?['shoreBiomes'] is List ? path : inheritedList;
-        if (biome && wide && source != null) {
-          for (final link in uses[source] ?? const <Link>[]) {
-            if (link.type == 'biomes' && link.trail.first == 'hydrologyPolicy') {
-              pending.add((link.to, false, null));
-            }
-          }
-        }
-        for (final link in uses[path] ?? const <Link>[]) {
-          final key = link.trail.first;
-          final follows = switch (link.type) {
-            'regions' => key == 'regions' || key == 'focusRegion',
-            'caves' => true,
-            'biomes' => path.startsWith('caves/') || const {
-              'focus', 'landBiomes', 'seaBiomes', 'shoreBiomes', 'caveBiomes',
-              'children', 'floatingChildBiomes', 'carvingBiome', 'carving',
-              'subterrainFeatures', 'caves',
-            }.contains(key),
-            _ => false,
-          };
-          if (!follows) continue;
-          if (path == dimension && (key == 'carving' || key == 'subterrainFeatures') &&
-              link.trail.length > 1 && link.trail[1] is int &&
-              objectOrEmpty(doc[key][link.trail[1]])['enabled'] == false) {
-            continue;
-          }
-          final surface = link.type == 'regions' || const {
-            'focus', 'landBiomes', 'seaBiomes', 'children',
-          }.contains(key);
-          pending.add((link.to, surface && wide, surface ? source : null));
-        }
-      }
-    }
-    for (final entry in policies.entries) {
-      final path = entry.key;
-      final fluids = sharedFluids(path);
-      if (fluids == null) continue;
-      for (final issue in waterPolicyProblems(entry.value, fluids)) {
-        final missing = issue.trail.last == 'fluid'
-            ? _waterOwners[path]!.where((owner) =>
-                !_dimensionFluids[owner]!.contains(entry.value['fluid'])).map(loadKey)
-            : const <String>[];
-        final context = missing.isEmpty ? '' : ' Check ${missing.join(", ")}.';
-        final detail = '$path  /  ${issue.trail.join(" › ")}   ${issue.message}$context';
-        errors.add(detail);
-        locations[detail] = (file: path, trail: issue.trail);
-      }
-    }
-  }
+  /// Build limit problems and the dimension each one belongs to.
+  late final Map<String, String> heightIssues = <String, String>{
+    for (final (String path, ResourceFacts facts) in _findings)
+      if (facts._height case final Json height)
+        if (WorldHeight.read(height, pack).issue case final String issue)
+          '$path  /  $issue': path,
+  };
+  late final Map<String, SettingLocation> _inletFloors = <String, SettingLocation>{
+    for (final (String path, ResourceFacts facts) in _findings)
+      if ((facts._height, facts._water) case (final Json height, final Json water))
+        if (inletFloorProblem(water, WorldHeight.read(height, pack)) case final WaterProblem issue)
+          '$path  /  ${issue.trail.join(" › ")}   ${issue.message}': (
+            file: path,
+            trail: _written(<String, dynamic>{'hydrology': water}, issue.trail),
+          ),
+  };
+  late final Set<String> layoutErrors = <String>{
+    for (final (_, ResourceFacts facts) in _findings) ...facts.setup,
+    ...heightIssues.keys,
+  };
+  late final Set<String> designNotes = <String>{
+    for (final (_, ResourceFacts facts) in _findings) ...facts.design,
+  };
+  _CatalogFindings? _catalog;
+  _CatalogFindings get _unlisted => switch (_catalog) {
+    final _CatalogFindings last when identical(last.registries, _values.registries) => last,
+    _ => _catalog = _CatalogFindings(this, _values.registries),
+  };
+  List<String> get compatibility => _unlisted.compatibility;
+  Map<String, SettingLocation> get locations => _unlisted.locations;
+  Set<String> get warnings => _unlisted.warnings;
 
-  void _imageBindings() {
-    final linked = <String>{};
-    for (final path in byType['dimensions'] ?? const <String>[]) {
-      try {
-        final entries = MapBindings(pack.read(path));
-        errors.addAll(entries.errors(pack).map((error) => '$path  /  $error'));
-        for (final item in entries.items) {
-          final type = switch (item['application']) {
-            'REGION' => 'regions',
-            'BIOME' => 'biomes',
-            'SURFACE_BLOCK' => 'blocks',
-            _ => null,
-          };
-          if (type == null) continue;
-          final source = 'image-maps/${item['map']}.json';
-          if (type != 'blocks' && _dimensionFluids.containsKey(path)) {
-            _waterMaps.putIfAbsent(path, () => {}).add((source, type));
-          }
-          if (!pack.files.containsKey(source) || !linked.add('$source $type')) {
-            continue;
-          }
-          final doc = pack.read(source);
-          void track(dynamic value, List<dynamic> trail) {
-            if (value is! String || value.isEmpty) return;
-            final dest = targetPath(type, value);
-            if (dest == null ||
-                type == 'blocks' && !pack.files.containsKey(dest)) {
-              return;
-            }
-            final link = Link(source, dest, type, value, trail);
-            uses.putIfAbsent(source, () => []).add(link);
-            usedBy.putIfAbsent(dest, () => []).add(link);
-          }
+  late final Map<String, SettingLocation> _locations =
+      <String, SettingLocation>{
+        for (final (_, ResourceFacts facts) in _findings) ...facts.locations,
+        ..._water.locations,
+        ..._inletFloors,
+        ..._reach.locations,
+        for (final MapEntry<String, Link> entry in _unused.entries)
+          entry.key: (file: entry.value.from, trail: entry.value.trail),
+      };
+  late final Set<String> exportErrors = <String>{...layoutErrors, ...errors};
+  late final Set<String> _notices = <String>{
+    ...notes,
+    ...designNotes,
+    for (final MapEntry<String, Set<String>> entry in unrecognized.entries)
+      '${entry.key}   Unlisted keys: ${entry.value.map((String s) => s.split("/").last).toSet().join(", ")}',
+  };
 
-          if (doc['colors'] is Json) {
-            for (final e in (doc['colors'] as Json).entries) {
-              track(e.value, ['colors', e.key]);
-            }
-          }
-          track(doc['fallbackTarget'], ['fallbackTarget']);
-        }
-      } on FormatException {
-        /* Reported by the document inspector. */
-      }
-    }
-  }
+  /// Resources that no dimension uses.
+  late final List<String> detached = <String>[
+    for (final String path in files)
+      if (path.endsWith('.json') &&
+          !path.startsWith('.') &&
+          path.contains('/') &&
+          !reachable.contains(path))
+        path,
+  ];
+
+  Set<String>? sharedFluids(String path) => _water.fluids(path);
 
   Iterable<String> targets(String type) sync* {
     yield* byType[type] ?? const [];
@@ -598,8 +535,7 @@ class ResourceIndex {
       );
       link.retarget(document, dest);
     }
-    return Pack(pack.key, {
-      ...pack.files,
+    return pack.edit(<String, Uint8List?>{
       for (final e in changes.entries) e.key: encodeDocument(e.value),
     });
   }
@@ -623,15 +559,12 @@ class ResourceIndex {
         link.retarget(document, dest);
       }
     }
-    final next = <String, Uint8List>{
-      ...pack.files,
-      for (final edit in changes.entries) edit.key: encodeDocument(edit.value),
-    };
-    next[dest] = next[path]!;
-    if (!duplicate) next.remove(path);
-    return Pack(
-      !duplicate && path == pack.dimension ? loadKey(dest) : pack.key,
-      next,
-    );
+    return pack.edit(<String, Uint8List?>{
+      for (final MapEntry<String, Json> e in changes.entries) e.key: encodeDocument(e.value),
+      if (!duplicate) path: null,
+      dest: changes.containsKey(path)
+          ? encodeDocument(changes[path]!)
+          : pack.files[path]!,
+    }, key: !duplicate && path == pack.dimension ? loadKey(dest) : null);
   }
 }

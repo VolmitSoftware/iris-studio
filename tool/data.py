@@ -1,0 +1,258 @@
+"""Check the archive that Iris builds for Studio and write what Studio reads.
+
+    python3 tool/data.py <iris.zip>
+"""
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import sys
+
+from bundles import pack, read_source
+
+root = Path(__file__).resolve().parents[1]
+WRITTEN = "Written by tool/data.py."
+RESERVED = {"abstract", "assert", "break", "case", "catch", "class", "const", "continue", "default", "do", "else",
+            "enum", "extends", "false", "final", "finally", "for", "if", "in", "is", "new", "null", "rethrow",
+            "return", "static", "super", "switch", "this", "throw", "true", "try", "var", "void", "while", "with"}
+
+
+def load(source):
+    files = read_source(source)
+    manifest = json.loads(files.pop("manifest.json"))
+    listed = manifest["entries"]
+    if listed != {name: sha256(data).hexdigest() for name, data in files.items()}:
+        raise SystemExit(f"Damaged Iris data: {source}")
+    return manifest, files
+
+
+def write(path, data):
+    """Leave an equal file alone, so that nothing is built again for it."""
+    if not path.is_file() or path.read_bytes() != data:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def slim(node):
+    """Drop what x-doc and x-options already say, and what only a schema validator reads."""
+    if isinstance(node, list):
+        return [slim(value) for value in node]
+    if not isinstance(node, dict):
+        return node
+    drop = {"$schema", "$id"}
+    if "x-doc" in node:
+        drop.add("description")
+    if "x-options" in node:
+        drop.add("enum")
+        if not node.get("$ref", "").startswith("#/definitions/oneof-enum-"):
+            drop.add("$ref")
+    return {key: value if key == "default" else
+            {name: slim(setting) for name, setting in value.items()} if key == "properties" else slim(value)
+            for key, value in node.items() if key not in drop}
+
+
+def schemas(document):
+    document = slim(document)
+    used, waiting = set(), [document["types"]]
+    while waiting:
+        node = waiting.pop()
+        if isinstance(node, dict):
+            if isinstance(node.get("$ref"), str):
+                name = node["$ref"].removeprefix("#/definitions/")
+                if name not in used:
+                    used.add(name)
+                    waiting.append(document["definitions"][name])
+            waiting.extend(node.values())
+        elif isinstance(node, list):
+            waiting.extend(node)
+    definitions = document["definitions"]
+    return {"types": document["types"], "definitions": {name: definitions[name] for name in definitions if name in used}}
+
+
+def dart(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return "'" + re.sub(r"(['$\\])", r"\\\1", value).replace("\n", "\\n") + "'"
+    if isinstance(value, list):
+        return f"<dynamic>[{', '.join(map(dart, value))}]"
+    if isinstance(value, dict):
+        return "<String, dynamic>{" + ", ".join(f"{dart(name)}: {dart(item)}" for name, item in value.items()) + "}"
+    return repr(value)
+
+
+def short(value):
+    """Write whole numbers of nested values as a pack does, 24 and not 24.0."""
+    if isinstance(value, dict):
+        return {name: short(item) for name, item in value.items()}
+    if isinstance(value, list):
+        return [short(item) for item in value]
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def constant(name, value):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) or name in RESERVED:
+        raise SystemExit(f"Unusable constant: {name}")
+    kinds = {bool: "bool", int: "int", float: "double", str: "String", dict: "Map<String, dynamic>"}
+    if isinstance(value, list):
+        entries = {kinds[type(item)] for item in value}
+        entry = "num" if entries <= {"int", "double"} else entries.pop() if len(entries) == 1 else "dynamic"
+        return f"const List<{entry}> {name} = <{entry}>[{', '.join(map(dart, short(value)))}];"
+    return f"const {kinds[type(value)]} {name} = {dart(short(value) if isinstance(value, dict) else value)};"
+
+
+def release(manifest):
+    """Constants, because the version is needed before any app data loads."""
+    lines = [f"/// The Iris that this Studio was built from. {WRITTEN}"]
+    for name in ("irisVersion", "minecraftVersion", "irisCommit"):
+        value = manifest[name]
+        if not re.fullmatch(r"[0-9A-Za-z.+-]+", value):
+            raise SystemExit(f"Unusable {name}: {value}")
+        lines.append(constant(name, value))
+    return ("\n".join(lines) + "\n").encode()
+
+
+def fields_of(node):
+    """The settings of an object, also where a snippet or a plain value can stand for it."""
+    found = dict(node.get("properties", {}))
+    for form in node.get("anyOf", []):
+        found |= {name: setting for name, setting in fields_of(form).items() if name not in found}
+    return found
+
+
+def ranges_of(document, owners):
+    """The numbers that each setting takes, by class: the ends, and each one where only some are allowed."""
+    short_names = {owner.lower(): owner for owner in owners}
+    roots = [(node["$id"].rsplit("/", 1)[-1].removesuffix(".json"), node) for node in document["types"].values()]
+    roots += [(name.rsplit("-", 1)[-1], node) for name, node in document["definitions"].items()
+              if name.startswith("obj-")]
+    found = {}
+    for name, node in roots:
+        for setting, rule in fields_of(node).items():
+            rule = next((form for form in (rule, *rule.get("anyOf", []), *rule.get("oneOf", [])) if "minimum" in form or "maximum" in form), {})
+            if rule and name in short_names:
+                low, high = (dart(short(rule[end])) if end in rule else f"double.{other}"
+                             for end, other in (("minimum", "negativeInfinity"), ("maximum", "infinity")))
+                numbers = found.setdefault(short_names[name], {})
+                numbers[f"{setting}Range"] = f"const ({{num min, num max}}) {setting}Range = (min: {low}, max: {high});"
+                if "enum" in rule:
+                    numbers[f"{setting}Values"] = constant(f"{setting}Values", rule["enum"])
+    return found
+
+
+def values(defaults, limits, schemas, curves):
+    """A property that Iris renames or removes breaks the build here. An object or list that is empty has no constant."""
+    limits = dict(limits)
+    ranges = limits.pop("hydrologyRanges")
+    numbers = ranges_of(schemas, defaults)
+    defaults = defaults | {f"Curve{shape['id'].title()}": {value["name"]: float(value["default"])
+                                                          for value in shape["parameters"]} for shape in curves}
+    curve = next(form for form in schemas["definitions"]["procedural-value"]["anyOf"] if "shape" in form.get("required", []))
+    defaults["CurveValue"] = {name: rule["default"] for name, rule in curve["properties"].items() if "default" in rule}
+    lines = [f"// {WRITTEN}", "// ignore_for_file: constant_identifier_names"]
+    for owner in sorted(defaults.keys() | limits.keys()):
+        fields = [*defaults.get(owner, {}).items(), *limits.get(owner, {}).items()]
+        fields = [(name, value) for name, value in fields if value not in ({}, [])]
+        if len(fields) != len(dict(fields)):
+            raise SystemExit(f"{owner} has a default and a limit with one name")
+        if fields:
+            lines += ["", f"abstract final class {owner} {{"]
+            lines += [f"  static {constant(name, value)}" for name, value in fields]
+            lines += [f"  static {line}" for line in numbers.get(owner, {}).values()]
+            lines.append("}")
+    record = "({bool whole, bool allowsZero, num minimum, num maximum})"
+    lines += ["", "/// The number pairs of a dimension's hydrology, with their defaults.",
+              f"const Map<String, {record}> hydrologyRanges = <String, {record}>{{"]
+    for path, rule in ranges.items():
+        pair = defaults["IrisHydrology"]
+        for key in path.split("."):
+            pair = pair[key]
+        minimum, maximum = pair
+        lines.append(f"  {dart(path)}: (whole: {dart(rule['whole'])}, allowsZero: {dart(rule['allowsZero'])},"
+                     f" minimum: {dart(minimum)}, maximum: {dart(maximum)}),")
+    lines.append("};")
+    return ("\n".join(lines) + "\n").encode()
+
+
+def color(text):
+    return f"0x{int(text[1:], 16):06x}"
+
+
+def options(document):
+    """The short lists that Studio needs before its app data and in its workers."""
+    lines = [f"// {WRITTEN}", "// ignore_for_file: constant_identifier_names", "import 'iris_data.dart';",
+             "", "/// The values of each choice, in the order of Iris.", "abstract final class IrisEnums {"]
+    lines += [f"  static {constant(name, [value['id'] for value in choices])}"
+              for name, choices in document["enums"].items()]
+    lines.append("}")
+
+    def add(doc, kind, name, rows):
+        lines.extend(["", f"/// {doc}", f"const List<{kind}> {name} = <{kind}>[", *(f"  {row}," for row in rows), "];"])
+
+    # A tile type without a label is not offered by Iris either.
+    add("The maps that Iris draws.", "MapTile", "mapTiles", (
+        f"MapTile({dart(tile['id'])}, {dart(tile['label'])}, {dart(tile['description'])}, {dart(tile['group'])})"
+        for tile in document["mapTileTypes"] if "label" in tile))
+
+    def group(doc, name, kind, entries):
+        names = [re.sub("_([a-z])", lambda match: match[1].upper(), entry.lower()) for entry, _ in entries]
+        if (RESERVED | {"values"}) & set(names) or not all(re.fullmatch("[a-z][a-zA-Z]*", name) for name in names):
+            raise SystemExit(f"Unusable constants: {names}")
+        lines.extend(["", f"/// {doc}", f"abstract final class {name} {{",
+                      *(f"  static const {kind} {name} = {kind}({value});" for name, (_, value) in zip(names, entries)),
+                      f"  static const List<{kind}> values = <{kind}>[{', '.join(names)}];", "}"])
+
+    group("The water on the river map, with the colours of Iris.", "HydrologyFeatures", "HydrologyFeature", [
+        (kind["id"], f"{dart(kind['id'])}, {kind['code']}, {color(kind['color'])}")
+        for kind in document["hydrologyFeatures"] if kind["mapped"]])
+    group("The colours of a noise picture.", "NoisePalettes", "NoisePalette", [
+        (palette["id"], f"{dart(palette['label'])}, {palette['minimum']!r}, {palette['maximum']!r},"
+                        f" <int>[{', '.join(map(color, palette['stops']))}], {color(palette['invalid'])}")
+        for palette in document["noisePalettes"]])
+    add("The sides of a block.", "IrisDirection", "irisDirections", (
+        f"IrisDirection({dart(side['id'])}, {side['x']}, {side['y']}, {side['z']})" for side in document["directions"]))
+    add("The curves of a procedural value.", "CurveShape", "curveShapes", (
+        "CurveShape({}, <String, double>{{{}}})".format(dart(shape["id"]), ", ".join(
+            f"{dart(value['name'])}: {float(value['default'])!r}" for value in shape["parameters"]))
+        for shape in document["curveShapes"]))
+    add("The folders of a pack and the files in them.", "ResourceType", "resourceTypes", (
+        f"ResourceType({dart(kind['folder'])}, {dart(kind['extension'])})" for kind in document["resourceTypes"]))
+    add("The Minecraft versions that Iris exports for.", "String", "exportTargets", map(dart, document["exportTargets"]))
+    add("What Iris exports.", "String", "exportModes", map(dart, document["exportModes"]))
+    return ("\n".join(lines) + "\n").encode()
+
+
+def main(source):
+    manifest, files = load(source)
+    parts = {name: json.loads(files[f"{name}.json"]) for name in ("schemas", "options", "defaults", "limits")}
+    outputs = {
+        "app/lib/iris_release.dart": release(manifest),
+        "app/lib/iris_values.dart": values(
+            parts["defaults"], parts["limits"], parts["schemas"], parts["options"]["curveShapes"]),
+        "app/lib/iris_options.dart": options(parts["options"]),
+        "app/lib/assets/iris/editor.gz": pack({
+            "options.json": compact({"noiseStyles": parts["options"]["noiseStyles"]}),
+            "registries.json": files["registries.json"],
+            "schemas.json": compact(schemas(parts["schemas"])),
+        }),
+        "app/lib/assets/iris/noise.gz": pack({name.removeprefix("noise/"): data
+                                         for name, data in files.items() if name.startswith("noise/")}),
+    }
+    # The tests compare Studio with these. They never ship.
+    raw = {f"build/iris/{name}": data for name, data in files.items() if not name.startswith("noise/")}
+    for path, data in (outputs | raw).items():
+        write(root / path, data)
+    for file in (root / "build/iris").rglob("*"):
+        if file.is_file() and file.relative_to(root).as_posix() not in raw:
+            file.unlink()
+    print(f"Iris {manifest['irisVersion']}   Minecraft {manifest['minecraftVersion']}   {manifest['irisCommit'][:9]}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    main(sys.argv[1])

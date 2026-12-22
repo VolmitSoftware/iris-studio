@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
@@ -10,7 +9,7 @@ import 'package:iris_studio/terrain_grid.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final noise = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+  final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
   Creation draft() => Creation(Foundation.blank)
     ..name = 'Height study'
     ..key = 'study'

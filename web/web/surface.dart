@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:js_interop';
 
+import 'package:iris_studio/picture_urls.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart' show RegionCrop;
 import 'package:iris_studio/surface.dart';
 import 'package:jaspr/client.dart';
@@ -77,7 +79,230 @@ extension type _Coordinates(JSObject _) implements JSObject {
   external double get offsetY;
 }
 
-final _sources = Expando<String>();
+final PictureUrls _urls = PictureUrls(limit: 8 << 20, open: _open, close: (String url) => web.URL.revokeObjectURL(url));
+
+/// Pixels go out as an uncompressed bitmap, which keeps the browser's scaling.
+String _open(Raster image) => web.URL.createObjectURL(switch (image) {
+  PngImage() => _png(image),
+  Pixels() => web.Blob(<web.BlobPart>[_bitmapHeader(image).toJS, image.bytes.toJS].toJS,
+      web.BlobPropertyBag(type: 'image/bmp')),
+});
+
+web.Blob _png(PngImage image) => web.Blob(<web.BlobPart>[image.bytes.toJS].toJS, web.BlobPropertyBag(type: 'image/png'));
+
+/// BITMAPV4HEADER with channel masks in the order [Pixels] stores them. The
+/// negative height means the first row is the top one.
+Uint8List _bitmapHeader(Pixels image) {
+  const int size = 122;
+  final ByteData out = ByteData(size);
+  out.setUint16(0, 0x4d42, Endian.little);
+  void word(int at, int value) => out.setInt32(at, value, Endian.little);
+  word(2, size + image.rgba.lengthInBytes);
+  word(10, size);
+  word(14, 108);
+  word(18, image.width);
+  word(22, -image.height);
+  out.setUint16(26, 1, Endian.little);
+  out.setUint16(28, 32, Endian.little);
+  word(30, 3);
+  word(34, image.rgba.lengthInBytes);
+  out.setUint32(54, 0x000000ff, Endian.little);
+  out.setUint32(58, 0x0000ff00, Endian.little);
+  out.setUint32(62, 0x00ff0000, Endian.little);
+  out.setUint32(66, 0xff000000, Endian.little);
+  word(70, 0x73524742);
+  return Uint8List.sublistView(out);
+}
+
+/// ImageData views the frame, so the only copy is the canvas backing store.
+void _put(web.CanvasRenderingContext2D context, Pixels image) {
+  final Uint8ClampedList view = Uint8ClampedList.sublistView(image.rgba);
+  context.putImageData(web.ImageData(view.toJS, image.width, image.height.toJS), 0, 0);
+}
+
+/// The layer is resized and painted in one step. [scale] is device pixels per
+/// image pixel: browsers shrink a canvas without filtering, so that is done here.
+void _paint(web.HTMLCanvasElement layer, Pixels image, [double scale = 1]) {
+  if (scale >= 1) {
+    if (layer.width != image.width) layer.width = image.width;
+    if (layer.height != image.height) layer.height = image.height;
+    _put(layer.getContext('2d') as web.CanvasRenderingContext2D, image);
+    return;
+  }
+  final web.HTMLCanvasElement full = web.HTMLCanvasElement()
+    ..width = image.width
+    ..height = image.height;
+  _put(full.getContext('2d') as web.CanvasRenderingContext2D, image);
+  _shrink(layer, full, image.width, image.height, scale);
+  full.width = full.height = 0;
+}
+
+void _shrink(web.HTMLCanvasElement layer, web.CanvasImageSource image, int width, int height, double scale) {
+  layer
+    ..width = math.max(1, (width * scale).round())
+    ..height = math.max(1, (height * scale).round());
+  (layer.getContext('2d') as web.CanvasRenderingContext2D)
+    ..imageSmoothingQuality = 'medium'
+    ..drawImage(image, 0, 0, layer.width, layer.height);
+}
+
+/// Null for a file the browser cannot read.
+Future<web.ImageBitmap?> _decode(PngImage image) async {
+  try {
+    return await web.window.createImageBitmap(_png(image)).toDart;
+  } catch (error) {
+    web.console.warn('Unreadable picture: $error'.toJS);
+    return null;
+  }
+}
+
+/// One canvas for a picture whose frames keep changing. The browser keeps the
+/// decoded copy of every image element it has shown; a canvas holds one frame.
+class _FrameCanvas extends StatefulComponent {
+  final Raster image;
+  final String label;
+  final double width, height;
+  const _FrameCanvas(this.image, this.label, this.width, this.height);
+  @override
+  State<_FrameCanvas> createState() => _FrameCanvasState();
+}
+
+class _FrameCanvasState extends State<_FrameCanvas> {
+  final GlobalNodeKey<web.HTMLDivElement> _box = GlobalNodeKey<web.HTMLDivElement>();
+  // Jaspr removes attributes it did not set, and a canvas keeps its size there.
+  final web.HTMLCanvasElement _layer = web.HTMLCanvasElement()
+    ..style.cssText = 'display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;';
+  Object? _shown;
+  String? _named;
+
+  void _name() {
+    final String label = component.label;
+    if (label == _named) return;
+    _named = label;
+    if (label.isEmpty) {
+      _layer
+        ..setAttribute('aria-hidden', 'true')
+        ..removeAttribute('aria-label')
+        ..removeAttribute('role');
+    } else {
+      _layer
+        ..removeAttribute('aria-hidden')
+        ..setAttribute('role', 'img')
+        ..setAttribute('aria-label', label);
+    }
+  }
+
+  void _draw() {
+    final web.HTMLDivElement? box = _box.currentNode;
+    if (!mounted || box == null) return;
+    _name();
+    final Raster image = component.image;
+    final double fit = web.window.devicePixelRatio *
+        math.max(component.width / image.width, component.height / image.height);
+    final double scale = math.min(1, fit);
+    final Object frame = (image, scale);
+    if (frame == _shown) return;
+    _shown = frame;
+    switch (image) {
+      case Pixels():
+        _paint(_layer, image, scale);
+        if (_layer.parentNode != box) box.appendChild(_layer);
+      case PngImage():
+        unawaited(_decode(image).then((web.ImageBitmap? bitmap) {
+          if (mounted && _shown == frame) {
+            if (bitmap == null) {
+              _layer.remove();
+            } else {
+              _shrink(_layer, bitmap, bitmap.width, bitmap.height, scale);
+              if (_layer.parentNode != box) box.appendChild(_layer);
+            }
+          }
+          bitmap?.close();
+        }));
+    }
+  }
+
+  @override
+  void dispose() {
+    _layer.width = _layer.height = 0;
+    super.dispose();
+  }
+
+  @override
+  Component build(BuildContext context) {
+    context.binding.addPostFrameCallback(_draw);
+    return Component.element(
+      tag: 'div',
+      key: _box,
+      styles: dom.Styles(raw: <String, String>{
+        'width': '${component.width}px',
+        'height': '${component.height}px',
+        'max-width': '100%',
+        'pointer-events': 'none',
+        'border-radius': 'inherit',
+      }),
+    );
+  }
+}
+
+class BrowserPicture extends StatelessComponent {
+  final Picture data;
+  const BrowserPicture(this.data);
+
+  @override
+  Component build(BuildContext context) => data.live
+      ? _FrameCanvas(data.image, data.label, data.width!, data.height!)
+      : _StillPicture(data);
+}
+
+class _StillPicture extends StatefulComponent {
+  final Picture data;
+  const _StillPicture(this.data);
+  @override
+  State<_StillPicture> createState() => _StillPictureState();
+}
+
+class _StillPictureState extends State<_StillPicture> {
+  late Raster _image;
+  late String _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _url = _urls.take(_image = component.data.image);
+  }
+
+  @override
+  void didUpdateComponent(_StillPicture old) {
+    super.didUpdateComponent(old);
+    final Raster before = _image, next = component.data.image;
+    if (before == next) return;
+    _url = _urls.take(_image = next);
+    _urls.release(before);
+  }
+
+  @override
+  void dispose() {
+    _urls.release(_image);
+    super.dispose();
+  }
+
+  @override
+  Component build(BuildContext context) {
+    final Picture data = component.data;
+    return Component.element(
+      tag: 'img',
+      styles: dom.Styles(raw: <String, String>{
+        'display': 'block',
+        if (data.fillWidth) 'width': '100%' else if (data.width != null) 'width': '${data.width}px',
+        if (data.height != null) 'height': '${data.height}px',
+        'max-width': '100%',
+        'object-fit': 'contain',
+      }),
+      attributes: <String, String>{'alt': data.label, 'src': _url},
+    );
+  }
+}
 
 void _panKey(web.Event event,void Function(double,double) pan) {
   final key = event as web.KeyboardEvent;
@@ -151,14 +376,13 @@ class _SurfaceState extends State<BrowserSurface> {
           'height': s.resize!=null && !s.vertical ? '100%' : '${s.height}px',
           'touch-action': 'none',
           'cursor': s.layers != null ? (s.horizontalLayers ? 'ew-resize' : 'ns-resize') : s.resize==null ? 'crosshair' : s.vertical ? 'row-resize' : 'col-resize',
-          'background-size': 'cover',
-          'background-position': 'center',
           if (image != null) 'border-radius': '${studioRadius}px',
-          if (image != null)
-            'background-image':
-                'url("${_sources[image] ??= "data:image/png;base64,${base64Encode(image)}"}")',
         },
       ),
+      children: [
+        if (image != null)
+          _FrameCanvas(image, '', s.width, s.height),
+      ],
       events: {
         if ((s.pan??s.drag) case final pan?) 'keydown': (e) => _panKey(e,pan),
         if (s.layers case final levels?) 'keydown': (e) {
@@ -370,6 +594,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
     turn.end();
     _resize?.disconnect();
     if (_request case final id?) web.window.cancelAnimationFrame(id);
+    canvas.width = canvas.height = detail.width = detail.height = 0;
     super.dispose();
   }
 
@@ -379,8 +604,9 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
     if (_camera != view.camera) {
       turn.end();
       _camera = view.camera;
-      if(view.walkKey!=null) {
-        web.window.requestAnimationFrame((double _){_viewport.currentNode?.focus();}.toJS);
+      if(view.walkKey!=null || view.focus && _shown==null) {
+        final web.FocusOptions options = web.FocusOptions(preventScroll: view.walkKey == null);
+        web.window.requestAnimationFrame((double _){_viewport.currentNode?.focus(options);}.toJS);
       }
       dx = dy = 0;
       scale = 1;
@@ -402,43 +628,22 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
               ) => move()).toJS,
             )..observe(viewport);
           }
-          void paint(
-            web.HTMLCanvasElement layer,
-            int width,
-            int height,
-            Uint8List rgba,
-          ) {
-            final context =
-                layer.getContext('2d') as web.CanvasRenderingContext2D;
-            if (layer.width != width) layer.width = width;
-            if (layer.height != height) layer.height = height;
-            final data = context.createImageData(width.toJS, height);
-            data.data.toDart.setAll(0, rgba);
-            context.putImageData(data, 0, 0);
-          }
-
           final source = component.data.source;
           final refreshModel=component.data.model && source!=_shown;
-          if (source is Uint8List && source != _shown) {
+          if (source is PngImage && source != _shown) {
             _shown = source;
-            final image = web.HTMLImageElement();
-            image.onLoad.first.then((_) {
-              if (!mounted || component.data.source != source) return;
-              canvas.width = image.naturalWidth;
-              canvas.height = image.naturalHeight;
-              (canvas.getContext('2d') as web.CanvasRenderingContext2D).drawImage(image,0,0);
-              move(report:false);
-            });
-            image.src = _sources[source] ??= 'data:image/png;base64,${base64Encode(source)}';
-          } else if (source != _shown) {
-            final frame = component.data.frame;
-            paint(
-              canvas,
-              frame.width,
-              frame.height,
-              frame.rgba.buffer.asUint8List(),
-            );
-            _shown = frame;
+            unawaited(_decode(source).then((web.ImageBitmap? image) {
+              if (image != null && mounted && component.data.source == source) {
+                canvas.width = image.width;
+                canvas.height = image.height;
+                (canvas.getContext('2d') as web.CanvasRenderingContext2D).drawImage(image, 0, 0);
+                move(report: false);
+              }
+              image?.close();
+            }));
+          } else if (source is Pixels && source != _shown) {
+            _paint(canvas, source);
+            _shown = source;
           }
           final patch = component.data.patch;
           if (patch != _patch) {
@@ -448,13 +653,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
               detail.width = detail.height = 0;
             } else {
               if (detail.parentNode != viewport) viewport.appendChild(detail);
-              final pixels = patch.pixels;
-              paint(
-                detail,
-                pixels.width,
-                pixels.height,
-                pixels.rgba.buffer.asUint8List(),
-              );
+              _paint(detail, patch.pixels);
             }
           }
           move(report: refreshModel);
@@ -493,7 +692,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
           dy += y;
           move();
         }),
-        if (view.model || view.source is Uint8List) 'dblclick': (_) {
+        if (view.model || view.still) 'dblclick': (_) {
           scale=1;
           dx=dy=0;
           move();

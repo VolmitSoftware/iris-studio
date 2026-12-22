@@ -2,30 +2,23 @@ import 'dart:math' as math;
 
 import 'atlas.dart';
 import 'creation.dart';
+import 'iris_values.dart';
 import 'materials.dart';
 import 'pack.dart';
 import 'preview.dart';
 import 'schema.dart';
+import 'water_config.dart' show flagOr;
 
 part 'growth.dart';
 
 const partKinds = ['stem', 'blob', 'branches', 'cluster'];
-const curveShapes = <String, Map<String, num>>{
-  'linear': {},
-  'smooth': {},
-  'power': {'exponent': 2},
-  'sigmoid': {'mid': .5, 'steepness': 10},
-  'bell': {'mid': .5, 'width': .15},
-  'periodic': {'periods': 4, 'sharpness': 8},
-  'sine': {'periods': 1},
-};
 
 /// Preview a constant, roll a range once, or interpolate the procedural curve.
 /// Named functions follow Iris ProceduralValue.CurveShape.
 double recipeValue(
   dynamic value,
   double position, {
-  num fallback = 0,
+  required num fallback,
   math.Random? random,
 }) {
   double scalar(dynamic n, num defaultValue) =>
@@ -34,20 +27,35 @@ double recipeValue(
   if (value is num) return scalar(value, fallback);
   if (value is Json && value['shape'] is String) {
     double p(String key, num base) => scalar(value[key], base);
-    final from = p('from', 0), to = p('to', 1);
+    final from = p('from', CurveValue.from), to = p('to', CurveValue.to);
     final f = switch ((value['shape'] as String).toLowerCase()) {
       'smooth' => t * t * (3 - 2 * t),
-      'power' => math.pow(t, p('exponent', 2)),
-      'sigmoid' => 1 / (1 + math.exp(-p('steepness', 10) * (t - p('mid', .5)))),
+      'power' => math.pow(t, p('exponent', CurvePower.exponent)),
+      'sigmoid' =>
+        1 /
+            (1 +
+                math.exp(
+                  -p('steepness', CurveSigmoid.steepness) *
+                      (t - p('mid', CurveSigmoid.mid)),
+                )),
       'bell' => math.exp(
-        -.5 * math.pow((t - p('mid', .5)) / math.max(1e-6, p('width', .15)), 2),
+        -.5 *
+            math.pow(
+              (t - p('mid', CurveBell.mid)) /
+                  math.max(1e-6, p('width', CurveBell.width)),
+              2,
+            ),
       ),
       'periodic' => math.pow(
-        math.max(0.0, math.sin(2 * math.pi * t * p('periods', 4))),
-        p('sharpness', 8),
+        math.max(
+          0.0,
+          math.sin(2 * math.pi * t * p('periods', CurvePeriodic.periods)),
+        ),
+        p('sharpness', CurvePeriodic.sharpness),
       ),
-      'sine' => .5 + .5 * math.sin(2 * math.pi * t * p('periods', 1)),
-      _ => t,
+      'sine' =>
+        .5 + .5 * math.sin(2 * math.pi * t * p('periods', CurveSine.periods)),
+      'linear' || _ => t,
     };
     return scalar(from + (to - from) * f, fallback);
   }
@@ -122,6 +130,21 @@ class Recipe {
     'at',
     'offset',
   ];
+  static int variantsOf(Json doc) => switch (doc['variants']) {
+    final int count =>
+      count
+          .clamp(
+            ProceduralObject.variantsRange.min,
+            ProceduralObject.variantsRange.max,
+          )
+          .toInt(),
+    _ => ProceduralObject.variants,
+  };
+  int get variants => variantsOf(doc);
+  int get seed => switch (doc['seed']) {
+    final int seed => seed,
+    _ => ProceduralObject.seed,
+  };
   Recipe(this.doc) {
     for (final item in materials) {
       if (item is! Json ||
@@ -139,9 +162,12 @@ class Recipe {
     }
     if (doc['variants'] != null &&
         (doc['variants'] is! int ||
-            doc['variants'] < 1 ||
-            doc['variants'] > 64)) {
-      issues.add('Choose 1 to 64 variants.');
+            doc['variants'] < ProceduralObject.variantsRange.min ||
+            doc['variants'] > ProceduralObject.variantsRange.max)) {
+      issues.add(
+        'Choose ${ProceduralObject.variantsRange.min} to '
+        '${ProceduralObject.variantsRange.max} variants.',
+      );
     }
     _list(doc['parts'], ['parts'], null, 0);
     if (nodes.isEmpty) issues.add('Add at least one root part.');

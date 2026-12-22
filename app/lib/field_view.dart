@@ -3,11 +3,61 @@ part of 'studio.dart';
 typedef _FieldArea = ({int x,int z,double span});
 typedef _Coordinate = ({double x,double z});
 
+/// Text under the pointer. It changes far more often than anything around it.
+class _Readout {
+  String text = '';
+  void Function()? _changed;
+
+  /// False for the first text, when the parent still has to add the label.
+  bool show(String next) {
+    if (next == text) return true;
+    final bool first = text.isEmpty;
+    text = next;
+    _changed?.call();
+    return !first || _changed != null;
+  }
+}
+
+class _ReadoutLabel extends StatefulWidget {
+  final _Readout readout;
+  final Widget Function(String text) builder;
+  const _ReadoutLabel(this.readout, this.builder);
+  @override
+  State<_ReadoutLabel> createState() => _ReadoutLabelState();
+}
+
+class _ReadoutLabelState extends State<_ReadoutLabel> {
+  void refresh() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    widget.readout._changed = refresh;
+  }
+
+  @override
+  void didUpdateWidget(_ReadoutLabel old) {
+    super.didUpdateWidget(old);
+    if (old.readout == widget.readout) return;
+    old.readout._changed = null;
+    widget.readout._changed = refresh;
+  }
+
+  @override
+  void dispose() {
+    if (widget.readout._changed == refresh) widget.readout._changed = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(widget.readout.text);
+}
+
 /// Move the current sample under the cursor immediately. Only commit the
 /// camera to the sampling code after motion settles. The image, grid, cursor
 /// and selection share one world-to-screen transform, including on resize.
 class _FieldView extends StatefulWidget {
-  final Uint8List image;
+  final Raster image;
   final String name;
   final double width,height,minSpan,maxSpan,overscan;
   final _FieldArea area;
@@ -118,7 +168,7 @@ class _FieldViewState extends State<_FieldView>{
     return previewCanvas(widget.name, SizedBox(width:w,height:h,child:Stack(clipOverflow:true,children:[
       SizedBox(width:w,height:h),
       Positioned(left:left,top:top,width:px,height:px,child:
-        Image.memory(widget.image,width:px,height:px,alt:'${widget.name} field')),
+        picture(widget.image,width:px,height:px,alt:'${widget.name} field',live:true)),
       Positioned.fill(child:Stack(children:[
       SizedBox(width:w,height:h),
       if(widget.grid) ...lines(cx,cy),

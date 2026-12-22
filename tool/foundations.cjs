@@ -23,6 +23,7 @@ async function check(){
     await fill('Dimension name','Azure Isles');
     await click('World settings');
     await shot('vertical');
+    for(const name of ['NORMAL','NETHER','THE_END','CUSTOM'])await p.getByRole('button',{name,exact:true}).waitFor();
     await click('Geography');
     await fill('Island threshold','0.38');
     await fill('Maximum island Y','173');

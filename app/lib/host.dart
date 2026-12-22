@@ -5,9 +5,15 @@ import 'agent_port.dart';
 import 'surface.dart';
 
 import 'pack.dart';
+import 'pixels.dart';
 import 'distribution.dart';
+import 'drafts.dart';
 import 'preview.dart';
+import 'noise.dart' show NoiseAtlas;
+import 'sketches.dart';
+import 'studio_assets.dart' show StudioMedia;
 import 'caves.dart';
+import 'zip.dart';
 
 typedef Report = void Function(String activity, [double? fraction]);
 
@@ -185,7 +191,7 @@ List<StartChunk> readStarts(MapRequest request, Object? data) {
 
 class WorldMap {
   final MapRequest request;
-  final Uint8List image;
+  final Raster image;
   final ByteData labels;
   final Map<int, MapSubject> subjects;
   final bool exact, complete;
@@ -334,7 +340,7 @@ abstract class StudioHost implements RegionWorker {
   /// Called once a completed map is accepted by the active view, including
   /// maps computed within Studio and cached maps restored during navigation.
   void mapReady(WorldMap map) {}
-  Future<WorldMap>? localMap(Pack pack,int seed,MapRequest request)=>null;
+  Sketches createSketches(NoiseAtlas atlas) => LocalSketches(atlas);
   PaneWindow? createPaneWindow() => null;
   bool get canDetachRegion => false;
   RegionWindow? createRegionWindow() => null;
@@ -349,6 +355,12 @@ abstract class StudioHost implements RegionWorker {
   /// A launch can prefill the review panel. It never exchanges a code.
   void watchPairing(void Function(String code)? show) {}
   void Function()? get openDesktop => null;
+
+  /// Loads the page of a newer release. Null where app data ships with the app.
+  void Function()? get reload => null;
+
+  /// Block images from a resource pack on this computer.
+  Future<StudioMedia?> Function()? get chooseTextures => null;
   bool get systemDark => true;
   RegionDownload? get regionDownload => null;
   Future<(int, String)> direct(Uri uri, {String? body, String? bearer}) =>
@@ -358,15 +370,14 @@ abstract class StudioHost implements RegionWorker {
   Future<bool> save(String name, Uint8List data);
   Future<String?> read(String key);
   Future<void> write(String key, String value);
-  Future<void> saveDraft(String key, Pack pack) async {
-    await write(key, pack.asDraft());
-  }
+  late final DraftStore drafts = createDrafts();
+  DraftStore createDrafts() => MemoryDrafts();
 
-  Future<Pack> loadDraft(String key) async {
-    final value = await read(key);
-    if (value == null) throw StateError('Draft is missing');
-    return Pack.fromDraft(value);
-  }
+  /// Reads the checked files of a ZIP away from the UI where that is possible.
+  Future<Map<String, Uint8List>> readArchive(Uint8List bytes) async =>
+      unzip(bytes);
+  Future<Uint8List> writeArchive(Map<String, Uint8List> files) async =>
+      writeZip(files);
 
   bool get canExportFolder => false;
   Future<bool> exportFolder(Pack pack) =>

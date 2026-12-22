@@ -2,6 +2,7 @@
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
+const {picture,readPicture,changed,restored}=require('./pixels.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -64,13 +65,12 @@ async function check() {
     await shot('selection');
     await page.mouse.click(x,y,{button:'right'});
     await page.getByText(/Selection.*samples/).first().waitFor({state:'hidden'});
-    const source=()=>page.locator('img[alt="Water map field"]').first().getAttribute('src');
-    const before=await source();
+    const samples=picture(page,'Water map field').first();
+    const before=await readPicture(samples);
     await page.mouse.wheel(0,-300);
-    await page.waitForFunction(old=>document.querySelector('img[alt="Water map field"]')?.src!==old,before);
-    assert.notEqual(before,await source());
+    await changed(samples,before);
     await click('Fit current region');
-    await page.waitForFunction(old=>document.querySelector('img[alt="Water map field"]')?.src===old,before);
+    await restored(samples,before);
     await click('3D');
     await img('Hydrology terrain').waitFor();
     await wait(/Region 0, 0.*512 × 512 blocks/);
@@ -121,10 +121,10 @@ async function check() {
     await img('Water map').waitFor();
     await shot('wizard');
     const m=await img('Water map').boundingBox();
-    const initialMap=await source();
+    const initialMap=await readPicture(samples);
     await page.mouse.move(m.x+m.width/2,m.y+m.height/2);
     await page.mouse.wheel(0,360);
-    await page.waitForFunction(old=>document.querySelector('img[alt="Water map field"]')?.src!==old,initialMap);
+    await changed(samples,initialMap);
     await page.mouse.move(m.x+m.width*.12,m.y+m.height*.45);
     await page.mouse.down();
     await page.mouse.move(m.x+m.width*.20,m.y+m.height*.55,{steps:5});

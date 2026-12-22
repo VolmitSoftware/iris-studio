@@ -12,11 +12,11 @@ class _JigsawState {
   bool textured = false, model = false, move = false;
   JigGraph? graph;
   Object? revision, imageKey;
-  Uint8List? image;
+  Pixels? image;
   Model? volume;
   JigReplay? replay;
-  final previews = <Uint8List, Uint8List>{};
-  final templates = <String, Uint8List>{};
+  final previews = <Uint8List, Pixels>{};
+  final templates = <String, Pixels>{};
   JigGraph prepare(Pack source, String path) {
     if (graph?.pack != source) {
       graph = JigGraph(source);
@@ -46,7 +46,7 @@ class _JigsawState {
     roof = null;
   }
 
-  Uint8List? sample(String object, Atlas atlas) {
+  Pixels? sample(String object, Atlas atlas) {
     final bytes = graph!.pack.files['objects/$object.iob'];
     if (bytes == null) return null;
     try {
@@ -71,7 +71,7 @@ extension _JigsawEditor on _Studio {
       final valid =
           id.split('/').every(identifier.hasMatch) &&
           !pack.files.containsKey('structures/$id.json');
-      Uint8List artFor(String key) => ui.templates.putIfAbsent(key, () {
+      Pixels artFor(String key) => ui.templates.putIfAbsent(key, () {
         const prefix = 'example';
         final example = Pack(prefix, {}).insertKit(prefix, key);
         final assembly = JigGraph(example)
@@ -96,7 +96,7 @@ extension _JigsawEditor on _Studio {
               }),
               height: 86,
               active: kind == name,
-              leading: Image.memory(
+              leading: picture(
                 artFor(kind),
                 width: 118,
                 height: 79,
@@ -233,14 +233,14 @@ extension _JigsawEditor on _Studio {
 
   Widget jigPicture(
     String name,
-    Uint8List image,
+    Pixels image,
     double h, {
     void Function(double, double)? select,
   }) {
     return LayoutBuilder(
       builder: (_, bounds) {
         final side = math.min(bounds.maxWidth, math.max(203.0, h));
-        return TerrainFrame.png(image, side, name, (
+        return TerrainFrame.still(image, side, name, (
           path,
           name,
         ), pick: select).widget();
@@ -248,14 +248,14 @@ extension _JigsawEditor on _Studio {
     );
   }
 
-  Widget jigSave(String file, Uint8List? bytes) => tool(
+  Widget jigSave(String file, Pixels? image) => tool(
     'Save structure image',
     () => run(() async {
       final name = '${loadKey(path).split("/").last}-$file.png';
-      if (bytes == null) {
+      if (image == null) {
         await toolModel.save(this, name);
       } else {
-        await host.save(name, bytes);
+        await host.save(name, image.png());
       }
     }),
     icon: ArcaneIcon.download,
@@ -450,7 +450,7 @@ extension _JigsawEditor on _Studio {
   Widget jigStructure(Json doc, JigGraph graph) {
     final ui = jigUI,
         root = _Fields(this, doc),
-        start = '${doc["startPool"] ?? ""}';
+        start = '${doc['startPool'] ?? IrisStructure.startPool}';
     final themes = doc['themeSets'];
     final files = start.isEmpty ? <String>[] : graph.closure(start);
     final members = files
@@ -472,31 +472,38 @@ extension _JigsawEditor on _Studio {
             trailing: ArcaneIcon.chevronRight(size: IconSize.xs),
           ),
         group('Assembly limits'),
-        root.numeric('maxDepth', 7, title: 'Maximum depth'),
-        root.numeric('maxSizeChunks', 8, title: 'Radius in chunks'),
-        root.options('mode', 'SPATIAL_JIGSAW'),
+        root.number('maxDepth', IrisStructure.maxDepth, title: 'Maximum depth'),
+        root.number(
+          'maxSizeChunks',
+          IrisStructure.maxSizeChunks,
+          title: 'Radius in chunks',
+        ),
+        root.options('mode', IrisStructure.mode),
         root.options(
           'branchFailurePolicy',
-          'FAIL_ASSEMBLY',
+          IrisStructure.branchFailurePolicy,
           title: 'Failed branch',
         ),
-        root.toggle('requireCaps'),
-        root.options('compatibility', 'IRIS_EXTENDED'),
-        root.options('placeMode', 'STRUCTURE_PIECE'),
+        root.toggle('requireCaps', IrisStructure.requireCaps),
+        root.options('compatibility', IrisStructure.compatibility),
+        root.options('placeMode', IrisStructure.placeMode),
         if (root.get('compatibility') == 'VANILLA_PORTABLE')
           hint(
             'Vanilla requires terminating branches, depth at most 20, radius at most 8 and portable pieces.',
           ),
         group('Workcell'),
-        for (final axis in ['x', 'y', 'z'])
+        for (final (String axis, int empty, int most) in const [
+          ('x', IrisPosition.x, PlanarJigsawWorkcellResolver.MAX_WIDTH),
+          ('y', IrisPosition.y, PlanarJigsawWorkcellResolver.MAX_HEIGHT),
+          ('z', IrisPosition.z, PlanarJigsawWorkcellResolver.MAX_DEPTH),
+        ])
           root
-              .child('cellSize', prefix: 'Cell')
+              .whole('cellSize', IrisStructure.cellSize, prefix: 'Cell')
               .number(
                 axis,
-                15,
-                decimal: false,
+                doc['cellSize'] == null ? IrisStructure.cellSize[axis] : empty,
                 min: 1,
-                max: axis == 'y' ? 192 : 128,
+                max: most,
                 title: axis.toUpperCase(),
               ),
         if (root.get('mode') == 'PLANAR_JIGSAW')
@@ -555,7 +562,7 @@ extension _JigsawEditor on _Studio {
               root
                   .child('themeSets')
                   .child(i, prefix: 'Theme ${i + 1}')
-                  .numeric('weight', 1),
+                  .number('weight', IrisJigsawThemeSet.weight),
             ],
         bar([
           action('Add theme', () {
@@ -574,11 +581,9 @@ extension _JigsawEditor on _Studio {
 
   void jigProperty(_Fields f, String field) {
     if (f.get(field) == null) {
-      final type = Schemas.forPath(f.file);
-      final spec = f.schema(field);
       f.set(
         field,
-        widget.schemas.initial(type, spec, reference: index.firstKey),
+        widget.schemas.initial(f.schema(field), reference: index.firstKey),
       );
     }
     f.open(field);
@@ -612,8 +617,11 @@ extension _JigsawEditor on _Studio {
     Widget placement(String file, int n) {
       final owner = _Fields(this, pack.read(file), file: file);
       final item = owner.child('structures').child(n, prefix: '$file ${n + 1}');
-      final kind = item.get('distribution', 'RANDOM_SPREAD'),
-          anchor = '${item.get("anchor", "LEGACY")}';
+      final kind = item.get(
+            'distribution',
+            IrisStructurePlacement.distribution,
+          ),
+          anchor = '${item.get('anchor', IrisStructurePlacement.anchor)}';
       return stack([
         rule(),
         rowItem(
@@ -623,37 +631,69 @@ extension _JigsawEditor on _Studio {
           trailing: ArcaneIcon.pencil(size: IconSize.xs),
         ),
         item.text('placementId', title: 'Placement ID'),
-        item.options('distribution', 'RANDOM_SPREAD'),
+        item.options('distribution', IrisStructurePlacement.distribution),
         if (kind == 'RANDOM_SPREAD') ...[
-          item.numeric('spacing', 32, title: 'Spacing in chunks'),
-          item.numeric('separation', 8, title: 'Separation'),
-          if (item.get('spacing', 32) is num &&
-              item.get('separation', 8) is num &&
-              item.get('spacing', 32) <= item.get('separation', 8))
+          item.number(
+            'spacing',
+            IrisStructurePlacement.spacing,
+            title: 'Spacing in chunks',
+          ),
+          item.number(
+            'separation',
+            IrisStructurePlacement.separation,
+            title: 'Separation',
+          ),
+          if (numberOr(item.get('spacing'), IrisStructurePlacement.spacing) <=
+              numberOr(
+                item.get('separation'),
+                IrisStructurePlacement.separation,
+              ))
             hint('Spacing must exceed separation.'),
         ],
-        if (kind == 'DENSITY') item.numeric('density', .02),
+        if (kind == 'DENSITY')
+          item.number('density', IrisStructurePlacement.density),
         if (kind == 'CONCENTRIC_RINGS') ...[
-          item.numeric('ringCount', 128),
-          item.numeric('ringDistance', 32),
-          item.numeric('ringSpread', 3),
+          item.number('ringCount', IrisStructurePlacement.ringCount),
+          item.number('ringDistance', IrisStructurePlacement.ringDistance),
+          item.number('ringSpread', IrisStructurePlacement.ringSpread),
         ],
-        item.numeric('salt', 165745296),
-        item.options('anchor', 'LEGACY'),
-        if (anchor == 'LEGACY') item.toggle('underground'),
-        item.numeric('minHeight', -2032),
-        item.numeric('maxHeight', 2032),
+        item.number('salt', IrisStructurePlacement.salt),
+        item.options('anchor', IrisStructurePlacement.anchor),
+        if (anchor == 'LEGACY')
+          item.toggle('underground', IrisStructurePlacement.underground),
+        item.number('minHeight', IrisStructurePlacement.minHeight),
+        item.number('maxHeight', IrisStructurePlacement.maxHeight),
         if (anchor.startsWith('CAVE_')) ...[
           item.references('caveBiomes', 'biomes'),
-          item.numeric('caveAnchorAttempts', 8, title: 'Search attempts'),
-          item.numeric('caveAnchorScanStep', 1, title: 'Vertical step'),
-          item.numeric('caveMinimumClearance', 3, title: 'Cave clearance'),
+          item.number(
+            'caveAnchorAttempts',
+            IrisStructurePlacement.caveAnchorAttempts,
+            title: 'Search attempts',
+          ),
+          item.number(
+            'caveAnchorScanStep',
+            IrisStructurePlacement.caveAnchorScanStep,
+            title: 'Vertical step',
+          ),
+          item.number(
+            'caveMinimumClearance',
+            IrisStructurePlacement.caveMinimumClearance,
+            title: 'Cave clearance',
+          ),
         ],
         item
             .child('terrain', prefix: item.name('terrain'))
-            .options('mode', 'SOURCE', title: 'Terrain'),
-        item.toggle('underwater', false, 'Allow submerged starts'),
-        item.toggle('allowWater', false, 'Allow river crossings'),
+            .options('mode', IrisStructureTerrain.mode, title: 'Terrain'),
+        item.toggle(
+          'underwater',
+          IrisStructurePlacement.underwater,
+          'Allow submerged starts',
+        ),
+        item.toggle(
+          'allowWater',
+          IrisStructurePlacement.allowWater,
+          'Allow river crossings',
+        ),
         bar([
           action('Remove from ${loadKey(file)}', () {
             final list = item.get('structures');
@@ -702,7 +742,7 @@ extension _JigsawEditor on _Studio {
         ? null
         : jigUI.sample(piece.object, widget.atlas);
     if (bytes == null) return null;
-    return Image.memory(
+    return picture(
       bytes,
       width: size,
       height: size,
@@ -720,7 +760,7 @@ extension _JigsawEditor on _Studio {
         .child(ui.member, prefix: 'Member ${ui.member + 1}');
     final value = member.object;
     final current = graph.piece('${member.get("piece", "")}');
-    final fallback = '${doc["fallback"] ?? ""}';
+    final fallback = '${doc['fallback'] ?? IrisJigsawPool.fallback}';
     final scene = inset(
       stack([
         jigBack(),
@@ -774,7 +814,7 @@ extension _JigsawEditor on _Studio {
                     ? 'Missing piece'
                     : name,
                 trailing: label(
-                  '×${data["weight"] ?? 1}   ${jigPercent(data["chance"])}',
+                  '×${data['weight'] ?? IrisJigsawPieceEntry.weight}   ${jigPercent(data['chance'])}',
                   muted: true,
                   size: 12,
                 ),
@@ -791,7 +831,7 @@ extension _JigsawEditor on _Studio {
     final inspector = stack([
       group('Fallback'),
       root.reference('fallback', 'jigsaw-pools'),
-      root.toggle('mandatoryFallback'),
+      root.toggle('mandatoryFallback', IrisJigsawPool.mandatoryFallback),
       if (fallback == loadKey(path))
         hint('A pool cannot fall back to itself.')
       else if (fallback.isNotEmpty)
@@ -817,8 +857,8 @@ extension _JigsawEditor on _Studio {
               trailing: ArcaneIcon.chevronRight(size: IconSize.xs),
             ),
         ],
-        member.numeric('weight', 1),
-        member.numeric('chance', 1.0),
+        member.number('weight', IrisJigsawPieceEntry.weight),
+        member.number('chance', IrisJigsawPieceEntry.chance),
         bar([
           action('Duplicate member', () {
             ui.member = entries.length;
@@ -831,9 +871,10 @@ extension _JigsawEditor on _Studio {
     return splitView(w, h, scene, inspector);
   }
 
-  String jigPercent(dynamic value) => value is num
-      ? '${(value * 100).toStringAsFixed(value * 100 % 1 == 0 ? 0 : 1)}%'
-      : '100%';
+  String jigPercent(dynamic value) {
+    final num share = numberOr(value, IrisJigsawPieceEntry.chance) * 100;
+    return '${share.toStringAsFixed(share % 1 == 0 ? 0 : 1)}%';
+  }
 
   Widget jigPieceView(double w, double h, Json doc) {
     final ui = jigUI, graph = ui.prepare(pack, path), root = _Fields(this, doc);
@@ -981,20 +1022,19 @@ extension _JigsawEditor on _Studio {
       ),
       if (ui.details == 'Piece') ...[
         root.text('displayName'),
-        rowItem(
-          'Choose piece object',
-          () => pickValue(
-            'Fixed object',
-            part.object,
-            [
+        choiceRow(
+          'piece object',
+          part.object,
+          Choices(
+            () => [
               for (final f in index.byType['objects'] ?? const <String>[])
-                _Option(loadKey(f), f, f),
+                Choice(loadKey(f), '', f),
             ],
-            (value) => root.set('object', value),
-            type: 'objects',
+            known: (key) => pack.files.containsKey('objects/$key.iob'),
           ),
-          text: part.object.isEmpty ? 'Choose fixed object' : part.object,
-          trailing: ArcaneIcon.chevronDown(size: IconSize.xs),
+          (value) => root.set('object', value),
+          title: 'Fixed object',
+          placeholder: 'Choose',
         ),
         bar([
           if (pack.files.containsKey(file))
@@ -1017,17 +1057,31 @@ extension _JigsawEditor on _Studio {
             ),
           ),
         ]),
-        root.toggle('rotatable', true),
-        root.toggle('collidable', true),
+        root.toggle('rotatable', IrisJigsawPiece.rotatable),
+        root.toggle('collidable', IrisJigsawPiece.collidable),
         hint(
           '${size.x} × ${size.y} × ${size.z} blocks. Connector positions start at the lowest corner.',
         ),
       ] else if (ui.details == 'Rules') ...[
-        root.child('rules').toggle('terminal'),
-        root.child('rules').numeric('minimumDepth', 0),
-        root.child('rules').numeric('maximumDepth', 30),
-        root.child('rules').numeric('minimumPlacements', 0),
-        root.child('rules').numeric('maximumPlacements', 0),
+        root.child('rules').toggle('terminal', IrisJigsawPieceRules.terminal),
+        root
+            .child('rules')
+            .number('minimumDepth', IrisJigsawPieceRules.minimumDepth),
+        root
+            .child('rules')
+            .number('maximumDepth', IrisJigsawPieceRules.maximumDepth),
+        root
+            .child('rules')
+            .number(
+              'minimumPlacements',
+              IrisJigsawPieceRules.minimumPlacements,
+            ),
+        root
+            .child('rules')
+            .number(
+              'maximumPlacements',
+              IrisJigsawPieceRules.maximumPlacements,
+            ),
         hint(
           'A maximum of zero allows any number of copies within the assembly limit.',
         ),
@@ -1041,18 +1095,19 @@ extension _JigsawEditor on _Studio {
               trailing: ArcaneIcon.x(size: IconSize.xs),
             ),
         bar([
-          action('Choose theme', () {
-            final all = <String>{
-              for (final f in index.byType['structures'] ?? const <String>[])
-                for (final v in jigItems(graph.doc(f)?['themeSets']))
-                  if (v['key'] is String) v['key'] as String,
-            };
-            pickValue('Theme', '', [for (final t in all) _Option(t)], (s) {
-              if (doc['themes'] is! List || !doc['themes'].contains(s)) {
-                root.append('themes', s);
-              }
-            }, custom: true);
-          }),
+          action(
+            'Choose theme',
+            () => pickChoice(
+              'Theme',
+              '',
+              choicesOf('jigsaw-pieces', <dynamic>['themes', 0]),
+              (s) {
+                if (doc['themes'] is! List || !doc['themes'].contains(s)) {
+                  root.append('themes', s);
+                }
+              },
+            ),
+          ),
         ]),
         hint('Leave this list empty to use the piece in every theme.'),
       ] else if (selected == null) ...[
@@ -1093,9 +1148,9 @@ extension _JigsawEditor on _Studio {
             () => jigOpen('jigsaw-pools/${socket.pool}.json'),
           ),
       ]),
-      f.choice('direction', directions.first, directions),
-      f.choice('top', directions[4], directions),
-      f.choice('joint', 'ROLLABLE', ['ROLLABLE', 'ALIGNED']),
+      f.options('direction', IrisJigsawConnector.direction),
+      f.options('top', IrisJigsawConnector.top),
+      f.options('joint', IrisJigsawConnector.joint),
       if (size != origin) ...[
         Row(
           spacing: 4,
@@ -1109,7 +1164,6 @@ extension _JigsawEditor on _Studio {
                 child: p.number(
                   key,
                   n,
-                  decimal: false,
                   min: 0,
                   max: dim - 1,
                   title: key.toUpperCase(),
@@ -1140,15 +1194,25 @@ extension _JigsawEditor on _Studio {
         ]),
       ],
       f.text('name', inline: true, title: 'Name'),
-      f.text('targetName', inline: true, title: 'Target'),
-      f.text('channel', inline: true, title: 'Channel'),
+      f.options(
+        'targetName',
+        IrisJigsawConnector.targetName,
+        title: 'Target',
+        optional: true,
+      ),
+      f.options(
+        'channel',
+        IrisJigsawConnector.channel,
+        title: 'Channel',
+        optional: true,
+      ),
       if (socket.target.trim() != socket.target ||
           socket.channel.trim() != socket.channel)
         hint('Leading and trailing spaces affect matching.'),
       group('Final block'),
-      f.block('finalState', 'minecraft:air'),
-      f.numeric('selectionPriority', 0),
-      f.numeric('placementPriority', 0),
+      f.block('finalState', IrisJigsawConnector.finalState),
+      f.number('selectionPriority', IrisJigsawConnector.selectionPriority),
+      f.number('placementPriority', IrisJigsawConnector.placementPriority),
     ], gap: 6);
   }
 
@@ -1181,7 +1245,7 @@ extension _JigsawEditor on _Studio {
             leading: jigThumb(match.piece),
             height: 60,
             trailing: label(
-              '×${match.entry["weight"] ?? 1}  ${jigPercent(match.entry["chance"])}',
+              '×${match.entry['weight'] ?? IrisJigsawPieceEntry.weight}  ${jigPercent(match.entry['chance'])}',
               size: 11,
               muted: true,
             ),

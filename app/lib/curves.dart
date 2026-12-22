@@ -3,14 +3,10 @@ part of 'studio.dart';
 class _CurveGraph {
   final dynamic data;
   double min = 0, max = 1;
-  late final Uint8List png;
+  late final Pixels pixels;
   _CurveGraph(this.data, bool dark, {_CurveGraph? bounds, int? active}) {
     const width = 576, height = 180;
-    final canvas = im.Image(width: width, height: height);
-    im.fill(
-      canvas,
-      color: dark ? im.ColorRgb8(30, 31, 34) : im.ColorRgb8(247, 248, 250),
-    );
+    final canvas = opaqueCanvas(width, height, dark ? 0x1e1f22 : 0xf7f8fa);
     final grid = dark ? im.ColorRgb8(58, 60, 65) : im.ColorRgb8(220, 223, 226);
     final stroke = dark
         ? im.ColorRgb8(87, 143, 255)
@@ -39,7 +35,7 @@ class _CurveGraph {
         ...keys,
         if (keys.last.$1 < 1) (1, keys.last.$2),
       ] else
-        for (int i = 0; i <= 144; i++) (i / 144, recipeValue(data, i / 144)),
+        for (int i = 0; i <= 144; i++) (i / 144, recipeValue(data, i / 144, fallback: 0)),
     ];
     for (final (_, v) in samples) {
       min = math.min(min, v);
@@ -85,7 +81,7 @@ class _CurveGraph {
         color: im.ColorRgb8(255, 255, 255),
       );
     }
-    png = im.encodePng(canvas, level: 1);
+    pixels = Pixels.of(canvas);
   }
 
   double position(double px, double w) =>
@@ -135,7 +131,8 @@ extension _Curves on _Studio {
       draft = v;
     });
     void switchMode(String mode) {
-      final v = recipeValue(draft, 0), end = recipeValue(draft, 1);
+      final v = recipeValue(draft, 0, fallback: 0),
+          end = recipeValue(draft, 1, fallback: 0);
       if (mode == _curveKind(draft)) return;
       update(switch (mode) {
         'Keyframes' => <dynamic>[
@@ -226,7 +223,7 @@ extension _Curves on _Studio {
               width: w,
               height: w * 180 / 576,
               child: Surface(
-                graph.png,
+                graph.pixels,
                 w,
                 w * 180 / 576,
                 '$name curve',
@@ -348,23 +345,24 @@ extension _Curves on _Studio {
                       t = points[i - 1][0] + diff / 2;
                     }
                   }
-                  pointAt(t, recipeValue(points, t));
+                  pointAt(t, recipeValue(points, t, fallback: 0));
                 }),
             ]),
           ],
           if (mode == 'Curve') ...[
             bar([
-              for (final shape in curveShapes.keys)
+              for (final CurveShape shape in curveShapes)
                 tool(
-                  shape,
-                  () => setState(() => draft['shape'] = shape),
-                  active: shape == '${draft["shape"]}'.toLowerCase(),
+                  shape.id,
+                  () => setState(() => draft['shape'] = shape.id),
+                  active: shape.id == '${draft["shape"]}'.toLowerCase(),
                 ),
             ]),
             for (final entry in <String, num>{
-              'from': 0,
-              'to': 1,
-              ...?curveShapes['${draft["shape"]}'.toLowerCase()],
+              'from': CurveValue.from,
+              'to': CurveValue.to,
+              for (final CurveShape shape in curveShapes)
+                if (shape.id == '${draft["shape"]}'.toLowerCase()) ...shape.parameters,
             }.entries)
               inspectorField(
                 entry.key,

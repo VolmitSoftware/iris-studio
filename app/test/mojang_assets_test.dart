@@ -1,15 +1,43 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:image/image.dart' as im;
+import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/bundle_io.dart';
+import 'package:iris_studio/entity_textures.dart';
+import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/mojang_assets.dart';
+import 'package:iris_studio/mojang_io.dart';
 import 'package:test/test.dart';
 
-const String _client = 'https://piston-data.mojang.com/v1/objects/abc/client.jar';
+import '../tool/mojang_index.dart';
 
-Uint8List _jar(Map<String, List<int>> files, {required bool stored}) {
+final Uri _client = Uri.parse('https://piston-data.mojang.com/v1/objects/abc/client.jar');
+const String _textures = 'assets/minecraft/textures/';
+const String _chest = '${_textures}entity/chest/normal.png';
+
+Uint8List _png(int red, {int width = 16, int height = 16, int alpha = 255}) => im.encodePng(
+  im.Image(width: width, height: height, numChannels: 4)..clear(im.ColorRgba8(red, 70, 90, alpha)),
+);
+
+Map<String, Uint8List> _files() => <String, Uint8List>{
+  '${_textures}block/stone.png': _png(40),
+  '${_textures}block/clear.png': _png(40, alpha: 0),
+  '${_textures}block/quartz_pillar_side.png': _png(90),
+  'assets/minecraft/blockstates/stone.json': utf8.encode('{"variants":{"é":1}}'),
+  'net/minecraft/Main.class': Uint8List.fromList(List<int>.generate(90000, (int i) => i * 31 & 255)),
+  _chest: _png(10, width: 64, height: 64),
+  '${_textures}entity/pig.png': _png(10, width: 64, height: 64),
+  'assets/minecraft/models/block/stone.json': utf8.encode('{"parent":"block/cube_all"}'),
+  'assets/minecraft/models/item/stone.json': utf8.encode('{}'),
+};
+
+Uint8List _jar({required bool stored}) {
   final Archive archive = Archive();
-  for (final MapEntry<String, List<int>> file in files.entries) {
+  for (final MapEntry<String, Uint8List> file in _files().entries) {
     final ArchiveFile entry = ArchiveFile.bytes(file.key, file.value);
     if (stored) entry.compression = CompressionType.none;
     archive.add(entry);
@@ -17,191 +45,129 @@ Uint8List _jar(Map<String, List<int>> files, {required bool stored}) {
   return Uint8List.fromList(ZipEncoder().encode(archive));
 }
 
-Map<String, List<int>> _sample() => <String, List<int>>{
-  'net/minecraft/Main.class': utf8.encode('code' * 5000),
-  'assets/minecraft/textures/block/stone.png': utf8.encode('stone' * 40),
-  'assets/minecraft/textures/block/dirt.png': utf8.encode('dirt' * 40),
-  'assets/minecraft/models/block/stone.json': utf8.encode('{}'),
-};
-
 class _Mojang implements RangeReader {
-  Uint8List jar;
-  int reads = 0;
-  int bytes = 0;
+  final Uint8List jar;
+  int reads = 0, bytes = 0;
+  bool offline = false;
+  Completer<void>? gate;
   _Mojang(this.jar);
 
   @override
   Future<Uint8List> get(Uri url, {int? start, int? end}) async {
     reads++;
-    if (url.host == 'piston-meta.mojang.com' && url.path.endsWith('manifest_v2.json')) {
-      return utf8.encode(
-        jsonEncode(<String, Object>{
-          'versions': <Object>[
-            <String, String>{'id': '9.9', 'url': 'https://piston-meta.mojang.com/v1/9.9.json'},
-          ],
-        }),
-      );
-    }
-    if (url.path == '/v1/9.9.json') {
-      return utf8.encode(
-        jsonEncode(<String, Object>{
-          'downloads': <String, Object>{
-            'client': <String, Object>{'url': _client, 'size': jar.length, 'sha1': 'x'},
-          },
-        }),
-      );
-    }
-    expect(url.toString(), _client);
-    final int from = start!;
-    final int to = end!;
-    bytes += to - from + 1;
-    return Uint8List.sublistView(jar, from, to + 1);
+    expect(url, _client);
+    await gate?.future;
+    if (offline) throw const SocketException('offline');
+    bytes += end! - start! + 1;
+    return Uint8List.sublistView(jar, start, end + 1);
   }
 }
 
 class _Store implements AssetStore {
   final Map<String, Uint8List> data = <String, Uint8List>{};
+  bool broken = false;
   @override
-  Future<Uint8List?> read(String key) async => data[key];
+  Future<Uint8List?> read(String key) async => broken ? throw StateError('blocked') : data[key];
   @override
-  Future<void> write(String key, Uint8List value) async => data[key] = value;
+  Future<void> write(String key, Uint8List value) async => broken ? throw StateError('full') : data[key] = value;
 }
 
 void main() {
-  test('optional sheets are allowlisted and repair does not invalidate block PNGs', () async {
-    const sheet = 'assets/minecraft/textures/entity/chest/normal.png';
-    final store = _Store();
-    final reader = _Mojang(_jar({
-      ..._sample(),
-      sheet: utf8.encode('chest'),
-      'assets/minecraft/textures/entity/unknown.png': utf8.encode('unused'),
-    }, stored: true));
-    final assets = await MojangAssets.open('9.9', reader, store);
-    final blocks = await assets.blockTextures();
-    expect(blocks, hasLength(2));
-    final expected = {...blocks, sheet: utf8.encode('chest')};
-    expect(await assets.previewTextures(), expected);
-    final reads = reader.reads;
-    expect(await assets.previewTextures(), expected);
-    expect(reader.reads, reads);
-    store.data['files/$sheet']![0] ^= 1;
-    expect(await assets.previewTextures(), expected);
-    expect(reader.reads, reads + 1);
-    store.data.remove('files/$sheet');
-    reader.jar.fillRange(0, reader.jar.length, 0);
-    expect(await assets.previewTextures(), blocks);
+  test('the pinned index belongs to the Minecraft version Studio draws', () {
+    final MediaIndex index = MediaIndex.read(repositoryBundle('..', 'media'));
+    expect(index.version, minecraftVersion, reason: 'Run app/tool/mojang_index.dart');
+    expect(index.url.host, endsWith('.mojang.com'));
+    expect(index.spans.length, lessThan(12));
+    expect(index.spans.fold<int>(0, (int sum, MediaSpan span) => sum + span.length), lessThan(2500000));
   });
 
-  test('a missing statue sheet does not evict cached entities offline', () async {
-    const statue = 'assets/minecraft/textures/entity/copper_golem/copper_golem.png';
-    const head = 'assets/minecraft/textures/entity/enderdragon/dragon.png';
-    final store = _Store();
-    final reader = _Mojang(_jar({
-      ..._sample(), statue: utf8.encode('copper'), head: utf8.encode('dragon'),
-    }, stored: true));
-    final assets = await MojangAssets.open('9.9', reader, store);
-    final initial = await assets.previewTextures();
-    expect(initial.keys, containsAll([statue, head]));
-    store.data.remove('files/$statue');
-    reader.jar.fillRange(0, reader.jar.length, 0);
-    expect(await assets.previewTextures(), {...initial}..remove(statue));
-  });
-
-  test('one verified model cache repairs damage independently of PNGs', () async {
-    const state = 'assets/minecraft/blockstates/stone.json';
-    const model = 'assets/minecraft/models/block/stone.json';
-    final store = _Store();
-    final reader = _Mojang(_jar({
-      ..._sample(),
-      state: utf8.encode('{"variants":{}}'),
-      'assets/minecraft/models/item/stone.json': utf8.encode('{}'),
-    }, stored: true));
-    final assets = await MojangAssets.open('9.9', reader, store);
-    final images = await assets.blockTextures();
-    final expected = {state: '{"variants":{}}', model: '{}'};
-    expect(await assets.blockModels(), expected);
-    expect(store.data.keys.where((k) => k.endsWith('.json')), ['client.json']);
-    final count = reader.reads;
-    expect(await assets.blockModels(), expected);
-    expect(reader.reads, count);
-    store.data[MojangAssets.modelCache] = MojangAssets.encodeModels({
-      ...expected, model: '[]',
-    });
-    expect(await assets.blockModels(), expected);
-    expect(reader.reads, count + 1);
-    store.data[MojangAssets.modelCache] = Uint8List(3);
-    expect(await assets.blockModels(), expected);
-    store.data.remove(MojangAssets.modelCache);
-    reader.jar.fillRange(0, reader.jar.length, 0);
-    expect(await assets.previewModels(), isEmpty);
-    expect(await assets.blockTextures(), images);
+  test('vanilla media has every block, entity sheet and model that Studio draws', () async {
+    final MojangMedia media = await repositoryMedia('..');
+    expect(media.textures.keys.where((String name) => name.startsWith('${_textures}block/')).length, greaterThan(900));
+    expect(media.textures.keys, containsAll(entityFiles));
+    // The checks for resource packs would keep every file of the index.
+    expect(Atlas.blockImages(Map<String, Uint8List>.of(media.textures)).keys, unorderedEquals(media.textures.keys));
+    expect(media.models.length, greaterThan(2000));
+    expect(jsonDecode(media.models['assets/minecraft/blockstates/stone.json']!), isA<Map<String, dynamic>>());
   });
 
   for (final bool stored in <bool>[false, true]) {
-    test('fetches only requested media (stored: $stored)', () async {
-      final Map<String, List<int>> files = _sample();
-      final _Mojang mojang = _Mojang(_jar(files, stored: stored));
-      final MojangAssets assets = await MojangAssets.open('9.9', mojang, _Store());
-      mojang.bytes = 0;
-      final Map<String, Uint8List> got = await assets.fetch(
-        assets.names('assets/minecraft/textures/'),
-      );
-      expect(got.keys, hasLength(2));
-      expect(got['assets/minecraft/textures/block/stone.png'], files['assets/minecraft/textures/block/stone.png']);
-      expect(got['assets/minecraft/textures/block/dirt.png'], files['assets/minecraft/textures/block/dirt.png']);
-      expect(mojang.bytes, lessThan(files['net/minecraft/Main.class']!.length));
+    group(stored ? 'stored files' : 'deflated files', () {
+      late Uint8List jar;
+      late MediaIndex index;
+      setUp(() {
+        jar = _jar(stored: stored);
+        index = MediaIndex.read(indexClient(version: '9.9', url: _client, jar: jar));
+      });
+
+      test('only usable media is indexed, under the names Studio looks up', () async {
+        final _Mojang mojang = _Mojang(jar);
+        final MojangMedia media = await MojangAssets.load(index, mojang, _Store());
+        final Map<String, Uint8List> files = _files();
+        expect(media.textures.keys, unorderedEquals(<String>[
+          '${_textures}block/stone.png',
+          '${_textures}block/quartz_pillar_side.png',
+          '${_textures}block/quartz_pillar.png',
+          _chest,
+        ]));
+        expect(media.textures['${_textures}block/stone.png'], files['${_textures}block/stone.png']);
+        expect(media.textures['${_textures}block/quartz_pillar.png'], files['${_textures}block/quartz_pillar_side.png']);
+        expect(media.textures['${_textures}block/clear.png'], isNull);
+        expect(media.models, <String, String>{
+          'assets/minecraft/blockstates/stone.json': '{"variants":{"é":1}}',
+          'assets/minecraft/models/block/stone.json': '{"parent":"block/cube_all"}',
+        });
+        if (stored) expect(mojang.bytes, lessThan(files['net/minecraft/Main.class']!.length));
+        expect(mojang.reads, index.spans.length);
+      });
+
+      test('spans are requested at the same time', () async {
+        final _Mojang mojang = _Mojang(jar)..gate = Completer<void>();
+        final Future<MojangMedia> media = MojangAssets.load(index, mojang, _Store());
+        await pumpEventQueue();
+        expect(mojang.reads, index.spans.length);
+        mojang.gate!.complete();
+        await media;
+      });
+
+      test('a warm cache makes no requests and a damaged span is fetched again', () async {
+        final _Store store = _Store();
+        await MojangAssets.load(index, _Mojang(jar), store);
+        expect(store.data.keys, unorderedEquals(<String>[for (final MediaSpan span in index.spans) span.digest]));
+        final _Mojang second = _Mojang(jar)..offline = true;
+        final MojangMedia media = await MojangAssets.load(index, second, store);
+        expect(second.reads, 0);
+        expect(media.textures, hasLength(4));
+        store.data[index.spans.first.digest] = Uint8List(8);
+        final _Mojang third = _Mojang(jar);
+        await MojangAssets.load(index, third, store);
+        expect(third.reads, 1);
+        expect(store.data[index.spans.first.digest], hasLength(index.spans.first.length));
+      });
+
+      test('changed remote bytes are refused and never stored', () async {
+        final Uint8List changed = Uint8List.fromList(jar);
+        changed[index.spans.first.start + 20] ^= 1;
+        final _Store store = _Store();
+        await expectLater(MojangAssets.load(index, _Mojang(changed), store), throwsFormatException);
+        expect(store.data.keys, isNot(contains(index.spans.first.digest)));
+      });
+
+      test('an unreachable host fails and a blocked cache does not', () async {
+        await expectLater(
+          MojangAssets.load(index, _Mojang(jar)..offline = true, _Store()),
+          throwsA(isA<SocketException>()),
+        );
+        final MojangMedia media = await MojangAssets.load(index, _Mojang(jar), _Store()..broken = true);
+        expect(media.textures, hasLength(4));
+      });
     });
   }
 
-  test('a warm cache makes no requests', () async {
-    final Map<String, List<int>> files = _sample();
-    final _Store store = _Store();
-    const String name = 'assets/minecraft/textures/block/stone.png';
-    await (await MojangAssets.open('9.9', _Mojang(_jar(files, stored: false)), store)).fetch(<String>[name]);
-    final _Mojang second = _Mojang(_jar(files, stored: false));
-    final Map<String, Uint8List> got = await (await MojangAssets.open('9.9', second, store)).fetch(<String>[name]);
-    expect(second.reads, 0);
-    expect(got[name], files[name]);
-  });
-
-  test('a corrupt cached file is fetched again', () async {
-    final Map<String, List<int>> files = _sample();
-    final _Store store = _Store();
-    const String name = 'assets/minecraft/textures/block/dirt.png';
-    await (await MojangAssets.open('9.9', _Mojang(_jar(files, stored: false)), store)).fetch(<String>[name]);
-    store.data['files/$name'] = Uint8List.fromList(<int>[1, 2, 3]);
-    final _Mojang again = _Mojang(_jar(files, stored: false));
-    final Map<String, Uint8List> got = await (await MojangAssets.open('9.9', again, store)).fetch(<String>[name]);
-    expect(got[name], files[name]);
-    expect(again.reads, 1);
-  });
-
-  test('changed remote bytes fail the checksum', () async {
-    final Map<String, List<int>> files = _sample();
-    final _Mojang mojang = _Mojang(_jar(files, stored: true));
-    final MojangAssets assets = await MojangAssets.open('9.9', mojang, _Store());
-    final Uint8List jar = Uint8List.fromList(mojang.jar);
-    final List<int> needle = utf8.encode('stonestone');
-    int at = -1;
-    for (int i = 0; i <= jar.length - needle.length && at < 0; i++) {
-      bool same = true;
-      for (int j = 0; j < needle.length && same; j++) {
-        same = jar[i + j] == needle[j];
-      }
-      if (same) at = i;
-    }
-    jar[at] ^= 1;
-    mojang.jar = jar;
-    await expectLater(
-      assets.fetch(<String>['assets/minecraft/textures/block/stone.png']),
+  test('an index may only point at Mojang', () {
+    expect(
+      () => MediaIndex.read(indexClient(version: '9.9', url: Uri.parse('https://example.com/client.jar'), jar: _jar(stored: true))),
       throwsFormatException,
     );
-  });
-
-  test('unknown versions and entries are rejected', () async {
-    final _Mojang mojang = _Mojang(_jar(_sample(), stored: false));
-    await expectLater(MojangAssets.open('1.0', mojang, _Store()), throwsFormatException);
-    final MojangAssets assets = await MojangAssets.open('9.9', mojang, _Store());
-    await expectLater(assets.fetch(<String>['assets/minecraft/missing.png']), throwsFormatException);
   });
 }

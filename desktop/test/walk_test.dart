@@ -6,12 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/mojang_io.dart';
-import 'package:iris_studio/samples.dart';
-import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
+import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
+import 'package:iris_studio_desktop/still.dart';
 import 'package:iris_studio_desktop/surface.dart';
+
+import 'repository_assets.dart';
 
 class _Host extends StudioHost {
   @override
@@ -29,25 +31,25 @@ void main() {
     'desktop starting preview, anchors, ranges, walking and camera recovery',
     (tester) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1660, 1000);
+      tester.view.physicalSize = const Size(2900, 1000);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       final slots = nativeSlots()
         ..register(surfaceSlot, desktopSurface)
+        ..register(stillSlot, NativeStill.new)
         ..register(terrainSlot, NativeTerrain.new);
-      final atlas = (await tester.runAsync(() => repositoryAtlas('..')))!;
-      final schemas = Schemas(
-        File('../app/lib/assets/schemas.zip').readAsBytesSync(),
-      );
-      final samples = TerrainSamples(
-        File('../app/lib/assets/samples.zip').readAsBytesSync(),
-      );
+      final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
       await tester.pumpWidget(
         ArcaneApp(
           slots: slots,
-          child: Studio(atlas, schemas, _Host(), samples: samples),
+          child: Studio(assets, _Host()),
         ),
       );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      final still = find.byWidgetPredicate((Widget w) => w is NativeStill && w.data.region);
+      expect(tester.widget<NativeStill>(still).data.name, 'standard');
+      await tester.tapAt(tester.getCenter(still));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
       final preview = find.byType(NativeTerrain);

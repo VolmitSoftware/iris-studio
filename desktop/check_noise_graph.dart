@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
@@ -15,7 +16,7 @@ Future<void> main(List<String> args) async {
   const path = 'generators/terrain.json';
   const grid = NoiseRequest(path, size: 64, x: -12, z: 21, span: 96);
   final atlas = NoiseAtlas(
-    File('../app/lib/assets/noise.zip').readAsBytesSync(),
+    repositoryBundle('..', 'iris/noise'),
   );
   try {
     final samples = NoiseGrid(await engine.noise(pack, 1337, grid), grid.size);

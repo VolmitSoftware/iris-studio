@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
-import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_files.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+
+import 'bundle.dart';
 
 // Each row selects a climate, land pool, sea, shore and underground pool.
 // Keep the source file names so that all subresources remain editable.
@@ -246,12 +248,12 @@ void fitLandmark(Uint8List bytes) {
 void main(List<String> args) {
   final root = args.firstOrNull ?? '../../../IrisDimensions';
   final inspector = PackInspector(
-    Schemas(File('lib/assets/schemas.zip').readAsBytesSync()),
+    Schemas(repositoryBundle('..', 'iris/editor')),
   );
-  final zip = Archive();
+  final bundle = <String, Uint8List>{};
   void add(String path, Uint8List bytes) {
     checkPath(path);
-    zip.add(ArchiveFile.bytes(path, bytes)..lastModTime = 0);
+    bundle[path] = bytes;
   }
 
   for (final source in ['overworld', 'underworld']) {
@@ -447,6 +449,5 @@ void main(List<String> args) {
       '$source: ${files.length} resources, ${names.length} biomes',
     );
   }
-  File('lib/assets/landscapes.zip')
-      .writeAsBytesSync(ZipEncoder().encodeBytes(zip));
+  saveBundle('landscapes', bundle);
 }

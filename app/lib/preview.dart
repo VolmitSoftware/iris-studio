@@ -6,13 +6,14 @@ import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
 import 'creation.dart';
+import 'pixels.dart';
 
 class Landscape {
   final Atlas atlas;
   Landscape(this.atlas);
   Object? _lastDraft;
-  Uint8List? _lastPreview;
-  Uint8List diagram(Creation draft) {
+  Pixels? _lastPreview;
+  Pixels diagram(Creation draft) {
     final key = (
       draft.base,
       draft.low,
@@ -42,7 +43,7 @@ class Landscape {
     return _lastPreview!;
   }
 
-  Uint8List surface(Chunk chunk, {int? cut, int angle = 0}) {
+  Pixels surface(Chunk chunk, {int? cut, int angle = 0}) {
     final levels = List.generate(256, (i) => chunk.surface(i, cut));
     // Keep a continuous cut base. Drawing only the top few blocks of each
     // column leaves holes beneath tree crowns, bridges and cliff edges.
@@ -259,7 +260,7 @@ class Model {
     return (points:points,left:left-3,top:top-3,width:right-left+6,height:bottom-top+6);
   }
 
-  Uint8List render(
+  Pixels render(
     Atlas atlas, {
     int angle = 0,
     double fraction = 1,
@@ -289,7 +290,7 @@ class Model {
     if (!tiles.values.any((tile) => tile.any((p) => p.a != 0))) {
       tiles.updateAll(
         (block, _) => im.copyResize(
-          _diagramBlock(block.split(':').last.split('[').first),
+          diagramBlock(block.split(':').last.split('[').first),
           width: edge,
           height: edge,
         ),
@@ -311,7 +312,7 @@ class Model {
         dstY: ((p.v - frame.top) * scale).round() - edge ~/ 2,
       );
     }
-    return im.encodePng(canvas);
+    return Pixels.of(canvas);
   }
 
   static im.Image blockSprite(
@@ -346,7 +347,7 @@ class Model {
       density,
     );
 
-    if (fallback && !sprite.any((p) => p.a > 0)) return _diagramBlock(id);
+    if (fallback && !sprite.any((p) => p.a > 0)) return diagramBlock(id);
     return sprite;
   }
 
@@ -372,7 +373,7 @@ class Model {
     );
   }
 
-  static im.Image _diagramBlock(String id) {
+  static im.Image diagramBlock(String id) {
     const edge = 32;
     final tile = im.Image(width: edge, height: edge, numChannels: 4);
     if (isAir(id) ||

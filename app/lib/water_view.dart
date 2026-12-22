@@ -74,14 +74,16 @@ class _DraftFieldState extends State<_DraftField> {
 
   Timer? timer;
   int version = 0;
-  String status = '', point = '';
+  String status = '';
+  final _Readout readout = _Readout();
   WorldMap? map;
   MapStats? measurement;
   String? error;
   bool pending = false;
   bool? showMaterials;
   StartChunk? selected;
-  Uint8List? markers;
+  Raster? markers;
+  SketchJob<WorldMap>? job;
   String get title => switch (widget.request.layer) {
     'HEIGHT' => 'Height map',
     'REGION' => 'Region map',
@@ -123,7 +125,7 @@ class _DraftFieldState extends State<_DraftField> {
         old.request.structure != widget.request.structure) {
       map = null;
       measurement = null;
-      point = '';
+      readout.text = '';
     }
     if (old.pack != widget.pack ||
         old.seed != widget.seed ||
@@ -137,6 +139,7 @@ class _DraftFieldState extends State<_DraftField> {
   @override
   void dispose() {
     timer?.cancel();
+    job?.cancel();
     version++;
     unbindWorker();
     super.dispose();
@@ -149,6 +152,7 @@ class _DraftFieldState extends State<_DraftField> {
         r = widget.request,
         link = widget.link;
     timer?.cancel();
+    job?.cancel();
     // RiverJobs coalesces pans while retaining completed portions of the plan.
     if (pending && r.layer != 'RIVER') worker?.cancel();
     pending = true;
@@ -168,18 +172,10 @@ class _DraftFieldState extends State<_DraftField> {
     Future<WorldMap> sample() async {
       if (worker != null) return worker!.map(source, seed, r, report: progress);
       if (link != null) return link.map(source, seed, r);
-      if (usesTerrainGrid(source, r)) {
-        return estimateTerrainMap(
-          source,
-          seed,
-          r,
-          active,
-          noise: widget.app.noiseAtlas,
-          pools: shared?.region?.poolsFor(source, seed),
-        );
-      }
-      return widget.app.host.localMap(source, seed, r) ??
-          sketch(source, r, seed);
+      final CaveWater? pools = shared?.region?.poolsFor(source, seed);
+      final SketchJob<WorldMap> next = job =
+          widget.app.sketches.map(source, seed, r, pools: pools);
+      return KeptSketches.of(widget.app.sketches).keepMap(seed, next, pools: pools);
     }
 
     void display(WorldMap frame) {
@@ -189,7 +185,7 @@ class _DraftFieldState extends State<_DraftField> {
             : null;
         measurement = box == null ? null : frame.measure(box);
         widget.editor?.measuredRegion = null;
-        point = '';
+        readout.text = '';
       } else if (measurement != null) {
         measurement = frame.measure(measurement!.box);
       }
@@ -200,6 +196,15 @@ class _DraftFieldState extends State<_DraftField> {
       map = frame;
     }
 
+    if (worker == null && link == null) {
+      final WorldMap? kept = KeptSketches.of(widget.app.sketches)
+          .map(source, seed, r, pools: shared?.region?.poolsFor(source, seed));
+      if (kept != null) {
+        display(kept);
+        pending = false;
+        return;
+      }
+    }
     timer = Timer(Duration(milliseconds: id == 1 ? 0 : 230), () async {
       try {
         final frame = await followWater(
@@ -248,7 +253,7 @@ class _DraftFieldState extends State<_DraftField> {
       final name = frame.describe(i, j);
       final y = frame.heights?[j * r.size + i];
       final next = '$name  X $x  Z $z${y == null ? "" : "  Y $y"}';
-      if (point != next) setState(() => point = next);
+      if (!readout.show(next)) setState(() {});
     }
 
     return stack([
@@ -307,12 +312,12 @@ class _DraftFieldState extends State<_DraftField> {
         ),
         if (ui == null)
           hint('${(r.size * r.scale).round()} blocks  ·  Seed ${widget.seed}'),
-        if (point.isNotEmpty) hint(point),
+        if (readout.text.isNotEmpty) _ReadoutLabel(readout, hint),
         if (ui != null && !pending && error == null && frame.complete) ...[
           tool(
             'Save water image',
             () => app.run(() async {
-              await app.host.save('${widget.pack.key}-water.png', pixels);
+              await app.host.save('${widget.pack.key}-water.png', pixels.png());
             }),
             icon: ArcaneIcon.download,
           ),

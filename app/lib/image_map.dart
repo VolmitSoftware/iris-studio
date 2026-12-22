@@ -4,7 +4,9 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
+import 'iris_values.dart';
 import 'pack.dart';
+import 'water_config.dart' show flagOr;
 
 String rgbKey(int rgb) =>
     '#${(rgb & 0xffffff).toRadixString(16).toUpperCase().padLeft(6, "0")}';
@@ -23,7 +25,8 @@ class PngSource {
   List<String> get types => switch (channels) {
     1 => ['GRAYSCALE_HEIGHT', 'BINARY_MASK', 'GRAYSCALE_MASK'],
     3 => ['RGB_HEIGHT', 'COLOR_MAP'],
-    _ => ['RGB_HEIGHT', 'COLOR_MAP', 'ALPHA_MASK'],
+    4 => ['RGB_HEIGHT', 'COLOR_MAP', 'ALPHA_MASK'],
+    _ => throw StateError('Unknown PNG layout'),
   };
   PngSource._(this.bytes, this.pixels, this.depth, this.channels);
   factory PngSource(Uint8List bytes) {
@@ -38,9 +41,11 @@ class PngSource {
       throw const FormatException('Choose a PNG image.');
     }
     final w = header.getUint32(16), h = header.getUint32(20), depth = bytes[24];
-    if (w < 1 || h < 1 || w > 16384 || h > 16384 || w * h > 16777216) {
+    if (math.min(w, h) < IrisImageMapCompiler.MINIMUM_DIMENSION ||
+        math.max(w, h) > IrisImageMapCompiler.MAXIMUM_DIMENSION ||
+        w * h > IrisImageMapCompiler.MAXIMUM_PIXELS) {
       throw const FormatException(
-        'Iris accepts up to 16,384 pixels per side and 16,777,216 total pixels.',
+        'Iris accepts up to ${IrisImageMapCompiler.MAXIMUM_DIMENSION} pixels per side and ${IrisImageMapCompiler.MAXIMUM_PIXELS} total pixels.',
       );
     }
     final channels = switch (bytes[25]) {
@@ -94,30 +99,57 @@ class PngSource {
 
 double _value(dynamic raw, double fallback) =>
     raw is num && raw.isFinite ? raw.toDouble() : fallback;
-double _axis(dynamic pair, String key) =>
-    pair is Map ? _value(pair[key], 0) : 0;
+PlanePoint _origin(dynamic pair, Json missing) {
+  final Map<dynamic, dynamic> origin = pair is Map ? pair : missing;
+  return (
+    x: _value(origin['x'], IrisImageMapOrigin.x),
+    z: _value(origin['z'], IrisImageMapOrigin.z),
+  );
+}
+
 typedef PlanePoint = ({double x, double z});
 
 class ImagePlacement {
   final double scale, x, z, sx, sz;
   final bool flipX, flipZ;
   final String rotation;
-  ImagePlacement(Json map)
-    : scale = math.max(1e-6, _value(map['blocksPerPixel'], 1)),
-      x = _axis(map['origin'], 'x'),
-      z = _axis(map['origin'], 'z'),
-      sx = _axis(map['sourceOrigin'], 'x'),
-      sz = _axis(map['sourceOrigin'], 'z'),
-      flipX = map['mirrorX'] == true,
-      flipZ = map['mirrorZ'] == true,
-      rotation = '${map["rotation"] ?? "DEG_0"}';
+  factory ImagePlacement(Json map) {
+    final PlanePoint world = _origin(map['origin'], IrisImageMap.origin);
+    final PlanePoint source = _origin(
+      map['sourceOrigin'],
+      IrisImageMap.sourceOrigin,
+    );
+    return ImagePlacement._(
+      scale: math.max(
+        IrisImageMap.MINIMUM_SCALE,
+        _value(map['blocksPerPixel'], IrisImageMap.blocksPerPixel),
+      ),
+      x: world.x,
+      z: world.z,
+      sx: source.x,
+      sz: source.z,
+      flipX: flagOr(map['mirrorX'], IrisImageMap.mirrorX),
+      flipZ: flagOr(map['mirrorZ'], IrisImageMap.mirrorZ),
+      rotation: '${map["rotation"] ?? IrisImageMap.rotation}',
+    );
+  }
+  ImagePlacement._({
+    required this.scale,
+    required this.x,
+    required this.z,
+    required this.sx,
+    required this.sz,
+    required this.flipX,
+    required this.flipZ,
+    required this.rotation,
+  });
   PlanePoint world(double px, double py) {
     final a = (px - sx) * (flipX ? -1 : 1), b = (py - sz) * (flipZ ? -1 : 1);
     final (u, v) = switch (rotation) {
       'DEG_90' => (-b, a),
       'DEG_180' => (-a, -b),
       'DEG_270' => (b, -a),
-      _ => (a, b),
+      'DEG_0' || _ => (a, b),
     };
     return (x: x + scale * u, z: z + scale * v);
   }
@@ -131,7 +163,7 @@ class ImagePlacement {
       'DEG_90' => (0.0, xx, -zz, 0.0),
       'DEG_180' => (-xx, 0.0, 0.0, -zz),
       'DEG_270' => (0.0, -xx, zz, 0.0),
-      _ => (xx, 0.0, 0.0, zz),
+      'DEG_0' || _ => (xx, 0.0, 0.0, zz),
     };
     return (a, b, sx - a * x - b * z, c, d, sz - c * x - d * z);
   }
@@ -153,14 +185,33 @@ class ImageField {
   final String type;
   final ImagePlacement placement;
   final diagnostics = <String>[];
-  late final double min = _value(doc['minimumHeight'], -64);
-  late final double max = _value(doc['maximumHeight'], 320);
-  late final double shift = _value(doc['verticalOffset'], 0);
-  late final double fallback = _value(doc['fallbackValue'], 0);
-  late final double tolerance = _value(doc['colorTolerance'], 0);
-  late final String bounds = '${doc['outOfBounds'] ?? 'FALLBACK'}';
-  late final String sampling = '${doc['sampling'] ?? 'NEAREST'}';
-  late final String alpha = '${doc['alpha'] ?? 'IGNORE'}';
+  late final double min = _value(
+    doc['minimumHeight'],
+    IrisImageMap.minimumHeight,
+  );
+  late final double max = _value(
+    doc['maximumHeight'],
+    IrisImageMap.maximumHeight,
+  );
+  late final double shift = _value(
+    doc['verticalOffset'],
+    IrisImageMap.verticalOffset,
+  );
+  late final double fallback = _value(
+    doc['fallbackValue'],
+    IrisImageMap.fallbackValue,
+  );
+  late final double tolerance = _value(
+    doc['colorTolerance'],
+    IrisImageMap.colorTolerance,
+  );
+  late final String bounds =
+      '${doc['outOfBounds'] ?? IrisImageMap.outOfBounds}';
+  late final String sampling = '${doc['sampling'] ?? IrisImageMap.sampling}';
+  late final String alpha = '${doc['alpha'] ?? IrisImageMap.alpha}';
+  late final String unknownColor =
+      '${doc['unknownColor'] ?? IrisImageMap.unknownColor}';
+  late final bool _clamp = flagOr(doc['clamp'], IrisImageMap.clamp);
   late final Map<int, String> legend = {
     if (doc['colors'] is Json)
       for (final e in (doc['colors'] as Json).entries)
@@ -174,7 +225,7 @@ class ImageField {
   bool get heights => type.endsWith('_HEIGHT');
   late final Float32List _values;
   ImageField(this.source, this.doc)
-    : type = '${doc['type'] ?? 'GRAYSCALE_HEIGHT'}',
+    : type = '${doc['type'] ?? IrisImageMap.type}',
       placement = ImagePlacement(doc) {
     if (!source.types.contains(type)) {
       throw FormatException(
@@ -195,10 +246,12 @@ class ImageField {
         diagnostics.add('Assign a target to at least one color.');
       }
       if ((bounds == 'FALLBACK' ||
-              doc['unknownColor'] == 'FALLBACK' ||
+              unknownColor == 'FALLBACK' ||
               alpha == 'MASK' ||
               alpha == 'TRANSPARENT_IS_FALLBACK') &&
-          '${doc['fallbackTarget'] ?? ''}'.trim().isEmpty) {
+          '${doc['fallbackTarget'] ?? IrisImageMap.fallbackTarget}'
+              .trim()
+              .isEmpty) {
         diagnostics.add('Select a fallback target.');
       }
       _checkLegend();
@@ -260,7 +313,7 @@ class ImageField {
         }
       }
     }
-    if (unknown > 0 && (doc['unknownColor'] ?? 'ERROR') == 'ERROR') {
+    if (unknown > 0 && unknownColor == 'ERROR') {
       diagnostics.add('$unknown pixels have no target.');
     }
     if (conflicts > 0) {
@@ -276,10 +329,10 @@ class ImageField {
   Float32List _decode() {
     final w = source.width, h = source.height;
     final values = Float32List(w * h);
-    final invert = doc['inverted'] == true,
-        exp = _value(doc['curveExponent'], 1);
-    final threshold = _value(doc['threshold'], .5),
-        falloff = _value(doc['falloff'], 0);
+    final invert = flagOr(doc['inverted'], IrisImageMap.inverted),
+        exp = _value(doc['curveExponent'], IrisImageMap.curveExponent);
+    final threshold = _value(doc['threshold'], IrisImageMap.threshold),
+        falloff = _value(doc['falloff'], IrisImageMap.falloff);
     for (int j = 0; j < h; j++) {
       for (int i = 0; i < w; i++) {
         final a = source.opacity(i, j);
@@ -291,6 +344,10 @@ class ImageField {
         double v = switch (type) {
           'RGB_HEIGHT' => source.rgb(i, j) / 16777215.0,
           'ALPHA_MASK' => a,
+          'GRAYSCALE_HEIGHT' ||
+          'GRAYSCALE_MASK' ||
+          'BINARY_MASK' ||
+          'COLOR_MAP' ||
           _ => source.pixels.getPixel(i, j).rNormalized.toDouble(),
         };
         if (invert) v = 1 - v;
@@ -300,7 +357,10 @@ class ImageField {
         values[j * w + i] = v.clamp(0, 1);
       }
     }
-    final radius = _value(doc['smoothingRadius'], 0).round().clamp(0, 32);
+    final radius = _value(
+      doc['smoothingRadius'],
+      IrisImageMap.smoothingRadius.toDouble(),
+    ).round().clamp(0, IrisImageMapCompiler.MAXIMUM_SMOOTHING_RADIUS);
     if (radius > 0) {
       final buffer = Float32List(math.max(w, h));
       void smooth(int start, int n, int step) {
@@ -341,7 +401,7 @@ class ImageField {
         return k < n ? k : 2 * n - 1 - k;
       case 'ERROR':
         throw const FormatException('Sample falls outside the source.');
-      default:
+      case 'FALLBACK' || _:
         return -1;
     }
   }
@@ -353,7 +413,7 @@ class ImageField {
 
   double height(double wx, double wz) {
     final value = min + (max - min) * sample(wx, wz) + shift;
-    return doc['clamp'] == false || min > max ? value : value.clamp(min, max);
+    return !_clamp || min > max ? value : value.clamp(min, max);
   }
 
   String? target(double wx, double wz) {
@@ -368,7 +428,7 @@ class ImageField {
       return fallback;
     }
     return match(source.rgb(i, j)) ??
-        (doc['unknownColor'] == 'FALLBACK' ? fallback : null);
+        (unknownColor == 'FALLBACK' ? fallback : null);
   }
 
   double sample(double wx, double wz) {
@@ -401,10 +461,16 @@ class ImageField {
   }
 }
 
+/// The bindings a color map can have. A dimension takes one of each.
+const List<String> colorApplications = ['SURFACE_BLOCK', 'REGION', 'BIOME'];
+
+/// The bindings a dimension can have any number of.
+const List<String> repeatedApplications = ['MASK', 'CUSTOM'];
+
 List<String> imageApplications(String type) => [
   if (type.endsWith('_HEIGHT')) 'TERRAIN_HEIGHT',
   if (type.endsWith('_MASK')) 'MASK',
-  if (type == 'COLOR_MAP') ...['SURFACE_BLOCK', 'REGION', 'BIOME'],
+  if (type == 'COLOR_MAP') ...colorApplications,
   'CUSTOM',
 ];
 
@@ -419,7 +485,7 @@ class MapBindings {
     if (name.trim().isEmpty || binding(name) != null) {
       throw const FormatException('Choose a unique binding key.');
     }
-    if (!['MASK', 'CUSTOM'].contains(application) &&
+    if (!repeatedApplications.contains(application) &&
         items.any((e) => e['application'] == application)) {
       throw FormatException(
         'This dimension already has a $application binding.',
@@ -490,19 +556,19 @@ class MapBindings {
     final result = <String>[];
     final names = <String>{}, roles = <String>{};
     for (final item in items) {
-      final name = '${item['key'] ?? ''}',
-          app = '${item['application'] ?? 'CUSTOM'}';
+      final name = '${item['key'] ?? IrisImageMapBinding.key}',
+          app = '${item['application'] ?? IrisImageMapBinding.application}';
       if (name.isEmpty || !names.add(name)) {
         result.add('Each image-map binding needs a unique key. Check “$name”.');
       }
-      if (!['MASK', 'CUSTOM'].contains(app) && !roles.add(app)) {
+      if (!repeatedApplications.contains(app) && !roles.add(app)) {
         result.add('Only one $app binding is allowed.');
       }
       final path = 'image-maps/${item['map']}.json';
       if (pack.files.containsKey(path)) {
         try {
           final data = pack.read(path);
-          if (!imageApplications('${data['type'] ?? 'GRAYSCALE_HEIGHT'}')
+          if (!imageApplications('${data['type'] ?? IrisImageMap.type}')
               .contains(app)) {
             result.add('$path is incompatible with $app.');
           }
@@ -553,16 +619,16 @@ class MaskLayers {
     double value = 1;
     for (final (map, ref) in layers) {
       double v = map.sample(x, z);
-      if (ref['inverted'] == true) v = 1 - v;
-      final limit = _value(ref['threshold'], 0),
-          span = _value(ref['falloff'], 0);
+      if (flagOr(ref['inverted'], IrisImageMapMask.inverted)) v = 1 - v;
+      final limit = _value(ref['threshold'], IrisImageMapMask.threshold),
+          span = _value(ref['falloff'], IrisImageMapMask.falloff);
       if (limit != 0 || span != 0) v = _threshold(v, limit, span);
-      value = switch (ref['operation']) {
+      value = switch (ref['operation'] ?? IrisImageMapMask.operation) {
         'MINIMUM' => math.min(value, v),
         'MAXIMUM' => math.max(value, v),
         'ADD' => value + v,
         'SUBTRACT' => value - v,
-        _ => value * v,
+        'MULTIPLY' || _ => value * v,
       };
       value = value.clamp(0, 1);
     }

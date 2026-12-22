@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'atlas.dart';
+import 'iris_values.dart';
 import 'materials.dart';
 import 'pack.dart';
 import 'water_config.dart';
@@ -58,26 +59,37 @@ Map<int, CaveRun> fillCavePools(
   final hydro = objectOrEmpty(dimension['hydrology']);
   final pools = objectOrEmpty(objectOrEmpty(hydro['underground'])['cavePools']);
   final density =
-      numberOr(hydro['density'], 1) * numberOr(pools['density'], .15);
+      numberOr(hydro['density'], IrisHydrology.density) *
+      numberOr(pools['density'], IrisCavePools.density);
   if (gaps.isEmpty ||
-      hydro['enabled'] != true ||
+      !flagOr(hydro['enabled'], IrisHydrology.enabled) ||
       density <= 0 ||
-      pools['enabled'] == false ||
+      !flagOr(pools['enabled'], IrisCavePools.enabled) ||
       !mantleWaterEnabled(dimension)) {
     return placed;
   }
-  final maxArea = numberOr(pools['maxArea'], 400);
-  final minArea = numberOr(pools['minArea'], 6);
-  final depth = numberOr(pools['maxDepth'], 4).round().clamp(1, 16);
-  final radius = numberOr(pools['radius'], 15).clamp(1, 15);
-  final freeboard = pools['freeboard'];
-  final low = freeboard is List && freeboard.length == 2
-      ? numberOr(freeboard.first, 0).round().clamp(0, 15)
-      : 0;
-  final high = freeboard is List && freeboard.length == 2
-      ? numberOr(freeboard.last, 1).round().clamp(low, 15)
-      : 1;
-  final cutoff = numberOr(pools['deepFluidMaxY'], -128) - worldFloor;
+  final maxArea = numberOr(pools['maxArea'], IrisCavePools.maxArea);
+  final minArea = numberOr(pools['minArea'], IrisCavePools.minArea);
+  final depth = numberOr(pools['maxDepth'], IrisCavePools.maxDepth)
+      .round()
+      .clamp(IrisCavePools.maxDepthRange.min, IrisCavePools.maxDepthRange.max)
+      .toInt();
+  final radius = numberOr(
+    pools['radius'],
+    IrisCavePools.radius,
+  ).clamp(IrisCavePools.radiusRange.min, IrisCavePools.radiusRange.max);
+  const List<num> usual = IrisCavePools.freeboard;
+  final List<dynamic> freeboard = switch (pools['freeboard']) {
+    final List<dynamic> pair when pair.length == 2 => pair,
+    _ => usual,
+  };
+  // Iris wants the freeboard below the depth.
+  final int driest = depth - 1;
+  final int low = numberOr(freeboard.first, usual.first).round().clamp(0, driest);
+  final int high = numberOr(freeboard.last, usual.last).round().clamp(low, driest);
+  final cutoff =
+      numberOr(pools['deepFluidMaxY'], IrisCavePools.deepFluidMaxY) -
+      worldFloor;
   final blocks = <String, int>{};
   for (final profile in waterRows(hydro, 'fluids')) {
     final palette = resolveMaterial(pack, profile['palette'])?['palette'];
@@ -87,7 +99,7 @@ Map<int, CaveRun> fillCavePools(
     final key = resolveBlock(pack, blockWithState(row)).key.split('[').first;
     if (profile['name'] != null && profile['name'] is! String) continue;
     if (key == 'minecraft:water' || key == 'minecraft:lava') {
-      blocks[profile['name'] ?? 'water'] = register(key);
+      blocks[profile['name'] ?? IrisFluidProfile.name] = register(key);
     }
   }
   if (blocks.isEmpty) return placed;
@@ -107,7 +119,9 @@ Map<int, CaveRun> fillCavePools(
           override == null && pools['deepFluid'] != null && base <= cutoff;
       final fluid =
           blocks[override ??
-              (deep ? pools['deepFluid'] : pools['fluid'] ?? 'water')];
+              (deep
+                  ? pools['deepFluid']
+                  : pools['fluid'] ?? IrisCavePools.fluid)];
       if (fluid == null) continue;
       final layers = <Map<int, CaveRun>>[];
       for (var level = base; level < base + depth; level++) {

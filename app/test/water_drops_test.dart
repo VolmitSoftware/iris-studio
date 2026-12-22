@@ -1,7 +1,7 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/terrain_grid.dart';
@@ -12,13 +12,25 @@ import 'package:test/test.dart';
 void main() {
   test('an upstream threshold separates falls from cascades and riffles', () {
     final water = WaterSketch({});
-    final upper = water.column({}, {'waterfallMinDrop': 4}, 2, 2, 1);
-    final lower = water.column({}, {'waterfallMinDrop': 8}, 5, 3, 2);
-    final lake = water.column({}, {}, 4, 6, 1);
+    final upper = water.column(
+      {},
+      {'waterfallMinDrop': 4},
+      HydrologyFeatures.river,
+      2,
+      1,
+    );
+    final lower = water.column(
+      {},
+      {'waterfallMinDrop': 8},
+      HydrologyFeatures.majorRiver,
+      3,
+      2,
+    );
+    final lake = water.column({}, {}, HydrologyFeatures.lake, 6, 1);
     expect(dropFeature(upper, lower, 1), lower.feature);
-    expect(dropFeature(upper, lower, 2), 6);
-    expect(dropFeature(upper, lower, 4), 7);
-    expect(dropFeature(lower, upper, 4), 6);
+    expect(dropFeature(upper, lower, 2), HydrologyFeatures.cascade);
+    expect(dropFeature(upper, lower, 4), HydrologyFeatures.waterfall);
+    expect(dropFeature(lower, upper, 4), HydrologyFeatures.cascade);
     expect(dropFeature(upper, lake, 6), lake.feature);
   });
 
@@ -69,7 +81,7 @@ void main() {
         shading: false,
         borders: false,
       );
-      final noise = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+      final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
       final map = await estimateTerrainMap(
         pack,
         1337,

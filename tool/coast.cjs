@@ -9,7 +9,7 @@ async function check() {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(15000);
-  const click = name => page.getByRole('button',{name,exact:true}).first().click();
+  const click = name => page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).first().click();
   const toggle = name => page.getByText(name,{exact:true}).first().click();
   const fill = (name,value) => page.getByLabel(name,{exact:true}).first().fill(String(value));
   const wait = pattern => page.getByText(pattern).first().waitFor();
@@ -52,7 +52,11 @@ async function check() {
     await click('3D');
     await frame('Water region');
     await wait(/Region 0, 0.*512 × 512 blocks/);
-    const pixels = name => page.locator('[aria-label="'+name+'"] canvas').first().evaluate(c=>c.toDataURL());
+    // A view opens on a small frame, so read the full one.
+    const pixels = async name => (await page.waitForFunction(label => {
+      const c = document.querySelector('[aria-label="'+label+'"] canvas');
+      return c?.width === 1024 && c.toDataURL();
+    },name)).jsonValue();
     const water = await pixels('Water region');
     await shot('world');
     await click('Review');

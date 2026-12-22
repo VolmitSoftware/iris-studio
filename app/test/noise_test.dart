@@ -1,16 +1,18 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:image/image.dart' as im;
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/expression.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final atlas = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+  final atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
   final pack =
       (Creation(Foundation.overworld)
             ..key = 'field'
@@ -24,7 +26,7 @@ void main() {
     for (final colours in NoiseColours.values) {
       for (final invalid in [false, true]) {
         data[0] = invalid ? double.nan : -1;
-        final png = NoiseGrid(data, 128).image(colours: colours);
+        final Uint8List png = NoiseGrid(data, 128).image(colours: colours).png();
         final image = im.decodePng(png)!;
         for (int i = 0; i < 512; i++) {
           final p = image.getPixel(i % 128, i ~/ 128);
@@ -182,7 +184,8 @@ void main() {
     },
   );
   test('the atlas contains every style and all templates are renderable', () {
-    expect(atlas.names.toSet(), hasLength(186));
+    final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
+    expect(atlas.names, unorderedEquals(schemas.values.noiseStyles.map((NoiseStyle style) => style.id)));
     for (final name in atlas.names) {
       expect(atlas.source(name, 0)(1, -35), inInclusiveRange(0, 1));
     }
@@ -196,8 +199,8 @@ void main() {
       ).sample(const NoiseRequest(path, size: 48));
       expect(result.min, lessThan(result.max), reason: template);
       expect(result.invalid, 0);
-      expect(im.decodePng(result.image())!.width, 48);
-      expect(im.decodePng(result.image(relief: true, turn: 3))!.width, 704);
+      expect(result.image().width, 48);
+      expect(result.image(relief: true, turn: 3).width, 704);
     }
   });
   test(

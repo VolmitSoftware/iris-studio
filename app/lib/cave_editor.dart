@@ -1,24 +1,30 @@
 part of 'studio.dart';
 
 class _CaveState {
-  String tab = 'Shape', channel = 'Geometry', info = '', file = '';
+  String tab = 'Shape', channel = 'Geometry', file = '';
+  final _Readout readout = _Readout();
   int x = 0, y = 0, z = 0, offset = 0, slice = 63;
   CavePlane axis = CavePlane.cutaway;
   bool region = true;
   RegionVolume? openings;
   Pixels? frame;
-  Object? revision, render;
+  Object? revision, render, sampled;
+  Object? _spot;
+  PreviewInputs? _inputs;
+  String problem = '';
+  final LatestSketch<CaveVolume> _shape = LatestSketch<CaveVolume>();
   CaveVolume? design, combined;
   bool together = false;
-  Uint8List? image;
-  CaveVolume get volume => together && combined != null ? combined! : design!;
-  void prepare(Pack pack, String path, Json doc, int seed) {
+  Pixels? image;
+  CaveVolume? get volume => together && combined != null ? combined : design;
+  void prepare(_Studio app, Pack pack, String path, Json doc, int seed) {
     if (file != path) {
       file = path;
+      design = null;
       y = 0;
       final depth = doc['depth'];
       if (depth is Json) {
-        y = ((caveNumber(depth['min'], -40) + caveNumber(depth['max'], 40)) / 2)
+        y = ((caveNumber(depth['min'], CaveDepth.min) + caveNumber(depth['max'], CaveDepth.max)) / 2)
             .round();
       }
       if (doc['noise'] is Json) y = 0;
@@ -28,21 +34,37 @@ class _CaveState {
     final key = (pack, path, x, y, z, seed, offset);
     if (revision != key) {
       revision = key;
-      design = caveSketch(
-        doc,
-        pack.read(pack.dimension),
-        CavePosition(path, x: x, y: y, z: z, offset: offset),
-        seed,
-        pack: pack,
-      );
+      final Object spot = (path, x, y, z, seed, offset);
+      // A volume from Iris goes with every edit, a sketch only with its inputs.
+      final bool current = spot == _spot && design?.exact == false && (_inputs?.matches(pack) ?? false);
+      if (!current || _shape.busy) {
+        final CavePosition at = CavePosition(path, x: x, y: y, z: z, offset: offset);
+        _shape.ask(() => app.sketches.cave(pack, seed, at, doc), (CaveVolume cube) {
+          if (!app.mounted || file != path || sampled == revision) return;
+          app.setState(() {
+            design = cube;
+            problem = '';
+            _spot = spot;
+            _inputs = _shape.inputs;
+          });
+        }, (Object error) {
+          if (!app.mounted || revision != key) return;
+          app.setState(() {
+            design = null;
+            problem = error is FormatException ? error.message : '$error';
+          });
+        });
+      }
       combined = null;
       together = false;
-      info = '';
+      readout.text = '';
       if (channel == 'Difference' ||
           (channel == 'Density' && design?.density == null)) {
         channel = 'Geometry';
       }
     }
+    final volume = this.volume;
+    if (volume == null) return;
     if (channel == 'Density' && volume.density == null) channel = 'Geometry';
     final visual = (
       volume,
@@ -58,16 +80,24 @@ class _CaveState {
         image = volume.render(axis, slice, channel: channel, other: combined);
       }
       render = visual;
-      info = '';
+      readout.text = '';
     }
   }
 }
 
+/// The noise of a cave without one, which CaveNoise.smooth picks in Iris.
+const Json _smoothNoise = <String, dynamic>{'style': 'SIMPLEX'};
+
 extension _CaveEditor on _Studio {
-  void createCave() => pickValue('Cave templates', '', [
-    for (final e in caveTemplates.entries)
-      _Option(e.key, e.value.keys.map(words).join(' · ')),
-  ], (s) => newResource(type: 'caves', initial: caveTemplates[s]));
+  void createCave() => pickChoice(
+    'Cave templates',
+    '',
+    Choices.of([
+      for (final e in caveTemplates.entries)
+        Choice(e.key, e.value.keys.map(words).join(' · ')),
+    ]),
+    (s) => newResource(type: 'caves', initial: caveTemplates[s]),
+  );
 
   void sampleCave({bool combined = false}) {
     final ui = caveUI, source = pack, key = ui.revision;
@@ -90,6 +120,7 @@ extension _CaveEditor on _Studio {
           ui.combined = cube;
         } else {
           ui.design = cube;
+          ui.sampled = key;
         }
         ui.channel = 'Geometry';
         ui.together = combined;
@@ -102,12 +133,12 @@ extension _CaveEditor on _Studio {
     selectAsset(
       'Place ${loadKey(cave)}',
       [
-        for (final type in ['dimensions', 'regions', 'biomes'])
+        for (final type in caveHosts)
           ...?index.byType[type],
       ],
       '',
       (file) {
-        var mode = pack.read(file)['caveMode'] ?? 'ADD';
+        var mode = pack.read(file)['caveMode'] ?? IrisDimension.caveMode;
         panel(
           'Cave assignment',
           (w, h) => scroll(
@@ -117,7 +148,7 @@ extension _CaveEditor on _Studio {
                 'Choose how this host combines its shapes with inherited caves.',
               ),
               bar([
-                for (final value in ['ADD', 'REPLACE', 'DISABLE'])
+                for (final value in IrisEnums.Mode)
                   tool(
                     value,
                     () => setState(() => mode = value),
@@ -148,29 +179,29 @@ extension _CaveEditor on _Studio {
   Widget caveValue(
     _Fields owner,
     String key,
-    num fallback,
-    num min,
-    num max, {
+    Object fallback, {
+    ({num min, num max})? limits,
     String? title,
   }) {
     final raw = owner.get(key, fallback);
     final name = owner.name(key);
     if (raw is Json) {
-      final group = owner.child(key, prefix: name);
+      final group = owner.whole(key, raw, prefix: name);
       return stack([
         bar([
           label(title ?? words(key), bold: true),
           tool(
             'Fix $name',
-            () => owner.set(key, caveNumber(raw, fallback.toDouble())),
+            () => owner.set(key, plain(caveNumber(raw, fallback))),
           ),
-          tool('Edit $name', () => group.open(), icon: ArcaneIcon.pencil),
+          if (owner.get(key) != null)
+            tool('Edit $name', () => group.open(), icon: ArcaneIcon.pencil),
         ]),
-        group.number('min', fallback, min: min, max: max),
-        group.number('max', fallback, min: min, max: max),
-        if (caveNumber(raw['min'], 0) > caveNumber(raw['max'], 0))
+        group.number('min', raw['min'] ?? CaveValue.min, min: limits?.min, max: limits?.max),
+        group.number('max', raw['max'] ?? CaveValue.max, min: limits?.min, max: limits?.max),
+        if (caveNumber(raw['min'], CaveValue.min) > caveNumber(raw['max'], CaveValue.max))
           hint('Minimum exceeds maximum.'),
-        group.style('style', title: 'Range'),
+        group.style('style', _smoothNoise, title: 'Range'),
       ], gap: 5);
     }
     return Row(
@@ -179,10 +210,10 @@ extension _CaveEditor on _Studio {
         Expanded(
           child: owner.number(
             key,
-            fallback,
+            raw,
             title: title,
-            min: min,
-            max: max,
+            min: limits?.min,
+            max: limits?.max,
             width: 98,
           ),
         ),
@@ -210,6 +241,8 @@ extension _CaveEditor on _Studio {
         pillars = room.child('pillars', prefix: 'Pillars'),
         tunnel = root.child('tunnel', prefix: 'Tunnel');
     final spacing = tunnel.child('spacing', prefix: 'Spacing');
+    final Json dimension = pack.read(pack.dimension);
+    final WorldHeight world = WorldHeight.read(dimension, pack);
     Widget section(_Fields f, String key, Json value) {
       final enabled = f.get(key) != null;
       final label = words(key);
@@ -230,13 +263,23 @@ extension _CaveEditor on _Studio {
       );
     }
 
+    List<Widget> heights(_Fields f, Json fallback, {String? bottom, String? top}) {
+      final Json range = f.get('verticalRange') == null
+          ? fallback
+          : const <String, dynamic>{'min': IrisRange.min, 'max': IrisRange.max};
+      final _Fields row = f.whole('verticalRange', fallback);
+      return [
+        row.number('min', range['min'], title: bottom),
+        row.number('max', range['max'], title: top),
+      ];
+    }
+
     Widget module(_Fields f) => stack([
-      f.style('style', fallback: 'CELLULAR_IRIS_DOUBLE'),
-      f.number('weight', 1, min: 0),
-      f.number('threshold', 0, min: -1, max: 1),
-      f.toggle('invert'),
-      f.child('verticalRange').number('min', 0, title: 'Bottom offset'),
-      f.child('verticalRange').number('max', 384, title: 'Top offset'),
+      f.style('style', IrisCaveFieldModule.style),
+      f.number('weight', IrisCaveFieldModule.weight),
+      f.number('threshold', IrisCaveFieldModule.threshold),
+      f.toggle('invert', IrisCaveFieldModule.invert),
+      ...heights(f, IrisCaveFieldModule.verticalRange, bottom: 'Bottom offset', top: 'Top offset'),
     ], gap: 6);
     final modules = cave.get('modules');
     return stack([
@@ -301,43 +344,36 @@ extension _CaveEditor on _Studio {
       ] else if (profile && cave.object is String)
         rowItem('Open profile', () => openResource('${cave.object}.json'))
       else if (ui.tab == 'Profile') ...[
-        if (fileType != 'caves' || cave.get('enabled') != true)
-          cave.toggle('enabled')
+        if (fileType != 'caves' || cave.get('enabled', IrisCaveProfile.enabled) != true)
+          cave.toggle('enabled', IrisCaveProfile.enabled)
         else
           hint(
             'Named noise profiles stay enabled. Remove the assignment to disable this one.',
           ),
 
         group('Height above floor'),
-        cave.child('verticalRange').number('min', 0),
-        cave.child('verticalRange').number('max', 384),
-        cave.number('surfaceClearance', 4, min: 0, max: 64, decimal: false),
-        cave.toggle('allowSurfaceBreak', true),
+        ...heights(cave, IrisCaveProfile.verticalRange),
+        cave.number('surfaceClearance', IrisCaveProfile.surfaceClearance),
+        cave.toggle('allowSurfaceBreak', IrisCaveProfile.allowSurfaceBreak),
         group('Density'),
-        cave.style(
-          'baseDensityStyle',
-          title: 'Base',
-          fallback: 'CELLULAR_IRIS_DOUBLE',
-        ),
-        cave.number('baseWeight', 1, min: 0),
-        cave.style('detailDensityStyle', title: 'Detail'),
-        cave.number('detailWeight', .35, min: 0),
-        cave.style('warpStyle', title: 'Warp', fallback: 'FLAT'),
-        cave.number('warpStrength', 0, min: 0),
-        cave.number('thresholdBias', .16, min: 0, max: 1),
-        cave.number('sampleStep', 1, min: 1, max: 8, decimal: false),
-        cave.toggle('adaptiveSampling', true),
+        cave.style('baseDensityStyle', IrisCaveProfile.baseDensityStyle, title: 'Base'),
+        cave.number('baseWeight', IrisCaveProfile.baseWeight),
+        cave.style('detailDensityStyle', IrisCaveProfile.detailDensityStyle, title: 'Detail'),
+        cave.number('detailWeight', IrisCaveProfile.detailWeight),
+        cave.style('warpStyle', IrisCaveProfile.warpStyle, title: 'Warp'),
+        cave.number('warpStrength', IrisCaveProfile.warpStrength),
+        cave.number('thresholdBias', IrisCaveProfile.thresholdBias),
+        cave.number('sampleStep', IrisCaveProfile.sampleStep),
+        cave.toggle('adaptiveSampling', IrisCaveProfile.adaptiveSampling),
         bar([tool('Profile settings', () => cave.open())]),
       ] else if (ui.tab == 'Modules') ...[
         bar([
           action(
             'Add module',
             () => chooseNoise(
-              'CELLULAR_IRIS_DOUBLE',
+              IrisCaveFieldModule.style['style'],
               (id) => cave.append('modules', {
                 'style': {'style': id},
-                'weight': 1,
-                'threshold': 0,
               }),
             ),
           ),
@@ -377,41 +413,45 @@ extension _CaveEditor on _Studio {
           caveValue(
             root.child('depth'),
             'min',
-            16,
-            -4096,
-            4096,
+            CaveDepth.min,
             title: 'Bottom',
           ),
-          caveValue(root.child('depth'), 'max', 32, -4096, 4096, title: 'Top'),
+          caveValue(root.child('depth'), 'max', CaveDepth.max, title: 'Top'),
           tool('All heights', () => root.set('depth', null)),
         ],
-        caveValue(root, 'fade', 12, 0, 128),
-        root.toggle('opensToSurface'),
-        caveValue(root, 'surfaceClearance', 8, 0, 128, title: 'Cover'),
-        caveValue(root, 'ceilingFade', 8, 0, 128),
-        root.number('priority', 0, decimal: false),
+        caveValue(root, 'fade', IrisCave.fade, limits: IrisCave.fadeRange),
+        root.toggle('opensToSurface', IrisCave.opensToSurface),
+        caveValue(
+          root,
+          'surfaceClearance',
+          IrisCave.surfaceClearance,
+          limits: IrisCave.surfaceClearanceRange,
+          title: 'Cover',
+        ),
+        caveValue(root, 'ceilingFade', IrisCave.ceilingFade, limits: IrisCave.ceilingFadeRange),
+        root.number('priority', IrisCave.priority),
         if (doc.containsKey('seed')) ...[
-          root.number('seed', 0, decimal: false),
+          root.number('seed', seed),
           tool('Seed from cave key', () => root.set('seed', null)),
         ] else
           tool('Set explicit seed', () => root.set('seed', seed)),
         root.reference('biome', 'biomes'),
       ] else if (ui.tab == 'Fluids') ...[
-        root.toggle('allowFluid'),
-        root.choice('fluid', 'DIMENSION', ['DIMENSION', 'WATER', 'LAVA']),
-        root.number('fluidLevel', 63, decimal: false),
+        root.toggle('allowFluid', IrisCave.allowFluid),
+        root.options('fluid', IrisCave.fluid),
+        root.number('fluidLevel', world.sea),
         root.number(
           'fluidMinDepthBelowSurface',
-          12,
-          min: 0,
-          max: 64,
-          decimal: false,
+          IrisCave.fluidMinDepthBelowSurface,
           title: 'Min cover',
         ),
-        root.toggle('fluidRequiresFloor', true),
+        root.toggle('fluidRequiresFloor', IrisCave.fluidRequiresFloor),
         rule(),
-        root.toggle('allowLava', true),
-        root.number('lavaLevel', -56, decimal: false),
+        root.toggle('allowLava', IrisCave.allowLava),
+        root.number(
+          'lavaLevel',
+          world.floor + numberOr(dimension['caveLavaHeight'], IrisDimension.caveLavaHeight),
+        ),
         tool(
           'Inherit fluid levels',
           () => root.update(
@@ -422,70 +462,73 @@ extension _CaveEditor on _Studio {
         ),
         hint('Lava below its cutoff takes priority over pockets.'),
       ] else ...[
-        section(root, 'cavern', {'size': 56, 'height': 22, 'coverage': .1}),
+        section(root, 'cavern', <String, dynamic>{}),
         if (room.object is Json) ...[
-          caveValue(room, 'size', 56, 16, 512),
-          caveValue(room, 'height', 22, 8, 256),
-          caveValue(room, 'coverage', .1, 0, .6),
-          caveValue(room, 'roughness', .3, 0, 1),
-          room.style('style', title: 'Room'),
-          section(room, 'pillars', {'spacing': 22, 'thickness': 4, 'flare': 4}),
+          caveValue(room, 'size', CaveCavern.size, limits: CaveCavern.sizeRange),
+          caveValue(room, 'height', CaveCavern.height, limits: CaveCavern.heightRange),
+          caveValue(room, 'coverage', CaveCavern.coverage, limits: CaveCavern.coverageRange),
+          caveValue(room, 'roughness', CaveCavern.roughness, limits: CaveCavern.roughnessRange),
+          room.style('style', _smoothNoise, title: 'Room'),
+          section(room, 'pillars', <String, dynamic>{}),
           if (pillars.object is Json) ...[
-            caveValue(pillars, 'spacing', 22, 6, 256),
-            caveValue(pillars, 'thickness', 4, 1, 64),
-            caveValue(pillars, 'flare', 4, 1, 16),
+            caveValue(pillars, 'spacing', CavePillars.spacing, limits: CavePillars.spacingRange),
+            caveValue(pillars, 'thickness', CavePillars.thickness, limits: CavePillars.thicknessRange),
+            caveValue(pillars, 'flare', CavePillars.flare, limits: CavePillars.flareRange),
             if (pillars.get('vertical') != null) ...[
-              caveValue(pillars, 'vertical', 32, 8, 512),
+              caveValue(pillars, 'vertical', pillars.get('vertical'), limits: CavePillars.verticalRange),
               tool('Continuous pillars', () => pillars.set('vertical', null)),
             ] else
               tool(
                 'Break pillars vertically',
                 () => pillars.set('vertical', 32),
               ),
-            pillars.style('style', title: 'Pillars'),
+            pillars.style('style', _smoothNoise, title: 'Pillars'),
           ],
         ],
         rule(),
-        section(root, 'tunnel', {'width': 6}),
+        section(root, 'tunnel', <String, dynamic>{}),
         if (tunnel.object is Json) ...[
-          caveValue(tunnel, 'width', 5.5, 1, 64),
+          caveValue(tunnel, 'width', CaveTunnel.width, limits: CaveTunnel.widthRange),
           if (tunnel.get('height') != null) ...[
-            caveValue(tunnel, 'height', 6, 1, 64),
+            caveValue(tunnel, 'height', tunnel.get('height'), limits: CaveTunnel.heightRange),
             tool('Round tunnel', () => tunnel.set('height', null)),
           ] else
             tool(
               'Set tunnel height',
-              () => tunnel.set('height', tunnel.get('width', 6)),
+              () => tunnel.set('height', tunnel.get('width', CaveTunnel.width)),
             ),
           spacing.number(
             'horizontal',
-            96,
-            min: 16,
-            max: 512,
-            decimal: false,
+            CaveTunnelSpacing.horizontal,
             title: 'Horizontal gap',
           ),
           spacing.number(
             'vertical',
-            69,
-            min: 8,
-            max: 512,
-            decimal: false,
+            CaveTunnelSpacing.vertical,
             title: 'Vertical gap',
           ),
-          caveValue(tunnel, 'verticalWarp', .5, 0, 1),
-          tunnel.style('warp', title: 'Warp'),
+          caveValue(tunnel, 'verticalWarp', CaveTunnel.verticalWarp, limits: CaveTunnel.verticalWarpRange),
+          tunnel.style('warp', _smoothNoise, title: 'Warp'),
           if (tunnel.get('coverage') is Json) ...[
-            caveValue(tunnel.child('coverage'), 'share', 1, 0, 1),
-            caveValue(tunnel.child('coverage'), 'softness', .1, 0, 1),
-            tunnel.child('coverage').style('style', title: 'Coverage'),
+            caveValue(
+              tunnel.child('coverage'),
+              'share',
+              CaveTunnelCoverage.share,
+              limits: CaveTunnelCoverage.shareRange,
+            ),
+            caveValue(
+              tunnel.child('coverage'),
+              'softness',
+              CaveTunnelCoverage.softness,
+              limits: CaveTunnelCoverage.softnessRange,
+            ),
+            tunnel.child('coverage').style('style', _smoothNoise, title: 'Coverage'),
           ] else ...[
-            tunnel.number('coverage', 1, min: 0, max: 1),
+            tunnel.number('coverage', CaveTunnelCoverage.share),
             tool(
               'Shape coverage',
               () => tunnel.set('coverage', {
-                'share': tunnel.get('coverage', 1),
-                'softness': .1,
+                'share': tunnel.get('coverage', CaveTunnelCoverage.share),
               }),
             ),
           ],
@@ -496,8 +539,19 @@ extension _CaveEditor on _Studio {
 
   Widget caveDesigner(double w, double h, Json doc) {
     final ui = caveUI, named = fileType == 'caves';
-    ui.prepare(pack, path, named ? doc : {'noise': doc}, seed);
+    ui.prepare(this, pack, path, named ? doc : {'noise': doc}, seed);
     final cube = ui.volume;
+    if (cube == null) {
+      return splitView(
+        w,
+        h,
+        _RegionLoader(ui.problem.isEmpty ? 'Sampling…' : ui.problem, math.max(206.0, h * .54),
+            failed: ui.problem.isNotEmpty),
+        caveControls(doc),
+        width: 344,
+        id: 'caves-$path',
+      );
+    }
     final axis = ui.axis;
     final slice = ui.slice;
     final current = switch (axis) {
@@ -526,7 +580,7 @@ extension _CaveEditor on _Studio {
             () => run(() async {
               await host.save(
                 '${loadKey(path).split("/").last}-cave.png',
-                axis == CavePlane.cutaway ? ui.frame!.png() : ui.image!,
+                (axis == CavePlane.cutaway ? ui.frame! : ui.image!).png(),
               );
             }),
             icon: ArcaneIcon.download,
@@ -598,10 +652,10 @@ extension _CaveEditor on _Studio {
               final u = (x * 64).floor().clamp(0, 63),
                   v = (y * 64).floor().clamp(0, 63);
               final text = cube.describe(axis, u, v, slice);
-              if (ui.info != text) setState(() => ui.info = text);
+              if (!ui.readout.show(text)) setState(() {});
             }
 
-            return TerrainFrame.png(
+            return TerrainFrame.still(
               ui.image!,
               side,
               'Cave volume',
@@ -640,8 +694,8 @@ extension _CaveEditor on _Studio {
           hint(
             'No openings in this sample. Move the sample or change the depth.',
           ),
-        if (ui.info.isNotEmpty)
-          label(ui.info, mono: true, size: 12, wrap: true),
+        if (ui.readout.text.isNotEmpty)
+          _ReadoutLabel(ui.readout, (text) => label(text, mono: true, size: 12, wrap: true)),
         if (ui.channel == 'Difference')
           hint(
             'Mint · shared opening   Gold · design only   Pink · combined only',

@@ -2,12 +2,13 @@ import 'dart:collection';
 
 import 'atlas.dart';
 import 'schema.dart';
+import 'setting_options.dart';
 
 /// A literal path through the current JSON document. An absent list uses
 /// its first slot. Existing lists keep every actual slot, including repeats.
 class SettingPath {
   final List<dynamic> steps;
-  final Json schema;
+  final Setting schema;
   final bool exists;
   final int firstMissing;
   final dynamic value;
@@ -38,11 +39,7 @@ class SettingPath {
         '$value'.toLowerCase().contains(text.toLowerCase())) {
       return 4;
     }
-    return Schemas.description(schema)
-            .toLowerCase()
-            .contains(text.toLowerCase())
-        ? 5
-        : -1;
+    return schema.doc.toLowerCase().contains(text.toLowerCase()) ? 5 : -1;
   }
 
   static List<SettingPath> search(
@@ -85,9 +82,9 @@ class SettingPath {
     while (queue.isNotEmpty) {
       final node = queue.removeFirst();
       final schema = node.missing < 0
-          ? schemas.resolve(type, node.raw, node.value)
-          : schemas.choices(type, node.raw).first;
-      final label = schema['x-definition'];
+          ? schemas.resolve(node.raw, node.value)
+          : schemas.resolve(node.raw);
+      final String? label = schema.definition;
       if (node.missing >= 0 &&
           label != null &&
           !definitions.add('${node.path[from.length]}/$label')) {
@@ -118,8 +115,8 @@ class SettingPath {
             : node.path.length;
         final value = has ? v[step] : null;
         final resolved = has
-            ? schemas.resolve(type, child, value)
-            : schemas.choices(type, child).first;
+            ? schemas.resolve(child, value)
+            : schemas.resolve(child);
         if (step is String || has && value is! Map && value is! List) {
           paths.add(
             SettingPath(
@@ -154,12 +151,12 @@ class SettingPath {
     dynamic owner = root;
     Json raw = schemas.root(type);
     for (final step in steps) {
-      final parent = schemas.resolve(type, raw, owner);
+      final parent = schemas.resolve(raw, owner);
       raw = schemas.property(parent, step);
       if (owner is List && step is int && step == owner.length) {
-        owner.add(schemas.initial(type, raw, reference: reference));
+        owner.add(schemas.initial(raw, reference: reference));
       } else if (owner is Json && !owner.containsKey(step)) {
-        owner[step] = schemas.initial(type, raw, reference: reference);
+        owner[step] = schemas.initial(raw, reference: reference);
       } else if (owner is! Json && owner is! List) {
         throw const FormatException(
           'This path crosses a value or reference. Open that value first.',

@@ -1,0 +1,214 @@
+@Timeout.factor(6)
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:iris_studio/atlas.dart' show Json;
+import 'package:iris_studio/bundle_io.dart';
+import 'package:iris_studio/caves.dart';
+import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/live_region.dart';
+import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/preview.dart' show Voxel;
+import 'package:iris_studio/sketch_codec.dart';
+import 'package:iris_studio/sketch_server.dart';
+import 'package:iris_studio/sketch_thread.dart';
+import 'package:iris_studio/sketches.dart';
+import 'package:test/test.dart';
+
+import 'object_fixture.dart';
+import 'water_fixture.dart';
+
+final NoiseAtlas _atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+
+/// What a transfer does: the other side gets the bytes and the sender's are gone.
+Parcel _transfer(Parcel parcel) {
+  final Parcel copy = Parcel(jsonDecode(jsonEncode(parcel.meta)), <TypedData>[
+    for (final TypedData array in parcel.arrays)
+      switch (array) {
+        Uint32List() => Uint32List.fromList(array),
+        Int32List() => Int32List.fromList(array),
+        Int16List() => Int16List.fromList(array),
+        Uint16List() => Uint16List.fromList(array),
+        Float32List() => Float32List.fromList(array),
+        Uint8List() => Uint8List.fromList(array),
+        ByteData() => ByteData.sublistView(Uint8List.fromList(Uint8List.sublistView(array))),
+        _ => throw StateError('${array.runtimeType}'),
+      },
+  ]);
+  for (final TypedData array in parcel.arrays) {
+    final Uint8List bytes = array.buffer.asUint8List();
+    bytes.fillRange(0, bytes.length, 0xa5);
+  }
+  return copy;
+}
+
+class _Wire implements SketchPort {
+  final List<(String, int, Parcel)> sent = <(String, int, Parcel)>[], answered = <(String, int, Parcel)>[];
+  final SketchPost _receive;
+  late final SketchServer server = SketchServer((String op, int id, Parcel parcel) {
+    final Parcel copy = _transfer(parcel);
+    answered.add((op, id, copy));
+    Timer.run(() => _receive(op, id, copy));
+  });
+  _Wire(this._receive);
+  @override
+  void post(String op, int id, Parcel parcel) {
+    final Parcel copy = _transfer(parcel);
+    sent.add((op, id, copy));
+    Timer.run(() => server.receive(op, id, copy));
+  }
+
+  List<List<String>> get asked => <List<String>>[
+    for (final (String op, int _, Parcel parcel) in answered)
+      if (op == 'models') List<String>.from(parcel.meta['names']),
+  ];
+  @override
+  void close() {}
+}
+
+class _Sketches {
+  late _Wire wire;
+  late final RemoteSketches remote = RemoteSketches(LocalSketches(_atlas), () {
+    return SketchThread((SketchPost receive, void Function() broken) async => wire = _Wire(receive),
+        _atlas);
+  });
+}
+
+Uint8List _object(String block) => encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 0, z: 0, block: block)]);
+
+Pack _forest(String block) {
+  final Pack pack = create().write('objects/test.iob', _object(block));
+  return rule(pack, chance: 1, density: 4).draft;
+}
+
+void main() {
+  test('every sketch matches the one drawn on the page', () async {
+    final _Sketches s = _Sketches();
+    final LocalSketches local = LocalSketches(_atlas);
+    final Pack pack = mixedWaterPack();
+    final RegionInput input = (pack: pack, seed: 1337, x: 0, z: 0);
+    final RegionSketch a = await s.remote.region(input).result, b = await local.region(input).result;
+    expect(a.volume.runs, b.volume.runs);
+    expect(a.volume.offsets, b.volume.offsets);
+    expect(a.volume.palette, b.volume.palette);
+    const MapRequest river = MapRequest('RIVER', size: 128, scale: 1);
+    expect((await s.remote.map(pack, 1337, river).result).image.pixels().rgba,
+        (await local.map(pack, 1337, river).result).image.pixels().rgba);
+    final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
+    final NoiseRequest request = NoiseRequest(field, size: 48);
+    expect((await s.remote.noise(pack, 7, request).result).data, (await local.noise(pack, 7, request).result).data);
+    s.remote.dispose();
+  });
+
+  test('a map leaves the tiles behind it intact', () async {
+    final _Sketches s = _Sketches();
+    final LocalSketches local = LocalSketches(_atlas);
+    final Pack pack = mixedWaterPack(), other = mixedWaterPack();
+    for (final (int size, double scale) in <(int, double)>[(512, 1), (256, .5), (512, 1), (256, 1)]) {
+      final MapRequest request = MapRequest('RIVER', x: 256, z: 256, size: size, scale: scale);
+      final WorldMap a = await s.remote.map(pack, 1337, request).result;
+      final WorldMap b = await local.map(other, 1337, request).result;
+      expect(a.image.pixels().rgba, b.image.pixels().rgba, reason: '$size at $scale');
+      expect(a.waterMaterials!.palette, b.waterMaterials!.palette);
+      expect(Uint8List.sublistView(a.waterMaterials!.indices), Uint8List.sublistView(b.waterMaterials!.indices));
+      expect(a.shares.map((Share e) => (e.subject.path, e.fraction)),
+          b.shares.map((Share e) => (e.subject.path, e.fraction)));
+    }
+    s.remote.dispose();
+  });
+
+  test('a queued job keeps its pack after the page drops that revision', () async {
+    final _Sketches s = _Sketches();
+    const MapRequest request = MapRequest('RIVER', size: 128, scale: 1);
+    final Pack pack = mixedWaterPack();
+    final Future<WorldMap> slow = s.remote.map(pack, 1, request).result;
+    final Future<WorldMap> queued = s.remote.map(pack, 2, request).result;
+    for (int i = 0; i < 5; i++) {
+      final Json dimension = pack.read(pack.dimension)..['fluidHeight'] = 70 + i;
+      s.remote.map(pack.write(pack.dimension, dimension), 1, request).result.ignore();
+    }
+    await slow;
+    expect((await queued).image.pixels().rgba,
+        (await LocalSketches(_atlas).map(pack, 2, request).result).image.pixels().rgba);
+    s.remote.dispose();
+  });
+
+  test('an object replaced while a region runs reaches the next region', () async {
+    final _Sketches s = _Sketches();
+    final Pack oak = _forest('minecraft:oak_log'), birch = oak.write('objects/test.iob', _object('minecraft:birch_log'));
+    final Future<RegionSketch> first = s.remote.region((pack: oak, seed: 1, x: 0, z: 0)).result;
+    final Future<RegionSketch> second = s.remote.region((pack: birch, seed: 1, x: 0, z: 0)).result;
+    expect((await first).volume.palette, contains('minecraft:oak_log'));
+    final List<String> palette = (await second).volume.palette;
+    expect(palette, contains('minecraft:birch_log'));
+    expect(palette, isNot(contains('minecraft:oak_log')));
+    final RegionSketch undone = await s.remote.region((pack: oak, seed: 1, x: 32, z: 0)).result;
+    expect(undone.volume.palette, contains('minecraft:oak_log'));
+    expect(s.wire.asked, hasLength(2), reason: 'undo reuses the first copy');
+    s.remote.dispose();
+  });
+
+  test('an object added twice after an undo is not mistaken for the first', () async {
+    final _Sketches s = _Sketches();
+    final Pack oak = _forest('minecraft:oak_log');
+    final Pack bare = oak.remove('objects/test.iob');
+    Future<List<String>> palette(Pack pack) async =>
+        (await s.remote.region((pack: pack, seed: 1, x: 0, z: 0)).result).volume.palette;
+    await palette(bare);
+    expect(await palette(bare.write('objects/test.iob', _object('minecraft:oak_log'))), contains('minecraft:oak_log'));
+    await palette(bare);
+    expect(await palette(bare.write('objects/test.iob', _object('minecraft:birch_log'))), contains('minecraft:birch_log'));
+    s.remote.dispose();
+  });
+
+  test('object files stay below the limit, oldest first', () {
+    final ObjectStore store = ObjectStore(limit: 100);
+    store.add('a', 1, Uint8List(40));
+    store.add('b', 1, Uint8List(40));
+    expect(store.take('a', 1), hasLength(40));
+    store.add('c', 1, Uint8List(40));
+    expect(store.bytes, 80);
+    expect(store.take('b', 1), isNull);
+    expect(store.take('a', 1), hasLength(40));
+    expect(store.take('a', 2), isNull);
+    store.add('big', 1, Uint8List(101));
+    expect(store.bytes, lessThanOrEqualTo(100));
+  });
+
+  test('stored objects do not hold on to the message they came in', () {
+    final Uint8List message = Uint8List(1000);
+    final ObjectStore store = ObjectStore(limit: 100);
+    store.add('a', 0, Uint8List.sublistView(message, 0, 10));
+    expect(store.take('a', 0)!.buffer.lengthInBytes, 10);
+  });
+
+  test('a failed sketch keeps the text of its problem', () async {
+    final _Sketches s = _Sketches();
+    final Pack pack = create();
+    await expectLater(s.remote.noise(pack, 1, const NoiseRequest('generators/missing.json', size: 16)).result,
+        throwsA(isNotNull));
+    s.remote.dispose();
+  });
+
+  test('caves keep their cells, biomes and density', () async {
+    final _Sketches s = _Sketches();
+    final Pack pack = create();
+    for (final String name in <String>['Pillar halls', 'Noise network']) {
+      final Json doc = <String, dynamic>{...caveTemplates[name]!, 'biome': 'deep'};
+      const CavePosition at = CavePosition('caves/a.json', x: 3, y: -20, z: 9, offset: 4);
+      final CaveVolume a = await s.remote.cave(pack, 5, at, doc).result;
+      final CaveVolume b = caveSketch(doc, pack.read(pack.dimension), at, 5, pack: pack);
+      expect(a.cells, b.cells);
+      expect(a.labels, b.labels);
+      expect(a.density, b.density);
+      expect((a.x, a.y, a.z, a.seed, a.exact), (b.x, b.y, b.z, b.seed, b.exact));
+      expect(a.biomes, b.biomes);
+    }
+    s.remote.dispose();
+  });
+}

@@ -1,22 +1,26 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as im;
-
 import 'atlas.dart';
 import 'cave_water.dart';
 import 'expression.dart';
 import 'host.dart';
+import 'iris_data.dart';
+import 'iris_options.dart';
+import 'iris_values.dart';
 import 'materials.dart';
 import 'noise.dart';
 import 'pack.dart';
+import 'pixels.dart';
+import 'preview_inputs.dart';
 import 'sketch.dart';
+import 'turn.dart';
 import 'water.dart';
 import 'water_sketch.dart';
 
 part 'terrain_tiles.dart';
 
-typedef _FallingColumn = ({int top, int base, int feature});
+typedef _FallingColumn = ({int top, int base, HydrologyFeature feature});
 
 /// The terrain map and the 3D preview use identical generator coordinates,
 /// biome blending, channel beds and pond levels. Heights are floor-relative
@@ -62,7 +66,7 @@ WaterMaterials _waterMaterials(
       total += weightOf(block);
       choices.add((total, encode(key)));
     }
-    if (choices.isNotEmpty) profiles['${profile["name"] ?? "water"}'] = choices;
+    if (choices.isNotEmpty) profiles['${profile["name"] ?? IrisFluidProfile.name}'] = choices;
   }
   int material(int i, String fluid) {
     final choices = profiles[fluid];
@@ -120,17 +124,18 @@ Future<TerrainGrid> sampleTerrainGrid(
   final hydrology = objectOrEmpty(dimension['hydrology']);
   final inland =
       request.scale <= 16 &&
-      hydrology['enabled'] == true &&
-      numberOr(hydrology['density'], 1) > 0;
+      flagOr(hydrology['enabled'], IrisHydrology.enabled) &&
+      numberOr(hydrology['density'], IrisHydrology.density) > 0;
   // Only sample generators every four blocks. Resolve water and shore
   // assignments at block resolution once the blended land heights are known.
   final cache = <String, Json>{pack.dimension: dimension};
-  await Future<void>.delayed(Duration.zero);
+  await nextTurn();
   if (!active()) throw const FormatException('Estimate cancelled');
   final map = sketch(
     pack,
     MapRequest('BIOME', size: n, scale: request.scale * 4, water: false),
     seed,
+    described: false,
     sampleCache: cache,
     sampleOrigin: (x: x0, z: z0),
     sampleRegion: (i, region) => regionAnchors[i] = region,
@@ -158,8 +163,8 @@ Future<TerrainGrid> sampleTerrainGrid(
           file,
           () => noiseSketch.sampler(file),
         );
-        final low = numberOr(g['min'], 0);
-        fields.add((sample, low, numberOr(g['max'], 48) - low));
+        final low = numberOr(g['min'], IrisBiomeGeneratorLink.min);
+        fields.add((sample, low, numberOr(g['max'], IrisBiomeGeneratorLink.max) - low));
       } on FormatException {
         // Engine-only styles retain the biome's range estimate.
       }
@@ -167,7 +172,7 @@ Future<TerrainGrid> sampleTerrainGrid(
   }
   for (int i = 0; i < anchors.length; i++) {
     if (i % 2048 == 0) {
-      await Future<void>.delayed(Duration.zero);
+      await nextTurn();
       if (!active()) throw const FormatException('Estimate cancelled');
     }
     final fields = shapes[anchors[i]]!;
@@ -228,7 +233,7 @@ Future<TerrainGrid> sampleTerrainGrid(
           1;
   for (int i = 0; i < heights.length; i++) {
     if (i % 32768 == 0) {
-      await Future<void>.delayed(Duration.zero);
+      await nextTurn();
       if (!active()) throw const FormatException('Estimate cancelled');
     }
     final x = i % width, z = i ~/ width;
@@ -254,13 +259,14 @@ Future<TerrainGrid> sampleTerrainGrid(
 
     for (int v = 0; v < width; v += n) {
       for (int u = 0; u < width; u += n) {
-        await Future<void>.delayed(Duration.zero);
+        await nextTurn();
         if (!active()) throw const FormatException('Estimate cancelled');
         int pixel(int i) => (v + i ~/ n) * width + u + i % n;
         sketch(
           pack,
           MapRequest('BIOME', size: n, scale: request.scale, water: inland),
           seed,
+          described: false,
           sampleCache: cache,
           sampleOrigin: (x: x0 + u * request.scale, z: z0 + v * request.scale),
           groundOffset: (i) => heights[pixel(i)] - sea,
@@ -282,7 +288,7 @@ Future<TerrainGrid> sampleTerrainGrid(
     final base = heights[i];
     final course = courses[i];
     if (course == null) continue;
-    if (course.feature == 3 || course.feature == 4) hasBasins = true;
+    if (isBasin(course.feature)) hasBasins = true;
     final level = water[i] = math.max(sea, base - course.inset).clamp(1, top);
     heights[i] = math.min(base, level - course.depth).clamp(0, top);
   }
@@ -402,16 +408,20 @@ Future<TerrainGrid> sampleTerrainGrid(
     falls: falls,
     waterMaterials: waterMaterials,
   );
-  if (includeMaterials &&
+  if (pack is PackTrace &&
+      includeMaterials &&
       inland &&
       width == 512 &&
       request.scale == 1 &&
       request.x % 512 == 256 &&
       request.z % 512 == 256) {
-    _remember(
-      _tileKey(pack, seed, noise, request.x >> 9, request.z >> 9),
-      _TerrainTile(grid),
-    );
+    _remember((
+      seed: seed,
+      x: request.x >> 9,
+      z: request.z >> 9,
+      inputs: pack.inputs,
+      tile: _TerrainTile(grid),
+    ));
   }
   return grid;
 }
@@ -441,7 +451,10 @@ int _heightColor(int y, WorldHeight bounds) {
 bool usesTerrainGrid(Pack pack, MapRequest request) => switch (request.layer) {
   'HEIGHT' || 'BIOME' => request.structure == null,
   'RIVER' =>
-    objectOrEmpty(pack.read(pack.dimension)['hydrology'])['enabled'] == true,
+    flagOr(
+      objectOrEmpty(pack.read(pack.dimension)['hydrology'])['enabled'],
+      IrisHydrology.enabled,
+    ),
   _ => false,
 };
 
@@ -468,18 +481,19 @@ Future<WorldMap> estimateTerrainMap(
     noise,
   );
   final n = request.size;
-  final pixels = im.Image(width: n, height: n);
+  final pixels = Pixels(n, n);
   final labels = ByteData(n * n * 2);
   final rivers = request.layer == 'RIVER';
   final overlay =
       request.layer == 'BIOME' && request.water && request.display == 'PICKS';
   final underground =
       (rivers || overlay) && pools != null && request.scale <= 16;
-  const features = {
-    ...waterFeatures,
-    10: MapSubject(10, 0x6656c4, 'water/cave_pool', 'Cave pool'),
-  };
-  final subjects = rivers ? features : grid.subjects;
+  final Map<int, MapSubject> subjects = rivers
+      ? waterFeatures
+      : <int, MapSubject>{
+          for (final MapSubject s in grid.subjects.values)
+            s.id: subjectOf(s.id, s.path, readOrEmpty(pack, s.path)),
+        };
   var materials = rivers ? grid.waterMaterials : null;
   // A completed 3D volume contributes its own pool history. Keep those
   // additions out of cached surface tiles and other preview windows.
@@ -519,13 +533,13 @@ Future<WorldMap> estimateTerrainMap(
           'lava';
   for (int z = 0; z < n; z++) {
     if (z % 32 == 0) {
-      await Future<void>.delayed(Duration.zero);
+      await nextTurn();
       if (!active()) throw const FormatException('Estimate cancelled');
     }
     for (int x = 0; x < n; x++) {
       final i = z * n + x;
       final biome = grid.surface[i], region = grid.regions[i];
-      int? feature = grid.features[i] == 0 ? null : grid.features[i];
+      int? feature = grid.features[i] < 0 ? null : grid.features[i];
       if (underground && feature == null) {
         final block = overview != null
             ? overview[i]
@@ -534,7 +548,7 @@ Future<WorldMap> estimateTerrainMap(
                 (request.z + (z - n / 2) * request.scale).floor(),
               );
         if (block != null) {
-          feature = 10;
+          feature = HydrologyFeatures.cavePool.code;
           if (rivers && request.scale <= 2) {
             final samples = materials ??= WaterMaterials(
               ByteData(n * n * 2),
@@ -560,7 +574,7 @@ Future<WorldMap> estimateTerrainMap(
         'RIVER' => 0x1c1f26,
         _ when overlay && feature != null => _overlayWater(
           subjects[biome]!.color,
-          features[feature]!.color,
+          waterFeatures[feature]!.color,
         ),
         _ when overlay && grid.water[i] > h[i] => lava ? 0xb95326 : 0x346899,
         _ => subjects[biome]!.color,
@@ -590,12 +604,12 @@ Future<WorldMap> estimateTerrainMap(
       }
       int shade(int shift) =>
           (((color >> shift) & 255) * light).round().clamp(0, 255);
-      pixels.setPixelRgb(x, z, shade(16), shade(8), shade(0));
+      pixels.rgba[i] = Pixels.channels(shade(16), shade(8), shade(0));
     }
   }
   return WorldMap(
     request,
-    im.encodePng(pixels, level: 1),
+    pixels,
     labels,
     subjects,
     heights: levels,

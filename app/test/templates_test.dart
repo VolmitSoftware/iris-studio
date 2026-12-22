@@ -1,16 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/templates.dart';
+import 'package:iris_studio/zip.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final schemas = Schemas(File('lib/assets/schemas.zip').readAsBytesSync());
+  final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final inspector = PackInspector(schemas);
   final source =
       (Creation(Foundation.overworld)
@@ -28,7 +29,7 @@ void main() {
       schemas,
       editable: editable,
     );
-    return StudioTemplate.open(item.zip(), schemas);
+    return StudioTemplate.open(unzip(writeZip(item.archive)), schemas);
   }
 
   test(
@@ -122,7 +123,7 @@ void main() {
       schemas,
     );
     final copy = StudioTemplate.open(
-      item.zip(),
+      unzip(writeZip(item.archive)),
       schemas,
     ).instantiate(null, 'deep', {});
     expect(copy.key, 'deep');
@@ -148,7 +149,7 @@ void main() {
       throwsFormatException,
     );
     expect(
-      () => StudioTemplate.open(source.zip(), schemas),
+      () => StudioTemplate.open(source.archive, schemas),
       throwsFormatException,
     );
   });

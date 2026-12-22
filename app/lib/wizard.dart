@@ -16,6 +16,12 @@ const _steps = [
 ];
 
 extension _Wizard on _Studio {
+  List<String> get environments {
+    final Schemas schemas = widget.schemas;
+    final Setting environment = schemas.resolve(schemas.at('dimensions', null, const <dynamic>['environment']));
+    return (environment.options!.sources.single as ValueSource).values;
+  }
+
   Widget number(
     String label,
     num value,
@@ -54,7 +60,7 @@ extension _Wizard on _Studio {
     Map<String, String>? data,
   }) {
     return bar([
-      Image.memory(
+      picture(
         widget.atlas.icon(value, data ?? {}),
         alt: value,
         width: 46,
@@ -64,7 +70,7 @@ extension _Wizard on _Studio {
         '$label · ${value.replaceAll('_', ' ')}',
         () => browse(
           (next) => setState(() {
-            change(next);
+            change(normalizeBlock(next));
             if (data != null) {
               data
                 ..clear()
@@ -170,10 +176,7 @@ extension _Wizard on _Studio {
           hint('Starting settings stay editable at every step.'),
           action(
             'Use an existing ZIP',
-            () => run(() async {
-              final input = await host.open();
-              if (input != null) load(input);
-            }),
+            () => openProject(false),
           ),
         ],
         2 => [
@@ -186,7 +189,7 @@ extension _Wizard on _Studio {
             number('Sea level', d.sea, (v) => d.sea = v.toInt()),
           ]),
           bar([
-            for (final env in ['NORMAL', 'NETHER', 'THE_END'])
+            for (final String env in environments)
               action(
                 env,
                 () => setState(() => d.environment = env),
@@ -542,12 +545,9 @@ extension _Wizard on _Studio {
                           ui.landmark = d.catalog!.landmarks[id];
                           ui.distribution = false;
                         }),
-                        leading: Image.memory(
-                          objectUI.icon(
-                            d.catalog!.landmarks[id]!.variants.first,
-                            widget.atlas,
-                          ),
-                          alt: id,
+                        leading: objectThumb(
+                          d.catalog!.landmarks[id]!.variants.first,
+                          id,
                           width: 42,
                           height: 42,
                         ),
@@ -583,7 +583,7 @@ extension _Wizard on _Studio {
             }),
           ),
           if (d.model != null) ...[
-            Image.memory(
+            picture(
               objectUI.icon(d.model!, widget.atlas),
               alt: 'Imported object',
               height: 122,
@@ -649,7 +649,7 @@ extension _Wizard on _Studio {
             hint(
               'Resource references checked. Create the project to save your draft locally.',
             ),
-            for (final e in ui.pack!.health.counts.entries)
+            for (final MapEntry<String, int> e in ui.pack!.counts.entries)
               Row(
                 children: [
                   Expanded(child: label(words(e.key))),
@@ -680,8 +680,11 @@ extension _Wizard on _Studio {
           action(
             'Create project',
             ready && !busy
-                ? () => setState(() {
-                    load(ui.pack!);
+                ? () => run(() async {
+                    final Pack created = ui.pack!;
+                    await assets.project(created);
+                    if (!mounted) return;
+                    load(created);
                     if (ui._camera != null || d.rivers || d.hasStructures) {
                       cx = ui.rx * 32;
                       cz = ui.rz * 32;
@@ -872,7 +875,7 @@ extension _Wizard on _Studio {
     return Row(
       spacing: 4,
       children: [
-        Image.memory(
+        picture(
           widget.atlas.icon(materialPresets[current]!.first.$3.keys.first, {}),
           alt: current,
           width: 24,
@@ -1247,9 +1250,9 @@ extension _LandmarkPicker on _Studio {
             () => select(item),
             active: item == current,
             height: 58,
-            leading: Image.memory(
-              objectUI.icon(item.variants.first, widget.atlas),
-              alt: item.name,
+            leading: objectThumb(
+              item.variants.first,
+              item.name,
               width: 50,
               height: 50,
             ),

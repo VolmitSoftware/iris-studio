@@ -1,0 +1,246 @@
+import 'dart:typed_data';
+
+import 'atlas.dart' show Json;
+import 'cave_water.dart';
+import 'caves.dart';
+import 'host.dart';
+import 'noise.dart';
+import 'pixels.dart';
+import 'region.dart';
+import 'sketches.dart';
+
+/// A sketch in transit. Arrays change threads without a copy, so the sender
+/// must not use them again. [meta] stays small and is sent as JSON.
+class Parcel {
+  final Json meta;
+  final List<TypedData> arrays;
+  const Parcel(this.meta, [this.arrays = const <TypedData>[]]);
+
+  static Parcel failure(Object error) => Parcel(<String, dynamic>{
+    'message': error is FormatException ? error.message : '$error',
+    'format': error is FormatException,
+  });
+
+  /// Transfers take whole buffers. Only a view that wastes memory is copied.
+  static Uint32List tight(Uint32List data) =>
+      data.lengthInBytes * 8 >= data.buffer.lengthInBytes * 7 ? data : Uint32List.fromList(data);
+
+  /// Files travel in one new buffer, so the sender keeps its own.
+  static Parcel files(Map<String, Uint8List> files, [Json meta = const <String, dynamic>{}]) {
+    final Uint8List bytes =
+        Uint8List(files.values.fold<int>(0, (int n, Uint8List file) => n + file.length));
+    final Uint32List ends = Uint32List(files.length);
+    int end = 0, i = 0;
+    for (final Uint8List file in files.values) {
+      bytes.setAll(end, file);
+      ends[i++] = end += file.length;
+    }
+    return Parcel(<String, dynamic>{...meta, 'names': <String>[...files.keys]}, <TypedData>[ends, bytes]);
+  }
+
+  /// Views into the one buffer that arrived.
+  Map<String, Uint8List> toFiles() {
+    final List<dynamic> names = meta['names'];
+    final Uint32List ends = arrays[0] as Uint32List;
+    final Uint8List bytes = arrays[1] as Uint8List;
+    return <String, Uint8List>{
+      for (int i = 0; i < ends.length; i++)
+        names[i]: Uint8List.sublistView(bytes, i == 0 ? 0 : ends[i - 1], ends[i]),
+    };
+  }
+
+  static Parcel region(RegionSketch value) {
+    final RegionVolume volume = value.volume, cavities = volume.cavities;
+    final (Int32List, List<String>)? water = value.pools == null ? null : _pools(value.pools!);
+    return Parcel(<String, dynamic>{
+      'x': volume.x,
+      'z': volume.z,
+      'floor': volume.floor,
+      'height': volume.height,
+      'palette': volume.palette,
+      'sampled': value.sampled,
+      'openings': cavities.hasOpenings,
+      if (water != null) 'pools': water.$2,
+    }, <TypedData>[
+      tight(volume.runs), tight(volume.offsets), tight(cavities.runs), tight(cavities.offsets),
+      ?water?.$1,
+    ]);
+  }
+
+  RegionSketch toRegion() {
+    final int x = meta['x'], z = meta['z'];
+    return (
+      volume: RegionVolume.sketch(x, z, meta['floor'], meta['height'],
+          List<String>.from(meta['palette']), arrays[0] as Uint32List, arrays[1] as Uint32List,
+          cavityRuns: arrays[2] as Uint32List, cavityOffsets: arrays[3] as Uint32List, openings: meta['openings']),
+      pools: meta['pools'] == null
+          ? null
+          : _openPools(x * 16, z * 16, arrays[4] as Int32List, List<String>.from(meta['pools'])),
+      sampled: meta['sampled'],
+    );
+  }
+
+  /// The request stays with the caller. Only locally drawn maps come through.
+  static Parcel map(WorldMap value) => Parcel(<String, dynamic>{
+    'subjects': <Object>[
+      for (final MapSubject s in value.subjects.values) <Object>[s.id, s.color, s.path, s.name],
+    ],
+    'exact': value.exact,
+    'complete': value.complete,
+    'starts': <Object>[for (final StartChunk s in value.starts) <int>[s.x, s.z]],
+    'width': value.image.width,
+    'height': value.image.height,
+    'heights': value.heights != null,
+    if (value.waterMaterials case final WaterMaterials water?) 'water': water.palette,
+  }, <TypedData>[
+    value.image.pixels().rgba,
+    value.labels,
+    ?value.heights,
+    // The sampled tile keeps the original for the next map.
+    if (value.waterMaterials case final WaterMaterials water?)
+      ByteData.sublistView(Uint8List.fromList(Uint8List.sublistView(water.indices))),
+  ]);
+
+  WorldMap toMap(MapRequest request) {
+    final bool heights = meta['heights'];
+    return WorldMap(
+      request,
+      Pixels.view(meta['width'], meta['height'], arrays[0] as Uint32List),
+      arrays[1] as ByteData,
+      <int, MapSubject>{
+        for (final dynamic s in meta['subjects']) s[0]: MapSubject(s[0], s[1], s[2], s[3]),
+      },
+      exact: meta['exact'],
+      complete: meta['complete'],
+      starts: <StartChunk>[for (final dynamic s in meta['starts']) (x: s[0], z: s[1])],
+      heights: heights ? arrays[2] as Int16List : null,
+      waterMaterials: meta['water'] == null
+          ? null
+          : WaterMaterials(arrays[heights ? 3 : 2] as ByteData, List<String>.from(meta['water'])),
+    );
+  }
+
+  static Parcel mapRequest(int seed, MapRequest r, {CaveWater? pools, Map<String, Json>? overrides}) {
+    final (Int32List, List<String>)? water = pools == null ? null : _pools(pools);
+    return Parcel(<String, dynamic>{
+      'seed': seed,
+      'layer': r.layer,
+      'display': r.display,
+      'region': r.region,
+      'highlight': r.highlight,
+      'structure': r.structure,
+      'visibleWidth': r.visibleWidth,
+      'visibleHeight': r.visibleHeight,
+      'x': r.x,
+      'z': r.z,
+      'size': r.size,
+      'scale': r.scale,
+      'shading': r.shading,
+      'borders': r.borders,
+      'water': r.water,
+      'overrides': overrides,
+      if (water != null) 'pools': <Object>[pools!.x, pools.z, water.$2],
+    }, <TypedData>[?water?.$1]);
+  }
+
+  MapRequest toMapRequest() => MapRequest(
+    meta['layer'],
+    display: meta['display'],
+    region: meta['region'],
+    highlight: meta['highlight'],
+    structure: meta['structure'],
+    visibleWidth: (meta['visibleWidth'] as num).toDouble(),
+    visibleHeight: (meta['visibleHeight'] as num).toDouble(),
+    x: meta['x'],
+    z: meta['z'],
+    size: meta['size'],
+    scale: (meta['scale'] as num).toDouble(),
+    shading: meta['shading'],
+    borders: meta['borders'],
+    water: meta['water'],
+  );
+
+  Map<String, Json>? toOverrides() => (meta['overrides'] as Json?)?.cast<String, Json>();
+
+  CaveWater? toPools() {
+    final Object? pools = meta['pools'];
+    return pools is List
+        ? _openPools(pools[0], pools[1], arrays[0] as Int32List, List<String>.from(pools[2]))
+        : null;
+  }
+
+  static Parcel noiseRequest(int seed, NoiseRequest r, List<int>? solo, Json? override) =>
+      Parcel(<String, dynamic>{
+        'seed': seed,
+        'path': r.path,
+        'span': r.span,
+        'x': r.x,
+        'z': r.z,
+        'size': r.size,
+        'solo': solo,
+        'override': override,
+      });
+  NoiseRequest toNoiseRequest() => NoiseRequest(meta['path'],
+      span: (meta['span'] as num).toDouble(), x: meta['x'], z: meta['z'], size: meta['size']);
+
+  static Parcel noise(NoiseGrid grid) =>
+      Parcel(<String, dynamic>{'size': grid.size}, <TypedData>[grid.data]);
+  NoiseGrid toNoise() => NoiseGrid(arrays[0] as Float32List, meta['size']);
+
+  /// The page still shows [grid], so its samples travel as a copy.
+  static Parcel shade(NoiseGrid grid, NoiseLook look) => Parcel(<String, dynamic>{
+    'size': grid.size,
+    'colours': look.colours.name,
+    'fit': look.fit,
+    'relief': look.relief,
+    'turn': look.turn,
+    'elevation': look.elevation,
+  }, <TypedData>[Float32List.fromList(grid.data)]);
+  NoiseLook toLook() => (
+    colours: NoiseColours.values.byName(meta['colours']),
+    fit: meta['fit'],
+    relief: meta['relief'],
+    turn: meta['turn'],
+    elevation: (meta['elevation'] as num).toDouble(),
+  );
+
+  static Parcel pixels(Pixels image) => Parcel(
+      <String, dynamic>{'width': image.width, 'height': image.height}, <TypedData>[image.rgba]);
+  Pixels toPixels() => Pixels.view(meta['width'], meta['height'], arrays[0] as Uint32List);
+
+  static Parcel caveRequest(int seed, CavePosition at, Json doc) => Parcel(<String, dynamic>{
+    'seed': seed, 'path': at.path, 'x': at.x, 'y': at.y, 'z': at.z, 'offset': at.offset, 'doc': doc,
+  });
+  CavePosition toCavePosition() =>
+      CavePosition(meta['path'], x: meta['x'], y: meta['y'], z: meta['z'], offset: meta['offset']);
+
+  static Parcel cave(CaveVolume cave) => Parcel(<String, dynamic>{
+    'x': cave.x, 'y': cave.y, 'z': cave.z, 'seed': cave.seed, 'biomes': cave.biomes, 'exact': cave.exact,
+  }, <TypedData>[cave.cells, cave.labels, ?cave.density]);
+  CaveVolume toCave() => CaveVolume(
+    meta['x'], meta['y'], meta['z'], meta['seed'], List<String>.from(meta['biomes']),
+    exact: meta['exact'],
+    density: arrays.length > 2 ? arrays[2] as Float32List : null,
+  )
+    ..cells.setAll(0, arrays[0] as Uint8List)
+    ..labels.setAll(0, arrays[1] as Uint16List);
+
+  static (Int32List, List<String>) _pools(CaveWater pools) {
+    final Map<String, int> palette = <String, int>{};
+    final Int32List cells = Int32List(pools.columns.length * 2);
+    int i = 0;
+    pools.columns.forEach((int column, String block) {
+      cells[i++] = column;
+      cells[i++] = palette.putIfAbsent(block, () => palette.length);
+    });
+    return (cells, <String>[...palette.keys]);
+  }
+
+  static CaveWater _openPools(int x, int z, Int32List cells, List<String> palette) {
+    final CaveWater out = CaveWater(x, z);
+    for (int i = 0; i < cells.length; i += 2) {
+      out.columns[cells[i]] = palette[cells[i + 1]];
+    }
+    return out;
+  }
+}

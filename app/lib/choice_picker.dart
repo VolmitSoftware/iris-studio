@@ -1,0 +1,218 @@
+part of 'studio.dart';
+
+typedef PanelAction = ({String label, void Function() open});
+
+extension _ChoicePicker on _Studio {
+  /// Rows show their picture when [art] is set and are tall enough for it.
+  void pickChoice(
+    String title,
+    String value,
+    Choices choices,
+    void Function(String) onSelect, {
+    PanelAction? other,
+    Widget Function(Choice)? art,
+    double? artHeight,
+  }) {
+    final back = (dialogName, dialogHeight, dialog);
+    final ChoiceCursor cursor = choiceCursor(choices, value);
+    final Widget Function(double, double) list = choiceList(
+      title,
+      cursor,
+      (String key) {
+        closePanel();
+        onSelect(key);
+      },
+      other: other,
+      art: art,
+      artHeight: artHeight,
+    );
+    final double row = choiceHeight(choices, artHeight);
+    panel(
+      title,
+      list,
+      height:
+          54 +
+          ChoiceBox.frame(footer: choices.open || other != null) +
+          row * math.max(2, cursor.rows.length),
+    );
+    if (back.$3 != null) {
+      dismiss = () {
+        dialogName = back.$1;
+        dialogHeight = back.$2;
+        dialog = back.$3;
+      };
+    }
+  }
+
+  double choiceHeight(Choices choices, double? artHeight) =>
+      artHeight ??
+      (choices.described
+          ? 50
+          : winWidth < 525
+          ? 44
+          : 30);
+
+  ChoiceCursor choiceCursor(Choices choices, String value) => ChoiceCursor(
+    choices,
+    value,
+    recent: choices.source.isEmpty
+        ? const []
+        : recentChoices.putIfAbsent(choices.source, () => []),
+  );
+
+  /// The picker without a panel. Its cursor keeps what is typed.
+  Widget Function(double, double) choiceList(
+    String title,
+    ChoiceCursor cursor,
+    void Function(String) onSelect, {
+    PanelAction? other,
+    Widget Function(Choice)? art,
+    double? artHeight,
+  }) {
+    final Choices choices = cursor.choices;
+    final String owner = dialog == null ? '' : dialogName;
+    void select(String key) {
+      if (recentChoices[choices.source] case final List<String> recent) {
+        recent
+          ..remove(key)
+          ..insert(0, key);
+        if (recent.length > 5) recent.removeLast();
+      }
+      onSelect(key);
+    }
+
+    Widget? footer() => !choices.open && other == null
+        ? null
+        : Row(
+            spacing: 6,
+            children: [
+              if (other != null) action(other.label, other.open),
+              if (cursor.typed case final String text)
+                Expanded(
+                  child: _Press(
+                    'Use $text',
+                    () => select(text),
+                    outlined: true,
+                    fill: true,
+                  ),
+                ),
+            ],
+          );
+    return (double w, double h) => PlatformSlot(
+      choiceSlot,
+      ChoiceBox(
+        title: title,
+        cursor: cursor,
+        height: h,
+        rowHeight: choiceHeight(choices, artHeight),
+        colors: paint,
+        pick: select,
+        row: (int i) => _choiceFace(cursor, i, art),
+        footer: footer,
+        returns: () => dialog == null || dialogName == owner,
+      ),
+      key: ValueKey<ChoiceCursor>(cursor),
+      fallback: const SizedBox.shrink(),
+    );
+  }
+
+  Widget _choiceFace(ChoiceCursor cursor, int i, Widget Function(Choice)? art) {
+    final Choice choice = cursor.rows[i];
+    return Row(
+      spacing: 8,
+      children: [
+        if (art != null)
+          art(choice)
+        else if (choice.file case final String file)
+          fileIcon(file),
+        Expanded(
+          child: stack([
+            label(
+              choice.key.isEmpty ? 'Empty string' : choice.key,
+              mono: true,
+              size: 12,
+            ),
+            if (choice.detail.isNotEmpty)
+              label(choice.detail, muted: true, size: 11),
+          ], gap: 2),
+        ),
+        if (cursor.unlisted(choice))
+          label('Unknown', size: 12, color: paint.problem),
+        if (cursor.isSelected(choice)) ArcaneIcon.check(size: IconSize.sm),
+      ],
+    );
+  }
+
+  PanelAction createResource({
+    required String type,
+    Json? initial,
+    required void Function(Pack next, String key) linked,
+  }) => (
+    label: 'Create $type',
+    open: () => newResource(type: type, initial: initial, linked: linked),
+  );
+
+  /// Marks the value of a row. The box puts both on one line in a browser.
+  Widget unknownMark() =>
+      Container(child: label('Unknown', size: 12, color: paint.problem));
+
+  /// A setting that takes one of [choices]. The placeholder stands for a
+  /// setting that has no value yet.
+  Widget choiceRow(
+    String name,
+    String? value,
+    Choices choices,
+    void Function(String) update, {
+    String? title,
+    String placeholder = '',
+    PanelAction? other,
+  }) => choiceButton(
+    name,
+    value == null || value.isEmpty ? placeholder : value,
+    () => pickChoice(
+      title ?? words(name),
+      value ?? (choices.find(placeholder) == null ? '' : placeholder),
+      choices,
+      update,
+      other: other,
+    ),
+    title: title,
+    unknown: value != null && value.isNotEmpty && !choices.has(value),
+  );
+
+  Widget enumRow(
+    String name,
+    String value,
+    Iterable<String> choices,
+    void Function(String) update, {
+    String? title,
+  }) => choiceRow(name, value, Choices.values(choices), update, title: title);
+
+  Widget choiceButton(
+    String name,
+    String value,
+    void Function() open, {
+    String? title,
+    bool unknown = false,
+  }) => rowItem(
+    'Choose $name',
+    open,
+    text: title ?? words(name),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        Container(
+          constraints: const BoxConstraints(maxWidth: 152),
+          child: label(
+            value,
+            size: 12,
+            color: unknown ? paint.problem : paint.link,
+          ),
+        ),
+        if (unknown) unknownMark(),
+        ArcaneIcon.chevronDown(size: IconSize.xs),
+      ],
+    ),
+  );
+}

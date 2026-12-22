@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'atlas.dart';
+import 'iris_values.dart';
+import 'pack.dart';
 import 'schema.dart';
 
 const climates = <String, (double, double)>{
@@ -14,31 +18,14 @@ Json climatePolicy(String name) {
   return {'rainfall': rain, 'pondDensity': ponds};
 }
 
-const riverTiers = <Json>[
-  {
-    'name': 'stream',
-    'minCatchment': 1500,
-    'halfWidth': [.5, 2],
-    'depthRatio': .4,
-    'inset': 1,
-    'bankBand': 0,
-  },
-  {
-    'name': 'river',
-    'minCatchment': 20000,
-    'halfWidth': [2, 8],
-    'depthRatio': .45,
-    'inset': 2,
-    'bankBand': 32,
-  },
-  {
-    'name': 'major',
-    'minCatchment': 320000,
-    'halfWidth': [8, 16],
-    'depthRatio': .5,
-    'inset': 3,
-    'bankBand': 48,
-  },
+/// What sets the river tiers of Iris apart from each other. Their other
+/// settings are the ones that every tier starts with.
+final List<Json> riverTiers = <Json>[
+  for (final Json tier in IrisHydrology.tiers)
+    <String, dynamic>{
+      for (final MapEntry<String, dynamic> entry in tier.entries)
+        if (IrisHydrology.tiers.any((Json other) => other[entry.key] != entry.value)) entry.key: entry.value,
+    },
 ];
 
 Json waterFluid(String name, String block, [String? seam]) => {
@@ -55,21 +42,32 @@ Json objectOrEmpty(dynamic value) =>
     value is Json ? value : <String, dynamic>{};
 num numberOr(dynamic value, num fallback) =>
     value is num && value.isFinite ? value : fallback;
+bool flagOr(dynamic value, bool fallback) => value is bool ? value : fallback;
+
+/// Without the object Iris builds [fallback]. An object that is there fills
+/// its own gaps from its class instead.
+Json objectOr(dynamic value, Json fallback) => value is Json ? value : fallback;
+
+num middle(dynamic range, List<num> fallback) => range is List && range.length == 2
+    ? (numberOr(range.first, fallback.first) + numberOr(range.last, fallback.last)) / 2
+    : (fallback.first + fallback.last) / 2;
 
 /// Iris adds falls and cave pools during the mantle pass. Channels
 /// and ponds still have a surface plan when this component is off.
 bool mantleWaterEnabled(Json dimension) {
   final disabled = dimension['disabledComponents'];
-  return dimension['useMantle'] != false &&
+  return flagOr(dimension['useMantle'], IrisDimension.useMantle) &&
       !(disabled is List && disabled.contains('RIVER_HYDROLOGY'));
 }
+
+num tierCatchment(Json tier) => numberOr(tier['minCatchment'], IrisHydrologyTier.minCatchment);
 
 List<Json> waterRows(Json hydro, String key) {
   final entries = hydro[key];
   if (entries is List) return entries.whereType<Json>().toList();
   return key == 'tiers'
       ? Schemas.copy(riverTiers).cast<Json>()
-      : [waterFluid('water', 'water')];
+      : [waterFluid(IrisFluidProfile.name, 'water')];
 }
 
 Set<String> activeFluids(Json hydro) {
@@ -77,9 +75,7 @@ Set<String> activeFluids(Json hydro) {
   final seams = {for (final row in rows) row['seam']};
   return {
     for (final row in rows)
-      if ((row['name'] ?? 'water') is String &&
-          !seams.contains(row['name'] ?? 'water'))
-        row['name'] ?? 'water',
+      if (row['name'] ?? IrisFluidProfile.name case final String name when !seams.contains(name)) name,
   };
 }
 
@@ -99,14 +95,14 @@ List<WaterProblem> waterProblems(Json hydro, [Json? policy]) {
   final names = activeFluids(hydro);
   final seen = <String>{};
   for (final (i, f) in fluids.indexed) {
-    final name = '${f["name"] ?? "water"}';
+    final name = '${f["name"] ?? IrisFluidProfile.name}';
     if (name.isEmpty || !seen.add(name)) {
       report(['fluids', i, 'name'], 'Give each fluid a unique name.');
     }
     final seam = f['seam'];
     if (seam is String &&
         seam.trim().isNotEmpty &&
-        (!fluids.any((v) => (v['name'] ?? 'water') == seam) ||
+        (!fluids.any((v) => (v['name'] ?? IrisFluidProfile.name) == seam) ||
             !names.contains(name))) {
       report(['fluids', i, 'seam'], 'Check the seam for $name.');
     }
@@ -129,48 +125,62 @@ List<WaterProblem> waterProblems(Json hydro, [Json? policy]) {
   final limits = <num>{};
   final sorted = tiers.indexed.toList()
     ..sort(
-      (a, b) => numberOr(
-        a.$2['minCatchment'],
-        1500,
-      ).compareTo(numberOr(b.$2['minCatchment'], 1500)),
+      (a, b) => tierCatchment(a.$2).compareTo(tierCatchment(b.$2)),
     );
-  num step = 1;
+  num step = HydrologySettings.MIN_STEP_HEIGHT;
   for (final (i, t) in sorted) {
-    final name = '${t["name"] ?? "stream"}';
+    final name = '${t["name"] ?? IrisHydrologyTier.name}';
     final path = <dynamic>['tiers', i];
-    if (!limits.add(numberOr(t['minCatchment'], 1500))) {
+    if (!limits.add(tierCatchment(t))) {
       report([
         ...path,
         'minCatchment',
       ], '$name needs a different catchment threshold.');
     }
-    final height = numberOr(t['stepHeight'], 2);
-    if (height < step) {
+    final height = numberOr(t['stepHeight'], IrisHydrologyTier.stepHeight);
+    if (height < step && step > HydrologySettings.MIN_STEP_HEIGHT) {
       report([
         ...path,
         'stepHeight',
       ], '$name needs a step height at least as large as the previous tier.');
     }
     step = height;
-    final channels = objectOrEmpty(t['delta'])['channels'];
-    if (channels != null && !const {0, 2, 3, 4}.contains(channels)) {
+    final Object channels = objectOrEmpty(t['delta'])['channels'] ?? IrisHydrologyDelta.channels;
+    if (!IrisHydrologyDelta.channelsValues.contains(channels)) {
       report([
         ...path,
         'delta',
         'channels',
-      ], 'Set $name delta channels to zero or 2–4.');
+      ], 'Set $name delta channels to ${IrisHydrologyDelta.channelsValues.join(", ")}.');
     }
     final width = t['halfWidth'];
     if (width != null &&
         (width is! List ||
             width.length != 2 ||
-            numberOr(width.first, 0) <= 0 ||
-            numberOr(width.last, 65) > 64 ||
-            numberOr(width.first, 0) > numberOr(width.last, 0))) {
+            width.any((dynamic v) => v is! num || !v.isFinite) ||
+            width.first <= 0 ||
+            width.last > HydrologySettings.MAX_HALF_WIDTH ||
+            width.first > width.last)) {
       report([...path, 'halfWidth'], 'Check the half-width range for $name.');
     }
-    fluid([...path, 'fluid'], name, t['fluid'] ?? 'water');
+    _limits(t, _tierLimits, path, report);
+    final Json delta = objectOrEmpty(t['delta']);
+    final num reach =
+        numberOr(delta['length'], IrisHydrologyDelta.length) +
+        HydrologySettings.DELTA_STEP +
+        numberOr(width is List ? width.lastOrNull : null, IrisHydrologyTier.halfWidth.last).ceil() +
+        numberOr(t['bankBand'], IrisHydrologyTier.bankBand) +
+        HydrologySettings.DELTA_EDGE;
+    if (channels != 0 && reach > HydrologySettings.MAX_REACH_EXTENT) {
+      report([
+        ...path,
+        'delta',
+        'length',
+      ], 'Shorten the delta of $name to stay within ${HydrologySettings.MAX_REACH_EXTENT} blocks.');
+    }
+    fluid([...path, 'fluid'], name, t['fluid'] ?? IrisHydrologyTier.fluid);
     _decoratorProblems(t, path, report);
+    _materialProblems(t, path, report);
   }
   final ponds = objectOrEmpty(hydro['ponds']),
       underground = objectOrEmpty(hydro['underground']);
@@ -181,12 +191,18 @@ List<WaterProblem> waterProblems(Json hydro, [Json? policy]) {
     (
       'Ponds',
       objectOrEmpty(ponds['natural']),
-      256,
-      65536,
+      IrisPondNatural.minArea,
+      IrisPondNatural.maxArea,
       ['ponds', 'natural'],
     ),
-    ('Lakes', objectOrEmpty(hydro['lakes']), 65536, 4194304, ['lakes']),
-    ('Cave pools', pools, 6, 400, poolPath),
+    (
+      'Lakes',
+      objectOrEmpty(hydro['lakes']),
+      IrisHydrologyLakes.minArea,
+      IrisHydrologyLakes.maxArea,
+      ['lakes'],
+    ),
+    ('Cave pools', pools, IrisCavePools.minArea, IrisCavePools.maxArea, poolPath),
   ]) {
     if (numberOr(obj['minArea'], min) > numberOr(obj['maxArea'], max)) {
       report([
@@ -196,76 +212,94 @@ List<WaterProblem> waterProblems(Json hydro, [Json? policy]) {
     }
   }
   _decoratorProblems(ponds, ['ponds'], report);
-  fluid(['ponds', 'fluid'], 'Ponds', ponds['fluid'] ?? 'water');
-  fluid([...poolPath, 'fluid'], 'Cave pools', pools['fluid'] ?? 'water');
-  // These pairs are validated on import by Iris, including disabled
-  // subfeatures when the dimension's hydrology is enabled.
-  for (final setting in const [
-    'ponds.freeboard',
-    'ponds.seeded.radius',
-    'ponds.seeded.depth',
-    'ponds.seeded.channelSpacing',
-    'underground.seaInlets.length',
-    'underground.seaInlets.mouthHalfWidth',
-    'underground.seaInlets.headHalfWidth',
-    'underground.seaInlets.depth',
-    'underground.grottos.radius',
-    'underground.grottos.headroom',
-    'underground.grottos.mouthWidth',
-    'underground.grottos.length',
-    'underground.cavePools.freeboard',
-  ]) {
-    final path = setting.split('.');
-    dynamic pair = hydro;
-    for (final field in path) {
-      pair = objectOrEmpty(pair)[field];
+  _materialProblems(ponds, ['ponds'], report);
+  fluid(['ponds', 'fluid'], 'Ponds', ponds['fluid'] ?? IrisHydrologyPonds.fluid);
+  fluid([...poolPath, 'fluid'], 'Cave pools', pools['fluid'] ?? IrisCavePools.fluid);
+  // Iris checks these settings also in a feature that is switched off.
+  Object? setting(List<String> path) {
+    Object? value = hydro;
+    for (final String key in path) {
+      value = objectOrEmpty(value)[key];
     }
+    return value;
+  }
+
+  for (final MapEntry(:String key, value: rule) in hydrologyRanges.entries) {
+    final List<String> path = key.split('.');
+    final Object? pair = setting(path);
     if (pair == null) continue;
-    final whole =
-        !const {
-          'mouthHalfWidth',
-          'headHalfWidth',
-          'mouthWidth',
-        }.contains(path.last) &&
-        setting != 'underground.grottos.radius';
-    final allowZero = path.last == 'freeboard';
     if (pair is! List ||
         pair.length != 2 ||
         !pair.every(
-          (v) =>
+          (Object? v) =>
               v is num &&
               v.isFinite &&
-              (!whole || v == v.truncate()) &&
-              (allowZero ? v >= 0 : v > 0),
+              (!rule.whole || v == v.truncate()) &&
+              (rule.allowsZero ? v >= 0 : v > 0),
         ) ||
-        pair.first > pair.last) {
-      final kind = whole ? 'whole numbers' : 'numbers';
+        (pair.first as num) > (pair.last as num)) {
       report(
         path,
-        'Choose two ${allowZero ? "nonnegative" : "positive"} $kind, minimum first.',
+        'Choose two ${rule.allowsZero ? "nonnegative" : "positive"} ${rule.whole ? 'whole numbers' : 'numbers'}, minimum first.',
       );
+    } else if (_hydrologyLimits[key] case (final num low, final num high)
+        when (pair.first as num) < low || (pair.last as num) > high) {
+      report(path, _span(path.last, low, high));
     }
   }
-  final density = hydro['density'] ?? 1;
-  if (density is! num || !density.isFinite || density < 0 || density > 1) {
-    report(['density'], 'Set water density between 0 and 1.');
+  _limits(hydro, _hydrologyLimits, const <Object>[], report);
+  final bool pooled = flagOr(pools['enabled'], IrisCavePools.enabled),
+      springing = flagOr(springs['enabled'], IrisCaveSprings.enabled);
+  if (pooled) _limits(pools, _poolLimits, poolPath, report);
+  if (springing) {
+    _limits(springs, _springLimits, const <Object>['underground', 'caveSprings'], report);
+  }
+  const List<String> mouthPath = <String>['underground', 'seaInlets', 'mouthHalfWidth'],
+      headPath = <String>['underground', 'seaInlets', 'headHalfWidth'];
+  final Object? mouth = setting(mouthPath), head = setting(headPath);
+  final bool readable = !issues.any(
+    (WaterProblem issue) => issue.trail.last == mouthPath.last || issue.trail.last == headPath.last,
+  );
+  if (readable && (mouth is List && mouth.length == 2
+          ? numberOr(mouth.first, 0)
+          : hydrologyRanges[mouthPath.join('.')]!.minimum) <
+      (head is List && head.length == 2
+          ? numberOr(head.last, 0)
+          : hydrologyRanges[headPath.join('.')]!.maximum)) {
+    report(
+      mouth == null ? headPath : mouthPath,
+      'Keep the mouth of sea inlets at least as wide as their head.',
+    );
+  }
+  final Object density = hydro['density'] ?? IrisHydrology.density;
+  if (density is! num || !(density >= HydrologySettings.MIN_DENSITY && density <= HydrologySettings.MAX_DENSITY)) {
+    report(['density'], _span('water density', HydrologySettings.MIN_DENSITY, HydrologySettings.MAX_DENSITY));
+  }
+  final num inlet = _inletReach(objectOrEmpty(underground['seaInlets']));
+  if (inlet > HydrologySettings.MAX_REACH_EXTENT) {
+    report(const <String>['underground', 'seaInlets', 'length'],
+        'Shorten the sea inlets to stay within ${HydrologySettings.MAX_REACH_EXTENT} blocks.');
+  }
+  if (numberOr(objectOrEmpty(hydro['drainage'])['fillEpsilon'], IrisHydrologyDrainage.fillEpsilon) <= 0) {
+    report(['drainage', 'fillEpsilon'], 'Set fill epsilon above 0.');
   }
   final deep = pools['deepFluid'];
   if (deep is String && deep.trim().isNotEmpty) {
     fluid([...poolPath, 'deepFluid'], 'Deep pools', deep);
+    if (pooled) _limits(pools, _deepLimits, poolPath, report);
   }
-  if (springs['enabled'] == true) {
+  if (springing) {
     fluid(
       ['underground', 'caveSprings', 'fluid'],
       'Cave springs',
-      springs['fluid'] ?? 'lava',
+      springs['fluid'] ?? IrisCaveSprings.fluid,
     );
   }
-  final free = pools['freeboard'] ?? [0, 1];
-  if (pools['enabled'] != false &&
+  final free = pools['freeboard'] ?? IrisCavePools.freeboard;
+  if (pooled &&
       free is List &&
       free.length == 2 &&
-      numberOr(free.last, 1) >= numberOr(pools['maxDepth'], 4)) {
+      numberOr(free.last, IrisCavePools.freeboard.last) >= numberOr(pools['maxDepth'], IrisCavePools.maxDepth)) {
     report([
       ...poolPath,
       pools.containsKey('freeboard') ? 'freeboard' : 'maxDepth',
@@ -273,6 +307,169 @@ List<WaterProblem> waterProblems(Json hydro, [Json? policy]) {
   }
   if (policy != null) issues.addAll(waterPolicyProblems(policy, names));
   return issues;
+}
+
+/// The most blocks that an inlet and its banks can reach from the coast.
+num _inletReach(Json inlets) {
+  num end(String key, List<num> fallback) => switch (inlets[key]) {
+    [_, final num last] => last,
+    _ => fallback.last,
+  };
+  final num meander = numberOr(inlets['meanderWidth'], IrisSeaInlets.meanderWidth);
+  return end('length', IrisSeaInlets.length) +
+      HydrologySettings.INLET_LAST_STEP +
+      math.min(HydrologySettings.INLET_MEANDER_MAX, HydrologySettings.INLET_MEANDER_SCALE * (meander + 1)).ceil() +
+      end('mouthHalfWidth', IrisSeaInlets.mouthHalfWidth).ceil() +
+      numberOr(inlets['bankBand'], IrisSeaInlets.bankBand);
+}
+
+/// The bed of an inlet stays above the floor of the world.
+WaterProblem? inletFloorProblem(Json hydro, WorldHeight world) {
+  final Json inlets = objectOrEmpty(objectOrEmpty(hydro['underground'])['seaInlets']);
+  final num depth = switch (inlets['depth']) {
+    [_, final num last] => last,
+    _ => IrisSeaInlets.depth.last,
+  };
+  final int water = world.sea - world.floor;
+  if (!flagOr(inlets['enabled'], IrisSeaInlets.enabled) || water <= 0 || water - depth - HydrologySettings.INLET_FLOOR > 0) {
+    return null;
+  }
+  return (
+    trail: const <String>['hydrology', 'underground', 'seaInlets', 'depth'],
+    message: 'Keep the sea inlets above the world floor at ${world.floor}.',
+  );
+}
+
+const Map<String, (num, num)> _hydrologyLimits = <String, (num, num)>{
+  'prefetchRings': (HydrologySettings.MIN_PREFETCH_RINGS, HydrologySettings.MAX_PREFETCH_RINGS),
+  'climate.dryness': _climateShare,
+  'climate.transition': _climateShare,
+  'climate.dryRainfall': _climateShare,
+  'ponds.seeded.density': (HydrologySettings.MIN_SEEDED_DENSITY, HydrologySettings.MAX_SEEDED_DENSITY),
+  'ponds.materials.shoreDepth': (HydrologySettings.MIN_SHORE_DEPTH, double.infinity),
+  'deformation.maxFill': (HydrologySettings.MIN_FILL, double.infinity),
+  'lakes.maxArea': (double.negativeInfinity, HydrologySettings.MAX_LAKE_AREA),
+  'underground.seaInlets.spacing': (HydrologySettings.MIN_INLET_SPACING, double.infinity),
+  'underground.seaInlets.mouthHalfWidth': (
+    HydrologySettings.MIN_INLET_MOUTH,
+    HydrologySettings.MAX_INLET_MOUTH,
+  ),
+  'underground.seaInlets.headHalfWidth': (
+    HydrologySettings.MIN_INLET_HEAD,
+    HydrologySettings.MAX_INLET_HEAD,
+  ),
+  'underground.seaInlets.depth': (
+    HydrologySettings.MIN_INLET_DEPTH,
+    HydrologySettings.MAX_INLET_DEPTH,
+  ),
+  'underground.seaInlets.maximumBankHeight': (
+    HydrologySettings.MIN_INLET_BANK_HEIGHT,
+    HydrologySettings.MAX_INLET_BANK_HEIGHT,
+  ),
+  'underground.seaInlets.taper': (
+    HydrologySettings.MIN_INLET_TAPER,
+    HydrologySettings.MAX_INLET_TAPER,
+  ),
+  'underground.seaInlets.widthVariation': (
+    HydrologySettings.MIN_INLET_WIDTH_VARIATION,
+    HydrologySettings.MAX_INLET_WIDTH_VARIATION,
+  ),
+  'underground.seaInlets.meanderWidth': (
+    HydrologySettings.MIN_INLET_MEANDER_WIDTH,
+    HydrologySettings.MAX_INLET_MEANDER_WIDTH,
+  ),
+  'underground.seaInlets.bankBand': (
+    HydrologySettings.MIN_INLET_BANK_BAND,
+    HydrologySettings.MAX_INLET_BANK_BAND,
+  ),
+  'underground.grottos.spacing': (HydrologySettings.MIN_GROTTO_SPACING, double.infinity),
+  'underground.grottos.radius': (
+    HydrologySettings.MIN_GROTTO_RADIUS,
+    HydrologySettings.MAX_GROTTO_RADIUS,
+  ),
+  'underground.grottos.headroom': (
+    HydrologySettings.MIN_GROTTO_HEADROOM,
+    HydrologySettings.MAX_GROTTO_HEADROOM,
+  ),
+  'underground.grottos.mouthWidth': (
+    HydrologySettings.MIN_GROTTO_MOUTH,
+    HydrologySettings.MAX_GROTTO_MOUTH,
+  ),
+  'underground.grottos.length': (
+    HydrologySettings.MIN_GROTTO_LENGTH,
+    HydrologySettings.MAX_GROTTO_LENGTH,
+  ),
+  'underground.grottos.roughness': (
+    HydrologySettings.MIN_GROTTO_ROUGHNESS,
+    HydrologySettings.MAX_GROTTO_ROUGHNESS,
+  ),
+  'underground.cavePools.streamChance': _poolChance,
+  'underground.cavePools.inletChance': _poolChance,
+};
+
+const (num, num) _climateShare = (HydrologySettings.MIN_CLIMATE_SHARE, HydrologySettings.MAX_CLIMATE_SHARE);
+const (num, num) _poolChance = (HydrologySettings.MIN_CAVE_POOL_CHANCE, HydrologySettings.MAX_CAVE_POOL_CHANCE);
+
+const Map<String, (num, num)> _tierLimits = <String, (num, num)>{
+  'widthFactor': (HydrologySettings.MIN_WIDTH_FACTOR, double.infinity),
+  'depthRatio': (HydrologySettings.MIN_DEPTH_RATIO, double.infinity),
+  'stepHeight': (HydrologySettings.MIN_STEP_HEIGHT, WaterHeads.STANDING_STEP),
+  'waterfallMinDrop': (HydrologySettings.MIN_WATERFALL_DROP, double.infinity),
+  'bankBand': (HydrologySettings.MIN_BANK_BAND, HydrologySettings.MAX_BANK_BAND),
+  'materials.shoreDepth': (HydrologySettings.MIN_SHORE_DEPTH, double.infinity),
+  'estuary.length': (HydrologySettings.MIN_ESTUARY_LENGTH, HydrologySettings.MAX_ESTUARY_LENGTH),
+  'estuary.flare': (HydrologySettings.MIN_ESTUARY_FLARE, HydrologySettings.MAX_ESTUARY_FLARE),
+  'delta.spreadDegrees': (
+    HydrologySettings.MIN_DELTA_SPREAD,
+    HydrologySettings.MAX_DELTA_SPREAD,
+  ),
+  'delta.length': (HydrologySettings.MIN_DELTA_LENGTH, HydrologySettings.MAX_DELTA_LENGTH),
+};
+
+const Map<String, (num, num)> _poolLimits = <String, (num, num)>{
+  'radius': (HydrologySettings.MIN_CAVE_POOL_RADIUS, HydrologySettings.MAX_CAVE_POOL_RADIUS),
+  'maxDepth': (HydrologySettings.MIN_CAVE_POOL_DEPTH, double.infinity),
+  'maxArea': (double.negativeInfinity, HydrologySettings.MAX_CAVE_POOL_AREA),
+};
+
+const Map<String, (num, num)> _deepLimits = <String, (num, num)>{
+  'deepFluidMaxY': (HydrologySettings.MIN_DEEP_FLUID_Y, HydrologySettings.MAX_DEEP_FLUID_Y),
+};
+
+const Map<String, (num, num)> _springLimits = <String, (num, num)>{
+  'density': (HydrologySettings.MIN_SPRING_DENSITY, HydrologySettings.MAX_SPRING_DENSITY),
+  'minDepthBelowSurface': (HydrologySettings.MIN_SPRING_DEPTH, HydrologySettings.MAX_SPRING_DEPTH),
+};
+
+String _span(String field, num low, num high) {
+  final String name = field.replaceAllMapped(
+    RegExp('[A-Z]'),
+    (Match m) => ' ${m[0]!.toLowerCase()}',
+  );
+  return !high.isFinite
+      ? 'Set $name to ${plain(low)} or more.'
+      : !low.isFinite
+      ? 'Set $name to ${plain(high)} or less.'
+      : 'Set $name between ${plain(low)} and ${plain(high)}.';
+}
+
+/// Single numbers only. The pairs have their own rules.
+void _limits(
+  Json group,
+  Map<String, (num, num)> limits,
+  List<dynamic> trail,
+  void Function(List<dynamic>, String) report,
+) {
+  for (final MapEntry(:String key, value: (num low, num high)) in limits.entries) {
+    final List<String> path = key.split('.');
+    Object? value = group;
+    for (final String field in path) {
+      value = objectOrEmpty(value)[field];
+    }
+    if (value is num && !(value >= low && value <= high)) {
+      report(<dynamic>[...trail, ...path], _span(path.last, low, high));
+    }
+  }
 }
 
 /// A policy names fluid profiles provided by the dimension it runs in.
@@ -283,16 +480,17 @@ List<WaterProblem> waterPolicyProblems(Json policy, Set<String> names) {
       issues.add((trail: ['hydrologyPolicy', ...path], message: message));
   for (final key in ['rainfall', 'pondDensity']) {
     final n = policy[key];
-    if (n != null && (n is! num || !n.isFinite || n < 0 || n > 16)) {
-      report([key], 'Set $key between 0 and 16.');
+    if (n != null && (n is! num || !(n >= IrisHydrologyPolicy.MIN_MULTIPLIER && n <= IrisHydrologyPolicy.MAX_MULTIPLIER))) {
+      report([key], _span(key, IrisHydrologyPolicy.MIN_MULTIPLIER, IrisHydrologyPolicy.MAX_MULTIPLIER));
     }
   }
   final wet = objectOrEmpty(policy['wetness']);
-  final min = wet['min'] ?? 0, max = wet['max'] ?? 1;
-  if (min is! num || !min.isFinite || min < 0 || min > 1) {
-    report(['wetness', 'min'], 'Set minimum wetness between 0 and 1.');
-  } else if (max is! num || !max.isFinite || max < 0 || max > 1) {
-    report(['wetness', 'max'], 'Set maximum wetness between 0 and 1.');
+  const num least = IrisHydrologyWetness.MIN_WETNESS, most = IrisHydrologyWetness.MAX_WETNESS;
+  final Object min = wet['min'] ?? IrisHydrologyWetness.min, max = wet['max'] ?? IrisHydrologyWetness.max;
+  if (min is! num || !(min >= least && min <= most)) {
+    report(['wetness', 'min'], _span('minimum wetness', least, most));
+  } else if (max is! num || !(max >= least && max <= most)) {
+    report(['wetness', 'max'], _span('maximum wetness', least, most));
   } else if (min > max) {
     report(['wetness', 'min'], 'Minimum wetness exceeds maximum wetness.');
   }
@@ -302,6 +500,20 @@ List<WaterProblem> waterPolicyProblems(Json policy, Set<String> names) {
   }
   _decoratorProblems(policy, const [], report);
   return issues;
+}
+
+void _materialProblems(
+  Json group,
+  List<dynamic> trail,
+  void Function(List<dynamic>, String) report,
+) {
+  final Json materials = objectOrEmpty(group['materials']);
+  for (final String key in const <String>['bed', 'shore', 'bank']) {
+    if (materials[key] case final Json palette
+        when palette['palette'] is! List || (palette['palette'] as List).isEmpty) {
+      report([...trail, 'materials', key], 'Choose at least one block for the $key.');
+    }
+  }
 }
 
 void _decoratorProblems(
@@ -330,6 +542,22 @@ void _decoratorProblems(
         ...path,
         'palette',
       ], 'Choose at least one block for the water plant.');
+    }
+    final Object chance = row['chance'] ?? IrisDecorator.chance;
+    if (chance is! num ||
+        !(chance >= HydrologySettings.MIN_DECORATOR_CHANCE && chance <= HydrologySettings.MAX_DECORATOR_CHANCE)) {
+      report([
+        ...path,
+        'chance',
+      ], _span('chance', HydrologySettings.MIN_DECORATOR_CHANCE, HydrologySettings.MAX_DECORATOR_CHANCE));
+    }
+    final num low = numberOr(row['stackMin'], IrisDecorator.stackMin),
+        high = numberOr(row['stackMax'], IrisDecorator.stackMax);
+    if (low < HydrologySettings.MIN_DECORATOR_STACK || low > high) {
+      report([
+        ...path,
+        row.containsKey('stackMin') ? 'stackMin' : 'stackMax',
+      ], 'Set the stack from ${HydrologySettings.MIN_DECORATOR_STACK} up, minimum first.');
     }
     if (row['forceBlock'] != null) {
       report([

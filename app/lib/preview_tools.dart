@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'caves.dart';
+import 'file_tree.dart';
 import 'host.dart';
 import 'pack.dart';
 import 'preview.dart';

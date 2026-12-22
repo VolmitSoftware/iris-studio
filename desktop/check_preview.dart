@@ -69,7 +69,7 @@ Future<void> main(List<String> args) async {
           throw StateError('Missing biome');
         }
         report('$layer ${map.subjects.length} map subjects');
-        File('../build/${pack.key}-$layer.png').writeAsBytesSync(map.image);
+        File('../build/${pack.key}-$layer.png').writeAsBytesSync(map.image.png());
       }
       final source = pack.files.keys.firstWhere(
         (p) => p.startsWith('generators/') && p.endsWith('.json'),
@@ -90,7 +90,7 @@ Future<void> main(List<String> args) async {
           throw StateError('Unexpected chunk');
         }
         File('../build/${pack.key}-chunk-$x-$z.png')
-            .writeAsBytesSync(scene.surface(chunk));
+            .writeAsBytesSync(scene.surface(chunk).png());
         report(
           '${pack.key} ${chunk.x}, ${chunk.z} ${chunk.height} levels, ${chunk.palette.length} blocks',
         );

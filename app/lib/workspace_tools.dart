@@ -120,6 +120,29 @@ class _SearchResult {
   });
 }
 
+/// Results in the order of their score. Most are never looked at, so each is
+/// made when its row is shown.
+class _SearchResults {
+  final List<(int, _SearchResult Function(int))> _parts =
+      <(int, _SearchResult Function(int))>[];
+  int length = 0;
+
+  void add(int count, _SearchResult Function(int) build) {
+    if (count == 0) return;
+    _parts.add((count, build));
+    length += count;
+  }
+
+  _SearchResult operator [](int index) {
+    int at = index;
+    for (final (int count, _SearchResult Function(int) build) in _parts) {
+      if (at < count) return build(at);
+      at -= count;
+    }
+    throw RangeError.index(index, this, 'index', null, length);
+  }
+}
+
 class _FileTab extends StatefulWidget {
   final _Studio app;
   final String file;
@@ -318,10 +341,15 @@ extension _WorkspaceTools on _Studio {
           const Spacer(),
           tool(
             'Open editors',
-            () => pickValue('Open editors', path, [
-              for (final file in files)
-                _Option(file, editors[file]!.pane, file),
-            ], returnToEditor),
+            () => pickChoice(
+              'Open editors',
+              path,
+              Choices.of([
+                for (final file in files)
+                  Choice(file, editors[file]!.pane, file),
+              ]),
+              returnToEditor,
+            ),
             icon: ArcaneIcon.chevronDown,
           ),
         ],
@@ -336,108 +364,123 @@ extension _WorkspaceTools on _Studio {
         path.endsWith('.json') &&
         file != null &&
         widget.schemas.root(fileType).isNotEmpty;
-    final files = index.visibleFiles;
+    final FileTree tree = index.tree;
+    final List<String> files = tree.visible;
+    final ProjectSearch search = inspector.search;
     var term = '', scope = 'All', selected = 0;
-    List<_SearchResult> results = [];
+    _SearchResults results = _SearchResults();
     void open(int index) {
       if (history?.current != source || index < 0 || index >= results.length) {
         return;
       }
+      final _SearchResult result = results[index];
       closePanel();
-      results[index].open();
+      result.open();
+    }
+
+    _SearchResult fileResult(String name) => _SearchResult(
+      name.split('/').last,
+      name,
+      () => fileIcon(name),
+      () => returnToEditor(name),
+    );
+
+    _SearchResult settingResult(SettingMatch match) =>
+        _SearchResult('', match.file, () => fileIcon(match.file), () {
+          final List<dynamic> trail = match.hit.steps;
+          final Object? key = trail.removeLast();
+          openResource(match.file, trail: trail);
+          setState(() {
+            selectedKey = '$key';
+            filter = '$key';
+          });
+        }, setting: match.hit);
+
+    List<List<_SearchResult>> actions(String query) {
+      final List<List<_SearchResult>> ranked = List.generate(3, (_) => <_SearchResult>[]);
+      void add(
+        String name,
+        String group,
+        Widget Function() icon,
+        void Function() run,
+      ) {
+        final int score = ProjectSearch.rank(name, query);
+        if (score >= 0) ranked[score].add(_SearchResult(name, group, icon, run));
+      }
+
+      for (final _View item in _views) {
+        add(
+          item.name,
+          '${item.group}   /   ${item.key}',
+          () => art(item.icon),
+          () => showView(item.name),
+        );
+      }
+      for (final String name in <String>[
+        'Overview',
+        'New resource',
+        'History',
+        'Export dimension',
+        'Shortcuts',
+        'Theme',
+      ]) {
+        add(name, 'Project', () => art('file'), () => navigate(name));
+      }
+      add(
+        'World settings',
+        source.dimension,
+        () => art('world-3d'),
+        () => openResource(source.dimension),
+      );
+      add(
+        'My templates',
+        'Project',
+        () => art('objects'),
+        () => templateLibrary(),
+      );
+      return ranked;
     }
 
     void update() {
       selected = 0;
       final query = ProjectSearch.normalize(term);
-      final buckets = List.generate(8, (_) => <_SearchResult>[]);
       bool include(String group) => scope == 'All' || scope == group;
-      if (include('Files')) {
-        final recent = recentEditors
-            .where(source.files.containsKey)
-            .toList()
-            .reversed;
-        for (final name in query.isEmpty ? {...recent, ...files} : files) {
-          final base = name.split('/').last;
-          final title = base.replaceFirst(RegExp(r'\.[^.]+$'), '');
-          var score = query.isEmpty
-              ? (editors.containsKey(name) ? 0 : 4)
-              : ProjectSearch.rank(title, query);
-          if (score < 0 && ProjectSearch.normalize(name).contains(query)) {
-            score = 3;
-          }
-          if (score < 0) continue;
-          buckets[score].add(
-            _SearchResult(
-              base,
-              name,
-              () => fileIcon(name),
-              () => returnToEditor(name),
-            ),
+      final List<List<int>> named = include('Files') && query.isNotEmpty
+          ? search.files(tree, query)
+          : const <List<int>>[];
+      final List<List<_SearchResult>> commands = include('Actions')
+          ? actions(query)
+          : const <List<_SearchResult>>[];
+      final SettingHits? hits = include('Settings') && query.isNotEmpty
+          ? search.find(source, files, term)
+          : null;
+      results = _SearchResults();
+      for (int rank = 0; rank < 2 + SettingHits.ranks; rank++) {
+        if (include('Files') && query.isEmpty && (rank == 0 || rank == 4)) {
+          final List<String> listed = rank == 0
+              ? recentEditors
+                    .where(source.files.containsKey)
+                    .toList()
+                    .reversed
+                    .toList()
+              : files.where((String name) => !editors.containsKey(name)).toList();
+          results.add(listed.length, (int i) => fileResult(listed[i]));
+        }
+        if (rank < named.length) {
+          final List<int> found = named[rank];
+          results.add(found.length, (int i) => fileResult(files[found[i]]));
+        }
+        if (rank < commands.length) {
+          final List<_SearchResult> found = commands[rank];
+          results.add(found.length, (int i) => found[i]);
+        }
+        if (hits != null && rank >= 2) {
+          results.add(
+            hits.count(rank - 2),
+            (int i) => settingResult(hits.match(rank - 2, i)),
           );
         }
       }
-      if (include('Actions')) {
-        void add(
-          String name,
-          String group,
-          Widget Function() icon,
-          void Function() run,
-        ) {
-          final score = ProjectSearch.rank(name, query);
-          if (score >= 0) {
-            buckets[score].add(_SearchResult(name, group, icon, run));
-          }
-        }
-
-        for (final item in _views) {
-          add(
-            item.name,
-            '${item.group}   /   ${item.key}',
-            () => art(item.icon),
-            () => showView(item.name),
-          );
-        }
-        for (final name in [
-          'Overview',
-          'New resource',
-          'History',
-          'Export dimension',
-          'Shortcuts',
-          'Theme',
-        ]) {
-          add(name, 'Project', () => art('file'), () => navigate(name));
-        }
-        add(
-          'World settings',
-          source.dimension,
-          () => art('world-3d'),
-          () => openResource(source.dimension),
-        );
-        add(
-          'My templates',
-          'Project',
-          () => art('objects'),
-          () => templateLibrary(),
-        );
-      }
-      if (include('Settings') && query.isNotEmpty) {
-        for (final row in projectSearch.find(source, files, term)) {
-          final hit = row.hit, file = row.file;
-          buckets[2 + row.rank].add(
-            _SearchResult('', file, () => fileIcon(file), () {
-              final trail = List.of(hit.steps);
-              final key = trail.removeLast();
-              openResource(file, trail: trail);
-              setState(() {
-                selectedKey = '$key';
-                filter = '$key';
-              });
-            }, setting: hit),
-          );
-        }
-      }
-      results = buckets.expand((items) => items).toList();
       searchRows = results.length;
     }
 
@@ -447,7 +490,7 @@ extension _WorkspaceTools on _Studio {
       final height = math.max(rowHeight, h - 112);
       final page = math.max(1, height ~/ rowHeight);
       moveSearch = (int step) {
-        if (results.isNotEmpty) {
+        if (results.length > 0) {
           setState(
             () => selected = (selected + step).clamp(0, results.length - 1),
           );
@@ -489,7 +532,7 @@ extension _WorkspaceTools on _Studio {
             ),
         ], gap: 1),
         rule(),
-        if (results.isEmpty)
+        if (results.length == 0)
           hint(
             term.trim().isEmpty
                 ? 'Enter a key, setting path or value in this project.'
@@ -527,7 +570,7 @@ extension _WorkspaceTools on _Studio {
               );
             },
           ),
-        if (results.isNotEmpty)
+        if (results.length > 0)
           label(
             '${results.length} ${results.length == 1 ? 'match' : 'matches'}    ↑ ↓ Select    Enter Open    Esc Close',
             size: 11,

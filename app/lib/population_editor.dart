@@ -13,9 +13,9 @@ extension _PopulationEditor on _Studio {
       Widget option(
         String title,
         String current,
-        Iterable<String> choices,
+        Choices choices,
         void Function(String) edit,
-      ) => enumRow(title, current, choices, (s) {
+      ) => choiceRow(title, current, choices, (s) {
         edit(s);
         show();
       }, title: title);
@@ -46,7 +46,7 @@ extension _PopulationEditor on _Studio {
           option(
             'Creature',
             plan.entity,
-            widget.schemas.registryValues({'x-registry': 'entity_type'}),
+            choicesOf('entities', <dynamic>['type']),
             (s) {
               plan.entity = s;
               selected = null;
@@ -55,7 +55,7 @@ extension _PopulationEditor on _Studio {
           option(
             'Position',
             plan.group,
-            ['NORMAL', 'CAVE', 'UNDERWATER', 'BEACH'],
+            choicesOf('spawners', <dynamic>['group']),
             (s) {
               plan.group = s;
               selected = null;
@@ -64,19 +64,19 @@ extension _PopulationEditor on _Studio {
           option(
             'Surface',
             plan.surface,
-            List<String>.from(
-              widget.schemas.resolve(
-                'entities',
-                widget.schemas.root('entities')['properties']['surface'],
-              )['enum'],
-            ),
+            choicesOf('entities', <dynamic>['surface']),
             (s) {
               plan.surface = s;
               selected = null;
             },
           ),
           if (!plan.marker)
-            option('Spawn in', plan.owner, owners, (s) => plan.owner = s),
+            option(
+              'Spawn in',
+              plan.owner,
+              Choices.values(owners),
+              (s) => plan.owner = s,
+            ),
           bar([
             _switch(
               label: 'Initial population',
@@ -98,7 +98,7 @@ extension _PopulationEditor on _Studio {
             option(
               'Drop item',
               plan.item,
-              widget.schemas.registryValues({'x-registry': 'item'}),
+              choicesOf('loot', <dynamic>['loot', 0, 'type']),
               (s) => plan.item = s,
             ),
           if (plan.marker)
@@ -257,8 +257,9 @@ extension _PopulationEditor on _Studio {
 
   (Widget, Widget) spawnerEditor(_Fields f) {
     final clock = f.child('timeBlock');
-    final light = f.child('allowedLightLevels');
-    final start = clock.get('startHour', 0), end = clock.get('endHour', 0);
+    final light = f.whole('allowedLightLevels', IrisSpawner.allowedLightLevels);
+    final start = clock.get('startHour', IrisTimeBlock.startHour);
+    final end = clock.get('endHour', IrisTimeBlock.endHour);
     Widget pool(String key, String title) {
       final rows = f.get(key, []);
       return stack([
@@ -308,9 +309,9 @@ extension _PopulationEditor on _Studio {
       ]),
       stack([
         heading('Placement'),
-        f.options('group', 'NORMAL'),
-        f.numeric('maxEntitiesPerChunk', 1, title: 'Chunk limit'),
-        f.options('weather', 'ANY'),
+        f.options('group', IrisSpawner.group),
+        f.number('maxEntitiesPerChunk', IrisSpawner.maxEntitiesPerChunk, title: 'Chunk limit'),
+        f.options('weather', IrisSpawner.weather),
         group('Ongoing spawns'),
         if (f.get('timeBlock') is! String) ...[
           bar([
@@ -328,21 +329,25 @@ extension _PopulationEditor on _Studio {
                 active: start == a && end == b,
               ),
           ]),
-          clock.number('startHour', 0, min: -1, max: 24),
-          clock.number('endHour', 0, min: -1, max: 24),
+          clock.number('startHour', IrisTimeBlock.startHour, min: -1, max: 24),
+          clock.number('endHour', IrisTimeBlock.endHour, min: -1, max: 24),
         ],
         if (f.get('allowedLightLevels') is String)
           rowItem('Linked light range', () => f.open('allowedLightLevels'))
         else ...[
-          for (final (key, value) in [('min', 0), ('max', 15)])
+          for (final (String key, num partial) in const [
+            ('min', IrisRange.min),
+            ('max', IrisRange.max),
+          ])
             inspectorField(
               'Light $key',
-              light.get(key, value),
-              (v) => light.update((d) {
-                d.putIfAbsent('min', () => 0);
-                d.putIfAbsent('max', () => 15);
-                d[key] = v;
-              }),
+              light.get(
+                key,
+                light.object == null
+                    ? IrisSpawner.allowedLightLevels[key]
+                    : partial,
+              ),
+              (v) => light.set(key, v),
               min: 0,
               max: 15,
             ),
@@ -383,14 +388,14 @@ extension _PopulationEditor on _Studio {
         ],
       ),
       bar([
-        for (final (field, title) in [
-          ('minSpawns', 'Min'),
-          ('maxSpawns', 'Max'),
-          ('rarity', 'Rarity'),
+        for (final (String field, int value, String title) in const [
+          ('minSpawns', IrisEntitySpawn.minSpawns, 'Min'),
+          ('maxSpawns', IrisEntitySpawn.maxSpawns, 'Max'),
+          ('rarity', IrisEntitySpawn.rarity, 'Rarity'),
         ])
           SizedBox(
             width: 150,
-            child: f.numeric(field, 1, title: title, width: 46),
+            child: f.number(field, value, title: title, width: 46),
           ),
       ]),
     ], gap: 3);
@@ -400,12 +405,13 @@ extension _PopulationEditor on _Studio {
     String title,
     String current,
     void Function(String) update,
-  ) => enumRow(
+  ) => choiceRow(
     title,
     current,
-    widget.schemas.registryValues({'x-registry': 'item'}),
+    choicesOf('loot', <dynamic>['loot', 0, 'type']),
     update,
     title: title,
+    placeholder: 'Empty',
   );
 
   (Widget, Widget) entityEditor(_Fields f) {
@@ -421,7 +427,7 @@ extension _PopulationEditor on _Studio {
             Expanded(
               child: itemPicker(
                 words(key),
-                slot.get('type', 'Empty'),
+                '${slot.get('type', IrisLoot.type)}',
                 (s) => slot.set('type', s),
               ),
             ),
@@ -433,7 +439,7 @@ extension _PopulationEditor on _Studio {
           bar([
             SizedBox(
               width: 196,
-              child: slot.numeric('rarity', 1, title: '1 in', width: 42),
+              child: slot.number('rarity', IrisLoot.rarity, title: '1 in', width: 42),
             ),
             action('Edit ${words(key)}', () => f.open(key)),
           ]),
@@ -469,23 +475,23 @@ extension _PopulationEditor on _Studio {
       stack([
         heading('Creature'),
         f.options('type', 'Choose entity'),
-        f.options('surface', 'LAND'),
+        f.options('surface', IrisEntity.surface),
         f.text('customName', title: 'Name tag'),
-        f.toggle('customNameVisible'),
+        f.toggle('customNameVisible', IrisEntity.customNameVisible),
         group('Behavior'),
-        for (final key in [
-          'ai',
-          'aware',
-          'gravity',
-          'removable',
-          'glowing',
-          'baby',
-          'silent',
-          'pickupItems',
-          'invulnerable',
-          'keepEntity',
+        for (final (String key, bool value) in const [
+          ('ai', IrisEntity.ai),
+          ('aware', IrisEntity.aware),
+          ('gravity', IrisEntity.gravity),
+          ('removable', IrisEntity.removable),
+          ('glowing', IrisEntity.glowing),
+          ('baby', IrisEntity.baby),
+          ('silent', IrisEntity.silent),
+          ('pickupItems', IrisEntity.pickupItems),
+          ('invulnerable', IrisEntity.invulnerable),
+          ('keepEntity', IrisEntity.keepEntity),
         ])
-          f.toggle(key, ['ai', 'aware', 'gravity', 'removable'].contains(key)),
+          f.toggle(key, value),
       ]),
     );
   }
@@ -494,7 +500,7 @@ extension _PopulationEditor on _Studio {
     final rows = f.get('loot', []);
     Widget item(int i) {
       final row = f.child('loot').child(i, prefix: 'Drop ${i + 1}');
-      final id = row.get('type', '');
+      final id = row.get('type', IrisLoot.type);
       return stack([
         Row(
           children: [
@@ -512,14 +518,14 @@ extension _PopulationEditor on _Studio {
           ],
         ),
         bar([
-          for (final (key, title) in [
-            ('minAmount', 'Min'),
-            ('maxAmount', 'Max'),
-            ('rarity', '1 in'),
+          for (final (String key, int value, String title) in const [
+            ('minAmount', IrisLoot.minAmount, 'Min'),
+            ('maxAmount', IrisLoot.maxAmount, 'Max'),
+            ('rarity', IrisLoot.rarity, '1 in'),
           ])
             SizedBox(
               width: 150,
-              child: row.numeric(key, 1, title: title, width: 42),
+              child: row.number(key, value, title: title, width: 42),
             ),
         ]),
         rule(),
@@ -531,15 +537,10 @@ extension _PopulationEditor on _Studio {
         bar([
           action(
             'Add item',
-            () => pickValue(
+            () => pickChoice(
               'Choose a drop',
               '',
-              [
-                for (final v in widget.schemas.registryValues({
-                  'x-registry': 'item',
-                }))
-                  _Option(v),
-              ],
+              choicesOf('loot', <dynamic>['loot', 0, 'type']),
               (s) => f.append('loot', {
                 'type': s,
                 'rarity': 1,
@@ -576,10 +577,10 @@ extension _PopulationEditor on _Studio {
       stack([
         heading('Table rolls'),
         f.text('name'),
-        f.numeric('rarity', 1, title: 'Table rarity'),
-        f.numeric('minPicked', 1, title: 'Minimum picks'),
-        f.numeric('maxPicked', 5, title: 'Maximum picks'),
-        f.numeric('maxTries', 10, title: 'Attempts'),
+        f.number('rarity', IrisLootTable.rarity, title: 'Table rarity'),
+        f.number('minPicked', IrisLootTable.minPicked, title: 'Minimum picks'),
+        f.number('maxPicked', IrisLootTable.maxPicked, title: 'Maximum picks'),
+        f.number('maxTries', IrisLootTable.maxTries, title: 'Attempts'),
         hint(
           'Failed rarity rolls use attempts. Leave more attempts than picks.',
         ),
@@ -616,10 +617,10 @@ extension _PopulationEditor on _Studio {
         return;
       }
       final marker = loadKey(path);
-      pickValue(
+      pickChoice(
         'Object placement',
         '',
-        [for (final key in entries.keys) _Option(key)],
+        Choices.values(entries.keys),
         (s) {
           final dest = entries[s]!;
           final placement = pack.read(dest.owner)['objects'][dest.i];
@@ -640,9 +641,7 @@ extension _PopulationEditor on _Studio {
                     materials[id] = (materials[id] ?? 0) + entry.value;
                   }
                 }
-                if (previews.length < 4) {
-                  previews[file] = objectUI.icon(bytes, widget.atlas);
-                }
+                if (previews.length < 4) previews[file] = bytes;
               } on FormatException {
                 continue;
               }
@@ -671,7 +670,7 @@ extension _PopulationEditor on _Studio {
                 label(s, wrap: true, bold: true),
                 bar([
                   for (final e in previews.entries)
-                    Image.memory(e.value, width: 110, height: 110, alt: e.key),
+                    picture(objectUI.icon(e.value, widget.atlas), width: 110, height: 110, alt: e.key),
                 ]),
                 hint(
                   'Select a block from the fixed models. Counts include all matching blocks before placement.',
@@ -717,9 +716,9 @@ extension _PopulationEditor on _Studio {
       ]),
       stack([
         heading('Marker'),
-        f.toggle('emptyAbove', true),
-        f.toggle('removeOnChange', true),
-        f.number('exhaustionChance', 0, min: 0, max: 1),
+        f.toggle('emptyAbove', IrisMarker.emptyAbove),
+        f.toggle('removeOnChange', IrisMarker.removeOnChange),
+        f.number('exhaustionChance', IrisMarker.exhaustionChance, min: 0, max: 1),
         hint(
           'Zero keeps the marker after firing. One removes it on the first use.',
         ),

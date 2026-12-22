@@ -11,7 +11,7 @@ async function main() {
   try {
     for (const file of ['index.html','current.js'])
       fs.copyFileSync(resolve('build/preview',file),join(dir,file));
-    for (const file of ['main.js','assets.js','packages'])
+    for (const file of ['static','packages'])
       fs.symlinkSync(resolve('build/preview',file),join(dir,file));
     const page=await browser.newPage({offline:true,viewport:{width:1350,height:890}});
     page.setDefaultTimeout(8500);
@@ -44,7 +44,7 @@ async function main() {
     await click('Views');
     await click('Hydrology');
     await click('Water templates');
-    await click('Mountain stream');
+    await page.getByRole('option',{name:'Mountain stream',exact:true}).click();
     await field('Tier minCatchment').fill('1630');
     change('water');
     await page.waitForTimeout(3800);

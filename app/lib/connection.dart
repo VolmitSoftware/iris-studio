@@ -109,7 +109,7 @@ extension _Connection on _Studio {
               ),
             label(active?.access ?? code!.access),
             hint(
-              (active?.writable ?? code!.writable)
+              (active?.canApply ?? code!.writable)
                   ? 'Only connect to a trusted server. Your edits stay local until you review and apply them.'
                   : 'Only connect to a trusted server. Closing the project forgets the connection.',
             ),
@@ -125,11 +125,13 @@ extension _Connection on _Studio {
                   ? null
                   : () => run(() async {
                       final view = dialog;
-                      active ??= await code!.exchange(host.direct);
+                      sketches.prepare();
+                      active ??= await code!.exchange(host.direct, host.readArchive);
                       text = '';
                       code = null;
                       if (!mounted || dialog != view) return;
                       final copy = await active!.fetch();
+                      await preparePack(copy.source);
                       if (!mounted || dialog != view) return;
                       closePanel();
                       setState(() {
@@ -292,7 +294,7 @@ extension _Connection on _Studio {
     final base = serverCopy!;
     final draft = pack;
     final changes = journal.changed(base.source, draft);
-    if (changes.isEmpty || !client.writable) return;
+    if (changes.isEmpty || !client.canApply) return;
     var selected = changes.first;
     var shown = 12;
     final issues = index.exportErrors;
@@ -415,6 +417,12 @@ extension _Connection on _Studio {
           hint(
             '${client.access}   /   Session ends ${client.expires.toLocal().toString().substring(0, 16)}',
           ),
+          if (!client.sameVersion)
+            label('Iris ${client.version ?? "unknown"}   /   Studio $irisVersion', bold: true, wrap: true),
+          if (client.writable && !client.sameVersion)
+            hint('Apply needs the same version of Iris and Studio.'),
+          if (assets.server?.registries.incomplete.join(', ') case final String plugins when plugins.isNotEmpty)
+            label('Blocks not read   $plugins', wrap: true),
           label('Revision   ${original.revision.substring(0, 12)}', mono: true),
           hint(
             '$count local file ${count == 1 ? 'change' : 'changes'}. Check for updates to compare your draft with the server.',
@@ -426,6 +434,7 @@ extension _Connection on _Studio {
                   ? null
                   : () => run(() async {
                       final view = dialog;
+                      unawaited(serverCatalog.refresh());
                       final incoming = await client.fetch();
                       if (!mounted || dialog != view || pack != before) return;
                       setState(() {
@@ -454,6 +463,7 @@ extension _Connection on _Studio {
               action(
                 'Review Apply',
                 busy ||
+                        !client.canApply ||
                         (latest != null &&
                             latest!.revision != original.revision)
                     ? null

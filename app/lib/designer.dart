@@ -7,7 +7,7 @@ class _DesignerState {
   int? previewSeed;
   int offset = 0;
   String? signature;
-  final icons = <int, Uint8List>{};
+  final icons = <int, Pixels>{};
   final saved = <String, Json>{};
   void reset(String file) {
     node = '';
@@ -25,13 +25,13 @@ class _DesignerState {
 
 extension _Designer on _Studio {
   void createRecipe() {
-    pickValue(
+    pickChoice(
       'Object templates',
       '',
-      [
+      Choices.of([
         for (final name in recipeTemplates)
-          _Option(name, '${recipeTemplate(name)["variants"]} variations'),
-      ],
+          Choice(name, '${recipeTemplate(name)["variants"]} variations'),
+      ]),
       (name) => newResource(type: 'procedural', initial: recipeTemplate(name)),
     );
   }
@@ -179,13 +179,13 @@ extension _Designer on _Studio {
     final parents = recipe.nodes.where(
       (node) => !selected.contains(node) && selected.parent != node,
     );
-    pickValue(
+    pickChoice(
       'Move part',
-      selected.parent?.key ?? 'Root',
-      [
-        if (selected.parent != null) const _Option('Root'),
-        for (final node in parents) _Option(node.key, node.title),
-      ],
+      '',
+      Choices.of([
+        if (selected.parent != null) const Choice('Root'),
+        for (final node in parents) Choice(node.key, node.title),
+      ]),
       (name) => recipeEdit((current) {
         designer.node = current.move(
           current.byKey(selected.key),
@@ -359,16 +359,13 @@ extension _Designer on _Studio {
 
   void prepareRecipe(Recipe recipe, RecipePart? selected) {
     final ui = designer;
-    final rawSeed = recipe.doc['seed'];
-    final base = ui.previewSeed ?? (rawSeed is int ? rawSeed : 1337);
+    final base = ui.previewSeed ?? recipe.seed;
     final source = ui.isolated ? selected?.key : null;
     final signature = '$path:$base:$source';
     if (galleryPath == path && ui.signature == signature && models.isNotEmpty) {
       return;
     }
-    final count = recipe.doc['variants'] is int
-        ? (recipe.doc['variants'] as int).clamp(1, 64)
-        : 6;
+    final count = recipe.variants;
     galleryPath = path;
     ui.signature = signature;
     ui.exact = ui.clipped = false;
@@ -385,8 +382,7 @@ extension _Designer on _Studio {
   void variation(Recipe recipe, int number) {
     final ui = designer;
     if (ui.exact || models[number].voxels.isNotEmpty) return;
-    final raw = recipe.doc['seed'];
-    final base = ui.previewSeed ?? (raw is int ? raw : 1337);
+    final base = ui.previewSeed ?? recipe.seed;
     final growth = Growth(pack, recipe, base, number);
     models[number] = growth.model(ui.isolated ? ui.node : null);
   }
@@ -413,7 +409,7 @@ extension _Designer on _Studio {
             active: modelIndex == i,
             padding: 3,
             child: stack([
-              Image.memory(
+              picture(
                 icon,
                 alt: 'Variation $i',
                 height: 78,

@@ -27,10 +27,12 @@ class _WalkState extends State<_WalkView> {
   final time = Stopwatch();
   double get height => math.max(1, widget.height - 34);
   bool changed = false;
+  int _frameId = 0;
   @override
   void initState() {
     super.initState();
-    draw(false);
+    draw(true);
+    unawaited(_finish());
   }
 
   @override
@@ -39,7 +41,7 @@ class _WalkState extends State<_WalkView> {
     if (oldWidget.player != player ||
         oldWidget.width != widget.width ||
         oldWidget.height != widget.height) {
-      draw(false);
+      unawaited(_finish());
     }
   }
 
@@ -51,17 +53,32 @@ class _WalkState extends State<_WalkView> {
     super.dispose();
   }
 
-  void draw(bool moving) {
+  (int, int) _size(bool moving) {
     final aspect = (widget.width / height).clamp(.5, 4.0);
     final width = math
         .min(widget.width, math.sqrt((moving ? 40000 : 320000) * aspect))
         .round()
         .clamp(1, 1120);
-    image = player.render(width, math.max(1, (width / aspect).round()));
+    return (width, math.max(1, (width / aspect).round()));
+  }
+
+  void draw(bool moving) {
+    _frameId++;
+    final (int width, int height) = _size(moving);
+    image = player.render(width, height);
+  }
+
+  /// A step or a new size drops the unfinished frame.
+  Future<void> _finish() async {
+    final int id = ++_frameId;
+    final (int width, int height) = _size(false);
+    final Pixels? full = await player.finish(width, height, () => mounted && _frameId == id);
+    if (full != null && mounted && _frameId == id) setState(() => image = full);
   }
 
   void wake() {
     changed = true;
+    _frameId++;
     if (ticker != null) return;
     time
       ..reset()
@@ -77,9 +94,7 @@ class _WalkState extends State<_WalkView> {
       changed = false;
       setState(() => draw(true));
       settle?.cancel();
-      settle = Timer(const Duration(milliseconds: 130), () {
-        if (mounted) setState(() => draw(false));
-      });
+      settle = Timer(const Duration(milliseconds: 130), () => unawaited(_finish()));
     });
   }
 

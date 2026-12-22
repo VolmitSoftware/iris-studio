@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
@@ -37,7 +36,7 @@ void main() {
 
   test('a kit is an atomic, portable set of linked resources', () {
     final inspector = PackInspector(
-      Schemas(File('lib/assets/schemas.zip').readAsBytesSync()),
+      Schemas(repositoryBundle('..', 'iris/editor')),
     );
     for (final (i, s) in jigsawTemplates.indexed) {
       final source = pack.insertKit('route/$i', s, parent: pack.dimension);
@@ -89,7 +88,7 @@ void main() {
       expect(owner.hit(.5, .5), isNull);
       final model = FixedObject.read(built.files['objects/ruins/start.iob']!)
           .model;
-      expect(owner.outline(model, 0), isNotEmpty);
+      expect(owner.outline(model, 0).rgba, isNotEmpty);
       expect(src.fits(other({}), 2), isTrue);
       expect(src.fits(other({}), 0), isFalse);
       expect(src.fits(other({'name': 'iris:Door'}), 2), isFalse);
@@ -158,7 +157,7 @@ void main() {
         expect(first.pick(u, v, i - 1), isNull);
       }
       expect(first.seek(first.steps.length - 1, 'PLACE'), 0);
-      expect(first.draw(0), isNotEmpty);
+      expect(first.draw(0).rgba, isNotEmpty);
       expect(first.model(built, 0, roof: -4).voxels, isEmpty);
       expect(first.model(built, 0).voxels, isNotEmpty);
       expect(

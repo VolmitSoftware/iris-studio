@@ -11,47 +11,49 @@ import 'dart:typed_data';
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart'
-    show rootBundle, HardwareKeyboard, KeyDownEvent;
+    show HardwareKeyboard, KeyDownEvent;
+import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/surface.dart';
 
 import 'surface.dart';
 
 import 'package:flutter/widgets.dart';
-import 'package:iris_studio/atlas.dart';
-import 'package:iris_studio/landscapes.dart';
-import 'package:iris_studio/samples.dart';
+import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_files.dart';
+import 'package:iris_studio/zip.dart';
 import 'package:iris_studio/distribution.dart';
-import 'package:iris_studio/direct.dart';
+import 'package:iris_studio/direct.dart' show StudioCode;
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/caves.dart';
-import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
+import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/sketch.dart';
+import 'package:iris_studio/sketches.dart';
+import 'package:iris_studio/cave_water.dart' show CaveWater;
+import 'package:iris_studio/noise.dart' show NoiseAtlas;
+import 'package:iris_studio/terrain_grid.dart' show usesTerrainGrid;
 import 'package:path_provider/path_provider.dart';
 
+import 'assets.dart';
+import 'choice_box.dart';
+import 'direct_client.dart';
+import 'draft_folder.dart';
 import 'engine.dart';
 import 'mcp_port.dart';
 import 'pairing_launch.dart';
 import 'preview_share.dart';
 import 'region_window.dart';
 import 'river_jobs.dart';
-import 'texture_setup.dart';
+import 'still.dart';
 import 'textures.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  Future<Uint8List> bytes(String file) async => Uint8List.sublistView(
-    await rootBundle.load('packages/iris_studio/assets/$file'),
-  );
-  final noise = await bytes('noise.zip');
-  final Uint8List shapes = await bytes('shapes.zip');
-  final schemas = Schemas(
-    await bytes('schemas.zip'),
-    await bytes('registry.zip'),
-  );
   final check = Platform.environment['IRIS_STUDIO_CHECK'];
   final checking = const [
     '1',
@@ -84,32 +86,31 @@ Future<void> main() async {
       exit(exitCode);
     }
   }
-  final DesktopTextures textures;
+  // Checks share the real texture cache so they stay offline after one fetch.
+  final Directory cache = checking ? await getApplicationSupportDirectory() : host.support;
+  final DesktopAssets source = host.assets = DesktopAssets(
+    TextureSource(cache, DesktopAssets.vanilla),
+    (File archive) => host.engine.textureArchive = archive,
+  );
+  final StudioAssets assets = StudioAssets(source);
   if (checking) {
-    // Checks share the real texture cache so they stay offline after one fetch.
-    textures = await TextureSource(await getApplicationSupportDirectory()).automatic();
-  } else {
-    final Completer<DesktopTextures> ready = Completer<DesktopTextures>();
-    String? look;
-    try {
-      look = await host.read('appearance');
-    } on FileSystemException {
-      // The editor can still start if preferences are unavailable.
+    await Future.wait(<Future<void>>[assets.media(), assets.shapes(), assets.editor()]);
+    if (assets.mediaProblem case final String problem?) {
+      stderr.writeln(problem);
+      exit(1);
     }
-    runApp(TextureSetup(TextureSource(host.support), ready.complete,
-        dark: look == 'Match system' ? host.systemDark : look != 'Light'));
-    textures = await ready.future;
   }
-  host.engine.textureArchive = textures.file;
-  final Atlas atlas = Atlas(shapes, textures.images, sourceLabel: textures.label, modelFiles: textures.models);
   final slots = nativeSlots()
     ..registerLayout(paneSlot,(pane,render)=>nativePane(pane,render(pane.child)))
     ..registerLayout(editorTabSlot, (tab, render) =>
         nativeEditorTab(tab, render(tab.child)))
     ..registerLayout(previewCanvasSlot, (canvas, render) =>
         NativePreviewCanvas(canvas.label, child: render(canvas.child)))
+    ..registerLayout(choiceSlot, nativeChoices)
     ..register(switchSlot, NativeSwitch.new)
     ..register(surfaceSlot, desktopSurface)
+    ..register(pictureSlot, nativePicture)
+    ..register(stillSlot, NativeStill.new)
     ..register(terrainSlot, NativeTerrain.new);
   WidgetsBinding.instance.addObserver(host);
   HardwareKeyboard.instance.addHandler((event) {
@@ -153,15 +154,7 @@ Future<void> main() async {
       : null;
   final app = ArcaneApp(
     slots: slots,
-    child: Studio(
-      atlas,
-      schemas,
-      host,
-      noise: noise,
-      catalog: LandscapeCatalog(await bytes('landscapes.zip')),
-      samples: TerrainSamples(await bytes('samples.zip')),
-      initialPack: visual ? initial : null,
-    ),
+    child: Studio(assets, host, initialPack: visual ? initial : null),
   );
   runApp(nativeMouseNavigation(
     (key) => host.onKey?.call(key, false, false),
@@ -202,7 +195,7 @@ Future<void> main() async {
       final chunk = await host.generate(sample!, 1337, 0, 0);
       final models = await host.models(sample, 'procedural/trees/canopy');
       stdout.writeln(
-        'Iris Studio: ${atlas.blocks.length} blocks, ${schemas.types.length} schemas, ${models.length} variants, ${chunk.height} levels',
+        'Iris Studio: ${assets.atlas.blocks.length} blocks, ${assets.schemas.types.length} schemas, ${models.length} variants, ${chunk.height} levels',
       );
       await host.engine.close();
       await host.support.delete(recursive: true);
@@ -239,19 +232,43 @@ class _WaterWorker implements MapWorker {
   }
 }
 
+class _DesktopSketches extends LocalSketches {
+  const _DesktopSketches(super.atlas);
+  @override
+  SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request,
+      {CaveWater? pools, Map<String, Json>? overrides}) {
+    if (overrides == null && usesTerrainGrid(pack, request)) {
+      return super.map(pack, seed, request, pools: pools);
+    }
+    // Exclude objects and texture bytes from the isolate message.
+    final Pack fields = Pack(pack.key, <String, Uint8List>{
+      for (final MapEntry<String, Uint8List> e in pack.files.entries)
+        if (e.key.startsWith('dimensions/') || e.key.startsWith('regions/') ||
+            e.key.startsWith('biomes/') || e.key.startsWith('snippet/range/')) e.key: e.value,
+    });
+    return SketchJob<WorldMap>(
+      Isolate.run(() => sketch(fields, request, seed, overrides: overrides ?? const <String, Json>{})),
+      () {},
+    );
+  }
+}
+
 class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   double get titleInset=>Platform.isMacOS ? 82 : 0;
   @override
-  Future<WorldMap> localMap(Pack pack,int seed,MapRequest request) {
-    // Exclude objects and texture bytes from the isolate message.
-    final fields=Pack(pack.key,{
-      for(final e in pack.files.entries)
-        if(e.key.startsWith('dimensions/') || e.key.startsWith('regions/') ||
-           e.key.startsWith('biomes/') || e.key.startsWith('snippet/range/')) e.key:e.value,
-    });
-    return Isolate.run(()=>sketch(fields,request,seed));
-  }
+  Sketches createSketches(NoiseAtlas atlas) => _DesktopSketches(atlas);
+
+  late final DesktopAssets assets;
+  @override
+  Future<StudioMedia?> Function()? get chooseTextures => () async {
+    final XFile? file = await openFile(
+      acceptedTypeGroups: <XTypeGroup>[
+        const XTypeGroup(label: 'Resource pack', extensions: <String>['zip']),
+      ],
+    );
+    return file == null ? null : assets.choose(File(file.path));
+  };
   @override
   String? takeCheckpoint() {
     String? resume;
@@ -272,12 +289,7 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   RegionWindow createRegionWindow() => MacRegionWindow();
   @override
-  Future<Uint8List> sampleRegion(String name) async {
-    final bytes = Uint8List.sublistView(
-      await rootBundle.load('packages/iris_studio/assets/regions/$name.gz'),
-    );
-    return Isolate.run(() => Uint8List.fromList(gzip.decode(bytes)));
-  }
+  Future<Uint8List> sampleRegion(String name) => DesktopAssets.read('regions/$name');
 
   @override
   Future<Uint8List> generateRegion(Pack pack, int seed, int x, int z, {Report? report}) =>
@@ -304,42 +316,8 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   }
 
   @override
-  Future<(int, String)> direct(Uri uri, {String? body, String? bearer}) async {
-    final client = HttpClient()
-      ..autoUncompress = false
-      ..findProxy = (_) => 'DIRECT';
-    final timer = Timer(
-      const Duration(seconds: 95),
-      () => client.close(force: true),
-    );
-    try {
-      final request = await client.openUrl(body == null ? 'GET' : 'POST', uri);
-      request.followRedirects = false;
-      if (bearer != null) {
-        request.headers.set('Authorization', 'Bearer $bearer');
-      }
-      if (body != null) {
-        final bytes = utf8.encode(body);
-        request.headers.contentType = ContentType.json;
-        request.contentLength = bytes.length;
-        request.add(bytes);
-      }
-      final response = await request.close();
-      // A proxy may drop Content-Length, so the limit applies while reading.
-      final limit = directResponseLimit(uri);
-      final bytes = BytesBuilder(copy: false);
-      await for (final part in response) {
-        bytes.add(part);
-        if (bytes.length > limit) {
-          throw const FormatException('Unexpected Studio response size.');
-        }
-      }
-      return (response.statusCode, utf8.decode(bytes.takeBytes()));
-    } finally {
-      timer.cancel();
-      client.close(force: true);
-    }
-  }
+  Future<(int, String)> direct(Uri uri, {String? body, String? bearer}) =>
+      sendDirect(uri, body: body, bearer: bearer);
 
   final Directory support;
   Desktop(this.support);
@@ -432,21 +410,13 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
     return engine.map(pack, seed, request, report: report);
   }
   @override
-  Future<void> saveDraft(String key, Pack pack) async {
-    final temp = File('${support.path}/$key.tmp');
-    await temp.writeAsBytes(await Isolate.run(pack.zip), flush: true);
-    await temp.rename('${support.path}/$key');
-  }
-
+  DraftStore createDrafts() => DraftFolder(Directory('${support.path}/drafts'));
   @override
-  Future<Pack> loadDraft(String key) async {
-    final bytes = await File('${support.path}/$key').readAsBytes();
-    return Isolate.run(
-      () => bytes.first == 0x50
-          ? Pack.unzip(bytes)
-          : Pack.fromDraft(String.fromCharCodes(bytes)),
-    );
-  }
+  Future<Map<String, Uint8List>> readArchive(Uint8List bytes) =>
+      Isolate.run(() => unzip(bytes));
+  @override
+  Future<Uint8List> writeArchive(Map<String, Uint8List> files) =>
+      Isolate.run(() => writeZip(files));
 
   @override
   Future<Chunk> generate(Pack pack, int seed, int x, int z, {Report? report}) =>
@@ -473,9 +443,10 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
         ],
       );
       if (file == null) return null;
-      final name = file.name;
-      final bytes = await file.readAsBytes();
-      return Isolate.run(() => Pack.unzip(bytes, filename: name));
+      return Pack.open(
+        await readArchive(await file.readAsBytes()),
+        filename: file.name,
+      );
     }
     final path = await getDirectoryPath();
     if (path == null) return null;

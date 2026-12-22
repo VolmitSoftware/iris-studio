@@ -2,6 +2,7 @@
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
+const {picture,readPicture,changed,restored}=require('./pixels.cjs');
 const {resolve} = require('node:path');
 
 async function check() {
@@ -17,12 +18,17 @@ async function check() {
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(home);
   }
-  const click = name => page.getByRole('button',{name,exact:true}).first().click();
+  const click = name => page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).first().click();
   const toggle = label => page.getByText(label,{exact:true}).first().click();
   const fill = (name,value) => page.getByLabel(name,{exact:true}).first().fill(String(value));
   const wait = pattern => page.getByText(pattern).first().waitFor();
   const shot = name => page.screenshot({path:'build/inland-'+name+'.png'});
-  const pixels = name => page.locator('[aria-label="'+name+'"] canvas').first().evaluate(c=>c.toDataURL());
+  // A small frame comes first.
+  const pixels = async name => {
+    const canvas = '[aria-label="'+name+'"] canvas';
+    await page.waitForFunction(at=>document.querySelector(at)?.width===1024,canvas);
+    return page.locator(canvas).first().evaluate(c=>c.toDataURL());
+  };
   const choose = async (name,value) => { await click('Choose '+name); await click(value); };
   try {
     await open();
@@ -49,13 +55,13 @@ async function check() {
     await wait(/Pond.*%/);
     await wait(/Lava.*%/);
     await wait(/Obsidian.*%/);
-    const source = () => page.locator('img[alt="Water map field"]').first().getAttribute('src');
-    const materials = await source();
+    const samples = picture(page,'Water map field').first();
+    const materials = await readPicture(samples);
     await shot('wizard');
     await click('Show water features');
-    await page.waitForFunction(old=>document.querySelector('img[alt="Water map field"]')?.src!==old,materials);
+    await changed(samples,materials);
     await click('Show surface materials');
-    await page.waitForFunction(old=>document.querySelector('img[alt="Water map field"]')?.src===old,materials);
+    await restored(samples,materials);
     await click('3D');
     await wait(/Region 0, 0.*512 × 512 blocks/);
     const mixed = await pixels('Water region');

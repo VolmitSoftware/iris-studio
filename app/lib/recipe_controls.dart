@@ -1,45 +1,12 @@
 part of 'studio.dart';
 
+/// How the lean and the bend of a stem build up without a curve of their own.
+final Json _evenly = <String, dynamic>{'shape': curveShapes.first.id};
+
 extension _RecipeControls on _Studio {
-  Widget enumRow(
-    String name,
-    String value,
-    Iterable<String> choices,
-    void Function(String) update, {
-    String? title,
-  }) => choiceButton(
-    name,
-    value,
-    () => pickValue(words(name), value, [
-      for (final s in choices) _Option(s),
-    ], update),
-    title: title,
-  );
-
-  Widget choiceButton(
-    String name,
-    String value,
-    void Function() open, {
-    String? title,
-  }) => rowItem(
-    'Choose $name',
-    open,
-    text: title ?? words(name),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 4,
-      children: [
-        Container(
-          constraints: const BoxConstraints(maxWidth: 152),
-          child: label(value, size: 12, color: paint.link),
-        ),
-        ArcaneIcon.chevronDown(size: IconSize.xs),
-      ],
-    ),
-  );
-
   Widget partInspector(Recipe recipe, RecipePart part) {
     final data = part.data, shape = part.shape;
+    final _Fields fields = _Fields(this, recipe.doc, trail: part.trail);
     void edit(
       String name,
       dynamic value, {
@@ -61,7 +28,7 @@ extension _RecipeControls on _Studio {
     });
     Widget valueField(
       String key,
-      num fallback, {
+      Object fallback, {
       String group = 'shape',
       String? title,
     }) {
@@ -70,7 +37,9 @@ extension _RecipeControls on _Studio {
         'offset' => data['offset'],
         _ => shape,
       };
-      final value = owner is Map ? owner[key] ?? fallback : fallback;
+      final value =
+          (owner is Map ? owner[key] : null) ??
+          (fallback is num ? plain(fallback) : fallback);
       final name = group == 'offset' ? 'offset $key' : key;
       final mode = _curveKind(value);
       void write(dynamic v) => edit(key, v, group: group);
@@ -118,8 +87,8 @@ extension _RecipeControls on _Studio {
             fill: true,
             height: 78,
             padding: 1,
-            child: Image.memory(
-              _CurveGraph(value, dark).png,
+            child: picture(
+              _CurveGraph(value, dark).pixels,
               alt: '$name graph',
               height: 74,
               fillWidth: true,
@@ -129,6 +98,7 @@ extension _RecipeControls on _Studio {
     }
 
     final options = shape['along'];
+    final bool stem = part.kind == 'stem';
     return stack([
       Row(
         children: [
@@ -142,152 +112,156 @@ extension _RecipeControls on _Studio {
         ['Inherit', ...recipe.roles],
         (name) => edit('role', name == 'Inherit' ? null : name, group: 'part'),
       ),
-      enumRow('mode', data['mode'] ?? 'ADD', [
-        'ADD',
-        'FILL',
-        'CARVE',
-      ], (v) => edit('mode', v, group: 'part')),
+      fields.options('mode', ProceduralPart.mode),
       inspectorField(
         'density',
-        data['density'] ?? 1,
+        data['density'] ?? ProceduralPart.density,
         (v) => edit('density', v, group: 'part'),
         decimal: true,
-        min: 0,
-        max: 1,
+        min: ProceduralPart.densityRange.min,
+        max: ProceduralPart.densityRange.max,
       ),
       group('Attachment'),
       if (!part.isCopy) valueField('at', 1, group: 'part', title: 'Along'),
       for (final key in ['x', 'y', 'z']) valueField(key, 0, group: 'offset'),
       group(part.kind),
       if (part.kind == 'stem') ...[
-        valueField('length', 8),
-        valueField('radius', .5),
+        valueField('length', PartStem.length),
+        valueField('radius', PartStem.radius),
         valueField('taper', 1),
-        valueField('lean', 0),
-        valueField('bend', 0),
-        valueField('droop', 0),
-        valueField('sway', 0),
+        valueField('lean', PartStem.lean),
+        valueField('bend', PartStem.bend),
+        valueField('droop', PartStem.droop),
+        valueField('sway', PartStem.sway),
         valueField('pitch', 90),
         valueField('azimuth', 0),
         valueField('facing', 0),
-        valueField('leanCurve', 1),
-        valueField('bendCurve', 1),
-        valueField('wave', 0),
-        valueField('wavePeriods', 1),
-        valueField('helixRadius', 0),
-        valueField('helixTurns', 1),
+        valueField('leanCurve', _evenly),
+        valueField('bendCurve', _evenly),
+        valueField('wave', PartStem.wave),
+        valueField('wavePeriods', PartStem.wavePeriods),
+        valueField('helixRadius', PartStem.helixRadius),
+        valueField('helixTurns', PartStem.helixTurns),
         inspectorField(
           'lengthScale',
-          shape['lengthScale'] ?? 0,
+          shape['lengthScale'] ?? PartStem.lengthScale,
           (v) => edit('lengthScale', v),
           decimal: true,
-          min: 0,
+          min: PartStem.lengthScaleRange.min,
         ),
       ],
       if (part.kind == 'blob') ...[
-        valueField('radius', 2),
-        valueField('height', recipeValue(shape['radius'], .5, fallback: 2)),
+        valueField('radius', PartBlob.radius),
+        valueField(
+          'height',
+          recipeValue(shape['radius'], .5, fallback: PartBlob.radius),
+        ),
         valueField(
           'depth',
-          recipeValue(shape['height'] ?? shape['radius'], .5, fallback: 2),
+          recipeValue(
+            shape['height'] ?? shape['radius'],
+            .5,
+            fallback: PartBlob.radius,
+          ),
         ),
         valueField('profile', 1),
-        valueField('shell', 0),
-        for (final key in ['stretchX', 'stretchZ'])
+        valueField('shell', PartBlob.shell),
+        for (final (String key, num fallback, num least)
+            in <(String, num, num)>[
+              ('stretchX', PartBlob.stretchX, PartBlob.stretchXRange.min),
+              ('stretchZ', PartBlob.stretchZ, PartBlob.stretchZRange.min),
+            ])
           inspectorField(
             key,
-            shape[key] ?? 1,
+            shape[key] ?? fallback,
             (v) => edit(key, v),
             decimal: true,
-            min: .01,
+            min: least,
           ),
         _switch(
           label: 'Open shell',
-          value: shape['open'] == true,
+          value: flagOr(shape['open'], PartBlob.open),
           onChanged: (v) => edit('open', v),
         ),
       ],
       if (part.kind == 'branches') ...[
-        valueField('count', 4),
+        valueField('count', PartBranches.count),
         valueField('chance', 1),
         if (shape.containsKey('chance'))
           hint('Chance overrides count. Reset chance to use count.'),
-        for (final name in ['from', 'to'])
+        for (final (String name, num fallback, ({num min, num max}) limits)
+            in const [
+              ('from', ProceduralSpan.from, ProceduralSpan.fromRange),
+              ('to', ProceduralSpan.to, ProceduralSpan.toRange),
+            ])
           inspectorField(
             'along $name',
-            options is Map
-                ? options[name] ?? (name == 'from' ? 0 : 1)
-                : name == 'from'
-                ? 0
-                : 1,
+            (options is Map ? options[name] : null) ?? fallback,
             (v) => edit(name, v, group: 'along'),
             decimal: true,
-            min: 0,
-            max: 1,
+            min: limits.min,
+            max: limits.max,
           ),
-        enumRow('azimuth', shape['azimuth'] ?? 'RANDOM', [
-          'RANDOM',
-          'GOLDEN',
-          'ALTERNATE',
-          'WHORL',
-          'EVEN',
-          'FAN',
-        ], (v) => edit('azimuth', v)),
-        valueField('azimuthOffset', 0),
-        valueField('pitch', 0),
+        fields.child(part.kind).options('azimuth', PartBranches.azimuth),
+        valueField('azimuthOffset', PartBranches.azimuthOffset),
+        valueField('pitch', PartBranches.pitch),
         if (shape['azimuth'] == 'WHORL')
           inspectorField(
             'whorl',
-            shape['whorl'] ?? 4,
+            shape['whorl'] ?? PartBranches.whorl,
             (v) => edit('whorl', v),
-            min: 1,
+            min: PartBranches.whorlRange.min,
           ),
         if (shape['azimuth'] == 'FAN')
           inspectorField(
             'fan',
-            shape['fan'] ?? 40,
+            shape['fan'] ?? PartBranches.fan,
             (v) => edit('fan', v),
             decimal: true,
           ),
         inspectorField(
           'depth',
-          shape['depth'] ?? 1,
+          shape['depth'] ?? PartBranches.depth,
           (v) => edit('depth', v),
-          min: 1,
-          max: 6,
+          min: PartBranches.depthRange.min,
+          max: PartBranches.depthRange.max,
         ),
         _switch(
           label: 'Relative to parent',
-          value: shape['relative'] == true,
+          value: flagOr(shape['relative'], PartBranches.relative),
           onChanged: (v) => edit('relative', v),
         ),
       ],
       if (part.kind == 'cluster') ...[
-        valueField('count', 5),
-        valueField('radius', 2),
-        valueField('tilt', 0),
-        enumRow('layout', shape['layout'] ?? 'RANDOM', [
-          'RANDOM',
-          'RING',
-          'LINE',
-          'GOLDEN',
-        ], (v) => edit('layout', v)),
+        valueField('count', PartCluster.count),
+        valueField('radius', PartCluster.radius),
+        valueField('tilt', PartCluster.tilt),
+        fields.child(part.kind).options('layout', PartCluster.layout),
       ],
       if (['blob', 'stem'].contains(part.kind)) ...[
-        enumRow('section', shape['section'] ?? 'ROUND', [
-          'ROUND',
-          'SQUARE',
-          'DIAMOND',
-          'HEX',
-        ], (v) => edit('section', v)),
-        for (final name in ['roughness', 'jitter'])
+        fields
+            .child(part.kind)
+            .options('section', stem ? PartStem.section : PartBlob.section),
+        for (final (String name, num fallback, ({num min, num max}) limits)
+            in <(String, num, ({num min, num max}))>[
+              (
+                'roughness',
+                stem ? PartStem.roughness : PartBlob.roughness,
+                stem ? PartStem.roughnessRange : PartBlob.roughnessRange,
+              ),
+              (
+                'jitter',
+                stem ? PartStem.jitter : PartBlob.jitter,
+                stem ? PartStem.jitterRange : PartBlob.jitterRange,
+              ),
+            ])
           inspectorField(
             name,
-            shape[name] ?? 0,
+            shape[name] ?? fallback,
             (v) => edit(name, v),
             decimal: true,
-            min: 0,
-            max: 1,
+            min: limits.min,
+            max: limits.max,
           ),
       ],
       bar([
@@ -331,7 +305,7 @@ extension _RecipeControls on _Studio {
                         }
                         (r.doc.putIfAbsent('materials', () => []) as List).add({
                           'role': name,
-                          'block': 'minecraft:stone',
+                          'block': ProceduralMaterial.block,
                         });
                       });
                     },
@@ -378,10 +352,13 @@ extension _RecipeControls on _Studio {
           ),
           rowItem(
             'Block for ${m["role"]}',
-            () => blockFor(m, (d, b) => d['materials'][i]['block'] = b),
-            leading: blockIcon(blockWithState(m), 40),
+            () => blockFor(
+              <String, dynamic>{'block': ProceduralMaterial.block, ...m},
+              (d, b) => d['materials'][i]['block'] = b,
+            ),
+            leading: blockIcon(blockWithState(m, usual: ProceduralMaterial.block), 40),
             height: 46,
-            text: normalizeBlock(blockWithState(m)),
+            text: normalizeBlock(blockWithState(m, usual: ProceduralMaterial.block)),
           ),
           if (m['palette'] != null)
             rowItem(
@@ -415,24 +392,24 @@ extension _RecipeControls on _Studio {
                   leading: blockIcon(blockWithState(rule), 28),
                   text: summary(rule),
                 ),
-                enumRow(
-                  'face',
-                  rule['face'] ?? 'ANY',
-                  ['ANY', 'UP', 'DOWN', 'SIDE'],
-                  (v) =>
-                      mutate((d) => d['materials'][i]['rules'][j]['face'] = v),
-                ),
+                _Fields(
+                  this,
+                  recipe.doc,
+                  trail: ['materials', i, 'rules', j],
+                ).options('face', 'ANY'),
                 rowItem(
                   'Rule chance $i.$j',
                   () => curveEditor(
                     'chance',
-                    rule['chance'] ?? 1,
+                    rule['chance'] ?? plain(MaterialRule.chance),
                     (n) => mutate(
                       (d) => d['materials'][i]['rules'][j]['chance'] = n,
                     ),
                   ),
                   text: 'Chance',
-                  trailing: label(summary(rule['chance'] ?? 1)),
+                  trailing: label(
+                    summary(rule['chance'] ?? plain(MaterialRule.chance)),
+                  ),
                 ),
               ],
         ],
@@ -440,7 +417,7 @@ extension _RecipeControls on _Studio {
       bar([
         action(
           'Add decoration',
-          () => blockFor({'block': 'minecraft:vine'}, (root, b) {
+          () => blockFor({'block': ProceduralDecoration.block}, (root, b) {
             final list =
                 root.putIfAbsent('decorations', () => <dynamic>[]) as List;
             list.add({
@@ -459,23 +436,19 @@ extension _RecipeControls on _Studio {
               'Decoration ${i + 1}',
               () => jump(['decorations', i]),
               text: summary(item),
-              leading: blockIcon(blockWithState(item), 28),
+              leading: blockIcon(blockWithState(item, usual: ProceduralDecoration.block), 28),
             ),
-            enumRow('at', item['at'] ?? 'SIDE', [
-              'ABOVE',
-              'BELOW',
-              'SIDE',
-              'TOP',
-              'BOTTOM',
-              'TIPS',
-              'GROUND',
-            ], (v) => mutate((d) => d['decorations'][i]['at'] = v)),
+            _Fields(
+              this,
+              recipe.doc,
+              trail: ['decorations', i],
+            ).options('at', ProceduralDecoration.at),
             inspectorField(
               'Chance ${i + 1}',
-              item['chance'] ?? .3,
+              item['chance'] ?? ProceduralDecoration.chance,
               (v) => mutate((d) => d['decorations'][i]['chance'] = v),
-              min: 0,
-              max: 1,
+              min: ProceduralDecoration.chanceRange.min,
+              max: ProceduralDecoration.chanceRange.max,
               decimal: true,
             ),
           ],
@@ -485,15 +458,15 @@ extension _RecipeControls on _Studio {
   Widget variationSettings(Recipe recipe) {
     final ui = designer;
     final doc = recipe.doc;
-    final seed = doc['seed'] ?? 1337;
+    final seed = doc['seed'] ?? ProceduralObject.seed;
     return stack([
       heading('Variations'),
       inspectorField(
         'Variants',
-        doc['variants'] ?? 6,
+        doc['variants'] ?? ProceduralObject.variants,
         (n) => mutate((d) => d['variants'] = n),
-        min: 1,
-        max: 64,
+        min: ProceduralObject.variantsRange.min,
+        max: ProceduralObject.variantsRange.max,
       ),
       inspectorField(
         'Recipe seed',
@@ -546,27 +519,27 @@ extension _RecipeControls on _Studio {
       rule(),
       _switch(
         label: 'Leaf decay',
-        value: doc['leafDecay'] != false,
+        value: flagOr(doc['leafDecay'], ProceduralObject.leafDecay),
         onChanged: (v) => mutate((d) => d['leafDecay'] = v),
       ),
       _switch(
         label: 'Waterlogged',
-        value: doc['waterlogged'] == true,
+        value: flagOr(doc['waterlogged'], ProceduralObject.waterlogged),
         onChanged: (v) => mutate((d) => d['waterlogged'] = v),
       ),
       inspectorField(
         'Root extension',
-        doc['rootExtension'] ?? 4,
+        doc['rootExtension'] ?? ProceduralObject.rootExtension,
         (n) => mutate((d) => d['rootExtension'] = n),
-        min: 0,
-        max: 16,
+        min: ProceduralObject.rootExtensionRange.min,
+        max: ProceduralObject.rootExtensionRange.max,
       ),
       inspectorField(
         'Sink',
-        doc['sink'] ?? 0,
+        doc['sink'] ?? ProceduralObject.sink,
         (n) => mutate((d) => d['sink'] = n),
-        min: 0,
-        max: 1,
+        min: ProceduralObject.sinkRange.min,
+        max: ProceduralObject.sinkRange.max,
         decimal: true,
       ),
       for (final key in ['rootRole', 'canopyRole'])

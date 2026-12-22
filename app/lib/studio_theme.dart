@@ -77,5 +77,6 @@ class StudioColors {
   Color get toggle => Color(dark ? 0xff3c3e43 : 0xffdfe1e5);
   Color get pressed => Color(dark ? 0xff243c7d : 0xff1e4fa8);
   Color get hover => Color(dark ? 0xff33353a : 0xffdfe1e5);
+  Color get problem => Color(dark ? 0xffef636f : 0xffb3261e);
   Color get link => Color(dark ? 0xff8bbaff : 0xff2456a9);
 }

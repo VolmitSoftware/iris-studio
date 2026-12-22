@@ -4,6 +4,7 @@ const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
+const {picture,steady,changed}=require('./pixels.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath: process.env.BROWSER});
@@ -12,7 +13,7 @@ async function check() {
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(8000);
   const button = name => page.getByRole('button',{name,exact:true}).last();
-  const click = name => button(name).click();
+  const click = name => page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const fill = (name,value) => page.getByLabel(name,{exact:true}).last().fill(value);
   const shot = name => page.screenshot({path:'build/landmark-'+name+'.png'});
   try {
@@ -50,19 +51,13 @@ async function check() {
     await button('Remove Soul crystals').waitFor();
     await fill('Spacing in chunks','19');
     await click('Distribution');
-    const field=page.locator('img[alt="Structure distribution field"]').first();
-    await field.waitFor();
-    const originalStarts=await field.getAttribute('src');
+    const field=picture(page,'Structure distribution field').first();
+    const originalStarts=await steady(field);
     await fill('World seed','281');
-    await page.waitForFunction(src=>document.querySelector('img[alt="Structure distribution field"]')?.src!==src,originalStarts);
+    await changed(field,originalStarts);
     await button('Review region').waitFor();
-    const marker=await field.evaluate(async img=>{
-      await img.decode();
-      const c=document.createElement('canvas');
-      c.width=img.naturalWidth; c.height=img.naturalHeight;
-      const ctx=c.getContext('2d');
-      ctx.drawImage(img,0,0);
-      const {data}=ctx.getImageData(0,0,c.width,c.height);
+    const marker=await field.evaluate(c=>{
+      const {data}=c.getContext('2d').getImageData(0,0,c.width,c.height);
       for(let y=10;y<c.height-10;y++) for(let x=10;x<c.width/3;x++){
         const index=4*(y*c.width+x);
         if(data[index]===255 && data[index+1]===192 && data[index+2]===78) {

@@ -1,11 +1,14 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iris_data.dart';
+import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
+import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
@@ -14,6 +17,9 @@ Creation starter() => Creation(Foundation.blank)
   ..key = 'example';
 
 void main() {
+  final PackInspector inspector = PackInspector(
+    Schemas(repositoryBundle('..', 'iris/editor')),
+  );
   test('matches the four Iris starter files and elevations', () {
     final pack = starter().build();
     expect(
@@ -36,8 +42,9 @@ void main() {
     expect(pack.read('biomes/starter.json')['generators'], [
       {'generator': 'flat', 'min': 96, 'max': 96},
     ]);
-    expect(pack.health.errors, isEmpty);
-    expect(pack.health.notes, hasLength(1));
+    final ResourceIndex index = inspector.index(pack);
+    expect(index.exportErrors, isEmpty);
+    expect(index.designNotes, hasLength(1));
   });
   test('all starters build with connected optional systems', () {
     for (final type in Foundation.values) {
@@ -53,7 +60,11 @@ void main() {
         ..jigsaw = true;
       final pack = Pack.unzip(draft.build().zip());
       expect(pack.read(pack.dimension)['mode'], {'type': 'OVERWORLD'});
-      expect(pack.health.errors, isEmpty, reason: type.title);
+      expect(
+        inspector.index(pack).exportErrors,
+        isEmpty,
+        reason: type.title,
+      );
       for (final path in [
         'biomes/snow.json',
         'procedural/trees/canopy.json',
@@ -62,7 +73,10 @@ void main() {
         'caves/halls.json',
         'jigsaw-pieces/landmark.json',
       ]) {
-        expect(pack.remove(path).health.errors.join(), contains(path));
+        expect(
+          inspector.index(pack.remove(path)).exportErrors.join(),
+          contains(path),
+        );
       }
     }
   });
@@ -120,16 +134,19 @@ void main() {
     },
   );
   test('the shipped schemas resolve nested properties and ranges', () {
-    final schemas = Schemas(File('lib/assets/schemas.zip').readAsBytesSync());
-    expect(schemas.types, hasLength(17));
+    final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
+    expect(schemas.types, <String>[
+      for (final ResourceType type in resourceTypes)
+        if (type.extension == 'json') type.folder,
+    ]);
     for (final type in schemas.types) {
       final root = schemas.root(type);
       expect(root['properties'], isNotEmpty, reason: type);
-      expect(schemas.initial(type, root), isA<Map>(), reason: type);
+      expect(schemas.initial(root), isA<Map>(), reason: type);
     }
     final layers = schemas.root('biomes')['properties']['layers'];
     expect(
-      schemas.resolve('biomes', layers['items'])['properties'],
+      schemas.resolve(layers['items'])['properties'],
       contains('palette'),
     );
     expect(() => Schemas.parse('NaN', 'number', {}), throwsFormatException);

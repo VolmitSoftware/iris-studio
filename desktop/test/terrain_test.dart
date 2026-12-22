@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/surface.dart';
 import 'package:iris_studio_desktop/surface.dart';

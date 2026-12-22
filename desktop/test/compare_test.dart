@@ -1,18 +1,18 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
-import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/studio.dart';
+import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
 import 'package:iris_studio_desktop/surface.dart';
+
+import 'repository_assets.dart';
 
 class _Host extends StudioHost {
   final requests = <Completer<List<Model>>>[];
@@ -40,10 +40,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       final host = _Host();
-      final atlas = (await tester.runAsync(() => repositoryAtlas('..')))!;
-      final schemas = Schemas(
-        File('../app/lib/assets/schemas.zip').readAsBytesSync(),
-      );
+      final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
       final pack =
           (Creation(Foundation.overworld)
                 ..key = 'test'
@@ -56,7 +53,7 @@ void main() {
       await tester.pumpWidget(
         ArcaneApp(
           slots: slots,
-          child: Studio(atlas, schemas, host, initialPack: pack),
+          child: Studio(assets, host, initialPack: pack),
         ),
       );
       Future<void> view(String key) async {

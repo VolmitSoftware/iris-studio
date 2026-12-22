@@ -1,8 +1,8 @@
 import 'dart:typed_data';
-import 'dart:io';
 
 import 'package:image/image.dart' as im;
 import 'package:test/test.dart';
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/resources.dart';
@@ -14,7 +14,7 @@ void main() {
             ..name = 'Swatch'
             ..key = 'swatch')
           .build();
-  final schemas = Schemas(File('lib/assets/schemas.zip').readAsBytesSync());
+  final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final inspector = PackInspector(schemas);
   final pixels = im.Image(width: 3, height: 1, numChannels: 3)
     ..setPixelRgb(0, 0, 0, 1, 3)

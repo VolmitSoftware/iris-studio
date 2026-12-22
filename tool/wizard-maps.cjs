@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
+const {picture,readPicture,changed}=require('./pixels.cjs');
 
 async function check() {
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -14,15 +15,11 @@ async function check() {
   const view=name=>page.getByRole('img',{name,exact:true}).first();
   const wait=pattern=>page.getByText(pattern).first().waitFor();
   const shot=name=>page.screenshot({path:'build/wizard-'+name+'.png'});
-  const field='img[alt="Height map field"]';
-  const src=()=>page.locator(field).first().getAttribute('src');
+  const field=picture(page,'Height map field').first();
   const change=async callback=>{
-    const old=await src();
+    const old=await readPicture(field);
     await callback();
-    await page.waitForFunction(([selector,before])=>{
-      const img=document.querySelector(selector);
-      return img && img.src!==before;
-    },[field,old]);
+    await changed(field,old);
   };
   try {
     await page.goto(pathToFileURL((process.env.IRIS_WEB_ROOT||'build/preview')+'/index.html').href);

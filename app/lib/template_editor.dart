@@ -8,19 +8,21 @@ extension _Templates on _Studio {
     return stored == null ? {} : jsonDecode(stored) as Json;
   }
 
-  Uint8List? templatePreview(StudioTemplate item) {
+  Future<Raster?> templatePreview(StudioTemplate item) async {
     final source = item.source;
     if (item.project || item.type == 'regions') {
-      return sketch(
+      final WorldMap map = await sketches.map(
         source,
+        seed,
         MapRequest(
           'BIOME',
           region: item.project ? null : item.key,
           size: 96,
           scale: 12,
         ),
-        seed,
-      ).image;
+        overrides: const <String, Json>{},
+      ).result;
+      return map.image;
     }
     final object = item.index
         .targets('objects')
@@ -33,7 +35,7 @@ extension _Templates on _Studio {
     if (png != null) {
       final image = im.decodePng(source.files[png]!);
       if (image != null) {
-        return im.encodePng(im.copyResize(image, width: 80, height: 80));
+        return Pixels.of(im.copyResize(image, width: 80, height: 80));
       }
     }
     final blocks = item.index.blocks.keys
@@ -53,7 +55,7 @@ extension _Templates on _Studio {
       final offset = blocks.length == 1 ? 17 : i * 34 ~/ (blocks.length - 1);
       im.compositeImage(image, tile, dstX: offset, dstY: offset);
     }
-    return im.encodePng(image);
+    return Pixels.of(image);
   }
 
   Future<void> addTemplate(
@@ -63,10 +65,10 @@ extension _Templates on _Studio {
   ) async {
     final library = await templateList();
     final id = 'template-${DateTime.now().microsecondsSinceEpoch}';
-    Uint8List? preview;
+    Raster? preview;
     try {
-      preview = templatePreview(item);
-    } on Exception {
+      preview = await templatePreview(item);
+    } catch (_) {
       // The original files remain available even without a thumbnail.
     }
     library[id] = {
@@ -75,9 +77,9 @@ extension _Templates on _Studio {
       'favorite': favorite,
       'root': item.root,
       'count': item.source.files.length,
-      if (preview != null) 'preview': base64Encode(preview),
+      if (preview != null) 'preview': base64Encode(preview.png()),
     };
-    await host.write(id, base64Encode(item.zip()));
+    await host.write(id, base64Encode(await host.writeArchive(item.archive)));
     await host.write('templates', jsonEncode(library));
   }
 
@@ -195,6 +197,8 @@ extension _Templates on _Studio {
   }
 
   void templateLibrary({String? type, _LinkTemplate? linked}) => run(() async {
+    unawaited(assets.media());
+    await Future.wait(<Future<void>>[assets.landscapes(), assets.shapes(), assets.editor()]);
     final library = await templateList();
     String term = '';
     bool favorites = false;
@@ -266,7 +270,10 @@ extension _Templates on _Studio {
       if (encoded == null) {
         throw const FormatException('Missing template archive.');
       }
-      final item = StudioTemplate.open(base64Decode(encoded), widget.schemas);
+      final StudioTemplate item = StudioTemplate.open(
+        await host.readArchive(base64Decode(encoded)),
+        widget.schemas,
+      );
       if (mounted) {
         useTemplate(
           item,
@@ -299,7 +306,7 @@ extension _Templates on _Studio {
           stack([
             bar([
               if (widget.catalog != null &&
-                  (type == null || _builtInTypes.contains(type)))
+                  (type == null || widget.catalog!.types.contains(type)))
                 action(
                   'Browse Iris templates',
                   () => builtIns(show, type: type, linked: linked),
@@ -311,7 +318,10 @@ extension _Templates on _Studio {
                     : () => run(() async {
                         final bytes = await host.pick('zip');
                         if (bytes == null) return;
-                        final item = StudioTemplate.open(bytes, widget.schemas);
+                        final StudioTemplate item = StudioTemplate.open(
+                          await host.readArchive(bytes),
+                          widget.schemas,
+                        );
                         await addTemplate(item, 'Imported', false);
                         library.addAll(await templateList());
                         favorites = false;
@@ -359,8 +369,8 @@ extension _Templates on _Studio {
                             spacing: 10,
                             children: [
                               if (meta['preview'] != null)
-                                Image.memory(
-                                  base64Decode(meta['preview']),
+                                picture(
+                                  PngImage(base64Decode(meta['preview'])),
                                   width: 48,
                                   height: 48,
                                   alt: name,
@@ -420,20 +430,6 @@ extension _Templates on _Studio {
     show();
   });
 
-  static const _builtInTypes = [
-    'regions',
-    'biomes',
-    'caves',
-    'generators',
-    'procedural',
-    'objects',
-    'structures',
-    'expressions',
-    'spawners',
-    'entities',
-    'loot',
-  ];
-
   void builtIns(void Function() back, {String? type, _LinkTemplate? linked}) {
     String source = type == 'spawners' || type == 'entities'
         ? 'underworld'
@@ -480,7 +476,7 @@ extension _Templates on _Studio {
           ]),
           if (type == null || type == 'objects')
             bar([
-              for (final t in _builtInTypes)
+              for (final t in catalog.types)
                 if (type == null || t == 'objects' || t == 'procedural')
                   tool(
                     words(t),
@@ -524,7 +520,7 @@ extension _Templates on _Studio {
                             title,
                             widget.schemas,
                           );
-                          Uint8List? preview;
+                          Raster? preview;
                           try {
                             if (kind == 'biomes' || kind == 'regions') {
                               final biome = kind == 'regions'
@@ -620,7 +616,7 @@ extension _Templates on _Studio {
     String? type,
     _LinkTemplate? linked,
     void Function()? organize,
-    Uint8List? preview,
+    Raster? preview,
     BiomeRole initialRole = BiomeRole.land,
   }) {
     var role = initialRole;
@@ -668,7 +664,7 @@ extension _Templates on _Studio {
         stack([
           label(item.root, bold: true, wrap: true),
           if (preview != null)
-            Image.memory(preview, alt: item.name, height: 152, fillWidth: true),
+            picture(preview, alt: item.name, height: 152, fillWidth: true),
           if (!usable) hint('Open a project to add this component.'),
           if (usable) ...[
             TextInput(
@@ -759,7 +755,7 @@ extension _Templates on _Studio {
                               : copy.attach(owner, file, role: role);
                           closePanel();
                           if (project) {
-                            setState(() => load(next));
+                            unawaited(run(() => openPack(next)));
                           } else if (linked != null) {
                             linked(next, referenceKey(type!, file));
                           } else {
@@ -779,7 +775,7 @@ extension _Templates on _Studio {
                   : () => run(() async {
                       await host.save(
                         '${item.key.split("/").last}-template.zip',
-                        item.zip(),
+                        await host.writeArchive(item.archive),
                       );
                     }),
             ),

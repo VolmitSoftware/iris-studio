@@ -83,7 +83,7 @@ extension _ExportEditor on _Studio {
       exists
           ? () {
               closePanel();
-              if (pack.health.heightIssues[detail] case final dimension?) {
+              if (index.heightIssues[detail] case final dimension?) {
                 editBuildLimits(dimension);
                 return;
               }
@@ -284,7 +284,7 @@ extension _ExportEditor on _Studio {
   ]);
 
   void regionScreenshot() {
-    final session = explorer ??= LiveRegion(host, refresh, noise: noiseAtlas);
+    final session = explorer ??= LiveRegion(host, refresh, sketches);
     panel('Region screenshot', (width, height) {
       session.follow(pack, seed, cx, cz, link: previewLink);
       final input = session.input!;
@@ -324,7 +324,7 @@ extension _ExportEditor on _Studio {
 
   void configureBuild(bool datapack) {
     bool minify = true, objects = true;
-    String version = '26.4.1', mode = 'overworld', namespace = 'iris_export';
+    String version = exportTargets.last, mode = 'overworld', namespace = 'iris_export';
     final source = datapack ? pack : distributionFiles(index);
     panel(datapack ? 'Minecraft datapack' : 'Compile .iris', (w, h) {
       final valid = identifier.hasMatch(namespace);
@@ -333,7 +333,7 @@ extension _ExportEditor on _Studio {
           if (datapack) ...[
             group('Target version'),
             bar([
-              for (final v in ['26.4.1', '26.3'])
+              for (final v in exportTargets.reversed)
                 tool(
                   v,
                   () => setState(() => version = v),
@@ -342,7 +342,7 @@ extension _ExportEditor on _Studio {
             ]),
             group('World type'),
             bar([
-              for (final v in ['overworld', 'dimension', 'preset'])
+              for (final v in exportModes)
                 tool(
                   words(v),
                   () => setState(() => mode = v),

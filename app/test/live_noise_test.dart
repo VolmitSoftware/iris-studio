@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_noise.dart';
@@ -68,7 +68,7 @@ void main() {
   test(
     'refinement preserves every value and cancels a superseded field',
     () async {
-      final atlas = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+      final atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
       final data = pack.write(path, {
         'composite': noiseTemplates['Eroded cliffs'],
         'surfaceDetail': .5,
@@ -100,7 +100,7 @@ void main() {
 
   test('tracks nested snippets, expressions and image bytes across unrelated edits', () async {
     final inspector = PackInspector(
-      Schemas(File('lib/assets/schemas.zip').readAsBytesSync()),
+      Schemas(repositoryBundle('..', 'iris/editor')),
     );
     const layer = 'snippet/generator/warp';
     const style = 'snippet/style/field';
@@ -162,7 +162,7 @@ void main() {
     'a field worker never uses stale inputs or trims engine expressions',
     () async {
       final inspector = PackInspector(
-        Schemas(File('lib/assets/schemas.zip').readAsBytesSync()),
+        Schemas(repositoryBundle('..', 'iris/editor')),
       );
       const expr = 'expressions/height.json';
       const request = NoiseRequest(expr, size: 2);

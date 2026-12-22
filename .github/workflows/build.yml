@@ -9,9 +9,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
-  # A [dont build] push waits for the running build.
-  cancel-in-progress: ${{ !contains(github.event.head_commit.message, ' build]') }}
+  # A build of master ends with its deploy. The next push waits for that and a
+  # later one replaces it. Elsewhere a push stops the build before it.
+  # A [dont build] push has a group of its own, so it does neither.
+  group: build-${{ github.ref }}${{ contains(github.event.head_commit.message, ' build]') && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   gate:
@@ -40,21 +42,21 @@ jobs:
     needs: gate
     if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.engine.outputs.version }}
+      iris: ${{ steps.engine.outputs.iris }}
+      volmlib: ${{ steps.engine.outputs.volmlib }}
     steps:
       - uses: actions/checkout@v7
         with:
           path: iris-studio
+          submodules: true
           persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: VolmitSoftware/Iris
-          ref: ${{ vars.IRIS_REF || 'master' }}
-          path: Iris
-          persist-credentials: false
+      # Iris looks for VolmLib in the folders above its own.
       - uses: actions/checkout@v7
         with:
           repository: VolmitSoftware/VolmLib
-          ref: ${{ vars.VOLMLIB_REF || 'master' }}
+          ref: master
           path: VolmLib
           persist-credentials: false
       - uses: actions/setup-java@v6
@@ -63,28 +65,44 @@ jobs:
           java-version: '25'
           cache: gradle
           cache-dependency-path: |
-            Iris/**/*.gradle*
-            Iris/gradle/libs.versions.toml
-      - name: Build the Iris engine
+            iris-studio/iris/**/*.gradle*
+            iris-studio/iris/gradle/libs.versions.toml
+      - name: Build the engine and the Studio data
+        id: engine
         working-directory: iris-studio
         run: |
-          ../Iris/gradlew -p ../Iris :probe:installDist
           tool/engine.sh
           mv "$(cat build/engine-path)/lib" build/engine-lib
+          . tool/release.sh
+          {
+            echo "version=$(release irisVersion)"
+            echo "iris=$(release irisCommit)"
+            echo "volmlib=$(git -C ../VolmLib rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: engine
           path: iris-studio/build/engine-lib
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: iris-data
+          path: iris-studio/iris/probe/build/studio-data/iris.zip
+          if-no-files-found: error
 
   browser:
-    needs: gate
-    if: needs.gate.outputs.build == 'true'
+    needs: engine
     runs-on: ubuntu-latest
+    env:
+      IRIS_DATA: build/iris.zip
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: iris-data
+          path: build
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: 3.13.7
@@ -93,21 +111,26 @@ jobs:
           node-version: 24
       - name: Analyze and test
         run: |
+          tool/data.sh
           tool/arcane.sh
           (cd app && dart pub get --enforce-lockfile && dart analyze && dart test)
           (cd web && dart pub get --enforce-lockfile && dart analyze)
+          python3 -B tool/test_build.py
       - name: Build the offline client
         run: |
+          python3 -m venv build/python
+          build/python/bin/pip install fonttools==4.60.2 brotli==1.2.1
+          export PATH="$PWD/build/python/bin:$PATH"
           tool/web.sh
           python3 tool/hosting.py
-          (cd build/hosting && zip -r ../../iris-studio-web.zip index.html main.js assets.js packages)
+          (cd build/hosting && zip -r ../../iris-studio-web.zip .)
       - name: Exercise the client in Chromium
         run: |
           npm install --prefix build/playwright --no-save playwright@1.65.2
           build/playwright/node_modules/.bin/playwright install --with-deps chromium
           export NODE_PATH="$PWD/build/playwright/node_modules"
           export IRIS_WEB_ROOT=build/hosting
-          for check in browser landscapes landmarks check-launch foundations health setting-guide curves world-height recovery geography shared; do
+          for check in startup connect server-ids options defaults browser landscapes landmarks check-launch foundations health setting-guide curves world-height recovery drafts geography shared workers; do
             echo "::group::$check"
             node "tool/$check.cjs"
             echo "::endgroup::"
@@ -126,6 +149,8 @@ jobs:
   macos:
     needs: engine
     runs-on: macos-latest
+    env:
+      IRIS_DATA: build/iris.zip
     steps:
       - uses: actions/checkout@v7
         with:
@@ -134,6 +159,10 @@ jobs:
         with:
           name: engine
           path: build/engine-lib
+      - uses: actions/download-artifact@v8
+        with:
+          name: iris-data
+          path: build
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -145,6 +174,7 @@ jobs:
           cache: true
       - name: Analyze and test
         run: |
+          tool/data.sh
           tool/arcane.sh
           cd desktop
           flutter pub get --enforce-lockfile
@@ -178,6 +208,8 @@ jobs:
           - platform: windows
             runner: windows-latest
     runs-on: ${{ matrix.runner }}
+    env:
+      IRIS_DATA: build/iris.zip
     defaults:
       run:
         shell: bash
@@ -191,6 +223,10 @@ jobs:
         with:
           name: engine
           path: build/engine-lib
+      - uses: actions/download-artifact@v8
+        with:
+          name: iris-data
+          path: build
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -236,15 +272,21 @@ jobs:
         with:
           name: sample
           path: build
+      - uses: actions/download-artifact@v8
+        with:
+          name: iris-data
+          path: build
       - name: Load the browser export in the bundled engine
+        env:
+          IRIS_DATA: build/iris.zip
+          IRIS_STUDIO_ENGINE: build/iris-studio/engine
         run: |
           tar -xzf build/iris-studio-linux.tar.gz -C build
-          echo "$PWD/build/iris-studio/engine" > build/engine-path
           tool/verify-export.sh
 
   release:
     if: github.event_name == 'push'
-    needs: [validate, macos]
+    needs: [engine, validate, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -260,10 +302,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ github.event.head_commit.message }}
+          VERSION: ${{ needs.engine.outputs.version }}
+          IRIS: ${{ needs.engine.outputs.iris }}
+          VOLMLIB: ${{ needs.engine.outputs.volmlib }}
         run: |
-          tag="studio-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          tag="$VERSION-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          printf '%s\n\nIris: %s\nVolmLib: %s\n' "$COMMIT" \
+            "https://github.com/VolmitSoftware/Iris/commit/$IRIS" \
+            "https://github.com/VolmitSoftware/VolmLib/commit/$VOLMLIB" > notes.txt
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Iris Studio $GITHUB_RUN_NUMBER ($GITHUB_REF_NAME)" --notes "$COMMIT" \
+            --title "Iris Studio $VERSION" --notes-file notes.txt \
             iris-studio-web.zip iris-studio-macos.zip iris-studio-macos.dmg \
             iris-studio-linux.tar.gz iris-studio-windows.zip
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

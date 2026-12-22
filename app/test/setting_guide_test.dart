@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
@@ -11,7 +10,7 @@ import 'package:iris_studio/sketch.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final schemas = Schemas(File('lib/assets/schemas.zip').readAsBytesSync());
+  final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final source =
       (Creation(Foundation.overworld)
             ..key = 'valley'
@@ -19,7 +18,6 @@ void main() {
           .build();
   final dimension = source.read(source.dimension);
   Json field(String key) => schemas.resolve(
-    'dimensions',
     schemas.property(schemas.root('dimensions'), key),
   );
   SettingScale? scale(String key, {bool advanced = false, Json? doc}) =>
@@ -104,18 +102,18 @@ void main() {
     'map comparison uses the same seed and leaves the active pack unchanged',
     () {
       const request = MapRequest('CONTINENT', size: 72, scale: 16);
-      final image = sketch(source, request, 1337).image;
+      final image = sketch(source, request, 1337).image.png();
       final doc = withSetting(dimension, ['landChance'], 0);
       final staged = sketch(
         source,
         request,
         1337,
         overrides: {source.dimension: doc},
-      ).image;
+      ).image.png();
       expect(staged, isNot(equals(image)));
       expect(
         staged,
-        sketch(source.write(source.dimension, doc), request, 1337).image,
+        sketch(source.write(source.dimension, doc), request, 1337).image.png(),
       );
       expect(source.read(source.dimension), dimension);
     },
@@ -123,7 +121,7 @@ void main() {
   test('nested noise edits match an applied preview and preserve siblings', () {
     const path = 'generators/terrain.json';
     const request = NoiseRequest(path, size: 56);
-    final atlas = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+    final atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
     final doc = source.read(path);
     final trial = withSetting(doc, ['composite', 0, 'style', 'zoom'], 3);
     final sketch = NoiseSketch(source, atlas, 235);
@@ -143,7 +141,7 @@ void main() {
       for (final type in schemas.types) {
         final root = schemas.root(type);
         for (final entry in (root['properties'] as Json).entries) {
-          final s = schemas.resolve(type, entry.value);
+          final s = schemas.resolve(entry.value);
           for (final advanced in [false, true]) {
             final control = SettingScale.forField(
               type,

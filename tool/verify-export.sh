@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-engine=$(cat build/engine-path)
+. tool/release.sh
+# IRIS_STUDIO_ENGINE names the engine of a finished application.
+engine=${IRIS_STUDIO_ENGINE:-}
+if [[ -z $engine ]]; then
+  tool/engine.sh
+  engine=$(cat build/engine-path)
+else
+  tool/data.sh
+fi
+engine=$(cd "$engine" && pwd)
+same_iris "$engine/lib"
 work=$(mktemp -d "$PWD/build/check.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 # Accept a fresh output from tool/browser.cjs without replacing the baseline.

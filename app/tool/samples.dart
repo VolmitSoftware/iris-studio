@@ -3,56 +3,24 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-import 'package:image/image.dart' as im;
-import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/landscapes.dart';
-import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/revisions.dart';
-import 'package:iris_studio/region.dart';
 import 'package:iris_studio/samples.dart';
 
-/// Build the small offline gallery after desktop/check_foundations.dart --samples.
-Future<void> main(List<String> args) async {
+import 'bundle.dart';
+
+/// Pack the chunk samples made by desktop/check_foundations.dart --samples.
+void main() {
   const path = '../build/foundations';
-  final file = File('lib/assets/samples.zip');
-  final iconsOnly = args.contains('--regions-only');
-  final archive = iconsOnly
-      ? ZipDecoder().decodeBytes(file.readAsBytesSync())
-      : Archive();
-  final Atlas atlas = await repositoryAtlas('..');
   final catalog = LandscapeCatalog(
-    File('lib/assets/landscapes.zip').readAsBytesSync(),
+    repositoryBundle('..', 'landscapes'),
   );
-  final renderer = Landscape(atlas);
   for (final type in Foundation.values) {
     final key = type.name;
-    if (iconsOnly) {
-      final data = File('lib/assets/regions/$key.gz').readAsBytesSync();
-      final region = RegionVolume.read(Uint8List.fromList(gzip.decode(data)));
-      final frame = region
-          .renderer(atlas)
-          .render(cut: type.roof ? type.sea + 49 : null);
-      final thumbnail = im.copyResize(
-        im.Image.fromBytes(
-          width: frame.width,
-          height: frame.height,
-          bytes: frame.rgba.buffer,
-          numChannels: 4,
-        ),
-        width: 128,
-        height: 128,
-        maintainAspect: true,
-        interpolation: im.Interpolation.average,
-      );
-      archive.add(
-        ArchiveFile.bytes('$key/region.png', im.encodePng(thumbnail)),
-      );
-      continue;
-    }
     final draft = Creation(type, catalog: catalog)
       ..key = key
       ..name = type.title;
@@ -60,12 +28,9 @@ Future<void> main(List<String> args) async {
     if (RevisionJournal().changed(source, draft.build()).isNotEmpty) {
       throw StateError('Regenerate the $key samples first.');
     }
-    archive.add(
-      ArchiveFile.bytes(
-        '$key/source',
-        utf8.encode(TerrainSamples.fingerprint(source)),
-      ),
-    );
+    final Map<String, Uint8List> files = <String, Uint8List>{
+      'source': utf8.encode(TerrainSamples.fingerprint(source)),
+    };
     // Highlight representative locations instead of a clipped tree canopy or open ocean.
     final featured = switch (type) {
       Foundation.overworld => (12, -10),
@@ -105,21 +70,8 @@ Future<void> main(List<String> args) async {
       final end =
           chunk.start +
           chunk.height * 256 * (chunk.palette.length > 256 ? 2 : 1);
-      final raw = chunk.data.buffer.asUint8List(chunk.data.offsetInBytes, end);
-      archive.add(ArchiveFile.bytes('$key/$i.bin', raw));
-      final image = im.decodePng(
-        renderer.surface(chunk, cut: type.roof ? draft.sea + 49 : null),
-      )!;
-      final square = im.copyResize(
-        image,
-        width: 100,
-        height: 100,
-        maintainAspect: true,
-        interpolation: im.Interpolation.average,
-      );
-      archive.add(ArchiveFile.bytes('$key/$i.png', im.encodePng(square)));
+      files['$i.bin'] = chunk.data.buffer.asUint8List(chunk.data.offsetInBytes, end);
     }
-    stdout.writeln('$key   ${scenes.length} locations');
+    saveBundle('samples/$key', files);
   }
-  file.writeAsBytesSync(ZipEncoder().encodeBytes(archive));
 }

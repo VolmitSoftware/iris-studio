@@ -1,8 +1,9 @@
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/sketch.dart';
@@ -11,7 +12,7 @@ import 'package:iris_studio/water_sketch.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final noise = NoiseAtlas(File('lib/assets/noise.zip').readAsBytesSync());
+  final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
   Creation draft() => Creation(Foundation.blank)
     ..name = 'Height study'
     ..key = 'study'
@@ -40,7 +41,7 @@ void main() {
             'shoreDepth': 4,
           },
         },
-        1,
+        HydrologyFeatures.stream,
         3,
         1,
       );
@@ -104,7 +105,7 @@ void main() {
       );
       expect(rivers.shares, isNotEmpty);
       for (int i = 0; i < grid.courses.length; i++) {
-        if (grid.courses[i]?.feature !=
+        if (grid.courses[i]?.feature.code !=
             rivers.at(i % r.size, i ~/ r.size)?.id) {
           fail('Channel mismatch at pixel $i');
         }
@@ -150,7 +151,7 @@ void main() {
       noise: noise,
     );
     expect(again.heights, orderedEquals(a.heights!));
-    expect(again.image, orderedEquals(a.image));
+    expect(again.image.pixels().rgba, orderedEquals(a.image.pixels().rgba));
   });
 
   test('changing the camera interrupts the terrain calculation', () async {

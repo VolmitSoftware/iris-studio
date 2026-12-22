@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
+const {picture}=require('./pixels.cjs');
 
 async function check(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -14,7 +15,7 @@ async function check(){
   observe(page);
   const click=(name,p=page)=>p.getByRole('button',{name,exact:true}).first().click();
   const canvas=(path,p=page)=>p.locator('[aria-label="Preview of '+path+'"] canvas').first();
-  const field=(path,p=page)=>p.locator('img[alt="Preview of '+path+' field"]').first();
+  const field=(path,p=page)=>picture(p,'Preview of '+path+' field').first();
   const shot=(name,p=page)=>p.screenshot({path:'build/terrain-'+name+'.png'});
   const dimension='dimensions/test-valley.json', region='regions/uplands.json';
   try {

@@ -1,7 +1,9 @@
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iris_options.dart';
+import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/water.dart';
@@ -12,7 +14,7 @@ import 'water_fixture.dart' show waterDraft;
 
 void main() {
   final inspector = PackInspector(
-    Schemas(File('lib/assets/schemas.zip').readAsBytesSync()),
+    Schemas(repositoryBundle('..', 'iris/editor')),
   );
   const biome = 'biomes/starter.json';
   const region = 'regions/starter.json';
@@ -90,6 +92,41 @@ void main() {
     expect(broken.locations[broken.exportErrors.single]!.file, region);
   });
 
+  test('an inlet below the world floor is found with the height of a snippet', () {
+    const String bounds = 'snippet/range/low.json';
+    final Pack p = waterDraft().build();
+    List<SettingLocation> found(Map<String, dynamic> height, Map<String, dynamic> hydrology) {
+      final ResourceIndex index = inspector.index(
+        p.edit(<String, Uint8List?>{
+          bounds: encodeDocument(<String, dynamic>{'min': 48, 'max': 304}),
+          p.dimension: encodeDocument(<String, dynamic>{
+            ...p.read(p.dimension),
+            'fluidHeight': 53,
+            'logicalHeight': 256,
+            ...height,
+            'hydrology': <String, dynamic>{'enabled': true, ...hydrology},
+          }),
+        }),
+      );
+      return <SettingLocation>[for (final String issue in index.exportErrors) index.locations[issue]!];
+    }
+
+    const Map<String, dynamic> snippet = <String, dynamic>{'dimensionHeight': 'snippet/range/low'};
+    final SettingLocation inherited = found(snippet, <String, dynamic>{}).single;
+    expect(inherited.file, p.dimension);
+    expect(inherited.trail, <String>['hydrology', 'underground']);
+    const Map<String, dynamic> deep = <String, dynamic>{
+      'underground': <String, dynamic>{
+        'seaInlets': <String, dynamic>{
+          'depth': <int>[2, 5],
+        },
+      },
+    };
+    expect(found(snippet, deep).single.trail, <String>['hydrology', 'underground', 'seaInlets', 'depth']);
+    expect(found(<String, dynamic>{...snippet, 'fluidHeight': 63}, deep), isEmpty);
+    expect(found(<String, dynamic>{'logicalHeight': 384}, deep), isEmpty);
+  });
+
   test('focus, nested children and inherited wet banks activate only placed policies', () {
     const extra = 'biomes/extra.json';
     final p = waterDraft().build();
@@ -142,7 +179,7 @@ void main() {
             'headroom': [6, 2],
           },
           'seaInlets': {
-            'mouthHalfWidth': [.5, 2],
+            'mouthHalfWidth': [3.5, 4],
           },
         },
       },
@@ -171,8 +208,8 @@ void main() {
       'dimensions/inland.json',
     )['hydrology'];
     final sketch = WaterSketch(h);
-    final lava = sketch.column({}, {'fluid': 'lava'}, 1, 1, 1);
-    final pond = sketch.column({}, {}, 3, 1, 1);
+    final lava = sketch.column({}, {'fluid': 'lava'}, HydrologyFeatures.stream, 1, 1);
+    final pond = sketch.column({}, {}, HydrologyFeatures.pond, 1, 1);
     final cells = List<WaterColumn?>.filled(16, null)
       ..[3] = lava
       ..[4] = lava
@@ -201,8 +238,8 @@ void main() {
       'dimensions/inland.json',
     )['hydrology'];
     final sketch = WaterSketch(h);
-    final l = sketch.column({}, {'fluid': 'lava'}, 1, 1, 1);
-    final w = sketch.column({}, {}, 3, 1, 1);
+    final l = sketch.column({}, {'fluid': 'lava'}, HydrologyFeatures.stream, 1, 1);
+    final w = sketch.column({}, {}, HydrologyFeatures.pond, 1, 1);
     final cells = List<WaterColumn?>.filled(64, null);
     cells[0] = w;
     cells[7] = l;

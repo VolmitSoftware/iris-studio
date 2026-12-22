@@ -2,41 +2,62 @@ part of 'studio.dart';
 
 class _GeographyState {
   Object? key;
-  Uint8List? image;
+  (String, String)? _subject;
+  SketchJob<WorldMap>? _job;
   WorldMap? map;
   int fit = 0;
   _FieldArea area=(x:0,z:0,span:3072.0);
   String layer = 'BIOME_LAND';
   String error = '';
-  void update(Pack pack, String file, int seed) {
-    final next = (pack, file, layer, seed, area);
+
+  /// The last sketch of the same layer stays up until the next one arrives.
+  void update(_Studio app, String file) {
+    final Pack pack = app.pack;
+    final int seed = app.seed;
+    final Object next = (pack, file, layer, seed, area);
     if (key == next) return;
     key = next;
-    image = null;
-    map = null;
+    _job?.cancel();
     error = '';
-    try {
-      if (!file.startsWith('biomes/')) {
-        final region = file.startsWith('regions/');
-        final source = region || file == pack.dimension
-            ? pack
-            : Pack(loadKey(file), pack.files);
-        map = sketch(
-          source,
-          MapRequest(
-            region ? layer : 'REGION',
-            region: region ? loadKey(file) : null,
-            size: 512,
-            x:area.x,z:area.z,scale:area.span/512,
-            water: false,
-          ),
-          seed,
-        );
-        image = map!.image;
-      }
-    } catch (e) {
-      error = 'Could not draw the sketch. $e';
+    if (_subject != (file, layer)) map = null;
+    _subject = (file, layer);
+    if (file.startsWith('biomes/')) return;
+    final bool region = file.startsWith('regions/');
+    final Pack source = region || file == pack.dimension
+        ? pack
+        : Pack(loadKey(file), pack.files);
+    final MapRequest request = MapRequest(
+      region ? layer : 'REGION',
+      region: region ? loadKey(file) : null,
+      size: 512,
+      x: area.x,
+      z: area.z,
+      scale: area.span / 512,
+      water: false,
+    );
+    final KeptSketches kept = KeptSketches.of(app.sketches);
+    final WorldMap? known = kept.map(source, seed, request);
+    if (known != null) {
+      map = known;
+      return;
     }
+    Future<void> draw() async {
+      await nextTurn();
+      if (key != next) return;
+      try {
+        final SketchJob<WorldMap> job = _job = app.sketches.map(source, seed, request, overrides: const <String, Json>{});
+        final WorldMap result = await kept.keepMap(seed, job);
+        if (key != next) return;
+        map = result;
+      } catch (e) {
+        if (key != next) return;
+        map = null;
+        error = 'Could not draw the sketch. $e';
+      }
+      app.refresh();
+    }
+
+    unawaited(draw());
   }
 }
 
@@ -127,36 +148,41 @@ extension _GeographyEditor on _Studio {
     Object? last;
     Pack? sample;
     String? samplePath, previewIssue;
-    String search = '';
-    ({
-      String title,
-      String value,
-      List<String> options,
-      void Function(String) change,
-    })?
-    picker;
+    String choosing = '';
+    Widget Function(double, double)? picker;
+    void closeChoices() => dismiss = picker = null;
     void show() => panel('Create biome', (w, h) {
-      // Keep the live surface mounted while a choice is open, including
-      // during searches through the Minecraft registry.
-      Widget choose(
+      // Keep the live surface mounted while a choice is open.
+      Widget pick(
         String title,
         String value,
-        Iterable<String> options,
+        Choices choices,
         void Function(String) change,
       ) => choiceButton(
         title,
         value,
         () => setState(() {
-          search = '';
-          picker = (
-            title: title,
-            value: value,
-            options: options.toList(),
-            change: change,
+          choosing = title;
+          picker = choiceList(
+            title,
+            choiceCursor(choices, value),
+            (String s) => setState(() {
+              change(s);
+              style = null;
+              closeChoices();
+            }),
           );
+          dismiss = closeChoices;
         }),
         title: title,
+        unknown: !choices.has(value),
       );
+      Widget choose(
+        String title,
+        String value,
+        Iterable<String> options,
+        void Function(String) change,
+      ) => pick(title, value, Choices.values(options), change);
       final owner = geographyDimension(pack, plan.region);
       final dimension = pack.read(owner);
       final hydro = objectOrEmpty(dimension['hydrology']);
@@ -164,7 +190,7 @@ extension _GeographyEditor on _Studio {
       final neighbor = plan.neighbor(pack);
       String band(int min, int max) =>
           min == max ? 'Y ${sea + min}' : 'Y ${sea + min}–${sea + max}';
-      final enabled = hydro['enabled'] == true;
+      final enabled = flagOr(hydro['enabled'], IrisHydrology.enabled);
       final fluids = activeFluids(hydro);
       final shared = index.sharedFluids(plan.region);
       if (shared != null) fluids.retainAll(shared);
@@ -217,7 +243,7 @@ extension _GeographyEditor on _Studio {
             () => setState(() {
               style = s;
               plan.preset(s);
-              picker = null;
+              closeChoices();
             }),
             active: style == s,
           ),
@@ -307,10 +333,10 @@ extension _GeographyEditor on _Studio {
           (s) => plan.surface = s,
         ),
         choose('Climate', plan.climate, climates.keys, (s) => plan.climate = s),
-        choose(
+        pick(
           'Minecraft biome',
           plan.derivative,
-          widget.schemas.registryValues({'x-registry': 'worldgen/biome'}),
+          widget.schemas.values.registry('worldgen/biome'),
           (s) => plan.derivative = s,
         ),
         choose('Object', plan.vegetation, [
@@ -381,52 +407,26 @@ extension _GeographyEditor on _Studio {
                 ),
         );
         Widget fields() {
-          final menu = picker;
-          if (menu == null) {
+          final Widget Function(double, double)? list = picker;
+          if (list == null) {
             return scroll(
               wide ? form : stack([form, preview]),
               height,
               id: 'create-biome',
             );
           }
-          final options = menu.options
-              .where((s) => s.toLowerCase().contains(search.toLowerCase()))
-              .toList();
           return stack([
             Row(
               children: [
-                Expanded(child: heading(menu.title)),
+                Expanded(child: heading(choosing)),
                 tool(
                   'Close choices',
-                  () => setState(() => picker = null),
+                  () => setState(closeChoices),
                   icon: ArcaneIcon.x,
                 ),
               ],
             ),
-            searchBox(
-              'Search choices',
-              search,
-              (s) => setState(() => search = s),
-              autofocus: true,
-            ),
-            if (options.isEmpty)
-              hint('No matching choices.')
-            else
-              ListView.builder(
-                key: ValueKey((menu.title, search)),
-                height: math.max(28, height - 76),
-                itemExtent: 28,
-                itemCount: options.length,
-                itemBuilder: (_, i) => rowItem(
-                  options[i],
-                  () => setState(() {
-                    menu.change(options[i]);
-                    style = null;
-                    picker = null;
-                  }),
-                  active: menu.value == options[i],
-                ),
-              ),
+            list(w, math.max(28, height - 36)),
           ], gap: 6);
         }
 
@@ -558,12 +558,12 @@ extension _GeographyEditor on _Studio {
           ),
           tool(
             'Lower $title',
-            () => change(((y - 1) / 16).floor() * 16),
+            () => change(((y - 1) / IrisDimensionType.HEIGHT_STEP).floor() * IrisDimensionType.HEIGHT_STEP),
             icon: ArcaneIcon.chevronDown,
           ),
           tool(
             'Raise $title',
-            () => change(((y + 1) / 16).ceil() * 16),
+            () => change(((y + 1) / IrisDimensionType.HEIGHT_STEP).ceil() * IrisDimensionType.HEIGHT_STEP),
             icon: ArcaneIcon.chevronUp,
           ),
         ],
@@ -593,8 +593,8 @@ extension _GeographyEditor on _Studio {
           ],
           if (override) ...[
             bar([
-              for (final (name, low, high) in [
-                ('Standard', -64, 320),
+              for (final (name, low, high) in const [
+                ('Standard', PackLimits.DEFAULT_MIN_Y, PackLimits.DEFAULT_MAX_Y),
                 ('Classic', 0, 256),
                 ('Deep', -256, 320),
                 ('Tall', -64, 512),
@@ -614,7 +614,7 @@ extension _GeographyEditor on _Studio {
               mono: true,
               size: 12,
             ),
-            hint('The ceiling is exclusive. Use steps of 16 blocks.'),
+            hint('The ceiling is exclusive. Use steps of ${IrisDimensionType.HEIGHT_STEP} blocks.'),
             rule(),
             inspectorField(
               'Sea level',
@@ -634,7 +634,7 @@ extension _GeographyEditor on _Studio {
               hint(
                 canSetSea
                     ? 'Choose a sea level from Y ${value.minSea} to ${value.maxSea}.'
-                    : 'This world is outside Y 0 to 1024. Keep the existing sea level or adjust the limits.',
+                    : 'This world is outside Y ${IrisDimension.fluidHeightRange.min} to ${IrisDimension.fluidHeightRange.max}. Keep the existing sea level or adjust the limits.',
               ),
               if (canSetSea)
                 bar([
@@ -697,8 +697,8 @@ extension _GeographyEditor on _Studio {
   Widget geographyDesigner(double w, double h, Json doc) {
     final f = _Fields(this, doc);
     final dimension = fileType == 'dimensions', biome = fileType == 'biomes';
-    geography.update(pack, path, seed);
-    final image = geography.image, map = geography.map;
+    geography.update(this, path);
+    final WorldMap? map = geography.map;
     final wide = w >= 680;
     final height = wide ? math.max(150.0,h - 98) : math.max(150.0,h*.5);
     final title = dimension
@@ -744,10 +744,13 @@ extension _GeographyEditor on _Studio {
                 ),
           ]),
           if (geography.error.isNotEmpty) hint(geography.error),
-          if (image != null)
-            LayoutBuilder(builder:(_,bounds)=>_FieldView(image,title,bounds.maxWidth,height,
-              geography.area,(area)=>setState(()=>geography.area=area),
-              key:ValueKey((path,geography.fit)),overscan:1.28)),
+          if (map != null)
+            LayoutBuilder(builder:(_,bounds)=>_FieldView(map.image,title,bounds.maxWidth,height,
+              (x:map.request.x,z:map.request.z,span:map.request.scale*map.request.size),
+              (area)=>setState(()=>geography.area=area),
+              key:ValueKey((path,geography.fit)),overscan:1.28))
+          else if (geography.error.isEmpty)
+            _RegionLoader('Drawing sketch…',height),
           hint(
             '$title   ·   Estimate   ·   Seed $seed',
           ),
@@ -794,23 +797,20 @@ extension _GeographyEditor on _Studio {
           assignmentList(f, 'regions', 'Regions'),
           group('World settings'),
           buildLimits(f),
-          f.options('environment', 'NORMAL'),
-          f.toggle('decorate', true),
-          f.toggle('carvingEnabled', true),
+          f.options('environment', IrisDimension.environment),
+          f.toggle('decorate', IrisDimension.decorate),
+          f.toggle('carvingEnabled', IrisDimension.carvingEnabled),
           group('Geography'),
-          f.numeric('landChance', .625),
-          for (final key in [
-            'continentZoom',
-            'regionZoom',
-            'biomeZoom',
-            'landZoom',
-            'seaZoom',
-          ])
-            f.numeric(key, 1),
-          f.style('regionStyle', fallback: 'CELLULAR_IRIS_DOUBLE'),
-          f.style('continentalStyle', fallback: 'CELLULAR_IRIS_DOUBLE'),
+          f.number('landChance', IrisDimension.landChance),
+          f.number('continentZoom', IrisDimension.continentZoom),
+          f.number('regionZoom', IrisDimension.regionZoom),
+          f.number('biomeZoom', IrisDimension.biomeZoom),
+          f.number('landZoom', IrisDimension.landZoom),
+          f.number('seaZoom', IrisDimension.seaZoom),
+          f.style('regionStyle', IrisDimension.regionStyle),
+          f.style('continentalStyle', IrisDimension.continentalStyle),
         ] else ...[
-          f.numeric('rarity', 1),
+          f.number('rarity', biome ? IrisBiome.rarity : IrisRegion.rarity),
           if (!biome) ...[
             for (final (key, title) in [
               ('landBiomes', 'Land'),
@@ -820,19 +820,16 @@ extension _GeographyEditor on _Studio {
             ])
               assignmentList(f, key, title),
             group('Biome scale'),
-            for (final key in [
-              'landBiomeZoom',
-              'seaBiomeZoom',
-              'shoreBiomeZoom',
-              'caveBiomeZoom',
-            ])
-              f.numeric(key, 1),
-            f.numeric('shoreMinimumWidth', 0, title: 'Shore width'),
+            f.number('landBiomeZoom', IrisRegion.landBiomeZoom),
+            f.number('seaBiomeZoom', IrisRegion.seaBiomeZoom),
+            f.number('shoreBiomeZoom', IrisRegion.shoreBiomeZoom),
+            f.number('caveBiomeZoom', IrisRegion.caveBiomeZoom),
+            f.number('shoreMinimumWidth', IrisRegion.shoreMinimumWidth, title: 'Shore width'),
           ] else ...[
-            f.options('derivative', 'minecraft:the_void', title: 'Biome'),
+            f.options('derivative', IrisBiome.derivative, title: 'Biome'),
             f.options(
               'vanillaDerivative',
-              'minecraft:the_void',
+              '${f.get('derivative', IrisBiome.derivative)}',
               title: 'Vanilla biome',
             ),
             terrainEditor(f),
@@ -857,7 +854,8 @@ extension _GeographyEditor on _Studio {
     Widget row(int i, dynamic entry) {
       final key = entry is Json ? entry[name] : entry;
       final file = '$kind/$key.json';
-      final weight = entry is Json ? entry['weight'] ?? 1 : 1;
+      final int even = kind == 'regions' ? IrisRegionEntry.weight : IrisBiomeEntry.weight;
+      final weight = entry is Json ? entry['weight'] ?? even : even;
       return Row(
         spacing: 3,
         children: [
@@ -883,8 +881,8 @@ extension _GeographyEditor on _Studio {
               }),
               title: '×',
               width: 10,
-              min: 1,
-              max: 1000,
+              min: Weighted.MIN_WEIGHT,
+              max: Weighted.MAX_WEIGHT,
             ),
           ),
           if (entry is Json)
@@ -962,8 +960,8 @@ extension _GeographyEditor on _Studio {
                   policy.get('pondDensity') == climates[name]!.$2,
             ),
         ]),
-        policy.numeric('rainfall', 1),
-        policy.numeric('pondDensity', 1),
+        policy.number('rainfall', 1),
+        policy.number('pondDensity', 1),
         hint(
           'Rainfall and pond settings take effect when hydrology is enabled in the dimension.',
         ),
@@ -982,11 +980,14 @@ extension _GeographyEditor on _Studio {
                 .child('generators')
                 .child(i, prefix: 'Terrain ${i + 1}')
                 .reference('generator', 'generators', optional: false),
-            for (final key in ['min', 'max'])
+            for (final (String key, num fallback) in const [
+              ('min', IrisBiomeGeneratorLink.min),
+              ('max', IrisBiomeGeneratorLink.max),
+            ])
               f
                   .child('generators')
                   .child(i, prefix: 'Terrain ${i + 1}')
-                  .numeric(key, 0),
+                  .number(key, fallback),
             if (pack.files.containsKey('generators/${entry["generator"]}.json'))
               bar([
                 action('Edit noise ${i + 1}', () {
@@ -1032,10 +1033,15 @@ extension _GeographyEditor on _Studio {
       bar([
         action(
           'Add ground cover',
-          () => pickValue('Ground cover', '', [
-            for (final e in groundCover.entries)
-              _Option(e.key, e.value.$2.join(' · ')),
-          ], (s) => f.append('decorators', coverRecipe(s))),
+          () => pickChoice(
+            'Ground cover',
+            '',
+            Choices.of([
+              for (final e in groundCover.entries)
+                Choice(e.key, e.value.$2.join(' · ')),
+            ]),
+            (s) => f.append('decorators', coverRecipe(s)),
+          ),
         ),
         if (rows is List && rows.isNotEmpty)
           tool('All decorators', () => f.open('decorators')),
@@ -1064,7 +1070,7 @@ extension _GeographyEditor on _Studio {
                 child: f
                     .child('decorators')
                     .child(i, prefix: 'Cover ${i + 1}')
-                    .number('chance', .1, min: 0, max: 1, width: 55),
+                    .number('chance', IrisDecorator.chance, width: 55),
               ),
               tool(
                 'Remove cover ${i + 1}',

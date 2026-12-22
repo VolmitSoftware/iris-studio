@@ -12,20 +12,20 @@ async function main() {
   const errors=[];
   page.on('pageerror', e=>errors.push(e.message));
   const click = name=>page.getByRole('button',{name,exact:true}).last().click();
+  const settings = async()=>{await page.keyboard.press('Control+e');await input('name').waitFor();};
   const input = name=>page.locator('input[name="'+name+'"]').first();
   const saved = ()=>page.getByText('Draft saved',{exact:true}).first().waitFor();
   const reopen = async()=>{
     await saved();
     await page.reload();
     await page.getByText(/cloud-forest/).first().click();
-    await click('World settings');
     await click('History');
   };
   const rename = async name=>{
-    await click('World settings');
+    await settings();
     await input('name').fill(name);
     await input('name').press('Enter');
-    await click('World settings');
+    await settings();
     await click('History');
   };
   const nameVersion = async name=>{
@@ -35,12 +35,12 @@ async function main() {
     await saved();
   };
   try {
-    await page.goto(pathToFileURL(resolve('build/hosting/index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Create dimension');
     await page.getByLabel('Dimension name',{exact:true}).first().fill('Cloud Forest');
     await click('Review');
     await click('Create project');
-    await click('World settings');
+    await settings();
     await click('History');
     await nameVersion('First coast');
     await rename('Moon coast');
@@ -53,7 +53,7 @@ async function main() {
     await click('Undo');
     await reopen();
     await click('Next revision');
-    await click('World settings');
+    await settings();
     assert.equal(await input('name').inputValue(),'Cloud Forest');
     await click('Undo');
     await click('Undo');
@@ -68,7 +68,7 @@ async function main() {
     assert.doesNotMatch(unzip('-Z1',path),/history|journal|bookmark/i);
     assert.equal(JSON.parse(unzip('-p',path,'cloud-forest/dimensions/cloud-forest.json')).name,'Moon coast');
     await click('Restore version');
-    await click('World settings');
+    await settings();
     assert.equal(await input('name').inputValue(),'Moon coast');
     assert.deepEqual(errors,[]);
     console.log('Verified version history, saved cursor, branching, file restore and clean historical ZIP.');

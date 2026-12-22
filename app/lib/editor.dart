@@ -1,11 +1,5 @@
 part of 'studio.dart';
 
-class _Option {
-  final String key, detail;
-  final String? file;
-  const _Option(this.key, [this.detail = '', this.file]);
-}
-
 extension _Editor on _Studio {
   void openResource(
     String file, {
@@ -83,14 +77,12 @@ extension _Editor on _Studio {
 
   Widget browser(double w, double h) {
     final q = browserQuery.toLowerCase().trim();
-    final rows = <({String path, int level, bool folder})>[];
-    if (q.isNotEmpty) {
-      for (final p in index.visibleFiles) {
-        if (p.toLowerCase().contains(q)) {
-          rows.add((path: p, level: 0, folder: false));
-        }
-      }
-    } else {
+    final List<({bool folder, int level, String path})> rows = <({String path, int level, bool folder})>[
+      if (q.isNotEmpty)
+        for (final String path in index.tree.matching(q))
+          (path: path, level: 0, folder: false),
+    ];
+    if (q.isEmpty) {
       void visit(String dir, int level) {
         for (final entry in index.children[dir] ?? const <String>[]) {
           final branch = index.children.containsKey(entry);
@@ -194,26 +186,7 @@ extension _Editor on _Studio {
     final sections = [
       if (isJson) 'Settings',
       if (preview && !previewDetached) 'Preview',
-      if (isJson &&
-          [
-            'dimensions',
-            'regions',
-            'biomes',
-            'generators',
-            'caves',
-            'procedural',
-            'structures',
-            'jigsaw-pools',
-            'jigsaw-pieces',
-            'entities',
-            'loot',
-            'spawners',
-            'markers',
-            'blocks',
-            'mods',
-            'image-maps',
-            'expressions',
-          ].contains(fileType))
+      if (isJson && widget.schemas.types.contains(fileType))
         'Design',
       if (!isJson) 'File',
       if (path.endsWith('.json')) 'Source',
@@ -377,8 +350,8 @@ extension _Editor on _Studio {
               if (parseError != null)
                 Text('Cannot read JSON. $parseError', color: TextColor.error),
               if (path.endsWith('.png'))
-                Image.memory(
-                  bytes,
+                picture(
+                  PngImage(bytes),
                   alt: path,
                   height: math.min(height * .6, 560.0),
                   fillWidth: true,
@@ -407,114 +380,9 @@ extension _Editor on _Studio {
     ], gap: 0);
   }
 
-  void pickValue(
-    String title,
-    String value,
-    List<_Option> entries,
-    void Function(String) onSelect, {
-    bool custom = false,
-    String? type,
-    void Function()? create,
-  }) {
-    var term = '';
-    var typed = value;
-    void select(String key) {
-      closePanel();
-      onSelect(key);
-    }
-
-    panel(title, (w, h) {
-      final result = term.isEmpty
-          ? entries
-          : entries
-                .where(
-                  (e) => '${e.key} ${e.detail}'.toLowerCase().contains(
-                    term.toLowerCase(),
-                  ),
-                )
-                .toList();
-      final height = h - 68 - (custom ? 76 : 0) - (create != null ? 38 : 0);
-      final lineHeight = entries.any((e) => e.detail.isNotEmpty) ? 50.0 : 30.0;
-      return stack([
-        searchBox(
-          'Search choices',
-          term,
-          (s) => setState(() => term = s),
-          autofocus: true,
-        ),
-        label(
-          '${result.length} choices   /   ${value.isEmpty ? "No selection" : value}',
-          size: 11,
-          muted: true,
-        ),
-        if (result.isNotEmpty)
-          ListView.builder(
-            key: ValueKey('choices-$term'),
-            height: math.max(28, height),
-            itemExtent: lineHeight,
-            itemCount: result.length,
-            itemBuilder: (_, i) {
-              final entry = result[i];
-              return _Press(
-                entry.key,
-                () => select(entry.key),
-                fill: true,
-                active: entry.key == value,
-                height: lineHeight,
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    if (entry.file != null) fileIcon(entry.file!),
-                    Expanded(
-                      child: stack([
-                        label(
-                          entry.key.isEmpty ? 'Empty string' : entry.key,
-                          mono: true,
-                          size: 12,
-                        ),
-                        if (entry.detail.isNotEmpty)
-                          label(entry.detail, muted: true, size: 11),
-                      ], gap: 2),
-                    ),
-                    if (entry.key == value) ArcaneIcon.check(size: IconSize.sm),
-                  ],
-                ),
-              );
-            },
-          )
-        else
-          SizedBox(
-            height: math.max(height, 28),
-            child: inset(hint('No matching choices.')),
-          ),
-        if (create != null)
-          bar([action('Create ${type ?? "resource"}', create)]),
-        if (custom)
-          Row(
-            spacing: 6,
-            children: [
-              label('Custom value',size:12,muted:true),
-              Expanded(
-                child: _FieldFrame(TextInput(
-                  name: 'Custom value',
-                  borderless:true,
-                  size: ComponentSize.sm,
-                  value: typed,
-                  onChanged: (s) => setState(() => typed = s),
-                  onSubmitted: select,
-                )),
-              ),
-              action('Use value', () => select(typed)),
-            ],
-          ),
-      ], gap: 5);
-    });
-  }
-
   Json starterResource(String type, String id) {
     final current = widget.schemas;
     final base = current.initial(
-      type,
       current.root(type),
       reference: index.firstKey,
     ) as Json;
@@ -531,10 +399,10 @@ extension _Editor on _Studio {
     switch (type) {
       case 'dimensions':
         return {
-          'version': 1,
-          'fluidHeight': 63,
-          'mode': {'type': 'OVERWORLD'},
-          'dimensionHeight': {'min': -64, 'max': 320},
+          'version': IrisDimension.version,
+          'fluidHeight': IrisDimension.fluidHeight,
+          'mode': IrisDimension.mode,
+          'dimensionHeight': IrisDimension.dimensionHeight,
           'logicalHeight': 384,
           'name': title,
           'regions': [index.firstKey('regions') ?? 'starter'],
@@ -668,9 +536,12 @@ extension _Editor on _Studio {
                       : 'Choose snippet type',
                   () {
                     final all = widget.schemas.snippets.keys.toList()..sort();
-                    pickValue('Snippet type', '', [
-                      for (final item in all) _Option(item),
-                    ], (key) => newResource(type: key));
+                    pickChoice(
+                      'Snippet type',
+                      folder.startsWith('snippet/') ? folder : '',
+                      Choices.values(all),
+                      (key) => newResource(type: key),
+                    );
                   },
                 ),
               ]),
@@ -717,10 +588,9 @@ extension _Editor on _Studio {
                         final doc = defaults
                             ? initial ?? starterResource(folder, name)
                             : widget.schemas.initial(
-                                folder,
                                 widget.schemas.root(folder),
                                 reference: index.firstKey,
-                              );
+                              )!;
                         add(doc);
                       } else {
                         run(() async {
@@ -932,23 +802,14 @@ extension _Editor on _Studio {
   void saveZip() => run(() async {
     final source = pack;
     final name = '${source.key}.zip';
-    if (await host.save(name, source.zip())) message = 'Exported $name';
+    if (await saveArchive(name, source)) message = 'Exported $name';
   });
 
   Widget overview(double w, double h, {bool export = false}) {
-    final health = pack.health;
     final errors = index.exportErrors;
-    final notes = {...health.designNotes, ...index.notes};
+    final Set<String> notes = <String>{...index.designNotes, ...index.notes};
     final ready = errors.isEmpty;
-    final unused = index.files
-        .where(
-          (p) =>
-              !index.reachable.contains(p) &&
-              p.endsWith('.json') &&
-              !p.startsWith('.') &&
-              p.contains('/'),
-        )
-        .toList();
+    final List<String> unused = index.detached;
     return scroll(
       inset(
         stack([
@@ -1055,12 +916,15 @@ extension _Editor on _Studio {
             ),
           if (unused.isNotEmpty)
             rowItem('Outside the dimension graph (${unused.length})', () {
-              pickValue('Outside the dimension graph', '', [
-                for (final p in unused) _Option(p, '', p),
-              ], openResource);
+              pickChoice(
+                'Outside the dimension graph',
+                '',
+                Choices.of([for (final p in unused) Choice(p, '', p)]),
+                openResource,
+              );
             }, leading: ArcaneIcon.folderClosed(size: IconSize.sm)),
           hint(
-            '${index.reachable.length} linked files. Minecraft ${widget.schemas.registry["version"]} reference catalog. Verify generation against the Iris and Minecraft versions you plan to use.',
+            '${index.reachable.length} linked files. Minecraft ${assets.server?.minecraft ?? minecraftVersion} reference catalog. Verify generation against the Iris and Minecraft versions you plan to use.',
           ),
         ], gap: 8),
         x: 18,

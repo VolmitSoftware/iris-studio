@@ -5,8 +5,11 @@ import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
 import 'image_map.dart';
+import 'iris_values.dart';
 import 'noise.dart';
 import 'pack.dart';
+import 'pixels.dart';
+import 'water_config.dart' show numberOr, objectOr;
 
 /// North-up preview, with a one-pixel overlay per grid crossing regardless of
 /// the zoom or the underlying source dimensions.
@@ -19,7 +22,7 @@ class ImagePreview {
   final int size;
   late final PlanePoint center;
   late final double step;
-  late final Uint8List png;
+  late final Pixels pixels;
   ImagePreview(
     Pack pack,
     this.field,
@@ -42,17 +45,11 @@ class ImagePreview {
         math.max(source.width, source.height) *
         1.12 /
         (size * zoom);
-    final world = im.Image(width: size, height: size);
-    final border = boundary?['center'];
-    final x0 = border is Map && border['x'] is num
-        ? (border['x'] as num).toDouble()
-        : 0.0;
-    final z0 = border is Map && border['z'] is num
-        ? (border['z'] as num).toDouble()
-        : 0.0;
-    final half = boundary?['size'] is num
-        ? (boundary!['size'] as num) / 2
-        : 8192.0;
+    pixels = Pixels(size, size);
+    final Json border = objectOr(boundary?['center'], IrisWorldBoundary.center);
+    final x0 = numberOr(border['x'], IrisWorldBoundaryCenter.x).toDouble();
+    final z0 = numberOr(border['z'], IrisWorldBoundaryCenter.z).toDouble();
+    final half = numberOr(boundary?['size'], IrisWorldBoundary.size) / 2;
     bool crosses(double v, int n) =>
         step <= n / 3 && (v / n).floor() != ((v - step) / n).floor();
     final colourByTarget = <String, int>{};
@@ -74,7 +71,7 @@ class ImagePreview {
           if (field.categorical) {
             final target = field.target(p.x, p.z);
             color = target == null
-                ? (field.doc['unknownColor'] == 'IGNORE' ? 0x26292c : 0xff2daa)
+                ? (field.unknownColor == 'IGNORE' ? 0x26292c : 0xff2daa)
                 : colourByTarget[target] ?? 0x9169df;
           } else if (field.heights) {
             final range = field.max - field.min;
@@ -101,16 +98,13 @@ class ImagePreview {
           color = 0xffbd59;
           level = 1;
         }
-        world.setPixelRgb(
-          i,
-          j,
+        pixels.rgba[j * size + i] = Pixels.channels(
           ((color >> 16) * level).round(),
           (((color >> 8) & 255) * level).round(),
           ((color & 255) * level).round(),
         );
       }
     }
-    png = im.encodePng(world, level: 1);
   }
   PlanePoint worldAt(double u, double v) => (
     x: center.x + (u - .5) * size * step,

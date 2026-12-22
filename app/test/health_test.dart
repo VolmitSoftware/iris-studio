@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/materials.dart';
@@ -9,10 +8,7 @@ import 'package:test/test.dart';
 
 void main() {
   final inspector = PackInspector(
-    Schemas(
-      File('lib/assets/schemas.zip').readAsBytesSync(),
-      File('lib/assets/registry.zip').readAsBytesSync(),
-    ),
+    Schemas(repositoryBundle('..', 'iris/editor')),
   );
   final input =
       (Creation(Foundation.blank)

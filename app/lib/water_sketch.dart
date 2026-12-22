@@ -2,12 +2,16 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'iris_data.dart';
+import 'iris_options.dart';
+import 'iris_values.dart';
+import 'turn.dart';
 import 'water.dart';
 
 /// A shared, approximate surface plan for offline maps and terrain. Iris
 /// computes real catchment and flow from the terrain on desktop.
 typedef WaterColumn = ({
-  int feature,
+  HydrologyFeature feature,
   int waterfallMinDrop,
   int depth,
   int inset,
@@ -17,11 +21,6 @@ typedef WaterColumn = ({
   List? decorators,
 });
 
-double _midpoint(dynamic range, double fallback) {
-  if (range is! List || range.length != 2) return fallback;
-  return (numberOr(range.first, fallback) + numberOr(range.last, fallback)) / 2;
-}
-
 class WaterSketch {
   final Json hydro;
   final List<Json> tiers;
@@ -29,36 +28,77 @@ class WaterSketch {
   final banks = <Json, WaterBank>{};
   WaterSketch(this.hydro)
     : tiers = waterRows(hydro, 'tiers')
-        ..sort(
-          (a, b) => numberOr(
-            a['minCatchment'],
-            1500,
-          ).compareTo(numberOr(b['minCatchment'], 1500)),
-        ),
+        ..sort((a, b) => tierCatchment(a).compareTo(tierCatchment(b))),
       ponds = objectOrEmpty(hydro['ponds']),
       seeded = objectOrEmpty(objectOrEmpty(hydro['ponds'])['seeded']),
       natural = objectOrEmpty(objectOrEmpty(hydro['ponds'])['natural']);
 
+  // A map asks for a basin at every sample.
+  late final bool _zoned = flagOr(
+    objectOrEmpty(hydro['climate'])['enabled'],
+    IrisHydrologyClimate.enabled,
+  );
+  late final bool _lakes = flagOr(
+    objectOrEmpty(hydro['lakes'])['enabled'],
+    IrisHydrologyLakes.enabled,
+  );
+  late final bool _naturals = flagOr(
+    natural['enabled'],
+    IrisPondNatural.enabled,
+  );
+  late final bool _seeds = flagOr(seeded['enabled'], IrisPondSeeded.enabled);
+  late final num _depth = numberOr(
+    objectOrEmpty(ponds['shore'])['maxDepth'],
+    IrisPondShore.maxDepth,
+  );
+  late final num _naturalDepth = numberOr(
+    natural['minDepth'],
+    IrisPondNatural.minDepth,
+  );
+  late final num _seededDepth = middle(seeded['depth'], IrisPondSeeded.depth);
+  late final double _freeboard = middle(
+    ponds['freeboard'],
+    IrisHydrologyPonds.freeboard,
+  ).toDouble();
+  late final double _drawdown = numberOr(
+    ponds['dryDrawdown'],
+    IrisHydrologyPonds.dryDrawdown,
+  ).toDouble();
+  late final double _keep =
+      .08 * numberOr(natural['keep'], IrisPondNatural.keep);
+  late final double _share =
+      .11 *
+      numberOr(seeded['density'], IrisPondSeeded.density) /
+      4 *
+      middle(seeded['radius'], IrisPondSeeded.radius) /
+      15;
+
+  String _fluid(Json section) =>
+      section == ponds ? IrisHydrologyPonds.fluid : IrisHydrologyTier.fluid;
+
   WaterColumn column(
     Json scope,
     Json section,
-    int feature,
+    HydrologyFeature feature,
     num depth,
     num inset,
   ) {
-    final fluid = scope['fluid'] ?? section['fluid'] ?? 'water';
+    final fluid = scope['fluid'] ?? section['fluid'] ?? _fluid(section);
     final materials = objectOrEmpty(section['materials']);
     final bed = materials['bed'];
     final plants = scope['decorators'] ?? section['decorators'];
     return (
       feature: feature,
       waterfallMinDrop: math.max(
-        2,
-        numberOr(section['waterfallMinDrop'], 6).round(),
+        HydrologySettings.MIN_WATERFALL_DROP,
+        numberOr(
+          section['waterfallMinDrop'],
+          IrisHydrologyTier.waterfallMinDrop,
+        ).round(),
       ),
       depth: depth.round().clamp(1, 128),
       inset: inset.round().clamp(0, 64),
-      fluid: fluid is String ? fluid : 'water',
+      fluid: fluid is String ? fluid : _fluid(section),
       bed: bed is Json ? bed : null,
       decorators: plants is List && plants.isNotEmpty ? plants : null,
       bank: banks.putIfAbsent(
@@ -72,68 +112,76 @@ class WaterSketch {
     final rain = numberOr(scope['rainfall'], 1) * wet;
     if (rain <= 0 || scope['streams'] == 'BLOCK' || distance >= 64) return null;
     final catchment = 900 * math.pow(900, detail) * rain;
-    final index = tiers.lastIndexWhere(
-      (t) => numberOr(t['minCatchment'], 1500) <= catchment,
-    );
+    final index = tiers.lastIndexWhere((t) => tierCatchment(t) <= catchment);
     if (index < 0) return null;
     final tier = tiers[index];
     final widths = tier['halfWidth'];
+    const List<num> usual = IrisHydrologyTier.halfWidth;
     final valid = widths is List && widths.length == 2;
-    final min = (valid ? numberOr(widths[0], .5) : .5).clamp(.1, 64);
-    final max = (valid ? numberOr(widths[1], 2) : 2).clamp(min, 64);
+    final min = (valid ? numberOr(widths[0], usual[0]) : usual[0]).clamp(
+      .1,
+      HydrologySettings.MAX_HALF_WIDTH,
+    );
+    final max = (valid ? numberOr(widths[1], usual[1]) : usual[1]).clamp(
+      min,
+      HydrologySettings.MAX_HALF_WIDTH,
+    );
     final width =
-        (min + numberOr(tier['widthFactor'], 1) * math.sqrt(catchment / 2500))
+        (min +
+                numberOr(tier['widthFactor'], IrisHydrologyTier.widthFactor) *
+                    math.sqrt(catchment / 2500))
             .clamp(min, max);
     if (distance >= width) return null;
-    final feature = switch (tier['name']) {
-      'stream' => 1,
-      'river' => 2,
-      'major' || 'major_river' => 5,
+    final HydrologyFeature feature = switch (tier['name']) {
+      'stream' => HydrologyFeatures.stream,
+      'river' => HydrologyFeatures.river,
+      'major' || 'major_river' => HydrologyFeatures.majorRiver,
       _ =>
         index == 0
-            ? 1
+            ? HydrologyFeatures.stream
             : index == tiers.length - 1
-            ? 5
-            : 2,
+            ? HydrologyFeatures.majorRiver
+            : HydrologyFeatures.river,
     };
     final depth =
         width *
-        numberOr(tier['depthRatio'], .4) *
+        numberOr(tier['depthRatio'], IrisHydrologyTier.depthRatio) *
         (1 - math.pow(distance / width, 2));
-    return column(scope, tier, feature, depth, numberOr(tier['inset'], 1));
+    return column(
+      scope,
+      tier,
+      feature,
+      depth,
+      numberOr(tier['inset'], IrisHydrologyTier.inset),
+    );
   }
 
   WaterColumn? basin(Json scope, double value, num wet) {
     if (scope['ponds'] == 'BLOCK' || wet <= 0) return null;
     final density = numberOr(scope['pondDensity'], 1) * wet;
     if (density <= 0) return null;
-    final shore = objectOrEmpty(ponds['shore']);
-    final depth = numberOr(shore['maxDepth'], 8);
-    final zoned =
-        objectOrEmpty(hydro['climate'])['enabled'] == true &&
-        scope['climateZones'] != false;
+    final zoned = _zoned && scope['climateZones'] != false;
     final moisture = zoned ? wet : numberOr(scope['rainfall'], 1).clamp(0, 1);
-    final inset =
-        _midpoint(ponds['freeboard'], 2) +
-        numberOr(ponds['dryDrawdown'], 6) * (1 - moisture);
-    if (value > .92 && objectOrEmpty(hydro['lakes'])['enabled'] != false) {
-      return column(scope, ponds, 4, depth * (value - .92) / .08, inset);
+    final inset = _freeboard + _drawdown * (1 - moisture);
+    if (value > .92 && _lakes) {
+      return column(
+        scope,
+        ponds,
+        HydrologyFeatures.lake,
+        _depth * (value - .92) / .08,
+        inset,
+      );
     }
-    if (natural['enabled'] != false &&
-        value >
-            1 - (.08 * density * numberOr(natural['keep'], 1)).clamp(0, .25)) {
-      return column(scope, ponds, 3, numberOr(natural['minDepth'], 2), inset);
+    if (_naturals && value > 1 - (_keep * density).clamp(0, .25)) {
+      return column(scope, ponds, HydrologyFeatures.pond, _naturalDepth, inset);
     }
-    final radius = _midpoint(seeded['radius'], 15);
-    final cutoff =
-        (.11 * density * numberOr(seeded['density'], 4) / 4 * radius / 15)
-            .clamp(0, .4);
-    if (seeded['enabled'] == false || value >= cutoff) return null;
+    final cutoff = (_share * density).clamp(0, .4);
+    if (!_seeds || value >= cutoff) return null;
     return column(
       scope,
       ponds,
-      3,
-      math.min(depth, _midpoint(seeded['depth'], 5.5)) * (1 - value / cutoff),
+      HydrologyFeatures.pond,
+      math.min(_depth, _seededDepth) * (1 - value / cutoff),
       inset,
     );
   }
@@ -142,17 +190,26 @@ class WaterSketch {
 Map<String, String> _seams(Json hydro) => <String, String>{
   for (final row in waterRows(hydro, 'fluids'))
     if (row['seam'] is String && row['seam'].isNotEmpty)
-      '${row["name"] ?? "water"}': row['seam'],
+      '${row["name"] ?? IrisFluidProfile.name}': row['seam'],
 };
+
+/// Whether the water stands, as a pond or a lake.
+bool isBasin(HydrologyFeature? feature) =>
+    feature == HydrologyFeatures.pond || feature == HydrologyFeatures.lake;
 
 /// Preserve the basin identity at a pond edge. The upstream channel
 /// sets the split between a cascade and a waterfall. One block is a riffle.
-int dropFeature(WaterColumn upstream, WaterColumn landing, int drop) {
-  bool basin(int id) => id == 3 || id == 4;
-  if (drop < 2 || basin(landing.feature) || basin(upstream.feature)) {
+HydrologyFeature dropFeature(
+  WaterColumn upstream,
+  WaterColumn landing,
+  int drop,
+) {
+  if (drop < 2 || isBasin(landing.feature) || isBasin(upstream.feature)) {
     return landing.feature;
   }
-  return drop >= upstream.waterfallMinDrop ? 7 : 6;
+  return drop >= upstream.waterfallMinDrop
+      ? HydrologyFeatures.waterfall
+      : HydrologyFeatures.cascade;
 }
 
 /// The highest cardinal neighbor spills into a lower wet column. Read
@@ -300,8 +357,7 @@ Future<void> levelBasins(
   void visit(int index) {
     if (visited[index] != 0) return;
     visited[index] = 1;
-    final feature = courses[index]?.feature;
-    if (feature == 3 || feature == 4) queue[count++] = index;
+    if (isBasin(courses[index]?.feature)) queue[count++] = index;
   }
 
   for (int i = 0; i < courses.length; i++) {
@@ -312,7 +368,7 @@ Future<void> levelBasins(
     var head = water[i];
     for (int j = 0; j < count; j++) {
       if (j > 0 && j % 16384 == 0) {
-        await Future<void>.delayed(Duration.zero);
+        await nextTurn();
         if (!active()) throw const FormatException('Estimate cancelled');
       }
       final k = queue[j];
@@ -332,17 +388,27 @@ Future<void> levelBasins(
 
 class WaterBank {
   final int width, depth;
-  final Object? style;
+  final String style;
   final Json? shore, bank;
   WaterBank(Json section, Json materials, bool pond)
     : width =
           (pond
-                  ? numberOr(objectOrEmpty(section['shore'])['taper'], 14)
-                  : numberOr(section['bankBand'], 0))
+                  ? numberOr(
+                      objectOrEmpty(section['shore'])['taper'],
+                      IrisPondShore.taper,
+                    )
+                  : numberOr(section['bankBand'], IrisHydrologyTier.bankBand))
               .round()
-              .clamp(0, 64),
-      depth = numberOr(materials['shoreDepth'], 2).round().clamp(1, 8),
-      style = section['bankStyle'],
+              .clamp(0, HydrologySettings.MAX_BANK_BAND),
+      depth =
+          numberOr(materials['shoreDepth'], IrisHydrologyMaterials.shoreDepth)
+              .round()
+              .clamp(
+                IrisHydrologyMaterials.shoreDepthRange.min,
+                IrisHydrologyMaterials.shoreDepthRange.max,
+              )
+              .toInt(),
+      style = '${section['bankStyle'] ?? IrisHydrologyTier.bankStyle}',
       shore = materials['shore'] is Json ? materials['shore'] : null,
       bank = materials['bank'] is Json ? materials['bank'] : null;
 }
@@ -382,7 +448,7 @@ Future<void> sketchBanks(
   for (final step in [1, -1]) {
     for (int z = step > 0 ? 0 : width - 1; z >= 0 && z < width; z += step) {
       if (z % 128 == 0) {
-        await Future<void>.delayed(Duration.zero);
+        await nextTurn();
         if (!active()) throw const FormatException('Estimate cancelled');
       }
       for (int x = step > 0 ? 0 : width - 1; x >= 0 && x < width; x += step) {
@@ -401,10 +467,14 @@ Future<void> sketchBanks(
       }
     }
   }
-  final slope = numberOr(
-    objectOrEmpty(hydro['deformation'])['bankSlope'],
-    .2,
-  ).clamp(0, 4);
+  final slope =
+      numberOr(
+        objectOrEmpty(hydro['deformation'])['bankSlope'],
+        IrisHydrologyDeformation.bankSlope,
+      ).clamp(
+        IrisHydrologyDeformation.bankSlopeRange.min,
+        IrisHydrologyDeformation.bankSlopeRange.max,
+      );
   for (int i = 0; i < near.length; i++) {
     if (near[i] < 0 || distance[i] == 0 || ground[i] < water[i]) continue;
     final source = courses[near[i]]!;
@@ -422,7 +492,11 @@ Future<void> sketchBanks(
       final rise = math.max(0, ground[i] - level);
       final curve = bankCurve(profile.style, u);
       final limit = math.min(rise, band * slope);
-      final cut = (limit * curve + (rise - limit) * u * u).round();
+      final cut = bankClimb(
+        profile.style,
+        u,
+        limit * curve + (rise - limit) * u * u,
+      ).round();
       ground[i] = math.min(ground[i], level + cut);
     }
     if (blocks <= 2) {

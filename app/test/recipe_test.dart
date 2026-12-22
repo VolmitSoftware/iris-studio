@@ -1,8 +1,14 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/iris_data.dart';
+import 'package:iris_studio/iris_options.dart';
+import 'package:iris_studio/iris_values.dart';
+import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
@@ -32,6 +38,73 @@ void main() {
     expect(leaves, isNotEmpty);
     expect(leaves.every((v) => v.block.endsWith('leaves')), isTrue);
   });
+  test('a part that names no block has the block of its class', () {
+    Set<String> blocks(Json material, [List<Json> decorations = const <Json>[]]) => <String>{
+      for (final Voxel v in Growth(
+        pack,
+        Recipe(<String, dynamic>{
+          'materials': <Json>[
+            <String, dynamic>{'role': 'wood', ...material},
+          ],
+          'parts': <Json>[
+            <String, dynamic>{
+              'stem': <String, dynamic>{'length': 6, 'radius': 1.4},
+            },
+          ],
+          'decorations': decorations,
+        }),
+        1,
+        0,
+      ).model().voxels)
+        v.block,
+    };
+    expect(blocks(<String, dynamic>{}), <String>{ProceduralMaterial.block});
+    expect(
+      blocks(<String, dynamic>{}, <Json>[
+        <String, dynamic>{'chance': 1},
+      ]),
+      <String>{ProceduralMaterial.block, ProceduralDecoration.block},
+    );
+    // A rule without a block clears what it covers.
+    expect(
+      blocks(<String, dynamic>{
+        'rules': <Json>[<String, dynamic>{}],
+      }),
+      isEmpty,
+    );
+  });
+  test('an object grows as far as Iris lets it', () {
+    int reach(Json part) {
+      final Json doc = <String, dynamic>{
+        'materials': <Json>[
+          <String, dynamic>{'role': 'wood', 'block': 'minecraft:oak_log'},
+        ],
+        'parts': <Json>[part],
+      };
+      final Model model = Growth(pack, Recipe(doc), 1, 0).model();
+      return model.voxels.map((Voxel v) => math.max(v.y.abs(), math.max(v.x.abs(), v.z.abs()))).reduce(math.max);
+    }
+
+    Json stem(num length) => <String, dynamic>{
+      'stem': <String, dynamic>{'length': length, 'radius': .4},
+    };
+    expect(reach(stem(200)), closeTo(200, 1));
+    expect(reach(stem(400)), closeTo(PackLimits.MAX_PROCEDURAL_STEM_LENGTH, 1));
+    expect(reach(stem(.1)), 1);
+    expect(
+      reach(<String, dynamic>{
+        'cluster': <String, dynamic>{'count': 4, 'layout': 'RING', 'radius': 60, 'part': stem(1)},
+      }),
+      closeTo(60, 1),
+    );
+    expect(
+      reach(<String, dynamic>{
+        'blob': <String, dynamic>{'radius': 1, 'height': 90, 'depth': 0},
+      }),
+      closeTo(90, 1),
+    );
+  });
+
   test('moves retain extension properties and copy constraints', () {
     final recipe = from('Branching oak');
     final root = recipe.nodes.first;
@@ -69,17 +142,28 @@ void main() {
     expect(start['taper'], isNot(taper));
     expect(start['taper'][1].first, taper[1].first);
     expect(
-      recipeValue([
-        [0, 0],
-        [.5, 10],
-        [1, 0],
-      ], .25),
+      recipeValue(
+        [
+          [0, 0],
+          [.5, 10],
+          [1, 0],
+        ],
+        .25,
+        fallback: 0,
+      ),
       5,
     );
-    expect(recipeValue({'shape': 'power', 'exponent': 2}, .5), .25);
-    for (final shape in curveShapes.keys) {
+    expect(
+      recipeValue({'shape': 'power', 'exponent': 2}, .5, fallback: 0),
+      .25,
+    );
+    for (final CurveShape shape in curveShapes) {
       expect(
-        recipeValue(<String, dynamic>{'shape': shape}, .3).isFinite,
+        recipeValue(
+          <String, dynamic>{'shape': shape.id},
+          .3,
+          fallback: 0,
+        ).isFinite,
         isTrue,
       );
     }

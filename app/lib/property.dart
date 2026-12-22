@@ -8,7 +8,7 @@ class _Cursor {
   final List<dynamic> trail;
   final dynamic document;
   late final dynamic value;
-  late final Json schema;
+  late final Setting schema;
   late final Json available;
   _Cursor(this.app, this.document, [List<dynamic>? branch])
     : path = app.path,
@@ -19,24 +19,29 @@ class _Cursor {
     var node = schemas.root(type);
     dynamic parent;
     for (final step in trail) {
-      node = schemas.property(schemas.resolve(type, node, target), step);
+      node = schemas.property(schemas.resolve(node, target), step);
       parent = target;
       target = target[step];
     }
     value = target;
-    schema = schemas.resolve(type, node, value);
+    schema = schemas.resolve(node, value);
     available = {...?schema['properties'] as Json?};
-    if (schema['x-states'] == true &&
+    if (schema.states &&
         parent is Json &&
         parent['block'] is String) {
       for (final state
-          in schemas
+          in schemas.values
               .states(app.appearance(parent['block']).id, app.widget.atlas)
               .entries) {
         available[state.key] = <String, dynamic>{
           'type': 'string',
-          'enum': state.value.toList(),
-          'description': '${state.key}\n${parent["block"]} block state',
+          'x-doc': '${parent["block"]} block state',
+          'x-options': <String, dynamic>{
+            'open': false,
+            'sources': <dynamic>[
+              <String, dynamic>{'kind': 'values', 'values': state.value.toList()},
+            ],
+          },
         };
       }
     }
@@ -49,9 +54,16 @@ class _Cursor {
   dynamic get(dynamic key) => has(key) ? value[key] : null;
   bool required(dynamic key) =>
       (schema['required'] as List? ?? []).contains(key);
-  List<Json> choices(dynamic key) => app.widget.schemas.choices(type, raw(key));
-  Json selected(dynamic key) =>
-      app.widget.schemas.resolve(type, raw(key), get(key));
+  List<Setting> forms(dynamic key) => app.widget.schemas.forms(raw(key));
+
+  /// The form of the value. Without one, the form that its default has.
+  Setting selected(dynamic key) => app.widget.schemas.resolve(raw(key), get(key));
+  Choices? options(Object key, Setting schema) => app.widget.schemas.values.choicesFor(
+    schema,
+    (file: path, trail: [...trail, key]),
+    document,
+    app.index,
+  );
 
   void commit(
     void Function(dynamic owner) apply, {
@@ -218,12 +230,7 @@ extension _Properties on _Studio {
         ? current
         : 'minecraft:stone';
     browse(
-      (next) {
-        final block =
-            next.contains(':') ||
-                index.byType['blocks']?.contains('blocks/$next.json') == true
-            ? next
-            : 'minecraft:$next';
+      (String block) {
         c.put(
           key,
           separate ? block : '$block${stateSuffix(state)}',
@@ -239,118 +246,53 @@ extension _Properties on _Studio {
     );
   }
 
-  void chooseProperty(_Cursor c, dynamic key, Json schema) {
-    final existing = c.get(key);
-    final caption = key is int ? 'Item ${key + 1}' : words('$key');
-    final type = schema['x-target'] as String?;
-    final options = schema['enum'] as List? ?? [];
-    if (schema['x-fluid-profile'] == true) {
-      final dimension = c.type == 'dimensions'
-          ? c.document
-          : pack.read(pack.dimension);
-      final hydro = objectOrEmpty(dimension['hydrology']);
-      final shared = key == 'seam' ? null : index.sharedFluids(c.path);
-      final ids = activeFluids(hydro);
-      pickValue(
-        key == 'seam' ? 'Seam profile' : 'Fluid profile',
-        existing is String ? existing : '',
-        shared != null ? [for (final id in shared) _Option(id, '')] : [
-          for (final item in waterRows(hydro, 'fluids'))
-            if (item['name'] is String &&
-                (key == 'seam'
-                    ? item['seam'] == null &&
-                          (c.value is! Json || item['name'] != c.value['name'])
-                    : ids.contains(item['name'])))
-              _Option(
-                item['name'],
-                item['seam'] == null ? '' : 'Seam · ${item["seam"]}',
-              ),
-        ],
-        (s) => c.put(key, s),
-        custom: true,
-      );
-      return;
+  void chooseProperty(_Cursor c, dynamic key, Setting schema) {
+    final Object? existing = c.get(key);
+    final String caption = key is int ? 'Item ${key + 1}' : words('$key');
+    final String text = existing is String ? existing : '';
+    void take(Object? next) {
+      if (next != existing) c.put(key, next);
     }
-    if (schema['x-mask-binding'] == true) {
-      pickValue(
-        'Mask binding',
-        existing is String ? existing : '',
-        [
-          for (final m in MapBindings(c.document).items)
-            if (m['application'] == 'MASK' && m['key'] is String)
-              _Option(m['key'], 'image-maps/${m['map']}.json'),
-        ],
-        (name) => c.put(key, name),
-        custom: true,
-      );
-      return;
+
+    switch (schema.options?.picker) {
+      case OptionPicker.color:
+        return pickColor(caption, text, take);
+      case OptionPicker.blocks:
+        return setBlock(c, key);
+      case OptionPicker.noise:
+        return chooseNoise(text.isEmpty ? '${schema['default'] ?? ''}' : text, take);
+      case _:
     }
-    final registry = widget.schemas.registryValues(schema);
-    final isBlock = schema['x-block'] == true;
-    if (schema['x-color'] == true) {
-      pickColor(
-        caption,
-        existing is String ? existing : '',
-        (color) => c.put(key, color),
-      );
-      return;
-    }
-    if (isBlock && schema['x-registry'] != 'tags/block') {
-      setBlock(c, key);
-      return;
-    }
-    final roles =
-        c.type == 'procedural' &&
-            ['role', 'rootRole', 'canopyRole'].contains(key) &&
-            c.trail.firstOrNull != 'materials' &&
-            c.document['materials'] is List
-        ? [
-            for (final item in c.document['materials'])
-              if (item is Map && item['role'] is String) item['role'] as String,
-          ]
-        : <String>[];
-    if (type != null ||
-        options.isNotEmpty ||
-        schema['x-registry'] != null ||
-        roles.isNotEmpty) {
-      final entries = <_Option>[
-        if (type != null)
-          for (final file in index.targets(type))
-            _Option(referenceKey(type, file), file, file),
-        for (final o in options)
-          _Option('$o', schema['x-descriptions']?['$o'] ?? ''),
-        for (final id in registry) _Option(id),
-        for (final role in roles) _Option(role, 'Material role'),
+    if (c.options(key, schema) case final Choices choices) {
+      final List<ResourceSource> folders = <ResourceSource>[
+        ...?schema.options?.sources.whereType<ResourceSource>(),
       ];
-      final initial = existing is Map && type != null
-          ? existing[type == 'regions' ? 'region' : 'biome']
-          : existing;
-      pickValue(
-        type == null ? caption : 'Choose $type',
-        initial is String ? initial : '${initial ?? ""}',
-        entries,
-        (s) =>
-            c.put(key, options.firstWhere((v) => '$v' == s, orElse: () => s)),
-        custom: options.isEmpty,
-        type: type,
-        create: type == null
-            ? (isBlock ? () => setBlock(c, key) : null)
-            : () {
-                newResource(
-                  type: type,
-                  initial: type.startsWith('snippet/') && existing is Json
-                      ? existing
-                      : null,
-                  linked: (pack, name) => c.put(key, name, withResources: pack),
-                );
-              },
+      final String? folder = folders.length == 1 ? folders.single.type : null;
+      final Object? value = switch (existing) {
+        final Json entry when folder != null => entry[_entryKey(c, key, folder)],
+        null => choices.find('${schema['default']}') == null ? null : schema['default'],
+        _ => existing,
+      };
+      pickChoice(
+        folder == null ? caption : 'Choose $folder',
+        value == null || value is Map || value is List ? '' : _choiceKey(schema, value),
+        choices,
+        (String s) => take(
+          (schema['enum'] as List<dynamic>?)?.firstWhere((dynamic number) => '$number' == s) ?? s,
+        ),
+        art: _choiceArt(schema.options),
+        other: folder == null
+            ? null
+            : createResource(
+                type: folder,
+                initial: folder.startsWith('snippet/') && existing is Json ? existing : null,
+                linked: (Pack pack, String name) => c.put(key, name, withResources: pack),
+              ),
       );
       return;
     }
-    if (existing is String &&
-        schema['type'] == 'object' &&
-        c.selected(key)['x-snippet'] == true) {
-      final file = targetPath(c.selected(key)['x-target'], existing);
+    if (existing is String && schema['type'] == 'object' && c.selected(key).snippet) {
+      final file = targetPath(c.selected(key).resource!, existing);
       if (file != null && pack.files.containsKey(file)) {
         try {
           c.put(key, pack.read(file), enter: true);
@@ -361,45 +303,53 @@ extension _Properties on _Studio {
         }
       }
     }
-    dynamic next = widget.schemas.initial(
-      c.type,
-      schema,
-      reference: index.firstKey,
-    );
-    if (next is Json && schema['x-label'] == 'Weighted entry') {
-      next.putIfAbsent('weight', () => 1);
+    final Object? next = widget.schemas.initial(schema, reference: index.firstKey);
+    if (next is Json && existing is String) {
+      if (c.selected(key).resource case final String folder) {
+        if (_entryKey(c, key, folder) case final String name) next[name] = existing;
+      }
     }
-    if (next is Json &&
-        existing is String &&
-        schema['x-label'] == 'Weighted entry') {
-      next[next.containsKey('region') || schema['properties']?['region'] != null
-              ? 'region'
-              : 'biome'] =
-          existing;
-    }
+    if (next is Json && schema.label == 'Weighted entry') next.putIfAbsent('weight', () => 1);
     c.put(key, next, enter: next is List || next is Map);
   }
 
+  /// The property of a weighted entry that names its file.
+  String? _entryKey(_Cursor c, dynamic key, String folder) => <String>[
+    for (final Setting form in c.forms(key))
+      if (form['properties'] case final Json properties)
+        for (final MapEntry<String, dynamic> entry in properties.entries)
+          if (widget.schemas.resolve(entry.value as Json).resource == folder) entry.key,
+  ].firstOrNull;
+
+  /// The choice for [value]. A fixed number can be written as 2 or 2.0.
+  String _choiceKey(Setting schema, Object? value) =>
+      '${(schema['enum'] as List<dynamic>?)?.firstWhere((dynamic number) => number == value, orElse: () => value) ?? value}';
+
+  /// Blocks show their picture, and files their type.
+  Widget Function(Choice)? _choiceArt(SettingOptions? options) => options?.blocks ?? false
+      ? (Choice choice) => switch (choice.file) {
+          final String file => fileIcon(file),
+          null when choice.key.startsWith('#') => const SizedBox(width: 24),
+          null => blockIcon(choice.key, 24),
+        }
+      : null;
+
   void changeForm(_Cursor c, dynamic key, {bool adding = false}) {
-    final options = c.choices(key);
-    final current = c.selected(key);
+    final List<Setting> options = c.forms(key);
+    final Setting current = c.selected(key);
     if (options.length == 1) {
       chooseProperty(c, key, options.first);
       return;
     }
-    pickValue(
+    pickChoice(
       adding ? 'Add item' : 'Value format',
-      adding ? '' : current['x-label'],
-      [
-        for (final schema in options)
-          _Option(
-            schema['x-label'],
-            schema['x-target'] ?? Schemas.description(schema),
-          ),
-      ],
+      adding ? '' : current.label,
+      Choices.of([
+        for (final Setting schema in options) Choice(schema.label, schema.resource ?? schema.doc),
+      ]),
       (value) {
-        final schema = options.firstWhere((o) => o['x-label'] == value);
-        if (!adding && current['x-label'] == schema['x-label'] && c.has(key)) {
+        final Setting schema = options.firstWhere((Setting form) => form.label == value);
+        if (!adding && current.label == schema.label && c.has(key)) {
           if (c.get(key) is List || c.get(key) is Map) descend(c, key);
           return;
         }
@@ -408,86 +358,94 @@ extension _Properties on _Studio {
     );
   }
 
-  void addKey(_Cursor c, {String? rename, String? preset}) {
-    var key = preset ?? rename ?? '';
-    var format = 'string';
-    panel(rename == null ? 'Add property' : 'Rename property', (w, h) {
-      final raw = c.raw(key);
-      final fixed = raw.isNotEmpty;
-      final valid = key.isNotEmpty && !c.has(key);
-      return scroll(
-        stack([
-          TextInput(
-            label: 'Property name',
-            autofocus: true,
-            value: key,
-            onChanged: (v) => setState(() => key = v),
+  void addKey(_Cursor c) {
+    void add(String key) {
+      if (!unusedKey(c, key)) return;
+      if (c.raw(key).isNotEmpty) {
+        chooseProperty(c, key, c.selected(key));
+        return;
+      }
+      pickChoice('Value type', '', Choices.values(Schemas.freeTypes), (type) {
+        final Object? value = widget.schemas.initial(<String, dynamic>{'type': type});
+        c.put(key, value, enter: value is Map || value is List);
+      });
+    }
+
+    final List<String> unset = [
+      for (final String key in c.available.keys)
+        if (!c.has(key)) key,
+    ];
+    if (unset.isEmpty) {
+      nameKey(c, 'Add property', add);
+    } else {
+      pickChoice('Add property', '', Choices.values(unset, open: true), add);
+    }
+  }
+
+  bool unusedKey(_Cursor c, String key) {
+    final bool taken = c.has(key);
+    if (taken) setState(() => message = 'This property is already set.');
+    return !taken;
+  }
+
+  void renameKey(_Cursor c, String key) =>
+      nameKey(c, 'Rename property', (String next) {
+        if (!unusedKey(c, next)) return;
+        c.commit((owner) => owner[next] = owner.remove(key));
+      }, key: key);
+
+  /// Names a key of a map, from the values that Iris lists for it.
+  void nameKey(
+    _Cursor c,
+    String title,
+    void Function(String) done, {
+    String key = '',
+  }) {
+    void take(String next) {
+      if (next != key) done(next);
+    }
+
+    switch (c.schema.keyOptions?.picker) {
+      case OptionPicker.blocks:
+        return browse(take, key.isEmpty ? 'minecraft:stone' : key);
+      case OptionPicker.color:
+        return pickColor(title, key, take);
+      case OptionPicker.noise:
+        return chooseNoise(key, take);
+      case OptionPicker.list:
+        return pickChoice(
+          title,
+          key,
+          widget.schemas.values.keysFor(c.schema, (file: path, trail: <dynamic>[...c.trail, key]), c.document, index)!,
+          take,
+        );
+      case null:
+    }
+    String name = key;
+    panel(title, (w, h) {
+      final bool taken = name != key && c.has(name);
+      void save() {
+        closePanel();
+        if (name != key) done(name);
+      }
+
+      return stack([
+        TextInput(
+          label: 'Property name',
+          autofocus: true,
+          value: name,
+          onChanged: (v) => setState(() => name = v),
+        ),
+        if (taken) hint('This property is already set.'),
+        bar([
+          action(
+            key.isEmpty ? title : 'Rename',
+            name.isEmpty || taken ? null : save,
+            primary: true,
           ),
-          if (c.schema['x-block-keys'] == true)
-            bar([
-              action(
-                'Choose source block',
-                () => browse(
-                  (id) => addKey(
-                    c,
-                    rename: rename,
-                    preset: id.contains(':') ? id : 'minecraft:$id',
-                  ),
-                ),
-              ),
-            ]),
-          if (rename == null && !fixed) ...[
-            heading('Value type'),
-            bar([
-              for (final kind in Schemas.freeTypes)
-                tool(
-                  words(kind),
-                  () => setState(() => format = kind),
-                  active: format == kind,
-                ),
-            ]),
-            hint(
-              'Custom properties stay in the exported file. Iris may ignore keys it does not recognize.',
-            ),
-          ],
-          if (!valid && key.isNotEmpty) hint('This property is already set.'),
-          bar([
-            action(
-              rename == null ? 'Add property' : 'Rename',
-              valid
-                  ? () {
-                      closePanel();
-                      if (rename != null) {
-                        c.commit((owner) {
-                          owner[key] = owner.remove(rename);
-                        });
-                      } else if (fixed) {
-                        chooseProperty(c, key, c.choices(key).first);
-                      } else {
-                        final value = widget.schemas.initial(c.type, {
-                          'type': format,
-                        });
-                        c.put(key, value, enter: value is Map || value is List);
-                      }
-                    }
-                  : null,
-              primary: true,
-            ),
-          ]),
-          if (rename == null && c.available.isNotEmpty)
-            group('Available settings'),
-          if (rename == null)
-            for (final entry in c.available.keys.where(
-              (k) => !c.has(k) && k.toLowerCase().contains(key.toLowerCase()),
-            ))
-              rowItem(entry, () {
-                closePanel();
-                chooseProperty(c, entry, c.choices(entry).first);
-              }, leading: ArcaneIcon.plus(size: IconSize.sm)),
-        ], gap: 5),
-        h,
-      );
-    });
+        ]),
+      ]);
+    }, height: 220);
   }
 
   Widget properties(
@@ -516,7 +474,7 @@ extension _Properties on _Studio {
     final q = filter.toLowerCase();
     bool matches(dynamic key) =>
         q.isEmpty ||
-        '$key ${words('$key')} ${summary(c.get(key))} ${Schemas.description(c.raw(key))}'
+        '$key ${words('$key')} ${summary(c.get(key))} ${c.selected(key).doc}'
             .toLowerCase()
             .contains(q);
     final visible = keys.where(matches).toList();
@@ -579,9 +537,8 @@ extension _Properties on _Studio {
     void insert() {
       if (list) {
         final key = c.value.length;
-        final kinds = c.choices(key);
-        if (kinds.length == 1 ||
-            (kinds.length == 2 && kinds.last['x-snippet'] == true)) {
+        final List<Setting> kinds = c.forms(key);
+        if (kinds.length == 1 || (kinds.length == 2 && kinds.last.snippet)) {
           chooseProperty(c, key, kinds.first);
         } else {
           changeForm(c, key, adding: true);
@@ -744,60 +701,64 @@ extension _Properties on _Studio {
     );
   }
 
+  /// The file that a value names. A setting that takes other names too only
+  /// has one when it exists.
+  String? _linkedFile(Setting schema, Object? value) {
+    if (value is! String) return null;
+    final List<String> files = <String>[
+      for (final ResourceSource source in schema.options?.sources.whereType<ResourceSource>() ?? const <ResourceSource>[])
+        ?targetPath(source.type, value),
+    ];
+    return files.where(pack.files.containsKey).firstOrNull ??
+        (schema.options?.sources.length == 1 ? files.firstOrNull : null);
+  }
+
+  String _defaultText(Setting schema) => switch (schema['default']) {
+    null || '' || <dynamic>[] => '',
+    final Map<dynamic, dynamic> value when value.isEmpty => '',
+    final Object value => summary(value),
+  };
+
   Widget propertyRow(_Cursor c, dynamic key, double w, bool focused, bool odd) {
     final has = c.has(key);
-    final schema = has ? c.selected(key) : c.choices(key).first;
+    final Setting schema = c.selected(key);
     final value = c.get(key);
     final summaryText = summary(value);
     final title = key is int ? 'Item ${key + 1}' : '$key';
     final titleKey = key is int ? '#${key + 1}' : '$key';
-    final listed = (schema['enum'] as List? ?? []).isNotEmpty;
-    final isComplex = !listed && (value is Map || value is List);
-    final block = schema['x-block'] == true;
+    final Choices? options = c.options(key, schema);
+    final bool color = schema.options?.picker == OptionPicker.color;
+    // A value of the wrong type is replaced in the picker, not edited as it is.
+    final bool pick = options != null || color;
+    final bool isComplex = !pick && (value is Map || value is List);
+    final block = schema.options?.blocks ?? false;
     final image = block && value is String
         ? value
         : value is Map && value['block'] is String
         ? value['block'] as String
         : null;
-    final target = schema['x-target'] as String?;
-    final dest = target != null && value is String
-        ? targetPath(target, value)
-        : null;
-    final pick =
-        block ||
-        schema['x-mask-binding'] == true ||
-        schema['x-fluid-profile'] == true ||
-        schema['x-color'] == true ||
-        (c.type == 'procedural' &&
-            ['role', 'rootRole', 'canopyRole'].contains(key) &&
-            c.trail.firstOrNull != 'materials' &&
-            c.document['materials'] is List &&
-            (c.document['materials'] as List).any(
-              (item) => item is Map && item['role'] is String,
-            )) ||
-        (schema['enum'] as List? ?? []).isNotEmpty ||
-        target != null ||
-        schema['x-registry'] != null;
-    final multi = c.choices(key).length > 1;
+    final String? dest = _linkedFile(schema, value);
+    final bool unknown = options != null && value != null && value != '' && !options.has(_choiceKey(schema, value));
+    final String fallback = _defaultText(schema);
+    final multi = c.forms(key).length > 1;
     final colWidth = (w * .35).clamp(170.0, 310.0);
     final depth = c.trail.length;
     final pointer = settingPointer([...c.trail, key]);
     final open = isComplex && expanded.contains(jsonEncode([...c.trail, key]));
-    final description = Schemas.description(schema);
+    final String description = schema.doc;
     final help = [
       pointer,
       if (description.isNotEmpty) description,
       [
-        if (schema['x-label'] != null) schema['x-label'],
+        schema.label,
         c.required(key) ? 'Required' : 'Optional',
-        if (schema['default'] != null)
-          'Default   ${summary(schema['default'])}',
+        if (fallback.isNotEmpty) 'Default   $fallback',
       ].join('   ·   '),
     ].join('\n');
     void control() {
       if (has && isComplex) {
         descend(c, key);
-      } else if (has && value is bool && !listed) {
+      } else if (has && !pick && value is bool) {
         c.put(key, !value);
       } else if (has && !pick) {
         setState(() {
@@ -853,15 +814,14 @@ extension _Properties on _Studio {
         child: Row(
           spacing: 6,
           children: [
-            if (block && schema['default'] != null)
-              blockIcon(schema['default'], 25),
+            if (block && fallback.isNotEmpty) blockIcon(fallback, 25),
             Expanded(
               child: label(
-                schema['default'] != null
-                    ? 'Default   ${schema["default"]}'
+                fallback.isNotEmpty
+                    ? 'Default   $fallback'
                     : c.required(key)
                     ? 'Required'
-                    : '${schema["x-label"]}   ·   optional',
+                    : '${schema.label}   ·   optional',
                 size: 12,
                 muted: true,
               ),
@@ -870,7 +830,7 @@ extension _Properties on _Studio {
           ],
         ),
       );
-    } else if (value is bool && !listed) {
+    } else if (!pick && value is bool) {
       editor = _switch(
         label: titleKey,
         inline: true,
@@ -899,7 +859,7 @@ extension _Properties on _Studio {
                       }
                     : null,
               ),
-            if (schema['x-color'] == true && colorCode(value) != null)
+            if (color && colorCode(value) != null)
               swatch(colorCode(value)!, 20),
             if (dest != null) fileIcon(dest),
             Expanded(
@@ -907,11 +867,10 @@ extension _Properties on _Studio {
                 summaryText.isEmpty ? 'Choose…' : summaryText,
                 size: 12,
                 mono: !isComplex,
-                color: dest != null && !pack.files.containsKey(dest)
-                    ? const Color(0xffef636f)
-                    : paint.link,
+                color: unknown ? paint.problem : paint.link,
               ),
             ),
+            if (unknown) unknownMark(),
             if (!isComplex) ArcaneIcon.chevronDown(size: IconSize.xs),
           ],
         ),
@@ -1046,16 +1005,14 @@ extension _Properties on _Studio {
   Widget detail(_Cursor c, dynamic key) {
     final has = c.has(key);
     final value = c.get(key);
-    final schema = has ? c.selected(key) : c.choices(key).first;
-    final choices = c.choices(key);
-    final target = schema['x-target'] as String?;
-    final dest = target != null && value is String
-        ? targetPath(target, value)
-        : null;
-    final snippet = choices.where((e) => e['x-snippet'] == true).firstOrNull;
+    final Setting schema = c.selected(key);
+    final List<Setting> forms = c.forms(key);
+    final String? target = schema.resource;
+    final String? dest = _linkedFile(schema, value);
+    final Setting? snippet = forms.where((Setting form) => form.snippet).firstOrNull;
     final block = value is Map
         ? value['block']
-        : schema['x-block'] == true
+        : schema.options?.blocks ?? false
         ? value
         : null;
     final numeric = schema['type'] == 'integer' || schema['type'] == 'number';
@@ -1091,7 +1048,7 @@ extension _Properties on _Studio {
             'fluidHeight',
           }.contains(key))
         bar([action('Edit build limits', () => editBuildLimits(c.path))]),
-      if (choices.any((choice) => choice['x-label'] == 'Keyframes'))
+      if (forms.any((Setting form) => form.label == 'Keyframes'))
         bar([
           action(
             'Edit curve',
@@ -1107,18 +1064,14 @@ extension _Properties on _Studio {
             ),
           ),
         ]),
-      if (choices.length > 1)
-        hint('Formats   ${choices.map((e) => e["x-label"]).join(" / ")}'),
-      if (schema['x-registry'] != null)
-        label(
-          'Registry   ${schema["x-registry"]}',
-          mono: true,
-          size: 11,
-          wrap: true,
-        ),
-      if (schema.containsKey('default'))
+      if (forms.length > 1)
+        hint('Formats   ${forms.map((Setting form) => form.label).join(" / ")}'),
+      for (final RegistrySource source
+          in schema.options?.sources.whereType<RegistrySource>() ?? const <RegistrySource>[])
+        label('Registry   ${source.key}', mono: true, size: 11, wrap: true),
+      if (_defaultText(schema) case final String text when text.isNotEmpty)
         bar([
-          hint('Default   ${summary(fallback)}'),
+          hint('Default   $text'),
           if (has &&
               value != fallback &&
               (numeric &&
@@ -1167,8 +1120,7 @@ extension _Properties on _Studio {
         ),
       if (schema['minItems'] != null)
         hint('Minimum entries   ${schema['minItems']}'),
-      if (schema['x-descriptions']?['$value'] case final String info)
-        hint(info),
+      if (schema.details['$value'] case final String info) hint(info),
       if (block is String) ...[
         Center(
           child: blockIcon(
@@ -1193,12 +1145,12 @@ extension _Properties on _Studio {
         if (snippet != null && value is Json)
           action('Extract snippet', () {
             newResource(
-              type: snippet['x-target'],
+              type: snippet.resource!,
               initial: value,
               linked: (pack, name) => c.put(key, name, withResources: pack),
             );
           }),
-        if (schema['x-snippet'] == true &&
+        if (schema.snippet &&
             dest != null &&
             pack.files.containsKey(dest))
           action('Inline copy', () {
@@ -1206,7 +1158,7 @@ extension _Properties on _Studio {
             chooseProperty(
               c,
               key,
-              choices.firstWhere((e) => e['type'] == 'object'),
+              forms.firstWhere((Setting form) => form['type'] == 'object'),
             );
           }),
         if (target == 'objects' &&
@@ -1214,19 +1166,17 @@ extension _Properties on _Studio {
             dest.startsWith('procedural/') &&
             pack.files.containsKey(dest))
           action('Select variant', () {
-            final variants = pack.read(dest)['variants'] ?? 6;
+            final int variants = Recipe.variantsOf(pack.read(dest));
             final root = (value as String).split('#').first;
-            pickValue(
+            pickChoice(
               'Select variant',
               value,
-              [
-                _Option(root, 'Choose from all generated variants'),
-                if (variants is int)
-                  for (var i = 0; i < variants.clamp(0, 64); i++)
-                    _Option('$root#$i', 'Only variant $i'),
-              ],
+              Choices.of([
+                Choice(root, 'Choose from all generated variants'),
+                for (var i = 0; i < variants; i++)
+                  Choice('$root#$i', 'Only variant $i'),
+              ], open: true),
               (s) => c.put(key, s),
-              custom: true,
             );
           }),
         if (!settingsSide && has && key is int) ...[
@@ -1247,7 +1197,7 @@ extension _Properties on _Studio {
             }),
         ],
         if (has && key is String && !c.available.containsKey(key))
-          action('Rename key', () => addKey(c, rename: key)),
+          action('Rename key', () => renameKey(c, key)),
       ]),
     ], gap: 10);
   }
@@ -1299,7 +1249,7 @@ extension _Properties on _Studio {
             _Scalar(
               name: 'Value',
               value: value,
-              schema: {'type': Schemas.kind(value)},
+              schema: <String, dynamic>{'type': Schemas.kind(value)},
               write: (v) => change(() => history!.edit(pack.write(path, v))),
             ),
           bar([
@@ -1307,7 +1257,7 @@ extension _Properties on _Studio {
               tool(
                 words(kind),
                 () => change(() {
-                  final next = widget.schemas.initial(fileType, {'type': kind});
+                  final next = widget.schemas.initial(<String, dynamic>{'type': kind});
                   history!.edit(
                     pack.write(path, utf8.encode(jsonEncode(next))),
                   );
@@ -1380,7 +1330,7 @@ class _ScalarState extends State<_Scalar> {
             type: TextInputType.text,
             size: ComponentSize.sm,
             fullWidth: true,
-            value: text ?? '${widget.value}',
+            value: text ?? '${widget.value is num ? plain(widget.value as num) : widget.value}',
             onChanged: (s) => setState(() {
               text = s;
               error = null;

@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as im;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview_link.dart';
 import 'package:iris_studio/preview_map.dart';
 import 'package:test/test.dart';
@@ -33,7 +33,7 @@ void main() {
   );
   WorldMap sample(MapRequest r) => WorldMap(
     r,
-    im.encodePng(im.Image(width: 2, height: 2)),
+    Pixels(2, 2),
     ByteData(8)
       ..setInt16(0, -1)
       ..setInt16(2, 300)

@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'iob.dart';
+import 'iris_data.dart';
+import 'iris_options.dart';
+import 'iris_values.dart';
 import 'pack.dart';
 import 'preview.dart';
 
@@ -10,13 +13,18 @@ const jigsawTemplates = [
   'Branching tunnels',
   'Modular settlement',
 ];
-const directions = [
-  'NORTH_NEGATIVE_Z',
-  'EAST_POSITIVE_X',
-  'SOUTH_POSITIVE_Z',
-  'WEST_NEGATIVE_X',
-  'UP_POSITIVE_Y',
-  'DOWN_NEGATIVE_Y',
+
+/// The names of the block sides, by face: the four around it, the top and the bottom.
+final List<String> directions = <String>[
+  for (final (int x, int y, int z) in const <(int, int, int)>[
+    (0, 0, -1),
+    (1, 0, 0),
+    (0, 0, 1),
+    (-1, 0, 0),
+    (0, 1, 0),
+    (0, -1, 0),
+  ])
+    irisDirections.firstWhere((IrisDirection side) => side.x == x && side.y == y && side.z == z).id,
 ];
 
 Json facePosition(int width, int height, int depth, int face) => {
@@ -155,7 +163,7 @@ extension StructureKits on Pack {
         'A kit file already exists. Use a different key.',
       );
     }
-    final next = Pack(key, {...files, ...extras});
+    final Pack next = edit(extras);
     if (parent == null) return next;
     return next.placeKit(id, parent, underground: !settlement);
   }
@@ -164,8 +172,8 @@ extension StructureKits on Pack {
     String id,
     String host, {
     bool underground = false,
-    int spacing = 32,
-    int separation = 8,
+    int spacing = IrisStructurePlacement.spacing,
+    int separation = IrisStructurePlacement.separation,
   }) {
     if (!files.containsKey('structures/$id.json') ||
         !files.containsKey(host) ||

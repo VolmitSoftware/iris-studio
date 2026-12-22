@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-import 'package:crypto/crypto.dart';
 import 'package:image/image.dart' as im;
 
 import 'entity_textures.dart';
+import 'pixels.dart';
+import 'preview.dart' show Model;
 
 part 'voxel_shape.dart';
 part 'entity_models.dart';
@@ -16,37 +16,47 @@ typedef Json = Map<String, dynamic>;
 
 /// Studio preview geometry with vanilla block images from Mojang or a resource pack.
 class Atlas {
-  static const String digest =
-      '4b696c6addd244784bd5bcbe6681456624792dcebe1523c8ac2e7395cb57052d';
   static const String _blocks = 'assets/minecraft/textures/block/';
-  final Archive _archive;
+  final Map<String, Uint8List> _shapes;
   final Map<String, Uint8List> _images;
   final String sourceLabel;
-  final Map<String, Json> _json = <String, Json>{};
+  final Map<String, Json> _json;
   final Map<String, im.Image> _textures = <String, im.Image>{};
-  final Map<String, Uint8List> _icons = <String, Uint8List>{};
+  final Map<String, Pixels> _icons = <String, Pixels>{};
   late final List<String> blocks = <String>[
-    for (final ArchiveFile f in _archive)
-      if (f.name.startsWith('studio/blockstates/') && f.name.endsWith('.json'))
-        f.name.split('/').last.split('.').first,
+    for (final String name in _shapes.keys)
+      if (name.startsWith('studio/blockstates/') && name.endsWith('.json'))
+        name.split('/').last.split('.').first,
   ]..sort();
 
   final _BlockModels _library;
   late final bool _hasGeometry = _library.files.isNotEmpty ||
       entityFiles.any(_images.containsKey);
   final _built = <String, _Geometry?>{};
-  Atlas._(this._archive, this._images, this.sourceLabel, this._library);
-  factory Atlas(
-    Uint8List shapes,
+  Atlas(
+    this._shapes,
+    this._images, {
+    required this.sourceLabel,
+    Map<String, String> modelFiles = const <String, String>{},
+  }) : _json = <String, Json>{},
+       _library = _BlockModels(modelFiles);
+
+  Atlas._from(
+    Atlas other,
+    this._images,
+    this.sourceLabel,
+    Map<String, String> modelFiles,
+  ) : _shapes = other._shapes,
+      _json = other._json,
+      _library = _BlockModels(modelFiles);
+
+  /// The same geometry with other block images. Anything drawn with this
+  /// atlas stays as it is, so views replace their atlas and draw again.
+  Atlas withImages(
     Map<String, Uint8List> images, {
     required String sourceLabel,
-    Map<String, String> modelFiles = const {},
-  }) {
-    if (shapes.length != 911305 || sha256.convert(shapes).toString() != digest) {
-      throw const FormatException('Studio shapes verification failed');
-    }
-    return Atlas._(ZipDecoder().decodeBytes(shapes), images, sourceLabel, _BlockModels(modelFiles));
-  }
+    Map<String, String> modelFiles = const <String, String>{},
+  }) => Atlas._from(this, images, sourceLabel, modelFiles);
 
   /// Usable block images from Mojang's client or a resource pack, keyed by
   /// their vanilla path. Old `blocks/` folders and renamed blocks are aliased.
@@ -104,8 +114,7 @@ class Atlas {
   Json _read(String path) => _json.putIfAbsent(
     path,
     () =>
-        jsonDecode(utf8.decode(_archive.findFile('studio/$path.json')!.content))
-            as Json,
+        jsonDecode(utf8.decode(_shapes['studio/$path.json']!)) as Json,
   );
 
   im.Image texture(String id) => _textures.putIfAbsent(id, () {
@@ -159,10 +168,13 @@ class Atlas {
     }
   }
 
-  Uint8List icon(String block, [Map<String, String> state = const {}]) {
+  Pixels icon(String block, [Map<String, String> state = const {}]) {
     final key = '$block$state';
     if (_icons.length >= 256) _icons.clear();
-    return _icons.putIfAbsent(key, () => im.encodePng(render(block, state)));
+    return _icons.putIfAbsent(
+      key,
+      () => Pixels.of(_images.isEmpty ? Model.diagramBlock(block) : render(block, state)),
+    );
   }
 
   // Match the map's default biome colours and MinecraftBlockTints. Fluid
@@ -386,19 +398,6 @@ class _Surface {
   late final _Point normal = vertical.cross(horizontal);
   late final int side = _side(normal);
 
-  im.Pixel sample(double u, double v) {
-    final (x,y) = switch (turns) {
-      1 => (v, 1-u),
-      2 => (1-u, 1-v),
-      3 => (1-v, u),
-      _ => (u,v),
-    };
-    int coord(int i, double t) =>
-        ((uv[i] + (uv[i+2]-uv[i])*t) * texture.width / 16)
-            .floor().clamp(0, i == 0 ? texture.width-1 : texture.height-1);
-    return texture.getPixel(coord(0, x), coord(1, y));
-  }
-
   double get depth => (b.depth + c.depth) / 2;
   double get det => (b.u - a.u) * (c.v - a.v) - (c.u - a.u) * (b.v - a.v);
 
@@ -422,46 +421,54 @@ class _Surface {
     final (x0, x1) = span(du, b.u-a.u, c.u-a.u, target.width);
     final (y0, y1) = span(dv, b.v-a.v, c.v-a.v, target.height);
     if (x1 <= x0 || y1 <= y0) return;
-    final pixels = target.getRange(x0, y0, x1-x0, y1-y0);
-    while (pixels.moveNext()) {
-      final pixel = pixels.current;
-      final x = (pixel.x + 0.5)/resolution + du, y = (pixel.y + 0.5)/resolution + dv;
-      final u = (x * (c.v - a.v) - y * (c.u - a.u)) / d;
-      final v = (y * (b.u - a.u) - x * (b.v - a.v)) / d;
-      if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
-      final p = sample(u, v);
-      final alpha = p.aNormalized;
-      if (alpha == 0) continue;
-      if (depths != null) {
-        final i = pixel.y * target.width + pixel.x;
-        final depth = 128 + a.depth + u * (b.depth - a.depth) + v * (c.depth - a.depth);
-        if (depth < depths[i] - .0001) continue;
-        if (alpha == 1) depths[i] = depth;
-      }
-      final back = pixel.aNormalized * (1 - alpha), out = alpha + back;
-      im.Pixel? fluid;
-      double wet = 0;
-      if (water != null) {
-        // The icon ray follows (1,1,1). Only the distance from the first
-        // water face to the model is submerged. Flush faces stay dry.
-        double at(double x, double y, double z) => x + u * (y - x) + v * (z - x);
-        final entry = math.max(at(a.x, b.x, c.x),
-            math.max(at(a.y, b.y, c.y), at(a.z, b.z, c.z)));
-        if (entry < 7.999) {
-          fluid = water.getPixel(pixel.x, pixel.y);
-          wet = fluid.aNormalized * math.min(1.0, (8 - entry) * math.sqrt(3) / 16);
+    final int width = target.width;
+    final Uint8List pixels = target.toUint8List();
+    final Uint8List? fluid = water?.toUint8List();
+    final Uint32List texels = _Rays._tinted(texture, 0xffffff);
+    final int columns = texture.width, rows = texture.height;
+    final double u0 = uv[0].toDouble(), v0 = uv[1].toDouble();
+    final double us = uv[2] - u0, vs = uv[3] - v0;
+    for (int py = y0; py < y1; py++) {
+      for (int px = x0; px < x1; px++) {
+        final x = (px + 0.5)/resolution + du, y = (py + 0.5)/resolution + dv;
+        final u = (x * (c.v - a.v) - y * (c.u - a.u)) / d;
+        final v = (y * (b.u - a.u) - x * (b.v - a.v)) / d;
+        if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+        final double across = turns == 0 ? u : turns == 1 ? v : turns == 2 ? 1-u : 1-v;
+        final double down = turns == 0 ? v : turns == 1 ? 1-u : turns == 2 ? 1-v : u;
+        final int texel = texels[
+            _texel((v0 + vs * down) * columns / 16, rows - 1) * columns +
+            _texel((u0 + us * across) * columns / 16, columns - 1)];
+        final alpha = (texel >>> 24) / 255;
+        if (alpha == 0) continue;
+        if (depths != null) {
+          final i = py * width + px;
+          final depth = 128 + a.depth + u * (b.depth - a.depth) + v * (c.depth - a.depth);
+          if (depth < depths[i] - .0001) continue;
+          if (alpha == 1) depths[i] = depth;
         }
+        final int at = (py * width + px) * 4;
+        final back = pixels[at + 3] / 255 * (1 - alpha), out = alpha + back;
+        double wet = 0;
+        if (fluid != null) {
+          // The icon ray follows (1,1,1). Only the distance from the first
+          // water face to the model is submerged. Flush faces stay dry.
+          final double entry = math.max(a.x + u * (b.x - a.x) + v * (c.x - a.x),
+              math.max(a.y + u * (b.y - a.y) + v * (c.y - a.y),
+                  a.z + u * (b.z - a.z) + v * (c.z - a.z)));
+          if (entry < 7.999) {
+            wet = fluid[at + 3] / 255 * math.min(1.0, (8 - entry) * math.sqrt(3) / 16);
+          }
+        }
+        for (int i = 0; i < 3; i++) {
+          final double color = i == 0 ? red : i == 1 ? green : blue;
+          final int tint = wet == 0 ? 0 : fluid![at + i];
+          final double value =
+              ((texel >> (8 * i)) & 255) * light * color * (1 - wet) + tint * wet;
+          pixels[at + i] = _texel((value * alpha + pixels[at + i] * back) / out, 255);
+        }
+        pixels[at + 3] = _texel(255 * out, 255);
       }
-      num blend(num front, num base, double color, num tint) {
-        final value = front * light * color * (1 - wet) + tint * wet;
-        return (value * alpha + base * back) / out;
-      }
-      pixel.setRgba(
-        blend(p.r, pixel.r, red, fluid?.r ?? 0),
-        blend(p.g, pixel.g, green, fluid?.g ?? 0),
-        blend(p.b, pixel.b, blue, fluid?.b ?? 0),
-        255 * out,
-      );
     }
   }
 }

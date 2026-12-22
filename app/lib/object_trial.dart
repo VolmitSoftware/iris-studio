@@ -21,10 +21,10 @@ class _ObjectTrial extends StatefulWidget {
 class _ObjectTrialState extends State<_ObjectTrial> {
   _Studio get app => widget.app;
   String chance = '0.1',
-      density = '1',
-      spacing = '0',
-      shift = '0',
-      mode = 'CENTER_HEIGHT';
+      density = '${IrisObjectPlacement.density}',
+      spacing = '${IrisObjectPlacement.separation}',
+      shift = '${IrisObjectTranslate.y}',
+      mode = IrisObjectPlacement.mode;
   String tab = 'Placed', anchor = 'Ground';
   bool waterloggable = false;
   late final cx = app.cx - app.cx % 32, cz = app.cz - app.cz % 32;
@@ -56,7 +56,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
   }
 
   LiveRegion worker() =>
-      LiveRegion(app.host.createBiomeWorker(), refresh, noise: app.noiseAtlas);
+      LiveRegion(app.host.createBiomeWorker(), refresh, app.sketches);
 
   void refresh() {
     if (!mounted) return;
@@ -107,7 +107,8 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         chance: double.tryParse(chance) ?? double.nan,
         density: distance > 0 ? 1 : int.tryParse(density) ?? 0,
         separation: distance,
-        shift: int.tryParse(shift) ?? 129,
+        shift:
+            int.tryParse(shift) ?? IrisObjectTranslate.yRange.max.toInt() + 1,
         mode: mode,
         underwater: mode != 'CEILING_HANG' && anchor == 'Underwater',
         onwater: mode != 'CEILING_HANG' && anchor == 'On water',
@@ -199,14 +200,11 @@ class _ObjectTrialState extends State<_ObjectTrial> {
 
   Widget settings() {
     final separated = (int.tryParse(spacing) ?? 0) > 0;
-    const modes = {
-      'CENTER_HEIGHT': 'Rest the object on the center column.',
-      'MIN_HEIGHT': 'Use the lowest column in the footprint.',
-      'MAX_HEIGHT': 'Use the highest column in the footprint.',
-      'STILT': 'Extend the lowest layer to the ground.',
-      'PAINT': 'Follow the terrain height at each column.',
-      'CEILING_HANG': 'Hang from a carved roof. Requires a cave placement.',
-    };
+    final Choices modes = app.choicesOf('biomes', <dynamic>[
+      'objects',
+      0,
+      'mode',
+    ]);
     return inset(
       stack([
         app.group('Distribution'),
@@ -232,19 +230,11 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         else
           hint('Spacing allows one candidate per chunk.'),
         app.rule(),
-        app.group('Placement mode'),
-        for (final entry in modes.entries)
-          app.rowItem(
-            entry.key,
-            () => edit(() => mode = entry.key),
-            active: mode == entry.key,
-            tip: entry.value,
-          ),
         field(
           'Y offset',
           shift,
           (v) => shift = v,
-          'Move the object up or down by up to 128 blocks.',
+          'Move the object up or down by up to ${IrisObjectTranslate.yRange.max} blocks.',
         ),
         app.rule(),
         if (mode != 'CEILING_HANG') ...[
@@ -272,12 +262,21 @@ class _ObjectTrialState extends State<_ObjectTrial> {
           hint(
             'Targets carved ceilings. Switch to Original and focus changes to inspect a cave.',
           ),
-        if (shift != '0' && mode == 'STILT')
+        if (shift != '0' && mode.endsWith('STILT'))
           hint('Stilts extend from the shifted base.'),
         if (issue != null) hint(issue!),
         if (stale)
           hint(
             'The draft changed. Reopen placement to use the latest version.',
+          ),
+        app.rule(),
+        app.group('Placement mode'),
+        for (final Choice choice in modes.items)
+          app.rowItem(
+            choice.key,
+            () => edit(() => mode = choice.key),
+            active: mode == choice.key,
+            tip: choice.detail,
           ),
       ], gap: 5),
       x: 10,

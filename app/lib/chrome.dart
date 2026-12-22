@@ -1,38 +1,5 @@
 part of 'studio.dart';
 
-/// Reuse the editor theme and static loader while the atlas is unavailable.
-Widget studioTextureSetup({
-  required bool dark,
-  required String status,
-  required String? error,
-  required void Function() choose,
-  required void Function() retry,
-}) => ArcaneThemeProvider(
-  theme: studioTheme,
-  brightness: dark ? Brightness.dark : Brightness.light,
-  child: Container(
-    color: StudioColors(dark).editor,
-    child: LayoutBuilder(builder: (_, bounds) {
-      final h = bounds.maxHeight;
-      if (error == null) return _RegionLoader(status, h);
-      final content = Center(
-        child: SizedBox(
-          width: math.min(390.0, bounds.maxWidth),
-          child: inset(stack([
-            heading('Block textures unavailable'),
-            hint(error),
-            bar([
-              action('Choose resource pack', choose, primary: true),
-              action('Retry', retry),
-            ]),
-          ], gap: 10), x: 16, y: 16),
-        ),
-      );
-      return h < 230 ? scroll(content, h) : content;
-    }),
-  ),
-);
-
 Widget label(
   String value, {
   double size = 13,
@@ -341,7 +308,7 @@ String summary(dynamic value) {
   return '$value';
 }
 
-final _icons = <String, Uint8List>{};
+final _icons = <String, PngImage>{};
 
 extension _Chrome on _Studio {
   // Align both rows and the shared lower border across the split pane.
@@ -365,8 +332,8 @@ extension _Chrome on _Studio {
     final id = '$name${dark ? "_dark" : ""}';
     final data = studioIcons[id];
     if (data == null) return ArcaneIcon.file(size: IconSize.sm);
-    return Image.memory(
-      _icons.putIfAbsent(id, () => base64Decode(data)),
+    return picture(
+      _icons.putIfAbsent(id, () => PngImage(base64Decode(data))),
       alt: '',
       width: size,
       height: size,

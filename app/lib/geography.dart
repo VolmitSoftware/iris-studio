@@ -7,6 +7,7 @@ import 'creation.dart';
 import 'host.dart';
 import 'materials.dart';
 import 'iob.dart';
+import 'iris_values.dart';
 import 'noise.dart';
 import 'pack.dart';
 import 'preview.dart';
@@ -327,7 +328,7 @@ Model biomeSketch(Pack pack, Json doc, int seed, {NoiseAtlas? noise}) {
       if (row == null) continue;
       final palette = row['palette'];
       if (palette is! List || palette.isEmpty) continue;
-      final chance = numberOr(row['chance'], .1).clamp(0, 1);
+      final chance = numberOr(row['chance'], IrisDecorator.chance).clamp(0, 1);
       for (int x = 0; x < 22; x++) {
         for (int z = 0; z < 14; z++) {
           if (rng.nextDouble() >= chance) continue;
@@ -396,7 +397,9 @@ int Function(int, int)? biomeRelief(
     if (row == null) continue;
     final path = 'generators/${row['generator']}.json';
     if (!pack.files.containsKey(path)) continue;
-    final range = numberOr(row['max'], 0) - numberOr(row['min'], 0);
+    final range =
+        numberOr(row['max'], IrisBiomeGeneratorLink.max) -
+        numberOr(row['min'], IrisBiomeGeneratorLink.min);
     try {
       final grid = NoiseSketch(
         pack,

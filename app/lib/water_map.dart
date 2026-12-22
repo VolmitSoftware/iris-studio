@@ -1,12 +1,9 @@
-import 'dart:typed_data';
-
-import 'package:image/image.dart' as im;
-
 import 'atlas.dart';
 import 'host.dart';
 import 'materials.dart';
+import 'pixels.dart';
 
-final _cache = Expando<(Atlas, Uint8List)>();
+final _cache = Expando<(Atlas, Raster)>();
 
 /// Keep ordinary water maps readable by feature. Show lava, crust and
 /// custom surfaces as soon as the planner has sampled them. A user's choice
@@ -21,26 +18,24 @@ bool showSurfaceMaterials(WorldMap map, bool? choice) {
 
 /// Recolor the already measured frame. Preserve terrain shading, legend
 /// highlights and any features without a sampled surface block.
-Uint8List waterMaterialImage(WorldMap map, Atlas atlas) {
+Raster waterMaterialImage(WorldMap map, Atlas atlas) {
   final materials = map.waterMaterials;
   if (materials == null) return map.image;
   final cached = _cache[map];
   if (cached != null && identical(cached.$1, atlas)) return cached.$2;
-  final pixels = im
-      .decodePng(map.image)
-      ?.convert(format: im.Format.uint8, numChannels: 3);
-  if (pixels == null) return map.image;
+  final source = map.image.pixels();
+  final image = Pixels(source.width, source.height);
   final colors = <int>[
     0,
     for (final block in materials.palette) _surface(atlas, block),
   ];
-  final data = pixels.getBytes();
+  final data = image.bytes..setAll(0, source.bytes);
   for (int i = 0; i < map.request.size * map.request.size; i++) {
     final color = colors[materials.indices.getUint16(2 * i)];
     if (color == 0) continue;
     final subject = map.subjects[map.labels.getInt16(2 * i)];
     if (subject == null) continue;
-    final k = i * 3;
+    final k = i * 4;
     final base = subject.color;
     final brightness = (base >> 16 & 255) + (base >> 8 & 255) + (base & 255);
     final light = brightness == 0
@@ -50,7 +45,6 @@ Uint8List waterMaterialImage(WorldMap map, Atlas atlas) {
     data[k + 1] = (((color >> 8) & 255) * light).round().clamp(0, 255);
     data[k + 2] = ((color & 255) * light).round().clamp(0, 255);
   }
-  final image = im.encodePng(pixels, level: 1);
   _cache[map] = (atlas, image);
   return image;
 }

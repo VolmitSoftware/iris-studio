@@ -1,15 +1,13 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 
 void main(List<String> args) {
-  final schemas = Schemas(
-    File('lib/assets/schemas.zip').readAsBytesSync(),
-    File('lib/assets/registry.zip').readAsBytesSync(),
-  );
+  final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   stdout.writeln(
     '${schemas.types.length} types, ${schemas.snippets.length} snippet types',
   );

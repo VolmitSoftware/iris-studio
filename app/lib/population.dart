@@ -1,5 +1,6 @@
 import 'atlas.dart';
 import 'components.dart';
+import 'iris_values.dart';
 import 'pack.dart';
 
 enum PopulationPreset {
@@ -122,8 +123,7 @@ class Population {
   Pack build(Pack pack) {
     final problem = error(pack);
     if (problem != null) throw FormatException(problem);
-    final result = Pack(pack.key, {
-      ...pack.files,
+    final Pack result = pack.edit({
       for (final e in documents.entries) e.key: encodeDocument(e.value),
     });
     return marker ? result : result.attach(owner, 'spawners/$key.json');
@@ -176,12 +176,18 @@ Iterable<String> populationErrors(String type, Json doc) sync* {
   }
 
   if (type == 'loot') {
-    final issue = bounds(doc, 'minPicked', 'maxPicked', 1, 5);
+    final issue = bounds(
+      doc,
+      'minPicked',
+      'maxPicked',
+      IrisLootTable.minPicked,
+      IrisLootTable.maxPicked,
+    );
     if (issue != null) yield issue;
   }
   final light = doc['allowedLightLevels'];
   if (type == 'spawners' && light is Json) {
-    final issue = bounds(light, 'min', 'max', 0, 15);
+    final issue = bounds(light, 'min', 'max', IrisRange.min, IrisRange.max);
     if (issue != null) yield 'Light range   $issue';
   }
   for (final key in type == 'loot' ? ['loot'] : ['spawns', 'initialSpawns']) {
@@ -190,8 +196,20 @@ Iterable<String> populationErrors(String type, Json doc) sync* {
     for (final (i, row) in rows.indexed) {
       if (row is! Json) continue;
       final issue = type == 'loot'
-          ? bounds(row, 'minAmount', 'maxAmount', 1, 1)
-          : bounds(row, 'minSpawns', 'maxSpawns', 1, 1);
+          ? bounds(
+              row,
+              'minAmount',
+              'maxAmount',
+              IrisLoot.minAmount,
+              IrisLoot.maxAmount,
+            )
+          : bounds(
+              row,
+              'minSpawns',
+              'maxSpawns',
+              IrisEntitySpawn.minSpawns,
+              IrisEntitySpawn.maxSpawns,
+            );
       if (issue != null) yield '$key #${i + 1}   $issue';
     }
   }

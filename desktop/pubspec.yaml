@@ -1,7 +1,6 @@
 name: iris_studio_desktop
 description: Iris Studio desktop application
 publish_to: none
-version: 0.1.0+1
 environment:
   sdk: ^3.13.0
 dependencies:
@@ -9,7 +8,6 @@ dependencies:
   iris_studio: {path: ../app}
   arcane_ui: 0.1.0-beta.1
   arcane_ui_flutter: 0.1.0-beta.1
-  archive: ^4.7.1
   crypto: ^3.0.8
   image: ^4.12.0
   file_selector: ^1.1.0
@@ -20,12 +18,12 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - packages/iris_studio/assets/shapes.zip
-    - packages/iris_studio/assets/schemas.zip
-    - packages/iris_studio/assets/registry.zip
-    - packages/iris_studio/assets/noise.zip
-    - packages/iris_studio/assets/landscapes.zip
-    - packages/iris_studio/assets/samples.zip
+    - packages/iris_studio/assets/icons/LICENSE-APACHE-2.0.txt
+    - packages/iris_studio/assets/icons/NOTICE.txt
+    - packages/iris_studio/assets/iris/editor.gz
+    - packages/iris_studio/assets/iris/noise.gz
+    - packages/iris_studio/assets/landscapes.gz
+    - packages/iris_studio/assets/media.gz
     - packages/iris_studio/assets/regions/blank.gz
     - packages/iris_studio/assets/regions/cavernous.gz
     - packages/iris_studio/assets/regions/continental.gz
@@ -39,5 +37,57 @@ flutter:
     - packages/iris_studio/assets/regions/tropical.gz
     - packages/iris_studio/assets/regions/underworld.gz
     - packages/iris_studio/assets/regions/volcanic.gz
-    - packages/iris_studio/assets/icons/NOTICE.txt
-    - packages/iris_studio/assets/icons/LICENSE-APACHE-2.0.txt
+    - packages/iris_studio/assets/samples/blank.gz
+    - packages/iris_studio/assets/samples/cavernous.gz
+    - packages/iris_studio/assets/samples/continental.gz
+    - packages/iris_studio/assets/samples/desert.gz
+    - packages/iris_studio/assets/samples/fantasy.gz
+    - packages/iris_studio/assets/samples/frozen.gz
+    - packages/iris_studio/assets/samples/islands.gz
+    - packages/iris_studio/assets/samples/overworld.gz
+    - packages/iris_studio/assets/samples/skylands.gz
+    - packages/iris_studio/assets/samples/standard.gz
+    - packages/iris_studio/assets/samples/tropical.gz
+    - packages/iris_studio/assets/samples/underworld.gz
+    - packages/iris_studio/assets/samples/volcanic.gz
+    - packages/iris_studio/assets/shapes.gz
+    - packages/iris_studio/assets/stills/blank-2x.webp
+    - packages/iris_studio/assets/stills/blank-places.webp
+    - packages/iris_studio/assets/stills/blank.webp
+    - packages/iris_studio/assets/stills/cavernous-2x.webp
+    - packages/iris_studio/assets/stills/cavernous-places.webp
+    - packages/iris_studio/assets/stills/cavernous.webp
+    - packages/iris_studio/assets/stills/continental-2x.webp
+    - packages/iris_studio/assets/stills/continental-places.webp
+    - packages/iris_studio/assets/stills/continental.webp
+    - packages/iris_studio/assets/stills/desert-2x.webp
+    - packages/iris_studio/assets/stills/desert-places.webp
+    - packages/iris_studio/assets/stills/desert.webp
+    - packages/iris_studio/assets/stills/fantasy-2x.webp
+    - packages/iris_studio/assets/stills/fantasy-places.webp
+    - packages/iris_studio/assets/stills/fantasy.webp
+    - packages/iris_studio/assets/stills/frozen-2x.webp
+    - packages/iris_studio/assets/stills/frozen-places.webp
+    - packages/iris_studio/assets/stills/frozen.webp
+    - packages/iris_studio/assets/stills/islands-2x.webp
+    - packages/iris_studio/assets/stills/islands-places.webp
+    - packages/iris_studio/assets/stills/islands.webp
+    - packages/iris_studio/assets/stills/overworld-2x.webp
+    - packages/iris_studio/assets/stills/overworld-places.webp
+    - packages/iris_studio/assets/stills/overworld.webp
+    - packages/iris_studio/assets/stills/skylands-2x.webp
+    - packages/iris_studio/assets/stills/skylands-places.webp
+    - packages/iris_studio/assets/stills/skylands.webp
+    - packages/iris_studio/assets/stills/standard-2x.webp
+    - packages/iris_studio/assets/stills/standard-places.webp
+    - packages/iris_studio/assets/stills/standard.webp
+    - packages/iris_studio/assets/stills/templates.webp
+    - packages/iris_studio/assets/stills/tropical-2x.webp
+    - packages/iris_studio/assets/stills/tropical-places.webp
+    - packages/iris_studio/assets/stills/tropical.webp
+    - packages/iris_studio/assets/stills/underworld-2x.webp
+    - packages/iris_studio/assets/stills/underworld-places.webp
+    - packages/iris_studio/assets/stills/underworld.webp
+    - packages/iris_studio/assets/stills/volcanic-2x.webp
+    - packages/iris_studio/assets/stills/volcanic-places.webp
+    - packages/iris_studio/assets/stills/volcanic.webp

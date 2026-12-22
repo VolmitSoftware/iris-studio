@@ -29,9 +29,9 @@ class _SettingPreview extends StatefulWidget {
 
 class _SettingPreviewState extends State<_SettingPreview> {
   num? updated;
-  Uint8List? before, after;
+  Raster? before, after;
   String? error;
-  Timer? timer;
+  LatestSketch<Raster> _current = LatestSketch<Raster>(), _changed = LatestSketch<Raster>();
 
   String? get layer {
     final c = widget.cursor, key = widget.field;
@@ -67,20 +67,23 @@ class _SettingPreviewState extends State<_SettingPreview> {
     return null;
   }
 
-  Uint8List draw(num v) {
+  int _revision = 0;
+
+  SketchJob<Raster> draw(num v) {
     final c = widget.cursor;
+    final sketches = c.app.sketches;
+    _revision = c.app.noiseAtlas.revision;
     final size = widget.expanded == null ? 120 : 320;
     final doc = withSetting(c.document, [...c.trail, widget.field], v);
     if (layer == 'NOISE') {
-      return NoiseSketch(
-        widget.source,
-        c.app.noiseAtlas,
-        widget.seed,
-      ).sample(NoiseRequest(c.path, size: size), override: doc).image();
+      final SketchJob<NoiseGrid> job = sketches.noise(
+          widget.source, widget.seed, NoiseRequest(c.path, size: size), override: doc);
+      return SketchJob<Raster>(job.result.then((NoiseGrid grid) => grid.image()), job.cancel);
     }
     final regional = c.type == 'regions';
-    return sketch(
+    final SketchJob<WorldMap> job = sketches.map(
       widget.source,
+      widget.seed,
       MapRequest(
         layer!,
         region: regional ? loadKey(c.path) : null,
@@ -89,28 +92,34 @@ class _SettingPreviewState extends State<_SettingPreview> {
         borders: layer == 'REGION',
         water: layer == 'RIVER',
       ),
-      widget.seed,
       overrides: {regional ? c.path : widget.source.dimension: doc},
-    ).image;
+    );
+    return SketchJob<Raster>(job.result.then((WorldMap map) => map.image), job.cancel);
   }
 
   void schedule() {
-    if (layer == null || timer?.isActive == true) return;
-    timer = Timer(const Duration(milliseconds: 50), () {
-      if (!mounted) return;
-      try {
-        before ??= draw(widget.value);
-        final candidate = updated;
-        after = candidate == null || candidate == widget.value
-            ? before
-            : draw(candidate);
+    if (layer == null) return;
+    void fail(Object problem) => setState(() => error = problem is SketchStopped
+        ? '$problem'
+        : 'Sketch unavailable for this resource. Check the linked settings in Design.');
+    if (before == null && !_current.busy) {
+      _current.ask(() => draw(widget.value), (Raster image) => setState(() {
+        before = image;
         error = null;
-      } catch (_) {
-        error = 'Sketch unavailable for this resource. Check the linked settings in Design.';
-        after = null;
-      }
-      setState(() {});
-    });
+      }), fail);
+    }
+    final candidate = updated;
+    if (candidate == null || candidate == widget.value) {
+      after = null;
+      return;
+    }
+    _changed.ask(() => draw(candidate), (Raster image) {
+      if (updated == null || updated == widget.value) return;
+      setState(() {
+        after = image;
+        error = null;
+      });
+    }, fail);
   }
 
   @override
@@ -126,17 +135,23 @@ class _SettingPreviewState extends State<_SettingPreview> {
     if (oldWidget.expanded != widget.expanded ||
         oldWidget.source != widget.source ||
         oldWidget.seed != widget.seed ||
-        oldWidget.value != widget.value) {
+        oldWidget.value != widget.value ||
+        layer == 'NOISE' && _revision != widget.cursor.app.noiseAtlas.revision) {
       updated = null;
       before = after = null;
       error = null;
+      _current.close();
+      _changed.close();
+      _current = LatestSketch<Raster>();
+      _changed = LatestSketch<Raster>();
       schedule();
     }
   }
 
   @override
   void dispose() {
-    timer?.cancel();
+    _current.close();
+    _changed.close();
     super.dispose();
   }
 
@@ -163,7 +178,7 @@ class _SettingPreviewState extends State<_SettingPreview> {
       _ => 'Land and water',
     };
     final side = widget.expanded ?? 102;
-    Widget tile(String title, Uint8List? image) => Expanded(
+    Widget tile(String title, Raster? image) => Expanded(
       child: stack([
         label(title, size: 11, muted: true),
         Container(
@@ -172,7 +187,7 @@ class _SettingPreviewState extends State<_SettingPreview> {
           child: Center(
             child: image == null
                 ? label('…', muted: true)
-                : Image.memory(
+                : picture(
                     image,
                     width: side,
                     height: side,
@@ -277,7 +292,7 @@ class _SettingPreviewState extends State<_SettingPreview> {
           ),
           Row(
             spacing: 6,
-            children: [tile('Current', before), tile('Preview', after)],
+            children: [tile('Current', before), tile('Preview', after ?? before)],
           ),
         ],
       ],

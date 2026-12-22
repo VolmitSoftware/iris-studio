@@ -14,7 +14,7 @@ async function check() {
   const button = name => page.getByRole('button', { name, exact: true }).first();
   const click = async name => {
     trace.push(name);
-    await page.getByRole('button',{name, exact:true}).last().click();
+    await page.getByRole('button',{name, exact:true}).or(page.getByRole('option',{name, exact:true})).last().click();
   };
   const field = name => page.locator('input[name="' + name + '"]').first();
   const fill = (name, value) => page.getByLabel(name,{exact:true}).first().fill(value);
@@ -155,7 +155,7 @@ async function check() {
     await click('Continents');
     await click('Select noise 0');
     await click('Add fracture');
-    await field('Search noise styles').fill('PERLIN');
+    await field('Search choices').fill('PERLIN');
     await shot('styles');
     await click('PERLIN');
     await enter('Layer opacity','0.68');

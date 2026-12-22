@@ -116,6 +116,7 @@ extension _Shell on _Studio {
                         label(message, wrap: true, selectable: true),
                       ),
                     ),
+                    if (message == AssetsUnavailable.text) ?reloadTool(),
                     tool(
                       'Dismiss',
                       () => setState(() => message = ''),
@@ -127,7 +128,7 @@ extension _Shell on _Studio {
               ),
             ),
           if (drawer.isNotEmpty || dialog != null) ...[
-            Positioned.fill(child: shade(closePanel)),
+            Positioned.fill(child: shade(dismissPanel)),
             overlay(w, h),
           ],
           ...paneWindows(),
@@ -144,17 +145,34 @@ extension _Shell on _Studio {
     drawer = '';
     dialog = null;
     dialogName = '';
-    moveSearch = null;
+    dismiss = moveSearch = null;
     message = '';
   });
-  void panel(String name, Widget Function(double, double) builder) =>
-      setState(() {
-        drawer = '';
-        dialogName = name;
-        dialog = builder;
-        message = '';
-        mobileMenu = false;
-      });
+
+  /// Closes the picker first when one covers a panel.
+  void dismissPanel() {
+    final void Function()? cancel = dismiss;
+    if (cancel == null || dialog == null) return closePanel();
+    setState(() {
+      dismiss = null;
+      message = '';
+      cancel();
+    });
+  }
+
+  void panel(
+    String name,
+    Widget Function(double, double) builder, {
+    double? height,
+  }) => setState(() {
+    drawer = '';
+    dialogName = name;
+    dialogHeight = height;
+    dialog = builder;
+    dismiss = null;
+    message = '';
+    mobileMenu = false;
+  });
 
   Widget overlay(double w, double h) {
     final small = drawer == 'Theme';
@@ -182,9 +200,10 @@ extension _Shell on _Studio {
           ? 148.0
           : wideDialog ? 720.0
           : dialogName == 'Agent access (MCP)' ? 390.0
+          : dialogName == 'Block textures unavailable' ? 210.0
           : searching
           ? 166.0 + 46 * searchRows.clamp(1, 10)
-          : 664.0,
+          : math.min(dialogHeight ?? 664.0, 664.0),
     );
     final inner = width - 26;
     final available = height - 54 - (message.isEmpty ? 0 : 46);
@@ -204,17 +223,22 @@ extension _Shell on _Studio {
             children: [
               Expanded(
                 child: inset(
-                  heading(drawer.isEmpty ? dialogName : drawer),
+                  drawer.isEmpty && dialogHeight != null
+                      ? label(dialogName, size: 14, bold: true)
+                      : heading(drawer.isEmpty ? dialogName : drawer),
                   x: 8,
                   y: 0,
                 ),
               ),
-              tool('Close', closePanel, icon: ArcaneIcon.x),
+              tool('Close', dismissPanel, icon: ArcaneIcon.x),
             ],
           ),
           rule(),
           if (message.isNotEmpty)
-            SizedBox(height: 42, child: scroll(label(message, wrap: true), 42)),
+            Row(children: [
+              Expanded(child: SizedBox(height: 42, child: scroll(label(message, wrap: true), 42))),
+              if (message == AssetsUnavailable.text) ?reloadTool(),
+            ]),
           inset(
             switch (drawer) {
               'Theme' => stack([
@@ -369,11 +393,18 @@ extension _Shell on _Studio {
       children: [
         if (!generating || w > 620)
           Expanded(
-            child: label(
-              project ? status : widget.atlas.sourceLabel,
-              muted: true,
-              size: 11,
-            ),
+            // The tool stays inside this child, so the buttons beside it never move.
+            child: Row(spacing: 4, children: [
+              if (assets.mediaProblem != null)
+                tool('Textures offline', texturesPanel, height: 22, icon: ArcaneIcon.imageOff),
+              Expanded(
+                child: label(
+                  project ? status : 'Iris Studio $irisVersion   /   ${widget.atlas.sourceLabel}',
+                  muted: true,
+                  size: 11,
+                ),
+              ),
+            ]),
           ),
         if (generating || busy) ...[
           Expanded(
@@ -394,7 +425,7 @@ extension _Shell on _Studio {
             tool('End preview link', disconnectPreview, height: 22),
           if (session != null) tool('Server snapshot', serverPanel, height: 22),
           if (hover.isNotEmpty && tab == 'Maps' && w > 560)
-            Expanded(flex: 2, child: label(hover, size: 11)),
+            Expanded(flex: 2, child: _ReadoutLabel(readout, (text) => label(text, size: 11))),
           if (draftFailure != null)
             tool('Unsaved', () => recoverDraft(leaving: false), height: 22)
           else if (w > 760)
@@ -482,7 +513,7 @@ extension _Shell on _Studio {
     }
     if (key == 'ESCAPE') {
       if (drawer.isNotEmpty || dialog != null) {
-        closePanel();
+        dismissPanel();
       } else if (choose != null) {
         setState(() => choose = null);
       } else if (mobileMenu) {

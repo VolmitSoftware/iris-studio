@@ -54,10 +54,15 @@ extension _Inspector on _Studio {
     Iterable<String> choices,
     String selected,
     void Function(String) onSelect,
-  ) => pickValue(title, selected, [
-    for (final file in choices)
-      _Option(file, '${index.usedBy[file]?.length ?? 0} references', file),
-  ], onSelect);
+  ) => pickChoice(
+    title,
+    selected,
+    Choices.of([
+      for (final file in choices)
+        Choice(file, '${index.usedBy[file]?.length ?? 0} references', file),
+    ]),
+    onSelect,
+  );
 
   /// Both hosts use the same inspector layout, stacking it below the
   /// preview on screens that cannot fit the two columns.
@@ -153,9 +158,12 @@ extension _Inspector on _Studio {
       if (types.length == 1) {
         newResource(type: types.first);
       } else {
-        pickValue('New resource in $view', '', [
-          for (final type in types) _Option(type),
-        ], (type) => newResource(type: type));
+        pickChoice(
+          'New resource in $view',
+          '',
+          Choices.values(types),
+          (type) => newResource(type: type),
+        );
       }
     }
 

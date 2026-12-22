@@ -14,7 +14,7 @@ extension _LivePanel on _Studio {
   void toggleLive() => setState(() {
     if (live == null) {
       // Both cameras read the same generated chunks.
-      live = explorer ??= LiveRegion(host, refresh, noise: noiseAtlas);
+      live = explorer ??= LiveRegion(host, refresh, sketches);
     } else {
       stopLive(keepExplorer: true);
     }

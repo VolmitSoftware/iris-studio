@@ -4,10 +4,10 @@ String _percent(double value) => value > 0 && value < .001
     ? '<0.1%'
     : '${(value * 100).toStringAsFixed(value == 1 ? 0 : 1)}%';
 
-final _chartCache = Expando<Uint8List>();
-Uint8List _histogram(PickChart chart) => _chartCache[chart] ??= () {
+final _chartCache = Expando<Pixels>();
+Pixels _histogram(PickChart chart) => _chartCache[chart] ??= () {
   const w = 576, h = 136;
-  final image = im.Image(width: w, height: h, numChannels: 4);
+  final image = Pixels(w, h);
   final max = math.max(1, chart.counts.fold<int>(0, math.max));
   var end = 0.0;
   for (final band in chart.bands) {
@@ -19,9 +19,7 @@ Uint8List _histogram(PickChart chart) => _chartCache[chart] ??= () {
       final top = h - 16 - ((h - 20) * bin / max).round();
       for (int y = 0; y < h; y++) {
         if (x == start && start > 0 || y == h - 16) continue;
-        image.setPixelRgba(
-          x,
-          y,
+        image.rgba[y * w + x] = Pixels.channels(
           (c >> 16) & 255,
           (c >> 8) & 255,
           c & 255,
@@ -30,7 +28,7 @@ Uint8List _histogram(PickChart chart) => _chartCache[chart] ??= () {
       }
     }
   }
-  return im.encodePng(image, level: 1);
+  return image;
 }();
 
 extension _Picks on _Studio {
@@ -58,13 +56,13 @@ extension _Picks on _Studio {
 
   void chooseRegion() {
     final regions = index.targets('regions');
-    pickValue(
+    pickChoice(
       'Preview a region',
       regionPreview ?? '',
-      [
-        const _Option('', 'Use the dimension’s region distribution'),
-        for (final file in regions) _Option(loadKey(file), file, file),
-      ],
+      Choices.of([
+        const Choice('', 'Use the dimension’s region distribution'),
+        for (final file in regions) Choice(loadKey(file), file, file),
+      ]),
       (value) {
         regionPreview = value.isEmpty ? null : value;
         highlighted = null;
@@ -120,7 +118,7 @@ extension _Picks on _Studio {
       Tooltip(
         message:
             '${chart.samples} samples. The width of each band comes from the configured weight. Bar height shows how often the noise falls there.',
-        child: Image.memory(
+        child: picture(
           _histogram(chart),
           alt: chart.title,
           height: 68,
@@ -265,7 +263,7 @@ extension _Picks on _Studio {
     ], gap: 0);
   }
 
-  Uint8List mapPixels(WorldMap map) =>
+  Raster mapPixels(WorldMap map) =>
       showSurfaceMaterials(map, riverMaterialOverride)
           ? waterMaterialImage(map, widget.atlas)
           : map.image;

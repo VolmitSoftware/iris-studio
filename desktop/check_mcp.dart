@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/agent_port.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/noise.dart';
@@ -15,18 +16,15 @@ import 'lib/mcp_port.dart';
 Future<void> main(List<String> args) async {
   final dir = await Directory.systemTemp.createTemp('studio-test-');
   final engine = Engine(File('../build/engine-path').readAsStringSync().trim());
-  final schemas = Schemas(
-    File('../app/lib/assets/schemas.zip').readAsBytesSync(),
-    File('../app/lib/assets/registry.zip').readAsBytesSync(),
-  );
+  final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final inspector = PackInspector(schemas);
   final atlas = await repositoryAtlas('..');
   var pack = Pack.unzip(File(args.first).readAsBytesSync());
   final port = DesktopAgentPort(dir, engine, () => []);
   final agent = AgentDraft(
-    atlas: atlas,
+    atlas: () => atlas,
     schemas: schemas,
-    noise: NoiseAtlas(File('../app/lib/assets/noise.zip').readAsBytesSync()),
+    noise: NoiseAtlas(repositoryBundle('..', 'iris/noise')),
     current: () => pack,
     index: () => inspector.index(pack),
     selection: () => <String, dynamic>{'seed': 1337},

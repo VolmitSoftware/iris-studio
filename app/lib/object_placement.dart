@@ -1,4 +1,5 @@
 import 'atlas.dart';
+import 'iris_values.dart';
 import 'pack.dart';
 import 'resources.dart';
 import 'terrain_source.dart';
@@ -37,28 +38,37 @@ class ObjectPlacement {
     if (key.contains('#')) {
       final variant = int.tryParse(key.substring(key.indexOf('#') + 1));
       final variants = object.startsWith('procedural/')
-          ? source.read(object)['variants'] ?? 6
+          ? source.read(object)['variants'] ?? ProceduralObject.variants
           : 0;
       if (variants is! int ||
           variant == null ||
           variant < 0 ||
           variant >= variants ||
-          variant >= 64) {
+          variant >= ProceduralObject.variantsRange.max) {
         throw FormatException('Unknown variant $key.');
       }
     }
-    if (!chance.isFinite || chance < 0 || chance > 1) {
-      throw const FormatException('Chance must be between 0 and 1.');
+    if (!chance.isFinite ||
+        chance < IrisObjectPlacement.chanceRange.min ||
+        chance > IrisObjectPlacement.chanceRange.max) {
+      throw FormatException(
+        'Chance must be between ${IrisObjectPlacement.chanceRange.min} and ${IrisObjectPlacement.chanceRange.max}.',
+      );
     }
-    if (density < 1 || density > 2147483647) {
+    if (density < IrisObjectPlacement.densityRange.min ||
+        density > 2147483647) {
       throw const FormatException('Density must be a positive whole number.');
     }
-    if (separation < 0 || separation > 128) {
-      throw const FormatException('Spacing must be between 0 and 128 blocks.');
+    if (separation < IrisObjectPlacement.separationRange.min ||
+        separation > IrisObjectPlacement.separationRange.max) {
+      throw FormatException(
+        'Spacing must be between ${IrisObjectPlacement.separationRange.min} and ${IrisObjectPlacement.separationRange.max} blocks.',
+      );
     }
-    if (shift.abs() > 128) {
-      throw const FormatException(
-        'Y offset must be between −128 and 128 blocks.',
+    if (shift < IrisObjectTranslate.yRange.min ||
+        shift > IrisObjectTranslate.yRange.max) {
+      throw FormatException(
+        'Y offset must be between −${-IrisObjectTranslate.yRange.min} and ${IrisObjectTranslate.yRange.max} blocks.',
       );
     }
     if (underwater && onwater) {

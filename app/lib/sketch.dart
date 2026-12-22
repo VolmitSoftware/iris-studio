@@ -1,26 +1,71 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as im;
-
 import 'atlas.dart';
 import 'host.dart';
+import 'iris_data.dart';
+import 'iris_options.dart';
+import 'iris_values.dart';
 import 'pack.dart';
+import 'pixels.dart';
 import 'placement.dart';
 import 'resources.dart';
 import 'terrain_source.dart';
 import 'water.dart';
 import 'water_sketch.dart';
 
-const waterFeatures = <int, MapSubject>{
-  1: MapSubject(1, 0x60a6d6, 'water/stream', 'Stream'),
-  2: MapSubject(2, 0x3070be, 'water/river', 'River'),
-  3: MapSubject(3, 0x408caa, 'water/pond', 'Pond'),
-  4: MapSubject(4, 0x28608c, 'water/lake', 'Lake'),
-  5: MapSubject(5, 0x1c48a0, 'water/major_river', 'Major river'),
-  6: MapSubject(6, 0x87cce8, 'water/cascade', 'Cascade'),
-  7: MapSubject(7, 0xbeecff, 'water/waterfall', 'Waterfall'),
+/// The water on an estimated map, by its code. The other features of Iris
+/// follow from the flow that only Iris computes.
+final Map<int, MapSubject> waterFeatures = <int, MapSubject>{
+  for (final HydrologyFeature feature in HydrologyFeatures.values)
+    if (const <HydrologyFeature>{
+      HydrologyFeatures.stream,
+      HydrologyFeatures.river,
+      HydrologyFeatures.majorRiver,
+      HydrologyFeatures.cascade,
+      HydrologyFeatures.waterfall,
+      HydrologyFeatures.pond,
+      HydrologyFeatures.lake,
+      HydrologyFeatures.cavePool,
+    }.contains(feature))
+      feature.code: feature.subject,
 };
+
+Json readOrEmpty(Pack pack, String path) {
+  if (!pack.files.containsKey(path)) return {};
+  try {
+    return pack.read(path);
+  } on FormatException {
+    return {};
+  }
+}
+
+MapSubject subjectOf(int id, String path, Json doc) {
+  int h = 0;
+  for (final int c in path.codeUnits) {
+    h = (h * 31 + c) & 0xffffff;
+  }
+  const fallback = [
+    0x7c9b4a,
+    0x53985b,
+    0xc5ac61,
+    0x375c9b,
+    0xb29050,
+    0x9886b6,
+    0x51a6a7,
+    0xd58766,
+    0xb4ce8a,
+  ];
+  final int color =
+      int.tryParse('${doc['color']}'.replaceAll('#', ''), radix: 16) ??
+      fallback[h % fallback.length];
+  return MapSubject(
+    id,
+    color,
+    path,
+    doc['name']?.toString() ?? loadKey(path),
+  );
+}
 
 /// Offline assignment sketch. Uses the draft's linked regions, weights,
 /// biome colours, generator ranges and layer counts. It does not execute Iris.
@@ -36,54 +81,28 @@ WorldMap sketch(
   double Function(int index)? groundSlope,
   ({double x, double z})? sampleOrigin,
   Map<String, Json>? sampleCache,
+  // Terrain does not depend on names and colours, so its grids skip them.
+  bool described = true,
 }) {
   final n = r.size;
   // A fractional zoom can put a sub-tile's corner between blocks.
   final x0 = sampleOrigin?.x ?? r.x - n * r.scale / 2;
   final z0 = sampleOrigin?.z ?? r.z - n * r.scale / 2;
   final ids = ByteData(n * n * 2);
-  late final result = im.Image(width: n, height: n);
+  late final result = Pixels(n, n);
   final labels = <int, MapSubject>{};
   final docs = sampleCache ?? <String, Json>{};
   Json read(String path) =>
       overrides[path] ??
-      docs.putIfAbsent(path, () {
-        if (!pack.files.containsKey(path)) return {};
-        try {
-          return pack.read(path);
-        } on FormatException {
-          return {};
-        }
-      });
+      docs.putIfAbsent(path, () => readOrEmpty(pack, path));
   final dimension = read(pack.dimension);
   final records = <String, int>{};
   int record(String path) => records.putIfAbsent(path, () {
     final obj = read(path);
     final id = records.length;
-    int h = 0;
-    for (final c in path.codeUnits) {
-      h = (h * 31 + c) & 0xffffff;
-    }
-    final fallback = [
-      0x7c9b4a,
-      0x53985b,
-      0xc5ac61,
-      0x375c9b,
-      0xb29050,
-      0x9886b6,
-      0x51a6a7,
-      0xd58766,
-      0xb4ce8a,
-    ];
-    final color =
-        int.tryParse('${obj['color']}'.replaceAll('#', ''), radix: 16) ??
-        fallback[h % fallback.length];
-    labels[id] = MapSubject(
-      id,
-      color,
-      path,
-      obj['name']?.toString() ?? loadKey(path),
-    );
+    labels[id] = described
+        ? subjectOf(id, path, obj)
+        : MapSubject(id, 0, path, '');
     return id;
   });
   _AssignmentPool links(String kind, dynamic entries) {
@@ -98,13 +117,19 @@ WorldMap sketch(
           : null;
       if (key is! String || key.isEmpty) continue;
       final path = '$kind/$key.json';
+      final ({num min, num max}) rarities = kind == 'regions'
+          ? IrisRegion.rarityRange
+          : IrisBiome.rarityRange;
       final rarity = numberOr(
         read(path)['rarity'],
-        1,
-      ).clamp(1, kind == 'regions' ? 128 : 512);
+        kind == 'regions' ? IrisRegion.rarity : IrisBiome.rarity,
+      ).clamp(rarities.min, rarities.max);
       final weight = entry is Json
-          ? numberOr(entry['weight'], 1).clamp(1, 1000)
-          : 1;
+          ? numberOr(
+              entry['weight'],
+              kind == 'regions' ? IrisRegionEntry.weight : IrisBiomeEntry.weight,
+            ).clamp(Weighted.MIN_WEIGHT, Weighted.MAX_WEIGHT)
+          : Weighted.MIN_WEIGHT;
       refs.add(record(path), weighted ? weight.toDouble() : 1 / rarity);
     }
     return refs;
@@ -142,13 +167,14 @@ WorldMap sketch(
   for (final id in regions.ids.toSet()) {
     final doc = read(labels[id]!.path);
     scales[id] = {
-      for (final key in [
-        'landBiomeZoom',
-        'seaBiomeZoom',
-        'shoreBiomeZoom',
-        'caveBiomeZoom',
-      ])
-        key: numberOr(doc[key], 1).clamp(.01, 1000).toDouble(),
+      for (final (String key, num fallback, ({num min, num max}) range)
+          in const <(String, num, ({num min, num max}))>[
+            ('landBiomeZoom', IrisRegion.landBiomeZoom, IrisRegion.landBiomeZoomRange),
+            ('seaBiomeZoom', IrisRegion.seaBiomeZoom, IrisRegion.seaBiomeZoomRange),
+            ('shoreBiomeZoom', IrisRegion.shoreBiomeZoom, IrisRegion.shoreBiomeZoomRange),
+            ('caveBiomeZoom', IrisRegion.caveBiomeZoom, IrisRegion.caveBiomeZoomRange),
+          ])
+        key: math.max(range.min, numberOr(doc[key], fallback)).toDouble(),
     };
     land[id] = links('biomes', doc['landBiomes']);
     sea[id] = links('biomes', doc['seaBiomes']);
@@ -157,17 +183,25 @@ WorldMap sketch(
   }
   double number(dynamic value, double fallback) =>
       value is num ? value.toDouble() : fallback;
-  final zoom = number(dimension['continentZoom'], 1).clamp(.1, 30.0);
+  final zoom = number(dimension['continentZoom'], IrisDimension.continentZoom)
+      .clamp(IrisDimension.continentZoomRange.min, IrisDimension.continentZoomRange.max)
+      .toDouble();
   final hydro = objectOrEmpty(dimension['hydrology']);
-  final waterDensity = numberOr(hydro['density'], 1).clamp(0, 1);
-  final rainfall = hydro['enabled'] == true && waterDensity > 0;
+  final waterDensity = numberOr(
+    hydro['density'],
+    IrisHydrology.density,
+  ).clamp(IrisHydrology.densityRange.min, IrisHydrology.densityRange.max).toDouble();
+  final rainfall = flagOr(hydro['enabled'], IrisHydrology.enabled) && waterDensity > 0;
   late final plan = WaterSketch(hydro);
   final climate = objectOrEmpty(hydro['climate']);
-  final dry = numberOr(climate['dryness'], .5);
-  final dryRain = numberOr(climate['dryRainfall'], 0);
-  final transition = numberOr(climate['transition'], .1);
-  final style = objectOrEmpty(climate['style']);
-  final scale = numberOr(style['zoom'], 24).clamp(.1, 200);
+  final dry = numberOr(climate['dryness'], IrisHydrologyClimate.dryness).toDouble();
+  final dryRain = numberOr(climate['dryRainfall'], IrisHydrologyClimate.dryRainfall).toDouble();
+  final transition = numberOr(climate['transition'], IrisHydrologyClimate.transition).toDouble();
+  final style = objectOr(climate['style'], IrisHydrologyClimate.style);
+  final scale = math.max(
+    IrisGeneratorStyle.zoomRange.min,
+    numberOr(style['zoom'], IrisGeneratorStyle.zoom),
+  ).toDouble();
   final scopes = <(int, int), Json>{};
   final focused = hasFocus ? record('biomes/$focus.json') : null;
   // Inland banks can reference a biome outside the land, sea and shore
@@ -182,7 +216,7 @@ WorldMap sketch(
       }
     }
   }
-  final threshold = number(dimension['landChance'], .625);
+  final threshold = number(dimension['landChance'], IrisDimension.landChance);
   int length(dynamic v) => v is List ? v.length : 0;
   final heights = <int, (double, double)>{};
   final load = <int, int>{};
@@ -192,7 +226,10 @@ WorldMap sketch(
     final g = gen is List && gen.firstOrNull is Json
         ? gen.first as Json
         : <String, dynamic>{};
-    heights[entry.key] = (number(g['min'], 0), number(g['max'], 48));
+    heights[entry.key] = (
+      number(g['min'], IrisBiomeGeneratorLink.min.toDouble()),
+      number(g['max'], IrisBiomeGeneratorLink.max.toDouble()),
+    );
     load[entry.key] = length(
       doc[{
         'OBJECT_LOAD': 'objects',
@@ -201,22 +238,38 @@ WorldMap sketch(
       }[r.layer]],
     );
   }
-  double noise(double x, double z, int salt) {
-    double point(int i, int j) {
-      final wave =
-          math.sin(i * 12.9898 + j * 78.233 + (seed + salt) * .731) *
-          43758.5453;
-      return wave - wave.floor();
-    }
-
-    double smooth(double u) => u * u * (3 - 2 * u);
-    final i = x.floor(), j = z.floor(), a = smooth(x - i), b = smooth(z - j);
-    return (point(i, j) * (1 - a) + point(i + 1, j) * a) * (1 - b) +
-        (point(i, j + 1) * (1 - a) + point(i + 1, j + 1) * a) * b;
+  double point(double i, double j, int salt) {
+    final double wave =
+        math.sin(i * 12.9898 + j * 78.233 + (seed + salt) * .731) *
+        43758.5453;
+    return wave - wave.floorToDouble();
   }
 
-  final regionScale = number(dimension['regionZoom'], 1).clamp(.01, 1000);
-  final biomeScale = number(dimension['biomeZoom'], 1).clamp(.01, 1000);
+  // Neighbouring pixels share a lattice cell. Keep its corners per salt.
+  final Float64List lattice = Float64List(88 * 6)..fillRange(0, 88 * 6, double.nan);
+  double noise(double x, double z, int salt) {
+    final double i = x.floorToDouble(), j = z.floorToDouble();
+    final int k = salt * 6;
+    if (lattice[k] != i || lattice[k + 1] != j) {
+      lattice[k] = i;
+      lattice[k + 1] = j;
+      lattice[k + 2] = point(i, j, salt);
+      lattice[k + 3] = point(i + 1, j, salt);
+      lattice[k + 4] = point(i, j + 1, salt);
+      lattice[k + 5] = point(i + 1, j + 1, salt);
+    }
+    final double u = x - i, v = z - j;
+    final double a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+    return (lattice[k + 2] * (1 - a) + lattice[k + 3] * a) * (1 - b) +
+        (lattice[k + 4] * (1 - a) + lattice[k + 5] * a) * b;
+  }
+
+  final regionScale = number(dimension['regionZoom'], IrisDimension.regionZoom)
+      .clamp(IrisDimension.regionZoomRange.min, IrisDimension.regionZoomRange.max)
+      .toDouble();
+  final biomeScale = number(dimension['biomeZoom'], IrisDimension.biomeZoom)
+      .clamp(IrisDimension.biomeZoomRange.min, IrisDimension.biomeZoomRange.max)
+      .toDouble();
   (double, double, int, int, double, bool) assignment(
     double x,
     double z,
@@ -259,16 +312,19 @@ WorldMap sketch(
   late final bands = {
     for (final region in regions.ids)
       region: (
-        min: numberOr(read(labels[region]!.path)['shoreHeightMin'], 1.2),
-        max: numberOr(read(labels[region]!.path)['shoreHeightMax'], 3.2),
-        zoom: numberOr(
-          read(labels[region]!.path)['shoreHeightZoom'],
-          3.14,
-        ).clamp(.0001, 1000),
+        min: numberOr(read(labels[region]!.path)['shoreHeightMin'], IrisRegion.shoreHeightMin).toDouble(),
+        max: numberOr(read(labels[region]!.path)['shoreHeightMax'], IrisRegion.shoreHeightMax).toDouble(),
+        zoom: math.max(
+          IrisRegion.shoreHeightZoomRange.min,
+          numberOr(
+            read(labels[region]!.path)['shoreHeightZoom'],
+            IrisRegion.shoreHeightZoom,
+          ),
+        ).toDouble(),
         width: numberOr(
           read(labels[region]!.path)['shoreMinimumWidth'],
-          0,
-        ).clamp(0, 64),
+          IrisRegion.shoreMinimumWidth,
+        ).clamp(IrisRegion.shoreMinimumWidthRange.min, IrisRegion.shoreMinimumWidthRange.max).toDouble(),
       ),
   };
   int resolveCoast(
@@ -356,9 +412,11 @@ WorldMap sketch(
           },
         );
         final limits = objectOrEmpty(scope['wetness']);
-        final min = numberOr(limits['min'], 0).clamp(0, 1),
-            max = numberOr(limits['max'], 1).clamp(min, 1);
-        final wet = climate['enabled'] != true || scope['climateZones'] == false
+        final min = numberOr(limits['min'], IrisHydrologyWetness.min).clamp(IrisHydrologyWetness.MIN_WETNESS, IrisHydrologyWetness.MAX_WETNESS),
+            max = numberOr(limits['max'], IrisHydrologyWetness.max).clamp(min, IrisHydrologyWetness.MAX_WETNESS);
+        final wet =
+            !flagOr(climate['enabled'], IrisHydrologyClimate.enabled) ||
+                scope['climateZones'] == false
             ? 1.0
             : zoneWetness(
                 noise(x * 18 / scale, z * 18 / scale, 29),
@@ -381,7 +439,7 @@ WorldMap sketch(
         sample(j * n + i, biome, altitude, course);
         continue;
       }
-      final feature = course?.feature ?? -1;
+      final feature = course?.feature.code ?? -1;
       final river = course != null;
       int color = labels[biome]!.color;
       if (r.layer == 'CONTINENT') {
@@ -428,32 +486,34 @@ WorldMap sketch(
           : .29;
       int channel(int shift) =>
           (((color >> shift) & 255) * light * emphasis).round().clamp(0, 255);
-      result.setPixelRgb(i, j, channel(16), channel(8), channel(0));
+      result.rgba[j * n + i] = Pixels.channels(channel(16), channel(8), channel(0));
     }
   }
   // Use Iris MapTile's northwest light. A level surface retains its
   // original color, independent of its absolute elevation.
   if (heightsForLight != null && r.shading) {
     final gain = .6 / r.scale;
-    for (final pixel in result) {
-      final i = pixel.y * n + pixel.x;
+    final rgba = result.rgba;
+    for (int i = 0; i < rgba.length; i++) {
+      final x = i % n, y = i ~/ n, color = rgba[i];
       final dx =
-          (heightsForLight[pixel.x == n - 1 ? i : i + 1] -
-              heightsForLight[pixel.x == 0 ? i : i - 1]) *
+          (heightsForLight[x == n - 1 ? i : i + 1] -
+              heightsForLight[x == 0 ? i : i - 1]) *
           gain;
       final dz =
-          (heightsForLight[pixel.y == n - 1 ? i : i + n] -
-              heightsForLight[pixel.y == 0 ? i : i - n]) *
+          (heightsForLight[y == n - 1 ? i : i + n] -
+              heightsForLight[y == 0 ? i : i - n]) *
           gain;
       final light = ((dx + dz + 1.5) / (1.5 * math.sqrt(1 + dx * dx + dz * dz)))
           .clamp(.55, 1.25);
-      int shade(num v) => (v * light).round().clamp(0, 255);
-      pixel.setRgb(shade(pixel.r), shade(pixel.g), shade(pixel.b));
+      int shade(int shift) =>
+          ((color >>> shift & 255) * light).round().clamp(0, 255);
+      rgba[i] = Pixels.channels(shade(0), shade(8), shade(16));
     }
   }
   return WorldMap(
     r,
-    sample == null ? im.encodePng(result, level: 1) : Uint8List(0),
+    sample == null ? result : Pixels(0, 0),
     ids,
     r.layer == 'RIVER' ? waterFeatures : labels,
     heights: heightsForLight != null && r.layer == 'HEIGHT'

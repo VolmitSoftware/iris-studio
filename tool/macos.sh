@@ -2,20 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
-# The Java loop below rebuilds the bridge. Dart texture edits don't
-# change the embedded JVM or require a fresh copy of its libraries.
-if [[ ! -f build/engine-path || tool/engine.sh -nt build/engine-path ||
-      ! -x "$(cat build/engine-path)/runtime/bin/java" ]]; then
-  tool/engine.sh
-fi
-engine=$(cat build/engine-path)
-for source in tool/Studio*.java; do
-  if [[ "$source" -nt "$engine/lib/studio-objects.jar" ]]; then
-    tool/objects.sh
-    break
-  fi
-done
-tool/mac-libraries.sh "$engine"
+. tool/release.sh
+tool/engine.sh
+tool/mac-libraries.sh "$(cat build/engine-path)"
+version=$(release irisVersion)
 tool/arcane.sh
 cd desktop
 flutter pub get --offline --enforce-lockfile
@@ -52,5 +42,5 @@ item['rootUri'] = target.as_uri()
 config.write_text(json.dumps(data))
 PY
 fi
-flutter build macos --release --no-pub
+flutter build macos --release --no-pub --build-name="$version" --build-number="${GITHUB_RUN_NUMBER:-1}"
 python3 ../tool/package_macos.py

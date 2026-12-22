@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/studio_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -125,7 +126,7 @@ void main() {
         child: Center(
           child: desktopSurface(
             Surface(
-              bytes,
+              PngImage(bytes),
               200,
               100,
               'taper',

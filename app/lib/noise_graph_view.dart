@@ -8,7 +8,10 @@ extension _NoiseGraphView on _Studio {
     final current = ui.node;
     final connecting = ui.connecting;
     final active = current.join('.');
-    final output = graph.doc['multiplicitive'] == true
+    final output = flagOr(
+          graph.doc['multiplicitive'],
+          IrisGenerator.multiplicitive,
+        )
         ? 'Multiply layers'
         : 'Weighted average';
     final options = <List<int>>[[], ...nodes];
@@ -29,9 +32,10 @@ extension _NoiseGraphView on _Studio {
       final key = node.map((v) => v + 1).join('.');
       final selected = !root && id == active;
       final title = root ? output : NoiseGraph.label(item);
-      final value = item is Json ? item['opacity'] ?? 1 : null;
-      final disabled = item is Json && item['enabled'] == false;
-      final thumbnail = ui.thumbnail(node, graph, noiseAtlas);
+      final value = item is Json
+          ? item['opacity'] ?? plain(IrisNoiseGenerator.opacity)
+          : null;
+      final disabled = item is Json && !flagOr(item['enabled'], IrisNoiseGenerator.enabled);
       final tip = root
           ? 'Open output settings'
           : '${node.length == 1 ? "Layer" : "Fracture"} $key · $title · ${settingPointer(NoiseGraph.trail(node))}';
@@ -90,20 +94,8 @@ extension _NoiseGraphView on _Studio {
                     ],
                   ),
                 ),
-              if (thumbnail != null)
-                Image.memory(
-                  thumbnail,
-                  width: 30,
-                  height: 30,
-                  alt: root ? 'Output sketch' : 'Layer $key sketch',
-                )
-              else
-                SizedBox(
-                  width: 30,
-                  child: Center(
-                    child: ArcaneIcon.triangleAlert(size: IconSize.sm),
-                  ),
-                ),
+              _NoiseThumbnail(this, ui, graph.doc, node, root ? 'Output sketch' : 'Layer $key sketch',
+                  key: ValueKey('noise-sketch-$id')),
               if (!root) label(key, size: 11, mono: true, muted: true),
               Expanded(
                 child: label(
@@ -170,8 +162,9 @@ extension _NoiseGraphView on _Studio {
           rowItem(
             'Add style warp',
             () => chooseNoise('', (name) {
+              final bool unset = parent.object == null;
               parent.update((d) {
-                if (i == 0) d.putIfAbsent('style', () => 'IRIS');
+                if (unset) d['style'] = IrisNoiseGenerator.style['style'];
                 d['fracture'] = {'style': name, 'zoom': .35, 'multiplier': 18};
               });
             }),
@@ -227,20 +220,17 @@ extension _NoiseGraphView on _Studio {
                 ],
               ),
               if (warp is Json) ...[
-                linked.number('zoom', 1, title: 'Zoom', min: .00001, width: 92),
+                linked.number('zoom', IrisGeneratorStyle.zoom, title: 'Zoom', width: 92),
                 linked.number(
                   'multiplier',
-                  1,
+                  IrisGeneratorStyle.multiplier,
                   title: 'Strength',
-                  min: .00001,
                   width: 92,
                 ),
                 linked.number(
                   'exponent',
-                  1,
+                  IrisGeneratorStyle.exponent,
                   title: 'Exponent',
-                  min: .01562,
-                  max: 64,
                   width: 92,
                 ),
               ],
@@ -254,5 +244,78 @@ extension _NoiseGraphView on _Studio {
       current = linked;
     }
     return stack(rows, gap: 2);
+  }
+}
+
+/// One layer sampled on its own. The last picture stays while the next is due.
+class _NoiseThumbnail extends StatefulWidget {
+  final _Studio app;
+  final _NoiseState ui;
+  final Json doc;
+  final List<int> node;
+  final String alt;
+  const _NoiseThumbnail(this.app, this.ui, this.doc, this.node, this.alt, {super.key});
+  @override
+  State<_NoiseThumbnail> createState() => _NoiseThumbnailState();
+}
+
+class _NoiseThumbnailState extends State<_NoiseThumbnail> {
+  final LatestSketch<NoiseGrid> _latest = LatestSketch<NoiseGrid>();
+  Object? _asked, _drawn;
+  NoiseGrid? _grid;
+  Pixels? _image;
+  bool _failed = false;
+
+  void _ask() {
+    final _NoiseState ui = widget.ui;
+    final Pack? source = ui.source;
+    final Object key = (ui, ui.inputs, ui.file, ui.seed, ui.x, ui.z, ui.span, widget.app.noiseAtlas.revision);
+    if (source == null || key == _asked) return;
+    _asked = key;
+    final NoiseRequest request = ui.request(36);
+    final int seed = ui.seed;
+    final Json doc = widget.doc;
+    final List<int> node = List<int>.of(widget.node);
+    _latest.ask(() => widget.app.sketches.noise(source, seed, request, solo: node, override: doc),
+        (NoiseGrid grid) => setState(() {
+          _grid = grid;
+          _failed = false;
+        }),
+        (Object _) => setState(() => _failed = true));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _ask();
+  }
+
+  @override
+  void didUpdateWidget(_NoiseThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _ask();
+  }
+
+  @override
+  void dispose() {
+    _latest.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final NoiseGrid? grid = _grid;
+    final Object look = (grid, widget.ui.palette, widget.ui.fit);
+    if (grid != null && _drawn != look) {
+      _drawn = look;
+      _image = (widget.ui.fit ? grid.fitted() : grid).image(colours: widget.ui.palette);
+    }
+    final Pixels? image = _image;
+    return SizedBox(
+      width: 30,
+      child: _failed
+          ? Center(child: ArcaneIcon.triangleAlert(size: IconSize.sm))
+          : image == null ? null : picture(image, width: 30, height: 30, alt: widget.alt),
+    );
   }
 }

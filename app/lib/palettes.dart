@@ -27,17 +27,14 @@ class _PaletteState {
 
 extension _Palettes on _Studio {
   void pickMaterialBlock(Json? source, void Function(Json) receive) {
-    final block = source?['block'] is String
-        ? source!['block'] as String
-        : 'minecraft:stone';
+    final String block = switch (source?['block']) {
+      final String block => block,
+      _ when source == null => 'minecraft:stone',
+      _ => IrisBlockData.block,
+    };
     final data = source?['data'];
     browse(
-      (selected) {
-        final name =
-            selected.contains(':') ||
-                pack.files.containsKey('blocks/$selected.json')
-            ? selected
-            : 'minecraft:$selected';
+      (String name) {
         final next = <String, dynamic>{...?source, 'block': name}
           ..remove('data');
         if (state.isNotEmpty) {
@@ -116,6 +113,10 @@ extension _Palettes on _Studio {
     ].contains(channel);
     final thickness =
         fileType == 'biomes' || fileType == 'snippet/biome-palette';
+    final Object? style =
+        (thickness
+            ? IrisBiomePaletteLayer.style
+            : IrisMaterialPalette.style)['style'];
     final layers = layersFor(doc, channel);
     final layerIndex = ui.layer
         .clamp(0, math.max(0, layers.length - 1))
@@ -202,7 +203,8 @@ extension _Palettes on _Studio {
     Widget layerRow(int i) {
       final entry = resolveMaterial(pack, layers[i]);
       final list = entry?['palette'];
-      final min = entry?['minHeight'] ?? 1, max = entry?['maxHeight'] ?? 1;
+      final min = entry?['minHeight'] ?? IrisBiomePaletteLayer.minHeight,
+          max = entry?['maxHeight'] ?? IrisBiomePaletteLayer.maxHeight;
       return _Press(
         'Layer ${i + 1}',
         () => setState(() => ui.layer = i),
@@ -362,49 +364,52 @@ extension _Palettes on _Studio {
           if (thickness) ...[
             inspectorField(
               'Minimum thickness',
-              layer['minHeight'] ?? 1,
+              layer['minHeight'] ?? IrisBiomePaletteLayer.minHeight,
               (value) => editLayer((target) {
                 target['minHeight'] = value;
-                if (value > (target['maxHeight'] ?? 1)) {
+                if (value > (target['maxHeight'] ?? IrisBiomePaletteLayer.maxHeight)) {
                   target['maxHeight'] = value;
                 }
               }),
               title: 'Min thickness',
-              min: 0,
-              max: 2032,
+              min: IrisBiomePaletteLayer.minHeightRange.min,
+              max: IrisBiomePaletteLayer.minHeightRange.max,
             ),
             inspectorField(
               'Maximum thickness',
-              layer['maxHeight'] ?? 1,
+              layer['maxHeight'] ?? IrisBiomePaletteLayer.maxHeight,
               (value) => editLayer((target) {
                 target['maxHeight'] = value;
-                if (value < (target['minHeight'] ?? 1)) {
+                if (value < (target['minHeight'] ?? IrisBiomePaletteLayer.minHeight)) {
                   target['minHeight'] = value;
                 }
               }),
               title: 'Max thickness',
-              min: 1,
-              max: 2032,
+              min: IrisBiomePaletteLayer.maxHeightRange.min,
+              max: IrisBiomePaletteLayer.maxHeightRange.max,
             ),
           ],
           inspectorField(
             'Layer zoom',
-            layer['zoom'] ?? 5,
+            layer['zoom'] ??
+                plain(thickness ? IrisBiomePaletteLayer.zoom : IrisMaterialPalette.zoom),
             (value) => editLayer((target) => target['zoom'] = value),
             decimal: true,
-            min: .0001,
+            min: thickness
+                ? IrisBiomePaletteLayer.zoomRange.min
+                : IrisMaterialPalette.zoomRange.min,
           ),
           rowItem(
             'Layer noise',
             () {
               if (layer['style'] == null) {
-                editLayer((target) => target['style'] = {'style': 'STATIC'});
+                editLayer((target) => target['style'] = {'style': style});
               }
               jump([...trail, 'style']);
             },
             leading: art('noise'),
             trailing: label(
-              layer['style'] == null ? 'Static' : summary(layer['style']),
+              layer['style'] == null ? '$style' : summary(layer['style']),
               muted: true,
             ),
           ),
@@ -481,12 +486,12 @@ extension _Palettes on _Studio {
               ),
               inspectorField(
                 'Weight ${i + 1}',
-                entry['weight'] ?? 1,
+                entry['weight'] ?? IrisBlockData.weight,
                 (value) => editLayer(
                   (target) => target['palette'][i]['weight'] = value,
                 ),
-                min: 1,
-                max: 1000,
+                min: IrisBlockData.weightRange.min,
+                max: IrisBlockData.weightRange.max,
                 title: 'Weight',
               ),
             ] else

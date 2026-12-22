@@ -1,14 +1,14 @@
 import 'dart:async';
 
+import 'cave_water.dart';
 import 'host.dart';
+import 'kept_sketches.dart';
 import 'live_region.dart';
 import 'live_water.dart';
 import 'materials.dart';
-import 'noise.dart';
+import 'sketches.dart';
 import 'pack.dart';
 import 'preview.dart';
-import 'sketch.dart';
-import 'terrain_grid.dart';
 
 enum GeographyLayer {
   layers('', 'Layers', 'palettes'),
@@ -27,11 +27,12 @@ typedef GeographyArea = ({int x, int z, double span});
 /// its maps and builds its region, even when other resources are open.
 class LiveGeography {
   final RegionWorker worker;
-  final NoiseAtlas? noise;
+  final Sketches sketches;
+  SketchJob<WorldMap>? _job;
   final String path;
   final Duration delay;
   final listeners = <void Function()>{};
-  late LiveRegion terrain = LiveRegion(worker, _onTerrain, noise: noise);
+  late LiveRegion terrain = LiveRegion(worker, _onTerrain, sketches);
   GeographyLayer layer;
   Model? materialLayers;
   GeographyArea area;
@@ -52,7 +53,7 @@ class LiveGeography {
     this.path,
     int cx,
     int cz, {
-    this.noise,
+    required this.sketches,
     this.delay = const Duration(milliseconds: 220),
   }) : layer = path.startsWith('biomes/')
            ? GeographyLayer.terrain
@@ -112,7 +113,7 @@ class LiveGeography {
       _version++;
       _timer?.cancel();
       terrain.dispose();
-      terrain = LiveRegion(worker, _onTerrain, noise: noise);
+      terrain = LiveRegion(worker, _onTerrain, sketches);
       error = e.message;
       frame = null;
       materialLayers = null;
@@ -126,7 +127,7 @@ class LiveGeography {
     if (!availableLayers.contains(next) || next == layer && !retryable) return;
     if (in3D && !terrain.ready) {
       terrain.dispose();
-      terrain = LiveRegion(worker, _onTerrain, noise: noise);
+      terrain = LiveRegion(worker, _onTerrain, sketches);
     }
     if (next == GeographyLayer.terrain) {
       final (x, z) = target(selection);
@@ -204,6 +205,18 @@ class LiveGeography {
       shading: layer != GeographyLayer.rivers,
     );
     bool active() => version == _version;
+    _job?.cancel();
+    if (!worker.hasEngine) {
+      final CaveWater? pools = terrain.poolsFor(source, currentSeed);
+      final WorldMap? kept = KeptSketches.of(sketches)
+          .map(source, currentSeed, request, pools: pools);
+      if (kept != null) {
+        frame = kept;
+        pending = false;
+        status = 'Estimate';
+        return;
+      }
+    }
     pending = true;
     status = 'Sampling ${layer.title.toLowerCase()}…';
     _timer = Timer(first ? Duration.zero : delay, () async {
@@ -233,19 +246,11 @@ class LiveGeography {
           );
           if (!active()) return;
           display(result);
-        } else if (usesTerrainGrid(source, request)) {
-          display(
-            await estimateTerrainMap(
-              source,
-              currentSeed,
-              request,
-              active,
-              noise: noise,
-              pools: terrain.poolsFor(source, currentSeed),
-            ),
-          );
         } else {
-          display(sketch(source, request, currentSeed));
+          final CaveWater? pools = terrain.poolsFor(source, currentSeed);
+          final SketchJob<WorldMap> job = _job =
+              sketches.map(source, currentSeed, request, pools: pools);
+          display(await KeptSketches.of(sketches).keepMap(currentSeed, job, pools: pools));
         }
       } catch (e) {
         if (!active()) return;
@@ -259,6 +264,7 @@ class LiveGeography {
   void dispose() {
     _version++;
     _timer?.cancel();
+    _job?.cancel();
     listeners.clear();
     terrain.dispose();
   }

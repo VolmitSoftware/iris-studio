@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
@@ -12,14 +12,14 @@ import 'package:test/test.dart';
 
 void main() {
   final samples = TerrainSamples(
-    File('lib/assets/samples.zip').readAsBytesSync(),
+    repositoryBundle('..', 'samples/blank'),
   );
   final source =
       (Creation(Foundation.blank)
             ..name = 'Blank'
             ..key = 'blank')
           .build();
-  final chunk = samples.chunk(Foundation.blank, 0);
+  final chunk = samples.chunk(0);
   final raw = Uint8List.sublistView(chunk.data);
   final secret = 'a' * 43, token = 'b' * 43;
   final code = 'IRP1.41555.$secret';

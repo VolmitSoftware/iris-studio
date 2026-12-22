@@ -24,7 +24,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
   const errors = [];
   page.on('pageerror',e=>errors.push(e.message));
   const button = name => page.getByRole('button',{name,exact:true}).last();
-  const click = name => button(name).click();
+  const click = name => page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const blocked = async () => {
     await button('Review issues').waitFor();
     for (const name of ['Save ZIP','Git handoff']) assert.equal(await button(name).count(),0);

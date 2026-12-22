@@ -45,6 +45,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
   Timer? pending;
   ResourceImage? image;
   Pixels? objectFrame;
+  SketchJob<NoiseGrid>? _job;
   String? problem;
   bool alternate = false;
   int turn = 0, fit = 0, variation = 0;
@@ -53,6 +54,8 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
   LiveNoise? noise;
   NoiseInputs? inputs;
   int generation = 0;
+  (Atlas, int)? _drawn;
+  PreviewInputs? reads;
 
   @override
   void initState() {
@@ -65,7 +68,9 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.source != widget.source && noise?.error != null) inputs = null;
     if (oldWidget.source != widget.source &&
-            inputs?.matches(widget.source, widget.path) != true ||
+            inputs?.matches(widget.source, widget.path) != true &&
+            reads?.matches(widget.source) != true ||
+        _drawn != (widget.app.widget.atlas, widget.app.noiseAtlas.revision) ||
         oldWidget.seed != widget.seed ||
         oldWidget.path != widget.path) {
       queue(delay: 180);
@@ -75,15 +80,19 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
   @override
   void dispose() {
     pending?.cancel();
+    _job?.cancel();
     noise?.dispose();
     super.dispose();
   }
 
   void queue({int delay = 0}) {
     pending?.cancel();
+    _job?.cancel();
     final revision = ++generation;
+    _drawn = (widget.app.widget.atlas, widget.app.noiseAtlas.revision);
     bool active() => mounted && generation == revision;
     final path = widget.path;
+    reads = null;
     if ((path.startsWith('generators/') || path.startsWith('expressions/')) &&
         widget.source.files.containsKey(path)) {
       if (inputs?.matches(widget.source, path) != true) {
@@ -111,17 +120,18 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
             'Resource removed. Undo the deletion to restore this preview.',
           );
         }
-        final key = (inputs ?? widget.source, widget.path, widget.seed, variation, area, widget.small);
+        final key = (inputs ?? widget.source, widget.path, widget.seed, variation, area, widget.small, app.noiseAtlas.revision);
         var samples = noise?.grid ?? (key == noiseKey ? image?.samples : null);
         if (inputs != null && (samples == null || samples.size == 96 && noise?.pending != true)) {
-          final sketch = NoiseSketch(widget.source, app.noiseAtlas, widget.seed + variation);
           final request = NoiseRequest(path, size: noise?.pending == true ? 96 : widget.small ? 224 : 512,
             x: area?.x ?? 0, z: area?.z ?? 0, span: area?.span ?? 512);
-          samples = await sketch.refine(request, active);
+          _job = app.sketches.noise(widget.source, widget.seed + variation, request);
+          samples = await _job!.result;
           if (!active()) return;
         }
+        final PackTrace source = PackTrace(widget.source, app.noiseAtlas);
         final result = ResourceRenderer(
-          widget.source,
+          source,
           app.widget.atlas,
           app.noiseAtlas,
           widget.seed + variation,
@@ -135,14 +145,21 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
         ).render(widget.path);
         noiseKey = key;
         image = result;
+        reads = inputs == null ? source.inputs : null;
         problem = null;
+      } on SketchCancelled {
+        return;
+      } on SketchStopped catch (e) {
+        problem = '$e';
       } on FormatException catch (e) {
         problem = e.message;
       } catch (_) {
         problem = 'Check the values and linked files for this resource.';
       }
+      if (!active()) return;
       if (problem != null) {
         image = null;
+        reads = null;
         if (noise?.pending == true) {
           problem = null;
         } else {
@@ -225,7 +242,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                     if (interactive && frame == null) return;
                     await app.host.save(
                       '${loadKey(widget.path).split("/").last}-preview.png',
-                      interactive ? frame!.png() : current.png,
+                      (interactive ? frame! : current.image).png(),
                     );
                   }),
                   icon: ArcaneIcon.download,
@@ -283,7 +300,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
             : current.field != null
             ? LayoutBuilder(
                 builder: (_, bounds) => _FieldView(
-                  current.png,
+                  current.image,
                   name,
                   bounds.maxWidth,
                   height,
@@ -296,8 +313,8 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                   key: ValueKey(fit),
                 ),
               )
-            : TerrainFrame.png(
-                current.png,
+            : TerrainFrame.still(
+                current.image,
                 height,
                 name,
                 (widget.path, fit),

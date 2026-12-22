@@ -1,11 +1,11 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/setting_options.dart';
 import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/water.dart';
 import 'package:test/test.dart';
@@ -17,7 +17,7 @@ void main() {
             ..key = 'hills'
             ..regions.add('summer'))
           .build();
-  final schemas = Schemas(File('lib/assets/schemas.zip').readAsBytesSync());
+  final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final inspector = PackInspector(schemas);
   test('water presets patch existing fields without resetting other tiers or settings', () {
     final h = <String, dynamic>{'density': .72, 'persist': false};
@@ -203,12 +203,10 @@ void main() {
         ['hydrology', 'fluids', 0, 'seam'],
         ['hydrology', 'underground', 'cavePools', 'deepFluid'],
       ]) {
-        final spec = schemas.resolve(
-          'dimensions',
-          schemas.at('dimensions', doc, keys),
+        expect(
+          schemas.resolve(schemas.at('dimensions', doc, keys)).options!.sources.single,
+          isA<LocalSource>().having((LocalSource source) => source.path, 'path', endsWith('hydrology.fluids[].name')),
         );
-        expect(spec['x-fluid-profile'], isTrue);
-        expect(spec['x-block'], isNull);
       }
     },
   );

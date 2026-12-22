@@ -111,11 +111,11 @@ void main() {
       final plain = await render('BIOME', water: false);
       final base = await render('BIOME', history: false);
       final noise = await render('BIOME', display: 'NOISE');
-      expect(noise.image, plain.image);
+      expect(noise.image.png(), plain.image.png());
       expect(biome.waterMaterials, isNull);
-      final image = im.decodePng(biome.image)!;
-      final dry = im.decodePng(plain.image)!;
-      final surface = im.decodePng(base.image)!;
+      final image = im.decodePng(biome.image.png())!;
+      final dry = im.decodePng(plain.image.png())!;
+      final surface = im.decodePng(base.image.png())!;
       int count = 0;
       for (final pixel in image) {
         final x = pixel.x, z = pixel.y;

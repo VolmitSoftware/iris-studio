@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/components.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/jigsaw_kits.dart';
@@ -11,10 +10,7 @@ import 'package:test/test.dart';
 
 void main() {
   final inspector = PackInspector(
-    Schemas(
-      File('lib/assets/schemas.zip').readAsBytesSync(),
-      File('lib/assets/registry.zip').readAsBytesSync(),
-    ),
+    Schemas(repositoryBundle('..', 'iris/editor')),
   );
   Creation draft(Foundation kind) => Creation(kind)
     ..name = kind.title

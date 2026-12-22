@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 import argparse
 import platform
 import plistlib
+import re
 
 root = Path(__file__).resolve().parents[1]
 build = root / "build"
@@ -18,8 +19,11 @@ app = app.resolve(strict=True)
 info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
 if info.get("CFBundleIdentifier") != "com.volmitsoftware.irisStudioDesktop":
     parser.error("Select the Iris Studio app built by tool/macos.sh.")
+version = re.search(r"irisVersion = '(.+)'", (root / "app/lib/iris_release.dart").read_text())[1]
+if info.get("CFBundleShortVersionString") != version:
+    parser.error(f"The app is version {info.get('CFBundleShortVersionString')}, not {version}. Run tool/macos.sh.")
 engine = app / "Contents/Resources/engine"
-for required in ["runtime/bin/java", "lib/studio-objects.jar"]:
+for required in ["runtime/bin/java", "lib/studio-objects.jar", f"lib/core-{version}.jar"]:
     if not (engine / required).is_file():
         parser.error(f"Missing engine component {required}")
 for item in app.rglob("*"):

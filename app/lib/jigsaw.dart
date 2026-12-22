@@ -5,9 +5,12 @@ import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
 import 'iob.dart';
+import 'iris_values.dart';
 import 'jigsaw_kits.dart';
 import 'pack.dart';
+import 'pixels.dart';
 import 'preview.dart';
+import 'water_config.dart' show flagOr;
 
 typedef GridPoint = ({int x, int y, int z});
 const origin = (x: 0, y: 0, z: 0);
@@ -20,14 +23,18 @@ const _steps = <GridPoint>[
   (x: 0, y: -1, z: 0),
 ];
 
-int _int(dynamic value, [int fallback = 0]) =>
+int _int(dynamic value, int fallback) =>
     value is num && value.isFinite ? value.round() : fallback;
-String _string(dynamic value, [String fallback = '']) =>
+String _string(dynamic value, String fallback) =>
     value is String ? value : fallback;
 List<Json> jigItems(dynamic list) =>
     list is List ? list.whereType<Json>().toList() : [];
 GridPoint readPoint(dynamic value) => value is Json
-    ? (x: _int(value['x']), y: _int(value['y']), z: _int(value['z']))
+    ? (
+        x: _int(value['x'], IrisPosition.x),
+        y: _int(value['y'], IrisPosition.y),
+        z: _int(value['z'], IrisPosition.z),
+      )
     : origin;
 
 extension GridMath on GridPoint {
@@ -47,7 +54,7 @@ extension GridMath on GridPoint {
       v.x >= 0 && v.x < x && v.y >= 0 && v.y < y && v.z >= 0 && v.z < z;
 }
 
-int _face(dynamic id) => directions.indexOf(_string(id));
+int _face(dynamic id) => directions.indexOf('$id');
 int _turn(int face, int spin) =>
     face < 0 || face > 3 ? face : (face + spin) % 4;
 int _opposite(int face) => face < 4
@@ -66,12 +73,12 @@ class JigSocket {
     : face = _face(raw['direction']),
       top = _face(raw['top']),
       position = readPoint(raw['position']);
-  String get name => _string(raw['name']);
-  String get target => _string(raw['targetName']);
-  String get channel => _string(raw['channel']);
-  String get pool => _string(raw['pool']);
+  String get name => _string(raw['name'], IrisJigsawConnector.name);
+  String get target => _string(raw['targetName'], IrisJigsawConnector.targetName);
+  String get channel => _string(raw['channel'], IrisJigsawConnector.channel);
+  String get pool => _string(raw['pool'], IrisJigsawConnector.pool);
   bool get aligned => raw['joint'] == 'ALIGNED';
-  int get priority => _int(raw['selectionPriority']);
+  int get priority => _int(raw['selectionPriority'], IrisJigsawConnector.selectionPriority);
   String get label =>
       '${index + 1}   ${face < 0 ? "?" : directions[face].split("_").first}   (${position.coords})';
   String? issue(GridPoint size) {
@@ -99,11 +106,11 @@ class JigPiece {
   final Json raw;
   final GridPoint size;
   JigPiece(this.key, this.raw, this.size);
-  String get object => _string(raw['object']);
-  bool get rotatable => raw['rotatable'] != false;
-  bool get collidable => raw['collidable'] != false;
+  String get object => _string(raw['object'], IrisJigsawPiece.object);
+  bool get rotatable => flagOr(raw['rotatable'], IrisJigsawPiece.rotatable);
+  bool get collidable => flagOr(raw['collidable'], IrisJigsawPiece.collidable);
   Json get rules => raw['rules'] is Json ? raw['rules'] : {};
-  bool get terminal => rules['terminal'] == true;
+  bool get terminal => flagOr(rules['terminal'], IrisJigsawPieceRules.terminal);
   late final sockets = <JigSocket>[
     if (raw['connectors'] is List)
       for (final (i, v) in (raw['connectors'] as List).indexed)
@@ -170,7 +177,7 @@ class JigGraph {
     final d = doc('jigsaw-pieces/$key.json');
     return d == null
         ? null
-        : JigPiece(key, d, dimensions(_string(d['object'])));
+        : JigPiece(key, d, dimensions(_string(d['object'], IrisJigsawPiece.object)));
   });
   Json? pool(String key) => doc('jigsaw-pools/$key.json');
   Iterable<JigFit> candidates(JigPiece owner, JigSocket selected) sync* {
@@ -197,7 +204,7 @@ class JigGraph {
           yield JigFit(next, e, null, issue: 'Ends branch');
           continue;
         }
-        final p = piece(_string(e['piece']));
+        final p = piece(_string(e['piece'], ''));
         if (p == null || p.size == origin) {
           yield JigFit(
             next,
@@ -248,7 +255,7 @@ class JigGraph {
       if (entries.isEmpty) {
         yield JigFit(next, {}, null, issue: 'No pool entries');
       }
-      next = _string(row['fallback']);
+      next = _string(row['fallback'], IrisJigsawPool.fallback);
     }
   }
 
@@ -262,7 +269,7 @@ class JigGraph {
       final raw = doc(path);
       if (raw == null) continue;
       if (path.startsWith('jigsaw-pools/')) {
-        if (_string(raw['fallback']).isNotEmpty) {
+        if (_string(raw['fallback'], IrisJigsawPool.fallback).isNotEmpty) {
           pending.add('jigsaw-pools/${raw["fallback"]}.json');
         }
         for (final e in jigItems(raw['pieces']).reversed) {
@@ -366,12 +373,12 @@ class JigReplay {
     var p = 0;
     final steps = <JigStep>[];
     for (final v in jigItems(replay['steps'])) {
-      final action = _string(v['action']);
+      final action = _string(v['action'], '');
       steps.add(
         JigStep(
           action,
-          _string(v['key']),
-          _string(v['reason']),
+          _string(v['key'], ''),
+          _string(v['reason'], ''),
           bounds: v['bounds'] is Json ? JigBox.parse(v['bounds']) : null,
           socket: v['socket'] as Json?,
           placement: action == 'PLACE' && p < transforms.length
@@ -384,7 +391,7 @@ class JigReplay {
       steps,
       replay['outcome'],
       exact: true,
-      omitted: _int(replay['omitted']),
+      omitted: _int(replay['omitted'], 0),
       diagnostics: [
         for (final d in jigItems(data['diagnostics'])) '${d["message"]}',
       ],
@@ -423,7 +430,7 @@ class JigReplay {
     return null;
   }
 
-  Uint8List draw(int index) {
+  Pixels draw(int index) {
     final image = map.grid();
     final active = steps[index];
     for (final (n, i) in placed.indexed) {
@@ -440,7 +447,7 @@ class JigReplay {
       );
     }
     if (active.socket != null) map.dot(image, readPoint(active.socket), true);
-    return im.encodePng(image, level: 1);
+    return Pixels.of(image);
   }
 
   Model model(Pack pack, int index, {int? roof}) {
@@ -511,28 +518,45 @@ class JigProjection {
         ? 4
         : 1;
     final stride = math.max(8.0, scale * step);
-    final line = im.ColorRgba8(129, 143, 165, 33);
     for (double x = left % stride; x < side; x += stride) {
-      im.drawLine(
-        canvas,
-        x1: x.round(),
-        x2: x.round(),
-        y1: 0,
-        y2: side - 1,
-        color: line,
-      );
+      _fill(canvas, x.round(), 0, x.round(), side - 1, (px) => _over(px, 0x818fa5, 33));
     }
     for (double z = top % stride; z < side; z += stride) {
-      im.drawLine(
-        canvas,
-        y1: z.round(),
-        y2: z.round(),
-        x1: 0,
-        x2: side - 1,
-        color: line,
-      );
+      _fill(canvas, 0, z.round(), side - 1, z.round(), (px) => _over(px, 0x818fa5, 33));
     }
     return canvas;
+  }
+
+  /// Neighbours are mostly equal, so a run of them is blended once.
+  static void _fill(im.Image canvas, int x1, int y1, int x2, int y2, int Function(int) blend) {
+    final Uint32List rgba = Uint32List.sublistView(canvas.toUint8List());
+    int seen = -1, value = 0;
+    for (int y = math.max(0, y1); y <= math.min(side - 1, y2); y++) {
+      for (int i = y * side + math.max(0, x1); i <= y * side + math.min(side - 1, x2); i++) {
+        final int px = rgba[i];
+        if (px != seen) value = blend(seen = px);
+        rgba[i] = value;
+      }
+    }
+  }
+
+  /// The image package's arithmetic for a pixel of a line.
+  static int _over(int px, int rgb, int alpha) {
+    final double top = alpha / 255, rest = 1 - top, base = (px >>> 24) / 255;
+    final double a = top + base * rest, s = a > 0 ? 1 / a : 0;
+    int channel(int below, int above) =>
+        (((above / 255 * top + below / 255 * base * rest) * s) * 255).clamp(0, 255).toInt();
+    return Pixels.channels(channel(px & 255, rgb >> 16), channel(px >> 8 & 255, rgb >> 8 & 255),
+        channel(px >> 16 & 255, rgb & 255), (a * 255).clamp(0, 255).toInt());
+  }
+
+  /// The image package's arithmetic for a filled area.
+  static int _tint(int px, int rgb, int alpha) {
+    final double t = alpha / 255;
+    int channel(int below, int above) => (below * (1 - t) + above * t).clamp(0, 255).toInt();
+    final int a = px >>> 24;
+    return Pixels.channels(channel(px & 255, rgb >> 16), channel(px >> 8 & 255, rgb >> 8 & 255),
+        channel(px >> 16 & 255, rgb & 255), (a + (255 - a) * t).clamp(0, 255).toInt());
   }
 
   void rectangle(im.Image canvas, JigBox b, int rgb, {int? number}) {
@@ -540,14 +564,7 @@ class JigProjection {
         z = (top + b.min.z * scale).round();
     final x2 = math.max(x, (left + (b.max.x + 1) * scale).round() - 1),
         z2 = math.max(z, (top + (b.max.z + 1) * scale).round() - 1);
-    im.fillRect(
-      canvas,
-      x1: x,
-      y1: z,
-      x2: x2,
-      y2: z2,
-      color: im.ColorRgba8(rgb >> 16, rgb >> 8 & 255, rgb & 255, 150),
-    );
+    _fill(canvas, x, z, x2, z2, (px) => _tint(px, rgb, 150));
     im.drawRect(
       canvas,
       x1: x,
@@ -604,9 +621,17 @@ extension JigSketch on JigGraph {
   JigReplay sketch(Json structure, int seed) {
     final random = math.Random(seed);
     final planar = structure['mode'] == 'PLANAR_JIGSAW';
-    final start = _string(structure['startPool']);
-    final maxDepth = _int(structure['maxDepth'], 7).clamp(1, 30);
-    final radius = _int(structure['maxSizeChunks'], 8).clamp(1, 32) * 16;
+    final start = _string(structure['startPool'], IrisStructure.startPool);
+    final maxDepth = _int(
+      structure['maxDepth'],
+      IrisStructure.maxDepth,
+    ).clamp(IrisStructure.maxDepthRange.min, IrisStructure.maxDepthRange.max);
+    final radius =
+        _int(
+          structure['maxSizeChunks'],
+          IrisStructure.maxSizeChunks,
+        ).clamp(IrisStructure.maxSizeChunksRange.min, IrisStructure.maxSizeChunksRange.max) *
+        16;
     final steps = <JigStep>[], occupied = <JigBox>[], counts = <String, int>{};
     final pending =
         <
@@ -636,15 +661,15 @@ extension JigSketch on JigGraph {
     Iterable<Json> weighted(Json? source) sync* {
       final entries = jigItems(source?['pieces']).where((e) {
         final chance = e['chance'];
-        return _int(e['weight'], 1) > 0 &&
+        return _int(e['weight'], IrisJigsawPieceEntry.weight) > 0 &&
             (chance is! num || chance >= 1 || random.nextDouble() < chance);
       }).toList();
       while (entries.isNotEmpty) {
-        final sum = entries.fold<double>(0, (n, e) => n + _int(e['weight'], 1));
+        final sum = entries.fold<double>(0, (n, e) => n + _int(e['weight'], IrisJigsawPieceEntry.weight));
         var pick = random.nextDouble() * sum;
         var i = 0;
         for (; i < entries.length - 1; i++) {
-          pick -= _int(entries[i]['weight'], 1);
+          pick -= _int(entries[i]['weight'], IrisJigsawPieceEntry.weight);
           if (pick < 0) break;
         }
         yield entries.removeAt(i);
@@ -696,7 +721,7 @@ extension JigSketch on JigGraph {
     if (root['empty'] == true) {
       return finish('Start pool chose an empty entry.');
     }
-    final first = piece(_string(root['piece']));
+    final first = piece(_string(root['piece'], ''));
     if (first == null || first.size == origin) {
       return finish('The start piece needs a fixed object.');
     }
@@ -724,7 +749,7 @@ extension JigSketch on JigGraph {
         ),
       );
       final primary = pool(source.pool),
-          fallback = _string(primary?['fallback']);
+          fallback = _string(primary?['fallback'], IrisJigsawPool.fallback);
       bool accepted = false;
       if (job.depth <= maxDepth) {
         search:
@@ -741,7 +766,7 @@ extension JigSketch on JigGraph {
               accepted = true;
               break search;
             }
-            final key = _string(e['piece']), target = piece(key);
+            final key = _string(e['piece'], ''), target = piece(key);
             if (target == null || target.size == origin) {
               record(
                 JigStep(
@@ -754,9 +779,9 @@ extension JigSketch on JigGraph {
               continue;
             }
             final rules = target.rules;
-            final cap = _int(rules['maximumPlacements']);
-            if (job.depth < _int(rules['minimumDepth']) ||
-                job.depth > _int(rules['maximumDepth'], 30) ||
+            final cap = _int(rules['maximumPlacements'], IrisJigsawPieceRules.maximumPlacements);
+            if (job.depth < _int(rules['minimumDepth'], IrisJigsawPieceRules.minimumDepth) ||
+                job.depth > _int(rules['maximumDepth'], IrisJigsawPieceRules.maximumDepth) ||
                 cap > 0 && (counts[key] ?? 0) >= cap) {
               record(
                 JigStep(
@@ -810,7 +835,10 @@ extension JigSketch on JigGraph {
                   job.depth,
                   joined: c,
                   socket: socket,
-                  priority: _int(source.raw['placementPriority']),
+                  priority: _int(
+                    source.raw['placementPriority'],
+                    IrisJigsawConnector.placementPriority,
+                  ),
                 );
                 accepted = true;
                 break search;
@@ -863,7 +891,7 @@ extension SocketDrawing on JigPiece {
     return result;
   }
 
-  Uint8List outline(Model model, int selected) {
+  Pixels outline(Model model, int selected) {
     final view = projection;
     final image = view.grid();
     final heights = <(int, int), int>{};
@@ -918,6 +946,6 @@ extension SocketDrawing on JigPiece {
         }
       }
     }
-    return im.encodePng(image, level: 1);
+    return Pixels.of(image);
   }
 }

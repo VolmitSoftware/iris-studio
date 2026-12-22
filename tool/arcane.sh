@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Places the Arcane UI adapters in build/arcane for both clients. A sibling
-# TimeZone-LLC checkout wins. Other machines patch the published package.
-# Run "tool/arcane.sh patch" after changing a sibling checkout.
+# Places the published Arcane UI adapters plus tool/arcane_ui_*.patch in
+# build/arcane for both clients. Run "tool/arcane.sh patch" to renew the
+# patches from the sibling TimeZone-LLC checkouts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=0.1.0-beta.1
@@ -13,19 +13,14 @@ published() {
 }
 
 for name in arcane_ui_jaspr arcane_ui_flutter; do
-  checkout=../../TimeZone-LLC/$name
   target=build/arcane/$name
   if [[ ${1:-} == patch ]]; then
+    checkout=../../TimeZone-LLC/$name
+    [[ -d $checkout/lib ]] || { echo "No checkout at $checkout" >&2; exit 1; }
     published "$name"
     (cd "build/arcane/$name-$version" && git diff --no-index --no-prefix --no-color lib "$OLDPWD/$checkout/lib" || true) \
       | sed -E "s#^(diff --git lib/[^ ]+) .*/$name/(lib/.*)#\1 \2#; s#^\+\+\+ .*/$name/(lib/.*)#+++ \1#" > "tool/$name.patch"
     rm -rf "build/arcane/$name-$version"
-  elif [[ -f $checkout/pubspec.yaml ]]; then
-    # Pub resolves a linked package root and would record its path in the lockfile.
-    [[ -L $target/lib ]] || rm -rf "$target"
-    mkdir -p "$target"
-    cp "$checkout/pubspec.yaml" "$checkout/LICENSE" "$target/"
-    ln -sfn "$(cd "$checkout" && pwd)/lib" "$target/lib"
   else
     # Pub reads the package on every build, so only replace it after a change.
     stamp="$version $(git hash-object "tool/$name.patch")"

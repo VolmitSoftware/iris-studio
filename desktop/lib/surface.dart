@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/rendering.dart' show PipelineOwner, RenderRepaintBoundary;
 import 'mcp_workspace.dart' show ViewCapture;
 import 'dart:math' as math;
@@ -6,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart' show RegionCrop;
 import 'package:iris_studio/surface.dart';
 
@@ -30,9 +33,10 @@ Widget nativeEditorTab(EditorTabSurface tab, Widget child) => MouseRegion(
   ),
 );
 
-Widget _panKeys(void Function(double,double)? pan, Widget child) {
+Widget _panKeys(void Function(double,double)? pan, Widget child, [FocusNode? node]) {
   if (pan == null) return child;
   return Focus(
+    focusNode: node,
     onKeyEvent: (node,event) {
       final keys = HardwareKeyboard.instance;
       if (event is KeyUpEvent || keys.isAltPressed || keys.isMetaPressed ||
@@ -178,21 +182,66 @@ Widget desktopSurface(Surface surface) {
         },
         child: ClipRRect(
           borderRadius: BorderRadius.circular(studioRadius),
-          child: surface.image==null ? SizedBox(width:surface.width,height:surface.height) : Image.memory(
-          surface.image!,
-          semanticLabel: surface.label,
-          width: surface.width,
-          height: surface.height,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.none,
-          gaplessPlayback: true,
-          ),
+          child: switch (surface.image) {
+            null => SizedBox(width: surface.width, height: surface.height),
+            final Raster image => Image(
+                image: _provider(image),
+                semanticLabel: surface.label,
+                width: surface.width,
+                height: surface.height,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.none,
+                gaplessPlayback: true,
+              ),
+          },
         ),
       ),
     ),
   ));
   return surface.image == null ? view : NativePreviewCanvas(surface.label, child: view);
 }
+
+void _decode(Raster image, ui.ImageDecoderCallback accept) => switch (image) {
+  PngImage() => ui.decodeImageFromList(image.bytes, accept),
+  Pixels() => ui.decodeImageFromPixels(
+      image.bytes, image.width, image.height, ui.PixelFormat.rgba8888, accept),
+};
+
+/// Raw pixels in Flutter's image cache, keyed by the frame itself.
+class PixelImage extends ImageProvider<PixelImage> {
+  final Pixels pixels;
+  const PixelImage(this.pixels);
+
+  @override
+  Future<PixelImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture<PixelImage>(this);
+
+  @override
+  ImageStreamCompleter loadImage(PixelImage key, ImageDecoderCallback decode) {
+    final Completer<ImageInfo> ready = Completer<ImageInfo>();
+    _decode(pixels, (ui.Image image) => ready.complete(ImageInfo(image: image)));
+    return OneFrameImageStreamCompleter(ready.future);
+  }
+
+  @override
+  bool operator ==(Object other) => other is PixelImage && identical(other.pixels, pixels);
+  @override
+  int get hashCode => identityHashCode(pixels);
+}
+
+ImageProvider _provider(Raster image) => switch (image) {
+  PngImage() => MemoryImage(image.bytes),
+  Pixels() => PixelImage(image),
+};
+
+Widget nativePicture(Picture data) => Image(
+  image: _provider(data.image),
+  semanticLabel: data.label,
+  width: data.fillWidth ? double.infinity : data.width,
+  height: data.height,
+  fit: BoxFit.contain,
+  gaplessPlayback: true,
+);
 
 class NativeSwitch extends StatefulWidget {
   final StudioSwitch data;
@@ -355,6 +404,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
     allowedButtonsFilter: (buttons) => buttons == kSecondaryMouseButton,
   );
   final camera = TransformationController();
+  final FocusNode _keys = FocusNode();
   ui.Image? image, detail;
   TerrainPatch? decodedPatch;
   Size viewport = Size.zero;
@@ -390,11 +440,8 @@ class _NativeTerrainState extends State<NativeTerrain> {
       return;
     }
     final frame = patch.pixels;
-    ui.decodeImageFromPixels(
-      frame.rgba.buffer.asUint8List(),
-      frame.width,
-      frame.height,
-      ui.PixelFormat.rgba8888,
+    _decode(
+      frame,
       (next) {
         if (!mounted || widget.data.patch != patch) {
           next.dispose();
@@ -416,6 +463,9 @@ class _NativeTerrainState extends State<NativeTerrain> {
   void initState() {
     super.initState();
     camera.addListener(track);
+    if (widget.data.focus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _keys.requestFocus());
+    }
     decode();
     decodePatch();
   }
@@ -449,13 +499,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
         previous?.dispose();
         if (source != widget.data.source) decode();
     }
-    if (source is Uint8List) {
-      ui.decodeImageFromList(source,accept);
-    } else {
-      final frame = widget.data.frame;
-      ui.decodeImageFromPixels(frame.rgba.buffer.asUint8List(),frame.width,
-          frame.height,ui.PixelFormat.rgba8888,accept);
-    }
+    _decode(source, accept);
   }
 
   void point(bool click, Offset offset) {
@@ -469,6 +513,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
     secondary.dispose();
     camera.removeListener(track);
     camera.dispose();
+    _keys.dispose();
     detail?.dispose();
     image?.dispose();
     super.dispose();
@@ -509,7 +554,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
       matrix.setTranslationRaw(matrix.entry(0,3)+x,matrix.entry(1,3)+y,0);
       camera.value = matrix;
     }, GestureDetector(
-      onDoubleTap: widget.data.model || widget.data.source is Uint8List ?
+      onDoubleTap: widget.data.model || widget.data.still ?
           () => camera.value = Matrix4.identity() : null,
       onTapUp: widget.data.pick == null ? null : (event) => point(true,event.localPosition),
       child: Listener(
@@ -569,7 +614,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
           );
         },
       ),
-    ))),
+    )), _keys),
   ));
   }
 }

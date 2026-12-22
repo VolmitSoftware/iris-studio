@@ -10,6 +10,7 @@ import 'atlas.dart';
 import 'agent_port.dart';
 import 'creation.dart';
 import 'landscapes.dart';
+import 'gallery.dart';
 import 'samples.dart';
 import 'region.dart';
 import 'live_region.dart';
@@ -19,8 +20,11 @@ import 'live_water.dart';
 import 'components.dart';
 import 'host.dart';
 import 'pack.dart';
+import 'pixels.dart';
 import 'distribution.dart';
 import 'direct.dart';
+import 'server_catalog.dart';
+import 'drafts.dart';
 import 'revisions.dart';
 import 'templates.dart';
 import 'population.dart';
@@ -31,27 +35,42 @@ import 'materials.dart';
 import 'iob.dart';
 import 'jigsaw.dart';
 import 'jigsaw_kits.dart';
+import 'kept_sketches.dart';
 import 'recipes.dart';
 import 'preview.dart';
+import 'preview_inputs.dart';
 import 'preview_link.dart';
 import 'preview_map.dart';
 import 'preview_tools.dart';
 import 'noise.dart';
 import 'image_map.dart';
 import 'caves.dart';
+import 'choice_box.dart';
+import 'choices.dart';
+import 'cave_water.dart';
 import 'water.dart';
 import 'water_map.dart';
 import 'image_preview.dart';
 import 'expression.dart';
+import 'file_tree.dart';
 import 'schema.dart';
+import 'setting_options.dart';
+import 'setting_values.dart';
 import 'setting_guide.dart';
 import 'resources.dart';
+import 'ruler.dart';
 import 'resource_render.dart';
 import 'studio_icons.dart';
 import 'studio_theme.dart';
 import 'surface.dart';
-import 'sketch.dart';
-import 'terrain_grid.dart';
+import 'iris_data.dart';
+import 'iris_options.dart';
+import 'iris_release.dart';
+import 'iris_values.dart';
+import 'still.dart';
+import 'studio_assets.dart';
+import 'sketches.dart';
+import 'turn.dart';
 import 'placement.dart';
 import 'object_placement.dart';
 
@@ -65,6 +84,8 @@ part 'shell.dart';
 part 'views.dart';
 part 'field_view.dart';
 part 'region_view.dart';
+part 'still_view.dart';
+part 'loading.dart';
 part 'model_preview.dart';
 part 'walk_view.dart';
 part 'live_panel.dart';
@@ -101,6 +122,7 @@ part 'designer.dart';
 part 'recipe_controls.dart';
 part 'assistants.dart';
 part 'editor.dart';
+part 'choice_picker.dart';
 part 'export_editor.dart';
 part 'shared_editor.dart';
 part 'design.dart';
@@ -108,49 +130,46 @@ part 'inspector.dart';
 part 'palettes.dart';
 
 class Studio extends StatefulWidget {
-  final Atlas atlas;
-  final Schemas schemas;
+  final StudioAssets assets;
   final StudioHost host;
   final Pack? initialPack;
-  final Uint8List? noise;
-  final LandscapeCatalog? catalog;
-  final TerrainSamples? samples;
-  const Studio(
-    this.atlas,
-    this.schemas,
-    this.host, {
-    this.initialPack,
-    this.noise,
-    this.catalog,
-    this.samples,
-    super.key,
-  });
+  const Studio(this.assets, this.host, {this.initialPack, super.key});
+  Atlas get atlas => assets.atlas;
+  Schemas get schemas => assets.schemas;
+  LandscapeCatalog? get catalog => assets.catalog;
   @override
   State<Studio> createState() => _Studio();
 }
 
 class _Studio extends State<Studio> {
   StudioHost get host => widget.host;
-  late final landscape = Landscape(widget.atlas);
-  final thumbnails = <Foundation, Uint8List>{};
+  StudioAssets get assets => widget.assets;
+  Landscape? _landscape;
+  Landscape get landscape => switch (_landscape) {
+    final Landscape known? when identical(known.atlas, widget.atlas) => known,
+    _ => _landscape = Landscape(widget.atlas),
+  };
+  late Atlas _drawnAtlas = widget.atlas;
+  int _drawnNoise = 0;
+  Timer? _prefetch;
+  final thumbnails = <Foundation, Pixels>{};
   (Foundation, Pack)? galleryPack;
-  final foundationCounts = <Foundation, String>{};
+  final Map<Foundation, RegionVolume> blankRegions = <Foundation, RegionVolume>{};
   int galleryRegion = -2, galleryBiome = 0;
   final gallery = GalleryView();
   (Foundation, RegionVolume)? galleryArea;
   (RegionVolume, int)? generatedArea;
   int regionRequest = 0;
+  Foundation? regionLoading;
   bool wholeSample = true, regionMode = false;
   String regionError = '';
   final recent = <String, String>{};
   var message = '',
-      draftId = '',
       query = '',
       blockQuery = '',
-      selectedBlock = 'grass_block';
+      selectedBlock = 'minecraft:grass_block';
   bool editState = false, inspecting = false, packBlocksOnly = false;
   int templateIndex = Foundation.standard.index;
-  String customState = '', customValue = '';
   var busy = false;
   var paletteUI = _PaletteState();
   _ModelMonitor? currentModel;
@@ -201,11 +220,14 @@ class _Studio extends State<Studio> {
   late final geographyPreviews = <String, LiveGeography>{};
   final geography = _GeographyState();
   var journal = RevisionJournal();
+  late DraftWriter writer = DraftWriter(host.drafts);
   String historyWarning = '';
   final objectUI = _ObjectState();
   final designer = _DesignerState();
   var comparison = _Comparison();
-  late final noiseAtlas = NoiseAtlas(widget.noise);
+  NoiseAtlas get noiseAtlas => assets.noise;
+  late final Sketches sketches = ReadySketches(assets, host.createSketches(noiseAtlas));
+  SketchJob<WorldMap>? _mapJob;
   var noiseUI = _NoiseState();
   late final noiseWindows = <String, _NoiseState>{};
   var imageUI = _ImageState();
@@ -217,7 +239,11 @@ class _Studio extends State<Studio> {
   String galleryPath = '';
   int modelIndex = 0;
 
-  late final inspector = PackInspector(widget.schemas);
+  PackInspector? _inspector;
+  PackInspector get inspector => switch (_inspector) {
+    final PackInspector known? when identical(known.schemas, widget.schemas) => known,
+    _ => _inspector = PackInspector(widget.schemas),
+  };
   ResourceIndex get index => inspector.index(pack);
   var view = 'Biomes',
       pane = 'Settings',
@@ -248,7 +274,6 @@ class _Studio extends State<Studio> {
   int _requestId = 0;
   int _writeRevision = 0;
   final folders = <String>{'dimensions'};
-  final projectSearch = ProjectSearch();
   late final visits = _Visits();
   final editors = <String, _Location>{};
   // Keep activation order separate so a click never reorders the strip.
@@ -277,10 +302,16 @@ class _Studio extends State<Studio> {
   bool legend = true;
   int mapX = 0, mapZ = 0;
   double mapScale = 4;
-  String hover = '', viewError = '';
+  final _Readout readout = _Readout();
+  String get hover => readout.text;
+  set hover(String text) => readout.text = text;
+  String viewError = '';
   bool get generating => tick != null;
   Widget Function(double, double)? dialog;
   String dialogName = '';
+  double? dialogHeight;
+  void Function()? dismiss;
+  final Map<String, List<String>> recentChoices = <String, List<String>>{};
   String referenceQuery = '';
   String get status => history == null
       ? 'Iris Studio'
@@ -293,6 +324,9 @@ class _Studio extends State<Studio> {
 
   @override
   void dispose() {
+    _prefetch?.cancel();
+    session = null;
+    assets.dispose();
     wizardUI.releaseTerrain();
     host.agent?.stop();
     hoverFrame?.cancel();
@@ -309,10 +343,18 @@ class _Studio extends State<Studio> {
     host.onAppearance = null;
     host.cancelPreview();
     host.closeStudio();
+    sketches.dispose();
     super.dispose();
   }
 
-  DirectSession? session;
+  late final ServerCatalog serverCatalog = ServerCatalog(assets.useCatalog);
+  DirectSession? _session;
+  DirectSession? get session => _session;
+  set session(DirectSession? next) {
+    _session = next;
+    serverCatalog.follow(next);
+  }
+
   ServerCopy? serverCopy;
   Pack get pack => history!.current;
   void Function(String)? choose;
@@ -325,13 +367,20 @@ class _Studio extends State<Studio> {
   @override
   void initState() {
     super.initState();
-    if (widget.samples != null) {
-      unawaited(loadRegion(Foundation.values[templateIndex]));
-    }
+    assets
+      ..changed = assetsChanged
+      ..failed = assetsFailed;
+    // Ready before the first project opens, without holding up this screen.
+    _prefetch = Timer(const Duration(seconds: 1), () => assets.editor().ignore());
     host.onKey = shortcut;
     host.onCheckpoint = checkpoint;
     host.onAppearance = refresh;
-    if (widget.initialPack != null) load(widget.initialPack!, 'preview-check');
+    if (widget.initialPack case final Pack pack?) {
+      unawaited(run(() async {
+        await assets.project(pack);
+        if (mounted) load(pack, 'preview-check');
+      }));
+    }
     restore().whenComplete(() {
       if (!mounted) return;
       host.watchPairing((code) {
@@ -369,13 +418,13 @@ class _Studio extends State<Studio> {
           });
         }
       }
-      final value = await host.read('recent');
-      if (value != null && mounted) {
-        final stored = Map<String, String>.from(jsonDecode(value));
-        stored.removeWhere((key, _) => !RegExp(r'^pack-[0-9]+$').hasMatch(key));
+      final Map<String, String> stored = await host.drafts.list();
+      if (stored.isNotEmpty && mounted) {
         setState(() => recent.addAll(stored));
         await resumeSavedView();
       }
+    } on AssetsUnavailable catch (error) {
+      assetsFailed(error);
     } catch (_) {
       if (mounted) {
         setState(() => message = 'Could not read the local draft list.');
@@ -398,19 +447,14 @@ class _Studio extends State<Studio> {
     }
   }
 
-  Future<String?> readRevisions(String id) async {
-    try {
-      return await host.read('history-$id');
-    } catch (_) {
-      // Treat unreadable history just like a damaged journal when opening.
-      return 'unreadable';
-    }
-  }
+  String get draftId => writer.id;
 
   void persist() {
     if (draftId == 'preview-check') return;
-    final snapshot = pack, id = draftId;
-    final timeline = history!, store = journal;
+    final Pack snapshot = pack;
+    final History timeline = history!;
+    final RevisionJournal store = journal;
+    final DraftWriter target = writer;
     store.date(snapshot);
     final revision = ++_writeRevision;
     dirty = true;
@@ -421,26 +465,11 @@ class _Studio extends State<Studio> {
               revision != _writeRevision && history == timeline) {
             return;
           }
-          String? changes;
-          String warning = '';
-          try {
-            changes = store.encode(timeline);
-          } catch (e) {
-            warning =
-                'The draft was saved, but history could not be encoded. $e';
-          }
-          await host.saveDraft(id, snapshot);
-          recent.remove(id);
           final label =
               '${snapshot.key}  ·  ${DateTime.now().toLocal().toString().substring(0, 16)}';
-          recent[id] = label;
-          await host.write('recent', jsonEncode(recent));
-          try {
-            if (changes != null) await host.write('history-$id', changes);
-          } catch (e) {
-            warning =
-                'The draft was saved, but its history could not be stored. $e';
-          }
+          final String warning = await target.save(timeline, store, label);
+          recent.remove(target.id);
+          recent[target.id] = label;
           if (mounted) {
             setState(() {
               if (history == timeline && revision == _writeRevision) {
@@ -461,7 +490,7 @@ class _Studio extends State<Studio> {
         });
   }
 
-  void load(Pack input, [String? id, String? savedHistory]) {
+  void load(Pack input, [String? id, StoredDraft? saved]) {
     wizardUI.releaseTerrain();
     host.agent?.stop();
     dockAll();
@@ -493,14 +522,22 @@ class _Studio extends State<Studio> {
     historyWarning = '';
     dirty = false;
     draftFailure = null;
-    try {
-      history = journal.restore(input, savedHistory);
-    } catch (_) {
+    writer = DraftWriter(host.drafts);
+    if (id != null) writer.id = id;
+    if (saved == null) {
       history = History(input);
-      historyWarning = 'The saved history does not match this draft. Your last saved files are open.';
-      message = historyWarning;
+    } else {
+      Map<int, int>? parents;
+      try {
+        history = journal.restore(input, saved.token, saved.history);
+        parents = journal.parents;
+      } catch (_) {
+        history = History(input);
+        historyWarning = 'The saved history does not match this draft. Your last saved files are open.';
+        message = historyWarning;
+      }
+      writer = DraftWriter.opened(host.drafts, id!, saved, parents);
     }
-    draftId = id ?? 'pack-${DateTime.now().microsecondsSinceEpoch}';
     cancelGeneration();
     lastToolFile = null;
     tab = 'Maps';
@@ -510,6 +547,7 @@ class _Studio extends State<Studio> {
     display = 'PICKS';
     measured=null;
     mapCache.clear();
+    KeptSketches.of(sketches).clear();
     world = null;
     highlighted = regionPreview = null;
     expandedRegions.clear();
@@ -548,7 +586,7 @@ class _Studio extends State<Studio> {
       measured=null;
       mapCache.clear();
       forgetEditors(editors.keys.where((file) => !pack.files.containsKey(file)).toSet());
-      world = null;
+      world = _unchangedMap;
       highlighted = regionPreview = null;
       expandedRegions.clear();
       hover = '';
@@ -570,8 +608,9 @@ class _Studio extends State<Studio> {
     if (tab == 'Maps' && _tiles.containsKey(view)) {
       final revision = history?.current;
       scheduleMicrotask(() {
-        if (mounted && history?.current == revision && tab == 'Maps' &&
-            world == null && !generating) {
+        final String? type = _tiles[view];
+        if (mounted && history?.current == revision && tab == 'Maps' && type != null &&
+            !generating && world?.request.matches(mapRequest(type)) != true) {
           renderMap();
         }
       });
@@ -580,16 +619,14 @@ class _Studio extends State<Studio> {
 
   void browse(
     void Function(String) done, [
-    String block = 'grass_block',
+    String block = 'minecraft:grass_block',
     Map<String, String>? data,
   ]) {
     setState(() {
       editState = data != null || draft == null && history == null;
       choose = done;
-      selectedBlock = browserKey(block);
-      if (selectedBlock.isEmpty) selectedBlock = 'grass_block';
+      selectedBlock = block.isEmpty ? 'minecraft:grass_block' : blockId(block);
       inspecting = false;
-      customState = customValue = '';
       dialog = null;
       drawer = '';
       packBlocksOnly = false;
@@ -601,17 +638,23 @@ class _Studio extends State<Studio> {
     });
   }
 
-  void start(Foundation template) => setState(() {
-    selectTemplate(template);
-    wizardUI.releaseTerrain();
-    wizardUI = _WizardState();
-    draft = Creation(template, catalog: widget.catalog);
-    step = 0;
-    invalid.clear();
-    numbers.clear();
-    message = '';
-    region = '';
-    biome = '';
+  void start(Foundation template) => run(() async {
+    sketches.prepare();
+    await assets.landscapes();
+    await assets.project(examplePack(template));
+    if (!mounted) return;
+    setState(() {
+      selectTemplate(template);
+      wizardUI.releaseTerrain();
+      wizardUI = _WizardState();
+      draft = Creation(template, catalog: widget.catalog);
+      step = 0;
+      invalid.clear();
+      numbers.clear();
+      message = '';
+      region = '';
+      biome = '';
+    });
   });
 
   @override

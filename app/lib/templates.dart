@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-
 import 'atlas.dart';
+import 'file_tree.dart';
 import 'pack.dart';
 import 'resources.dart';
 import 'schema.dart';
@@ -53,7 +52,7 @@ class StudioTemplate {
     final result = <TemplateField>[];
     final nested = <TemplateField>[];
     void visit(dynamic v, List<dynamic> trail, Json raw) {
-      final schema = schemas.resolve(type, raw, v);
+      final schema = schemas.resolve(raw, v);
       if (v is Json) {
         for (final e in v.entries) {
           if (e.key != r'$schema') {
@@ -64,10 +63,7 @@ class StudioTemplate {
         for (final (i, item) in v.indexed) {
           visit(item, [...trail, i], schemas.property(schema, i));
         }
-      } else if (v != null &&
-          schema['x-target'] == null &&
-          schema['x-block'] != true &&
-          schema['x-snippet'] == null) {
+      } else if (v != null && schema.resource == null && !(schema.options?.blocks ?? false)) {
         final field = TemplateField(trail, v, schema);
         if (trail.length > 1) {
           nested.add(field);
@@ -150,7 +146,8 @@ class StudioTemplate {
     return StudioTemplate._(name.trim(), file, index, options);
   }
 
-  Uint8List zip() {
+  /// The files of the template ZIP.
+  Map<String, Uint8List> get archive {
     final manifest = encodeDocument({
       'format': 'iris-template-1',
       'name': name,
@@ -158,16 +155,14 @@ class StudioTemplate {
       'pack': source.key,
       'parameters': [for (final field in parameters) field.trail],
     });
-    final archive = Archive()
-      ..add(ArchiveFile.bytes('iris-template.json', manifest));
-    for (final e in source.files.entries) {
-      archive.add(ArchiveFile.bytes('files/${e.key}', e.value));
-    }
-    return ZipEncoder().encodeBytes(archive);
+    return <String, Uint8List>{
+      'iris-template.json': manifest,
+      for (final MapEntry<String, Uint8List> e in source.files.entries) 'files/${e.key}': e.value,
+    };
   }
 
-  factory StudioTemplate.open(Uint8List bytes, Schemas schemas) {
-    final files = Pack.readArchive(bytes);
+  factory StudioTemplate.open(Map<String, Uint8List> archive, Schemas schemas) {
+    final Map<String, Uint8List> files = <String, Uint8List>{...archive};
     final meta = files.remove('iris-template.json');
     if (meta == null || files.keys.any((path) => !path.startsWith('files/'))) {
       throw const FormatException('Choose a Studio template ZIP.');
@@ -231,7 +226,7 @@ class StudioTemplate {
 
   Pack instantiate(Pack? into, String newKey, Map<String, String> inputs) {
     final paths = destinations(into, newKey);
-    final outputs = <String, Uint8List>{if (!project) ...into!.files};
+    final Map<String, Uint8List> outputs = <String, Uint8List>{};
     for (final e in paths.entries) {
       Json? doc;
       if (e.key == root) {
@@ -255,6 +250,6 @@ class StudioTemplate {
           ? source.files[e.key]!
           : encodeDocument(doc);
     }
-    return Pack(project ? newKey : into!.key, outputs);
+    return project ? Pack(newKey, outputs) : into!.edit(outputs);
   }
 }

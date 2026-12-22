@@ -175,7 +175,7 @@ extension _HistoryEditor on _Studio {
             if (!same && paths.isNotEmpty)
               action(
                 'Restore version',
-                () => restoreRevision(Pack(version.key, version.files)),
+                () => restoreRevision(version.edit(const {})),
                 primary: true,
               ),
             if (!same &&
@@ -193,7 +193,7 @@ extension _HistoryEditor on _Studio {
             action(
               'Save version ZIP',
               () => run(() async {
-                await host.save('${version.key}-version.zip', version.zip());
+                await saveArchive('${version.key}-version.zip', version);
               }),
             ),
             action('Close', closePanel),
@@ -216,8 +216,8 @@ extension _HistoryEditor on _Studio {
       }
       final image = file.endsWith('.iob')
           ? objectUI.icon(bytes, widget.atlas)
-          : bytes;
-      return Image.memory(image, width: 135, height: 116, alt: file);
+          : PngImage(bytes);
+      return picture(image, width: 135, height: 116, alt: file);
     } on FormatException {
       return hint('Unreadable model');
     }
@@ -313,8 +313,12 @@ extension _HistoryEditor on _Studio {
               final v = all[i];
               return row(
                 v,
-                'Revision ${i + 1}${journal.named.containsKey(v) ? "   ·   ${journal.named[v]}" : ""}',
-                '${journal.timestamp(v)}    ${i == 0 ? "Opened project" : revisionCaption(all[i - 1], v)}',
+                'Revision ${session.dropped + i + 1}${journal.named.containsKey(v) ? "   ·   ${journal.named[v]}" : ""}',
+                '${journal.timestamp(v)}    ${i > 0
+                    ? revisionCaption(all[i - 1], v)
+                    : session.dropped > 0
+                    ? ""
+                    : "Opened project"}',
                 current: i == session.index,
               );
             },

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:iris_studio/mojang_io.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';

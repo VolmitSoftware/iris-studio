@@ -1,5 +1,9 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/mojang_io.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
@@ -143,5 +147,70 @@ Future<void> main() async {
     final bottom = 61 * 101 + 50;
     expect(filled.rgba[bottom], dry.rgba[bottom]);
     expect(filled.rgba[bottom], isNot(water.rgba[bottom]));
+  });
+
+  test('a ray that only touches the corner of a wet block shows no water', () {
+    // The middle strip follows the diagonal and meets the row beside it in points.
+    Pixels view(String block) {
+      final Model model = Model();
+      for (int i = 0; i < 14; i++) {
+        model.voxels.add((x: i, y: 0, z: i, block: 'air'));
+        if (i > 0) model.voxels.add((x: i - 1, y: 0, z: i, block: block));
+      }
+      return RegionOrbit(RegionVolume.model(model).renderer(atlas)).render(moving: true);
+    }
+
+    final Pixels filled = view(wet), dry = view(slab);
+    int beside = 0;
+    for (int i = filled.width ~/ 2; i < filled.rgba.length; i += filled.width) {
+      expect(filled.rgba[i], dry.rgba[i]);
+      if (filled.rgba[i - 1] != dry.rgba[i - 1]) beside++;
+    }
+    expect(beside, greaterThan(20));
+  });
+
+  test('a strip of parallel rays finds what each ray finds alone', () {
+    final math.Random random = math.Random(5);
+    final ShapeStrip strip = ShapeStrip();
+    final VoxelHit one = VoxelHit(), row = VoxelHit();
+    int shapes = 0, hits = 0, layers = 0;
+    for (final String name in atlas.blocks) {
+      final Map<String, String> state = <String, String>{
+        for (final MapEntry<String, Set<String>> option in atlas.properties(name).entries)
+          option.key: option.value.elementAt(random.nextInt(option.value.length)),
+      };
+      final VoxelShape? shape = atlas.shape(name, state);
+      if (shape == null || !shape.hasPlanes) continue;
+      shapes++;
+      for (int i = 0; i < 12; i++) {
+        final double turn = random.nextDouble() * math.pi * 2, tilt = random.nextDouble() * 3 - 1.5;
+        final double near = random.nextDouble(), far = near + random.nextDouble() * 1.2;
+        final double dx = -math.sin(turn), dz = -math.cos(turn), middle = (near + far) / 2;
+        final Float64List ray = Float64List.fromList(<double>[
+          random.nextDouble() - dx * middle, 0, random.nextDouble() - dz * middle, dx, tilt, dz, near, far,
+        ]);
+        final bool entered = strip.enter(shape, ray);
+        for (int j = 0; j < 12; j++) {
+          ray[1] = random.nextDouble() * 1.4 - .2 - tilt * middle;
+          final bool found = shape.intersect(ray, one);
+          final String reason = '$name $state $ray';
+          expect(entered && strip.cast(ray, row), found, reason: reason);
+          expect(ray[7], far, reason: reason);
+          if (!found) continue;
+          hits++;
+          expect((row.t, row.side, row.color), (one.t, one.side, one.color), reason: reason);
+          if (!strip.layered) continue;
+          layers++;
+          final int face = <int>[
+            for (int rank = 0; rank < strip.count; rank++) strip.layer(rank),
+          ].firstWhere((int face) => strip.look(face, ray) != 0);
+          expect((strip.distance(face), strip.light(face), strip.look(face, ray)), (one.t, one.side, one.color),
+              reason: reason);
+        }
+      }
+    }
+    expect(shapes, greaterThan(400));
+    expect(hits, greaterThan(20000));
+    expect(layers, greaterThan(2000));
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/region.dart';
@@ -14,9 +15,8 @@ Future<void> main(List<String> args) async {
   const assets = '../app/lib/assets';
   final home = File('../build/engine-path').readAsStringSync().trim();
   final catalog = LandscapeCatalog(
-    File('$assets/landscapes.zip').readAsBytesSync(),
+    repositoryBundle('..', 'landscapes'),
   );
-  final samples = TerrainSamples(File('$assets/samples.zip').readAsBytesSync());
   final selected = args.where((arg) => arg != '--write').toSet();
   final engine = Engine(home);
   try {
@@ -27,7 +27,8 @@ Future<void> main(List<String> args) async {
                 ..key = type.name
                 ..name = type.title)
               .build();
-      if (TerrainSamples.fingerprint(source) != samples.version(type)) {
+      final TerrainSamples samples = TerrainSamples(repositoryBundle('..', 'samples/${type.name}'));
+      if (TerrainSamples.fingerprint(source) != samples.version) {
         throw StateError('Rebuild the ${type.name} chunk samples first.');
       }
       final (x, z) = switch (type) {

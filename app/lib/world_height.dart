@@ -65,9 +65,12 @@ class WorldHeight {
 
     // An absent dimensionHeight uses IrisDimension's initializer. A partial
     // object (including a snippet) inherits IrisRange's own field defaults.
-    final floor = endpoint('min', range == null ? -64 : 16);
-    final ceiling = endpoint('max', range == null ? 320 : 32);
-    final logical = number(doc['logicalHeight'] ?? 256);
+    final (num low, num high) = range == null
+        ? (PackLimits.DEFAULT_MIN_Y, PackLimits.DEFAULT_MAX_Y)
+        : (IrisRange.min, IrisRange.max);
+    final floor = endpoint('min', low.toInt());
+    final ceiling = endpoint('max', high.toInt());
+    final logical = number(doc['logicalHeight'] ?? IrisDimension.logicalHeight);
     final valid =
         logical != null &&
         logical == logical.truncateToDouble() &&
@@ -76,23 +79,34 @@ class WorldHeight {
     return WorldHeight(
       floor,
       ceiling,
-      valid ? logical.toInt() : 256,
-      number(doc['fluidHeight'])?.clamp(-2147483648, 2147483647).toInt() ?? 63,
+      valid ? logical.toInt() : IrisDimension.logicalHeight,
+      number(doc['fluidHeight'])?.clamp(-2147483648, 2147483647).toInt() ??
+          IrisDimension.fluidHeight,
       rangeError: rangeError,
       logicalError: valid ? null : 'logicalHeight must be a whole number.',
     );
   }
 
   int get span => ceiling - floor;
-  int get minSea => floor.clamp(0, 1025);
-  int get maxSea => (ceiling - 1).clamp(-1, 1024);
+  int get minSea => floor.clamp(_lowestSea, _highestSea + 1);
+  int get maxSea => (ceiling - 1).clamp(_lowestSea - 1, _highestSea);
+  static final int _lowestSea = IrisDimension.fluidHeightRange.min.toInt();
+  static final int _highestSea = IrisDimension.fluidHeightRange.max.toInt();
   String? get boundsIssue {
     if (rangeError != null) return rangeError;
-    if (floor < -2032 || floor > 2031 || floor % 16 != 0) {
-      return 'Choose a floor from −2032 to 2031 in steps of 16.';
+    const int step = IrisDimensionType.HEIGHT_STEP;
+    if (floor < IrisDimensionType.MIN_MIN_Y ||
+        floor > IrisDimensionType.MAX_MIN_Y ||
+        floor % step != 0) {
+      return 'Choose a floor from ${IrisDimensionType.MIN_MIN_Y} to '
+              '${IrisDimensionType.MAX_MIN_Y} in steps of $step.'
+          .replaceFirst('-', '−');
     }
-    if (span < 16 || span > 4064 || span % 16 != 0) {
-      return 'Choose a height of 16 to 4064 blocks in steps of 16.';
+    if (span < IrisDimensionType.MIN_HEIGHT ||
+        span > IrisDimensionType.MAX_HEIGHT ||
+        span % step != 0) {
+      return 'Choose a height of ${IrisDimensionType.MIN_HEIGHT} to '
+          '${IrisDimensionType.MAX_HEIGHT} blocks in steps of $step.';
     }
     return null;
   }

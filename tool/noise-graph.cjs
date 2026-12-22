@@ -3,6 +3,7 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
+const {picture,readPicture,until}=require('./pixels.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -11,7 +12,7 @@ async function check() {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const button = name=>page.getByRole('button',{name,exact:true}).first();
-  const click = name=>button(name).click();
+  const click = name=>page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).first().click();
   const field = name=>page.locator('input[name="'+name+'"]').first();
   const set = async(name,value)=>{
     await field(name).fill(value);
@@ -19,7 +20,7 @@ async function check() {
   };
   const shot = name=>page.screenshot({path:'build/graph-'+name+'.png'});
   const style = async name=>{
-    await field('Search noise styles').fill(name);
+    await field('Search choices').fill(name);
     await click(name);
   };
   try {
@@ -74,8 +75,11 @@ async function check() {
     await style('SIMPLEX');
     await set('Cliff zoom','3');
     await click('Measure area');
-    const settled = p => p.waitForFunction(() =>
-      document.querySelector('img[alt="Noise samples field"]')?.naturalWidth === 512);
+    const samples = p => picture(p,'Noise samples field').first();
+    const settled = async p => {
+      await p.getByText('Sketch',{exact:true}).first().waitFor();
+      await samples(p).waitFor();
+    };
     await settled(page);
     const surface = page.getByRole('img',{name:'Noise samples',exact:true}).first();
     await surface.scrollIntoViewIfNeeded();
@@ -96,7 +100,7 @@ async function check() {
     await set('Center X','-120');
     await set('Span in blocks','185');
     await settled(page);
-    const pixels = p => p.locator('img[alt="Noise samples field"]').first().getAttribute('src');
+    const pixels = async p => (await readPicture(samples(p))).pixels;
     const initial = await pixels(page);
     const pop = async () => {
       const popup = page.waitForEvent('popup');
@@ -110,7 +114,7 @@ async function check() {
     const first = await pop();
     assert((await pixels(first))===initial,'field changed while detaching');
     await set('Preview seed','782');
-    await first.waitForFunction(src=>document.querySelector('img[alt="Noise samples field"]')?.src!==src,initial);
+    await until(samples(first),now=>now.pixels!==initial,'The popout kept the old seed');
     await settled(first);
     const changed = await pixels(first);
     assert(changed!==initial,'seed did not affect the popout');
@@ -126,7 +130,7 @@ async function check() {
     assert.equal(await field('Preview seed').inputValue(),'782');
     assert.equal(await field('Center X').inputValue(),'-120');
     assert.equal(Number(await field('Span in blocks').inputValue()),185);
-    assert((await pixels(page))===changed,'field changed on docking');
+    await until(samples(page),now=>now.pixels===changed,'field changed on docking');
     await click('Output');
     await page.setViewportSize({width:390,height:844});
     await page.waitForTimeout(200);

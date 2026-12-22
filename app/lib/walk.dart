@@ -203,13 +203,30 @@ class RegionWalk {
 
   // A small moving window avoids binary-searching the column runs at every
   // ray step. Zero is empty and material IDs are offset by one.
-  final _cells = Uint32List(128 * 128 * 128);
+  final Uint32List _cells = Uint32List(128 * 128 * 128);
   // Material IDs fit in 16 bits. Larger values point to a shared run of
   // neighboring faces, keeping empty steps and ordinary cubes inexpensive.
-  static const _extended = 65537;
-  final _extra = <_DrawRun>[];
+  static const int _extended = 65537;
+  final List<_DrawRun> _extra = <_DrawRun>[];
   int _x = 0, _y = 0, _z = 0;
+  // Vertical extent of the occupied cells.
+  int _low = 128, _high = 0;
   bool _ready = false;
+
+  // The web's list fillRange stores through a checked setter for each cell.
+  void _fill(int from, int to, int value) {
+    final Uint32List cells = _cells;
+    for (int i = from; i < to; i++) {
+      cells[i] = value;
+    }
+  }
+
+  void _occupy(int column, int from, int to, int value) {
+    _fill((column << 7) + from, (column << 7) + to, value);
+    _low = math.min(_low, from);
+    _high = math.max(_high, to);
+  }
+
   void _cache() {
     if (_ready &&
         (x - _x - 64).abs() < 10 &&
@@ -220,8 +237,10 @@ class RegionWalk {
     _x = x.floor() - 64;
     _y = y.floor() - 64;
     _z = z.floor() - 64;
-    if (_ready) _cells.fillRange(0, _cells.length, 0);
+    if (_ready) _fill(0, _cells.length, 0);
     _ready = true;
+    _low = 128;
+    _high = 0;
     for (
       int a = math.max(_x, box.x.$1);
       a <= math.min(_x + 127, box.x.$2);
@@ -232,32 +251,29 @@ class RegionWalk {
         c <= math.min(_z + 127, box.z.$2);
         c++
       ) {
-        final i = area._column(a, c), base = ((a - _x) << 14) + ((c - _z) << 7);
+        final int i = area._column(a, c), column = ((a - _x) << 7) + c - _z;
         int end = math.min(_y + 128, box.y.$2 + 1);
         for (int k = area._offsets[i + 1] - 1; k >= area._offsets[i]; k--) {
-          final entry = area._runs[k], id = entry >>> 16;
-          final start = math.max(math.max(_y, box.y.$1), entry & 65535);
+          final int entry = area._runs[k], id = entry >>> 16;
+          final int start = math.max(math.max(_y, box.y.$1), entry & 65535);
           if (start >= end) continue;
-          if (area._air[id] == 0) {
-            _cells.fillRange(base + start - _y, base + end - _y, id + 1);
-          }
+          if (area._air[id] == 0) _occupy(column, start - _y, end - _y, id + 1);
           end = start;
           if (end <= _y) break;
         }
       }
     }
     _extra.clear();
-    final view = scene._overhangs.slice(box);
+    final _OverhangView? view = scene._overhangs.slice(box);
     if (view == null) return;
-    for (final column in view.columns.values) {
-      final a = column.x - _x, c = column.z - _z;
+    for (final _Target target in view.index.targets) {
+      final int a = target.x - _x, c = target.z - _z;
       if (a < 0 || a >= 128 || c < 0 || c >= 128) continue;
-      final base = (a << 14) + (c << 7);
-      for (final run in column.runs) {
+      for (final _DrawRun run in view.column(target.x, target.z) ?? const <_DrawRun>[]) {
         if (run.parts.isEmpty) continue;
-        final lo = math.max(0, run.lo - _y), hi = math.min(128, run.hi - _y);
+        final int lo = math.max(0, run.lo - _y), hi = math.min(128, run.hi - _y);
         if (lo >= hi) continue;
-        _cells.fillRange(base + lo, base + hi, _extended + _extra.length);
+        _occupy((a << 7) + c, lo, hi, _extended + _extra.length);
         _extra.add(run);
       }
     }
@@ -267,102 +283,123 @@ class RegionWalk {
   /// in distance order and continue through transparent texture samples.
   Pixels render(int width, int height) {
     _cache();
-    final frame = Pixels(width, height);
-    final scale = 2 * math.tan(fov * math.pi / 360) / width;
-    final sy = math.sin(yaw),
-        cy = math.cos(yaw),
-        sp = math.sin(pitch),
-        cp = math.cos(pitch);
-    final eye = y + 1.62;
-    final origin =
-        ((x.floor() - _x) << 14) + ((z.floor() - _z) << 7) + eye.floor() - _y;
-    final fx = x - x.floor(), fy = eye - eye.floor(), fz = z - z.floor();
-    for (int j = 0; j < height; j++) {
-      final v = (height / 2 - j - .5) * scale;
-      final dy = sp + v * cp, front = cp - v * sp;
-      final ay = 1 / math.max(1e-12, dy.abs()), stepY = dy > 0 ? 1 : -1;
-      final firstY = (dy > 0 ? 1 - fy : fy) * ay;
-      final sky = RegionRenderer._shade(
+    final Pixels frame = Pixels(width, height);
+    _rows(frame, 0, height);
+    return frame;
+  }
+
+  /// The frame [render] draws, in turns that leave room for input.
+  Future<Pixels?> finish(int width, int height, bool Function() active) async {
+    await nextTurn();
+    if (!active()) return null;
+    _cache();
+    final Pixels frame = Pixels(width, height);
+    final Stopwatch clock = Stopwatch()..start();
+    for (int row = 0; row < height; row += 4) {
+      if (clock.elapsedMilliseconds >= 7) {
+        await nextTurn();
+        if (!active()) return null;
+        clock.reset();
+      }
+      _rows(frame, row, math.min(row + 4, height));
+    }
+    return frame;
+  }
+
+  // A ray stays within 51 blocks, so it cannot leave the window of cells.
+  @pragma('dart2js:index-bounds:trust')
+  void _rows(Pixels frame, int top, int bottom) {
+    final int width = frame.width, height = frame.height;
+    final Uint32List cells = _cells, pixels = frame.rgba;
+    final Float64List ray = scene._ray;
+    final double scale = 2 * math.tan(fov * math.pi / 360) / width;
+    final double sy = math.sin(yaw), cy = math.cos(yaw);
+    final double sp = math.sin(pitch), cp = math.cos(pitch);
+    final double eye = y + 1.62;
+    final int origin = ((x.floor() - _x) << 14) + ((z.floor() - _z) << 7) + eye.floor() - _y;
+    final double fx = x - x.floor(), fy = eye - eye.floor(), fz = z - z.floor();
+    for (int j = top; j < bottom; j++) {
+      final double v = (height / 2 - j - .5) * scale;
+      final double dy = sp + v * cp, front = cp - v * sp;
+      final double ay = 1 / math.max(1e-12, dy.abs());
+      final double firstY = (dy > 0 ? 1 - fy : fy) * ay;
+      final int stepY = dy > 0 ? 1 : -1;
+      // A ray past the highest or lowest block meets nothing more.
+      final double leave = math.max(0, (dy > 0 ? _y + _high - eye : eye - _y - _low) * ay) + .001;
+      final int sky = RegionRenderer._shade(
         0xffffd9ab,
         (250 - 55 * dy).round().clamp(155, 255),
       );
       for (int i = 0; i < width; i++) {
-        final u = (i + .5 - width / 2) * scale;
-        final dx = sy * front + cy * u, dz = -cy * front + sy * u;
-        final ax = 1 / math.max(1e-12, dx.abs()),
-            az = 1 / math.max(1e-12, dz.abs());
-        final stepX = dx > 0 ? 16384 : -16384, stepZ = dz > 0 ? 128 : -128;
-        var tx = (dx > 0 ? 1 - fx : fx) * ax,
-            ty = firstY,
-            tz = (dz > 0 ? 1 - fz : fz) * az;
-        final far = 51 / math.sqrt(1 + u * u + v * v);
-        int idx = origin, color = sky;
+        final double u = (i + .5 - width / 2) * scale;
+        final double dx = sy * front + cy * u, dz = -cy * front + sy * u;
+        final double ax = 1 / math.max(1e-12, dx.abs());
+        final double az = 1 / math.max(1e-12, dz.abs());
+        final int stepX = dx > 0 ? 16384 : -16384, stepZ = dz > 0 ? 128 : -128;
+        double tx = (dx > 0 ? 1 - fx : fx) * ax, ty = firstY, tz = (dz > 0 ? 1 - fz : fz) * az;
+        final double far = 51 / math.sqrt(1 + u * u + v * v);
+        final double reach = far < leave ? far : leave;
+        int cell = origin, color = sky;
+        trace:
         while (true) {
-          final double t;
-          int side;
-          if (tx < ty && tx < tz) {
-            t = tx;
-            tx += ax;
-            idx += stepX;
-            side = dx > 0 ? 3 : 2;
-          } else if (ty < tz) {
-            t = ty;
-            ty += ay;
-            idx += stepY;
-            side = dy > 0 ? 1 : 0;
-          } else {
-            t = tz;
-            tz += az;
-            idx += stepZ;
-            side = dz > 0 ? 5 : 4;
-          }
-          if (t > far) break;
-          final cell = _cells[idx];
-          if (cell == 0) continue;
-          final run = cell >= _extended ? _extra[cell - _extended] : null;
-          final id = run?.id ?? cell - 1;
-          final shape = id < 0 ? null : scene._shapes[id];
+          double t;
+          int side, value;
+          // Most steps are through air, so this loop holds nothing else.
+          do {
+            if (tx < ty && tx < tz) {
+              t = tx;
+              tx += ax;
+              cell += stepX;
+              side = 2;
+            } else if (ty < tz) {
+              t = ty;
+              ty += ay;
+              cell += stepY;
+              side = 0;
+            } else {
+              t = tz;
+              tz += az;
+              cell += stepZ;
+              side = 4;
+            }
+            if (t > reach) break trace;
+            value = cells[cell];
+          } while (value == 0);
+          if (side == 2 ? dx > 0 : side == 0 ? dy > 0 : dz > 0) side++;
+          final _DrawRun? run = value >= _extended ? _extra[value - _extended] : null;
+          final int id = run == null ? value - 1 : run.id;
+          final VoxelShape? shape = id < 0 ? null : scene._shapes[id];
           int texel = 0;
-          var distance = t;
+          double distance = t;
           if (run != null || shape != null) {
-            final hit = scene._intersectCell(
-              shape,
-              id,
-              run?.parts ?? const [],
-              -1,
-              side,
-              x - ((idx >> 14) + _x),
-              eye - ((idx & 127) + _y),
-              z - (((idx >> 7) & 127) + _z),
-              dx,
-              dy,
-              dz,
-              t,
-              math.min(tx, math.min(ty, tz)),
-            );
-            if (hit == null) continue;
-            distance = hit.t;
-            texel = hit.color;
-            side = hit.side;
+            ray[0] = x - ((cell >> 14) + _x);
+            ray[1] = eye - ((cell & 127) + _y);
+            ray[2] = z - (((cell >> 7) & 127) + _z);
+            ray[3] = dx;
+            ray[4] = dy;
+            ray[5] = dz;
+            ray[6] = t;
+            ray[7] = math.min(tx, math.min(ty, tz));
+            if (!scene._intersectCell(shape, id, run == null ? const <_Fragment>[] : run.parts, -1, side)) continue;
+            distance = scene._hit.t;
+            texel = scene._hit.color;
+            side = scene._hit.side;
           } else {
-            final a = side == 2 || side == 3 ? z + dz * t : x + dx * t;
-            final b = side < 2 ? z + dz * t : -(eye + dy * t);
-            texel = scene._tile(
-              id,
-              side,
-            )[((b * 16).floor() & 15) * 16 + ((a * 16).floor() & 15)];
+            final double a = side == 2 || side == 3 ? z + dz * t : x + dx * t;
+            final double b = side < 2 ? z + dz * t : -(eye + dy * t);
+            texel = scene._tile(id, side)[((b * 16).floor() & 15) * 16 + ((a * 16).floor() & 15)];
           }
           if (texel == 0) continue;
-          final light = const [255, 132, 178, 215, 198, 182][side];
-          final fog = (distance / far * 1.6 - .6).clamp(0.0, 1.0);
+          final int light = const <int>[255, 132, 178, 215, 198, 182][side];
+          final double haze = distance / far * 1.6 - .6;
+          final double fog = haze <= 0 ? 0 : haze >= 1 ? 1 : haze;
           color =
               RegionRenderer._shade(texel, (light * (1 - fog)).round()) +
               (RegionRenderer._shade(sky, (fog * 255).round()) & 0xffffff);
           break;
         }
-        frame.rgba[j * width + i] = color;
+        pixels[j * width + i] = color;
       }
     }
-    return frame;
   }
 }

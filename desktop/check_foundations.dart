@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/landscapes.dart';
@@ -14,10 +15,7 @@ import 'lib/engine.dart';
 /// elevated solid spans instead of inferring the terrain from the map color.
 Future<void> main(List<String> args) async {
   final home = File('../build/engine-path').readAsStringSync().trim();
-  final schemas = Schemas(
-    File('../app/lib/assets/schemas.zip').readAsBytesSync(),
-    File('../app/lib/assets/registry.zip').readAsBytesSync(),
-  );
+  final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final inspector = PackInspector(schemas);
   final atlas = await repositoryAtlas('..');
   final preview = Landscape(atlas);
@@ -28,7 +26,7 @@ Future<void> main(List<String> args) async {
   final samples = Directory('${dir.path}/samples');
   if (capture) samples.createSync(recursive: true);
   final catalog = LandscapeCatalog(
-    File('../app/lib/assets/landscapes.zip').readAsBytesSync(),
+    repositoryBundle('..', 'landscapes'),
   );
   for (final preset in [
     Foundation.skylands,
@@ -101,7 +99,7 @@ Future<void> main(List<String> args) async {
         if (!captured &&
             (preset != Foundation.skylands || elevated > previous)) {
           File('$output.png').writeAsBytesSync(
-            preview.surface(chunk, cut: preset.roof ? draft.sea + 49 : null),
+            preview.surface(chunk, cut: preset.roof ? draft.sea + 49 : null).png(),
           );
           if (capture) {
             scenes.remove(chunk);

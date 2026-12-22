@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_water.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -11,7 +12,7 @@ void main() {
     String layer = 'RIVER',
   }) => WorldMap(
     MapRequest(layer, size: 2),
-    Uint8List(0),
+    Pixels(2, 2),
     ByteData(8)..setInt16(0, wet ? 1 : 0),
     const {1: MapSubject(1, 0x60a6d6, 'water/stream', 'Stream')},
     complete: complete,

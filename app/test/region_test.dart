@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/samples.dart';
@@ -93,11 +94,9 @@ void main() {
     expect(terrain.caveFluids, same(fluids));
   });
 
-  final samples = TerrainSamples(
-    File('lib/assets/samples.zip').readAsBytesSync(),
-  );
   for (final type in Foundation.values) {
     test('${type.title} covers one complete MCA footprint', () {
+      final samples = TerrainSamples(repositoryBundle('..', 'samples/${type.name}'));
       final data = File('lib/assets/regions/${type.name}.gz').readAsBytesSync();
       final area = RegionVolume.read(Uint8List.fromList(gzip.decode(data)));
       expect(area.width, 512);
@@ -106,9 +105,8 @@ void main() {
       expect(area.floor, -64);
       expect(area.height, 384);
       expect(area.block(511, 511, -64), isNotEmpty);
-      expect(samples.regionIcon(type).take(4), [137, 80, 78, 71]);
       final matches = [
-        for (int i = 0; i < samples.count(type); i++) samples.chunk(type, i),
+        for (int i = 0; i < samples.count; i++) samples.chunk(i),
       ].where((c) => c.x >> 5 == area.x >> 5 && c.z >> 5 == area.z >> 5);
       expect(matches, isNotEmpty);
       final chunk = matches.first;

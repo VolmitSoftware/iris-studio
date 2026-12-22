@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:image/image.dart' as im;
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/preview.dart';
@@ -17,7 +17,7 @@ Atlas fixture() {
     'dirt': ([4, -8, 4], [12, 8, 12]),
   };
   return Atlas(
-    File('lib/assets/shapes.zip').readAsBytesSync(),
+    repositoryBundle('..', 'shapes'),
     {'assets/minecraft/textures/block/stone.png': im.encodePng(png)},
     sourceLabel: 'fixture',
     modelFiles: {

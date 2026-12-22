@@ -1,9 +1,15 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/resources.dart';
+import 'package:iris_studio/schema.dart';
 
 void main(List<String> args) {
+  final PackInspector inspector = PackInspector(
+    Schemas(repositoryBundle('..', 'iris/editor')),
+  );
   for (final arg in args) {
     final root = Directory(arg);
     final files = <String, Uint8List>{};
@@ -19,10 +25,11 @@ void main(List<String> args) {
       }
     }
     final pack = Pack.open(files);
+    final Set<String> errors = inspector.index(pack).exportErrors;
     stdout.writeln(
-      '${pack.key} · ${files.length} files, ${pack.health.errors.length} errors',
+      '${pack.key} · ${files.length} files, ${errors.length} errors',
     );
-    stdout.writeln(pack.health.errors.take(14).join('\n'));
+    stdout.writeln(errors.take(14).join('\n'));
     final roundTrip = Pack.unzip(pack.zip());
     for (final entry in files.entries) {
       final data = roundTrip.files[entry.key]!;

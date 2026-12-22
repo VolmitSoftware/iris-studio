@@ -1,10 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:image/image.dart' as im;
 import 'package:test/test.dart';
+
+import 'trace.dart';
 
 Future<void> main() async {
   final atlas = await repositoryAtlas('..');
@@ -15,7 +17,7 @@ Future<void> main() async {
     for (final z in [.16, .35, .66, .92]) {
       final hits = [
         for (int i = 0; i < 16; i++)
-          rail.intersect((i + .5) / 16, 1, z, 0, -1, 0, 0, 1),
+          trace(rail, (i + .5) / 16, 1, z, 0, -1, 0, 0, 1),
       ].nonNulls;
       expect(hits, isNotEmpty);
       expect(hits.first.t, closeTo(z - 1 / 16, 1e-6));
@@ -31,15 +33,15 @@ Future<void> main() async {
     expect(on.boxes.last.z0, lessThan(off.boxes.last.z0));
     expect(on.boxes.last.z1, lessThan(off.boxes.last.z1));
     expect(
-      atlas.icon('lever'),
-      isNot(equals(atlas.icon('lever', {'powered': 'true'}))),
+      atlas.icon('lever').rgba,
+      isNot(equals(atlas.icon('lever', {'powered': 'true'}).rgba)),
     );
     final lantern = atlas.shape('lantern', {'waterlogged': 'true'})!;
     expect(lantern.crossed, isFalse);
     expect(lantern.hasPlanes, isTrue);
     expect(lantern.wet, isTrue);
-    expect(lantern.intersect(.5, .25, 1, 0, 0, -1, 0, 1), isNotNull);
-    expect(lantern.intersect(.05, .25, 1, 0, 0, -1, 0, 1), isNull);
+    expect(trace(lantern, .5, .25, 1, 0, 0, -1, 0, 1), isNotNull);
+    expect(trace(lantern, .05, .25, 1, 0, 0, -1, 0, 1), isNull);
   });
 
   test('rotated log caps and corner stairs use their own state geometry', () {
@@ -64,7 +66,7 @@ Future<void> main() async {
       p.setRgba(p.x * 10, p.y * 10, 0, 255);
     }
     final custom = Atlas(
-      File('lib/assets/shapes.zip').readAsBytesSync(),
+      repositoryBundle('..', 'shapes'),
       {'assets/minecraft/textures/block/stone.png': im.encodePng(image)},
       sourceLabel: 'fixture',
       modelFiles: {
@@ -113,7 +115,7 @@ Future<void> main() async {
     expect(custom.shape('stone', {'facing': 'north'}), isNull);
     expect(custom.shape('stone', {'facing': 'east', 'lit': 'false'}), isNull);
     final part = custom.shape('stone', {'facing': 'west', 'active': 'true'})!;
-    final hit = part.intersect(.125, 1, .375, 0, -1, 0, 0, 1)!;
+    final VoxelHit hit = trace(part, .125, 1, .375, 0, -1, 0, 0, 1)!;
     expect(hit.t, .5);
     expect(hit.color & 255, 70);
     expect(hit.color >> 8 & 255, 150);

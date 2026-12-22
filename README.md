@@ -4,20 +4,32 @@ Iris Studio edits local Iris packs in a shared Arcane UI application. The Jaspr 
 
 ## Build from a checkout
 
-Use Dart 3.13, Flutter 3.47.9 and a Java 25 JDK. For the Mac bundle, use a standalone Temurin 25 JDK. The engine script selects a cached Gradle Temurin toolchain when available, or accepts an explicit path to its `jlink` via `IRIS_JLINK`. The engine build uses sibling Iris and VolmLib checkouts and their existing Gradle cache. Set `IRIS_DIR` to select another Iris checkout. Set `IRIS_ENGINE_LIB` to an existing engine `lib` folder to link only the Java runtime. The tested engine is Iris 4.4.0. Dependencies are locked per host.
+Use Dart 3.13, Flutter 3.47.9 and a Java 25 JDK. For the Mac bundle, use a standalone Temurin 25 JDK. The engine script selects a cached Gradle Temurin toolchain when available, or accepts an explicit path to its `jlink` via `IRIS_JLINK`. Dependencies are locked per host.
 
-Both clients read the Arcane UI adapters from `build/arcane`. `tool/arcane.sh` fills that folder from sibling `TimeZone-LLC` checkouts, or from the published packages plus `tool/arcane_ui_*.patch`. After changing a sibling checkout, run `tool/arcane.sh patch` and commit the patches so other machines build the same interface.
+Iris is the submodule `iris/`. Fetch it with `git submodule update --init` and keep a VolmLib checkout in a folder above it, for example beside this one. Every build script takes the version, the data and the engine from that Iris:
+
+- `IRIS_HOME` selects another Iris checkout.
+- `IRIS_DATA` names a finished `iris.zip`, so the data needs no Gradle build.
+- `IRIS_ENGINE_LIB` names a finished engine `lib` folder, so only the Java runtime is linked.
+
+`tool/engine.sh` links the engine again when the Iris libraries change. It refuses libraries from another Iris version than the data, and the desktop app refuses to start such an engine.
+
+Both clients read the Arcane UI adapters from `build/arcane`. `tool/arcane.sh` fills that folder from the published packages plus `tool/arcane_ui_*.patch`. A change in a sibling `TimeZone-LLC` checkout reaches Studio only through `tool/arcane.sh patch`, which renews the patches from it. Commit the renewed patches.
+
+`tool/web.sh` cuts the icon font down with fontTools. Install it once with `python3 -m pip install fonttools brotli`.
 
 ```sh
+tool/data.sh
 tool/arcane.sh
 (cd app && dart pub get --enforce-lockfile && dart analyze && dart test)
 (cd web && dart pub get --enforce-lockfile && dart analyze)
+python3 tool/test_build.py
 tool/web.sh
 tool/engine.sh
 (cd desktop && flutter pub get --offline --enforce-lockfile && dart analyze && dart run tool_check.dart)
 ```
 
-Open `web/build/index.html` with its sibling `assets.js`, `main.js` and `packages/` folder. No server is needed. On macOS, use Xcode and run `tool/macos.sh`. The script writes the local, ad hoc signed bundle path to `build/app-path`. For Flutter 3.47.9 it marks macOS window FFI structs as VM entry points in a build-only package copy to avoid a compiler snapshot failure. The installed SDK stays unchanged. The Java runtime targets the build machine's architecture. On Linux and Windows, `tool/desktop.sh` builds the application and its archive. Windows needs Git Bash and Visual Studio with the C++ desktop workload. Separate preview windows are available on macOS and in the browser.
+Open `web/build/index.html` with its sibling `static/` and `packages/` folders. No server is needed. On macOS, use Xcode and run `tool/macos.sh`. The script writes the local, ad hoc signed bundle path to `build/app-path`. For Flutter 3.47.9 it marks macOS window FFI structs as VM entry points in a build-only package copy to avoid a compiler snapshot failure. The installed SDK stays unchanged. The Java runtime targets the build machine's architecture. On Linux and Windows, `tool/desktop.sh` builds the application and its archive. Windows needs Git Bash and Visual Studio with the C++ desktop workload. Separate preview windows are available on macOS and in the browser.
 
 Run `python3 tool/dmg.py` after building to create `build/iris-studio-macos.dmg`. It checks the signed application and embedded engine, stages a copy with a shortcut to Applications and verifies the compressed image. This local build is ad hoc signed and has no Apple notarization.
 
@@ -38,6 +50,8 @@ IRIS_STUDIO_CHECK=water "$app/Contents/MacOS/iris_studio_desktop" < build/browse
 node tool/browser.cjs
 tool/verify-export.sh
 python3 tool/hosting.py
+IRIS_WEB_ROOT=build/hosting node tool/startup.cjs
+node tool/connect.cjs && node tool/server-ids.cjs
 node tool/landscapes.cjs
 node tool/foundations.cjs
 node tool/health.cjs
@@ -48,6 +62,19 @@ node tool/design.cjs && python3 tool/check-design.py
 (cd desktop && dart run check_images.dart)
 (cd app && dart run tool/check_pack.dart /path/to/pack)
 ```
+
+## Versions
+
+Studio has the version of the Iris it was built from. `tool/data.sh` reads it from `iris/gradle.properties` and writes `app/lib/iris_release.dart`. The home screen, the application files and the MCP adapter show it. A connected server needs the same version for **Apply**. Reading a pack, checking for updates and pregeneration control work with any version.
+
+To move Studio to another Iris, run
+
+```sh
+tool/pin.sh              # Iris master
+tool/pin.sh <revision>   # a branch, a tag or a full commit
+```
+
+The script moves the submodule, builds the data, reads the texture index of a new Minecraft version and runs the app tests. Review and commit the result yourself. The workflow never moves the submodule.
 
 ## Local development
 
@@ -87,12 +114,12 @@ node tool/hydrology.cjs
 
 ## Verify the Blank export in Paper
 
-Use an isolated Paper 26.4 instance in the shared ServerMultiplexor workspace. Build the browser client first. With Playwright on the Node path and a small fixed model in `IRIS_MODEL`, run `IRIS_FROM_BLANK=1 node tool/browser.cjs`. Extract `build/browser.zip` into the instance’s `plugins/Iris/packs/` directory before starting it with Iris installed. Run `multiplexor gameplay prepare <instance>` while stopped. Start through Multiplexor and run `iris create name=launchvalley type=test-valley seed=1337` in its console.
+Use an isolated Paper instance in the shared ServerMultiplexor workspace, with the Minecraft version from `app/lib/iris_release.dart`. Build the browser client first. With Playwright on the Node path and a small fixed model in `IRIS_MODEL`, run `IRIS_FROM_BLANK=1 node tool/browser.cjs`. Extract `build/browser.zip` into the instance’s `plugins/Iris/packs/` directory before starting it with Iris installed. Run `multiplexor gameplay prepare <instance>` while stopped. Start through Multiplexor and run `iris create name=launchvalley type=test-valley seed=1337` in its console.
 
-After the world is ready, run the following from this checkout with `INSTANCE` set to that server’s name.
+After the world is ready, run the following from this checkout with `INSTANCE` set to that server’s name and `MINECRAFT` to the version.
 
 ```sh
-../ServerMultiplexor/multiplexor gameplay run valley "$INSTANCE" --scenario "$PWD/tool/valley-entry.mjs" --version 26.4 --no-viewer --username ValleyEntry --assertion-timeout 30
+../ServerMultiplexor/multiplexor gameplay run valley "$INSTANCE" --scenario "$PWD/tool/valley-entry.mjs" --version "$MINECRAFT" --no-viewer --username ValleyEntry --assertion-timeout 30
 ```
 
 The operator bot enters the dimension and checks the world key, horizontal oak logs, dry east-facing stairs and frozen surface blocks near spawn. The seed and the edited blocks come from the complete Blank browser test. Stop the disposable instance through its console and remove it after the check.
@@ -136,7 +163,7 @@ tool/verify-export.sh
 
 ## Rebuild the template library
 
-The bundled `app/lib/assets/landscapes.zip` adapts public-domain resources from [IrisDimensions Overworld](https://github.com/IrisDimensions/overworld/tree/1996704905bd6d7fc358ccd14e0b31558ac159be) and [IrisDimensions Underworld](https://github.com/IrisDimensions/underworld/tree/8f5e40023a7138311e63e920e85895ccd447df61). Both packs provide the [same public-domain dedication](IrisDimensions-license.txt). Normal builds use the checked-in archive and need neither source pack.
+The bundled `app/lib/assets/landscapes.gz` adapts public-domain resources from [IrisDimensions Overworld](https://github.com/IrisDimensions/overworld/tree/1996704905bd6d7fc358ccd14e0b31558ac159be) and [IrisDimensions Underworld](https://github.com/IrisDimensions/underworld/tree/8f5e40023a7138311e63e920e85895ccd447df61). Both packs provide the [same public-domain dedication](IrisDimensions-license.txt). Normal builds use the checked-in archive and need neither source pack.
 
 To regenerate, put those checkouts under a common directory as `overworld` and `underworld`. The selection in `app/tool/landscapes.dart` lists the climate, surface biomes, sea, shore and cave biomes for each region. The compiler follows schema references, selects representative fixed models and includes biome spawners, linked entities and the fallback container loot table. It omits recursive biome pools, structures and deposits that require the full biome catalog. The wizard scales deposit heights to the build limits and fits underground landmarks to the available space below sea level. It keeps the packs in separate namespaces. The wizard copies selected resources into a self-contained project.
 
@@ -145,26 +172,28 @@ To regenerate, put those checkouts under a common directory as `overworld` and `
 (cd desktop && dart run check_foundations.dart --samples)
 (cd app && dart run tool/samples.dart)
 (cd desktop && dart run check_regions.dart --write)
-(cd app && dart run tool/samples.dart --regions-only && dart test test/landscapes_test.dart test/region_test.dart)
+(cd app && dart run tool/gallery.dart && dart test test/landscapes_test.dart test/region_test.dart test/gallery_test.dart)
 ```
 
 The wizard’s optional surface landmarks use separate copies of 43 models grouped into 17 editable jigsaw pools. The catalog builder expands undersized model bounds while keeping the original block and tile data. Run `cd desktop && dart run check_landmarks.dart` to compile and assemble the sets. Run `node tool/landmarks.cjs` from the repository root against a staged web build to exercise selection, rotation, mixed sources and export.
 
-The sample builder uses the bundled engine at seed 1337. Each of the 13 foundations has a 32 × 32 chunk region in `app/lib/assets/regions/`. The browser loads only the selected region. `app/lib/assets/samples.zip` holds region thumbnails, 110 individual chunk samples and their thumbnails. These previews stay outside authoring exports. Regenerate both sets after changing a foundation. Run `cd desktop && dart run check_regions.dart standard overworld` to compare the engine’s regions with standalone chunks without replacing the bundled files.
+The sample builder uses the bundled engine at seed 1337. Each of the 13 foundations has a 32 × 32 chunk region in `app/lib/assets/regions/`. The browser loads a region when someone presses its picture. `app/lib/assets/samples/` holds 110 individual chunk samples in one bundle per foundation. `tool/gallery.dart` draws the resting pictures and thumbnails in `app/lib/assets/stills/` with the region renderer and writes `app/lib/gallery_data.dart`. It needs `cwebp`. These previews stay outside authoring exports. Regenerate all three after changing a foundation, and the pictures after changing the region renderer or its camera. Run `cd desktop && dart run check_regions.dart standard overworld` to compare the engine’s regions with standalone chunks without replacing the bundled files.
 
 ## Updating offline data
 
-Block textures come from Mojang. The desktop app and the browser build read the Minecraft Java Edition client download with HTTP range requests and fetch only the block PNGs, not the whole JAR. The desktop app caches them in its application support directory and writes a block-only archive for the Java preview window. The browser caches them in Cache Storage. Command-line tools and tests cache them in `.cache/mojang`, which is ignored by Git. If Mojang is unreachable on first launch, the desktop app accepts a resource pack ZIP. Never commit or bundle Mojang files. Set `MojangAssets.studioVersion` in `app/lib/mojang_assets.dart` when changing engine versions. Run `cd desktop && dart run check_textures.dart` to check cache and selection behavior offline.
+Block textures come from Mojang. The desktop app and the browser build read only the parts of the Minecraft Java Edition client download that hold block textures and models, not the whole JAR. `app/lib/assets/media.gz` lists those byte ranges with their SHA-256 for one Minecraft version. The desktop app caches the ranges in its application support directory and writes a block-only archive for the Java preview window. The browser caches them in their own IndexedDB database. Command-line tools and tests cache them in `.cache/mojang`, which is ignored by Git. Studio opens without them and draws plain colors until they arrive. If Mojang is unreachable, **Textures offline** in the footer tries again, and the desktop app also accepts a resource pack ZIP there. Never commit or bundle Mojang files. `tool/pin.sh` writes the index for a new Minecraft version with `cd app && dart run tool/mojang_index.dart`. Run `cd desktop && dart run check_textures.dart` to check cache and selection behavior offline.
 
-`app/lib/assets/shapes.zip` holds the Studio preview geometry with its credits and GPL license. It contains no textures. The atlas tests render every default model with the vanilla textures. To refresh the schema archive after an engine update, use the Java tools with an empty pack and review the changes.
+Settings, options, registries, defaults, limits and noise tiles come from Iris. `tool/data.sh` runs `:probe:studioData` in the Iris checkout, checks the resulting `iris.zip` and writes files that Git ignores:
 
-```sh
-engine=$(cat build/engine-path)
-java --add-modules jdk.incubator.vector -cp "$engine/lib/*" tool/Schemas.java build/schemas.zip
-cp build/schemas.zip app/lib/assets/schemas.zip
-java --add-modules jdk.incubator.vector -cp "$engine/lib/*" tool/NoiseAtlas.java app/lib/assets/noise.zip
-(cd app && dart test)
-```
+- `app/lib/assets/iris/editor.gz` holds the schemas, registries and option lists. `app/lib/assets/iris/noise.gz` holds one tile per noise style.
+- `app/lib/iris_options.dart` holds the short lists that code needs, such as curve shapes and map tiles.
+- `app/lib/iris_values.dart` holds every scalar default and limit as a constant, grouped by Iris class. If Iris renames or removes a setting that Studio uses, Studio no longer compiles.
+- `app/lib/iris_release.dart` holds the versions.
+- `build/iris/` holds the whole export. Tests compare the expressions, validation and noise of Studio with the results in `golden/`.
+
+Never copy a list, a default or a limit from Iris into Dart. If something is missing, add it to the `probe` module of Iris. `cd app && dart test` fails when a text setting has neither options nor the `x-free-text` mark, and when Studio does not handle an exported value.
+
+`tool/bundles.py` packs the other app data. It reads a folder or a ZIP and writes one gzip stream. `app/lib/assets/shapes.gz` holds the Studio preview geometry with its credits and GPL license. It contains no textures. The atlas tests render every default model with the vanilla textures.
 
 The project model preserves original bytes for untouched files. Editing a JSON resource serializes that document again. The web client uses IndexedDB and browser storage limits apply. Export a ZIP for a portable copy. Local validation checks common references and height settings. Test generation with the target Iris version before using an export in a world.
 
@@ -172,14 +201,16 @@ The project model preserves original bytes for untouched files. Editing a JSON r
 
 Every push builds the website and the macOS, Windows and Linux applications. Put `[dont build]` in the commit message to skip it. `[skip build]` and `[no build]` work too. Only the last commit of a push counts.
 
-After the builds, the browser checks and the engine check pass, a draft GitHub release receives all five files. Firebase Hosting then deploys the website archive from that release. `master` goes to the live site. Other branches get a preview channel that expires after seven days.
+After the builds, the browser checks and the engine check pass, a draft GitHub release receives all five files. Its tag is `<Iris version>-<run>.<attempt>`. Its notes name the Iris and VolmLib commits. Firebase Hosting then deploys the website archive from that release. `master` goes to the live site. Other branches get a preview channel that expires after seven days.
 
-The engine job builds public Iris and VolmLib `master`. Set the repository variables `IRIS_REF` and `VOLMLIB_REF` to use other revisions. The deployment signs in with the `FIREBASE_SERVICE_ACCOUNT` repository secret. The applications have no platform certificate, so macOS and Windows warn on first launch.
+A build of `master` always runs to the end. The next push waits for it, and a later one takes the waiting place. On other branches a push stops the build before it.
+
+The engine job builds the Iris of the submodule with VolmLib `master`. The other jobs use its engine and its `iris.zip`. The deployment signs in with the `FIREBASE_SERVICE_ACCOUNT` repository secret. The applications have no platform certificate, so macOS and Windows warn on first launch.
 
 Set `IRIS_MODEL` to a local `.iob` path when running the browser check to include fixed-model import and jigsaw placement. The ordinary check includes terrain, additional regions and biomes, block states, caves, trees, hydrology, entities, spawners and loot.
 
 ## Deploy the website by hand
 
-The default Firebase project is `iris-dimension-studio`. Build the static client with `tool/web.sh` and stage the public files under `build/hosting` with `python3 tool/hosting.py`. Open its `index.html` directly to review it offline. `firebase deploy --only hosting` publishes whatever is staged there and does not rebuild it.
+The default Firebase project is `iris-dimension-studio`. Build the static client with `tool/web.sh` and stage the public files under `build/hosting` with `python3 tool/hosting.py`. Open its `index.html` directly to review it offline. `firebase deploy --only hosting` publishes whatever is staged there and does not rebuild it. Files under `static/` carry a hash of their contents and stay cached for a year. `index.html` and `packages/` are checked on every visit.
 
 Keep `service-account.json` at the ignored repository root with owner-only permissions. The build and browser do not use it.

@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/entity_textures.dart';
 import 'package:iris_studio/mojang_io.dart';
@@ -9,8 +9,10 @@ import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
 
+import 'trace.dart';
+
 void main() {
-  final shapes = File('lib/assets/shapes.zip').readAsBytesSync();
+  final shapes = repositoryBundle('..', 'shapes');
   Uint8List sheet(int w, int h) {
     final image = im.Image(width: w, height: h, numChannels: 4);
     im.fill(image, color: im.ColorRgba8(240, 240, 240, 255));
@@ -56,21 +58,21 @@ void main() {
         'waterlogged': 'true',
       })!;
       expect(south.wet, isTrue);
-      expect(south.intersect(.5, .5, 1, 0, 0, -1, 0, 1)!.t, closeTo(0, 1e-6));
+      expect(trace(south, .5, .5, 1, 0, 0, -1, 0, 1)!.t, closeTo(0, 1e-6));
       expect(
-        south.intersect(.3, .5, 1, 0, 0, -1, 0, 1)!.t,
+        trace(south, .3, .5, 1, 0, 0, -1, 0, 1)!.t,
         closeTo(1 / 16, 1e-6),
       );
-      expect(south.intersect(.02, .5, 1, 0, 0, -1, 0, 1), isNull);
+      expect(trace(south, .02, .5, 1, 0, 0, -1, 0, 1), isNull);
       final west = atlas.shape('chest', {'facing': 'west'})!;
-      expect(west.intersect(0, .5, .5, 1, 0, 0, 0, 1)!.t, closeTo(0, 1e-6));
+      expect(trace(west, 0, .5, .5, 1, 0, 0, 0, 1)!.t, closeTo(0, 1e-6));
       expect(west.wet, isFalse);
       for (final side in ['left', 'right']) {
         final half = atlas.shape('chest', {'type': side, 'facing': 'south'})!;
         final left = side == 'left';
         expect(left ? half.boxes.last.x0 : half.boxes.last.x1, left ? 0 : 1);
         expect(
-          half.intersect(left ? 0 : 1, .5, .5, left ? 1 : -1, 0, 0, 0, .5),
+          trace(half, left ? 0 : 1, .5, .5, left ? 1 : -1, 0, 0, 0, .5),
           isNull,
         );
       }
@@ -139,7 +141,7 @@ void main() {
     expect(rest.boxes, hasLength(7));
     expect(rest.overhang!.z1, closeTo(26 / 16, 1e-6));
     expect(powered.overhang!.y0, lessThan(rest.overhang!.y0));
-    expect(rest.intersect(.5, .3, 2, 0, 0, -1, 0, 2)!.t, closeTo(6 / 16, 1e-6));
+    expect(trace(rest, .5, .3, 2, 0, 0, -1, 0, 2)!.t, closeTo(6 / 16, 1e-6));
     for (int i = 0; i < 16; i++) {
       framed(
         atlas.render('dragon_head', {'rotation': '$i', 'powered': 'true'}),
@@ -167,7 +169,7 @@ void main() {
     final standing = client.shape(name, {'facing': 'south'})!;
     expect(standing.boxes, hasLength(9));
     expect(standing.overhang!.y1, 1.5);
-    expect(standing.intersect(.5, 2, .5, 0, -1, 0, 0, 2)!.t, closeTo(.5, 1e-6));
+    expect(trace(standing, .5, 2, .5, 0, -1, 0, 0, 2)!.t, closeTo(.5, 1e-6));
     final poses = <String>{};
     for (final pose in ['standing', 'sitting', 'running', 'star']) {
       for (final dir in ['north', 'south', 'east', 'west']) {
@@ -181,15 +183,15 @@ void main() {
         framed(icon);
         expect(icon.any((p) => p.b > p.r && p.a > 0), isTrue);
         expect(icon.any((p) => p.r > p.b && p.a > 0), isTrue);
-        if (dir == 'south') poses.add(client.icon(name, state).toString());
+        if (dir == 'south') poses.add('${client.icon(name, state).rgba}');
       }
     }
     expect(poses, hasLength(4));
     final variants = <String>{};
     for (final key in statueSheets.keys) {
       final icon = client.icon(key);
-      expect(client.icon('waxed_$key'), icon);
-      variants.add(icon.toString());
+      expect(client.icon('waxed_$key').png(), icon.png());
+      variants.add('${icon.rgba}');
     }
     expect(variants, hasLength(4));
     final model = Model()..voxels.add((x: 0, y: 0, z: 0, block: name));
@@ -219,16 +221,16 @@ void main() {
         expect(client.render(block).any((p) => p.a > 0), isTrue, reason: block);
       }
       expect(
-        client.icon('waxed_oxidized_copper_chest'),
-        client.icon('oxidized_copper_chest'),
+        client.icon('waxed_oxidized_copper_chest').png(),
+        client.icon('oxidized_copper_chest').png(),
       );
       expect(
-        client.icon('copper_chest'),
-        isNot(equals(client.icon('oxidized_copper_chest'))),
+        client.icon('copper_chest').rgba,
+        isNot(equals(client.icon('oxidized_copper_chest').rgba)),
       );
       expect(
-        client.icon('skeleton_skull'),
-        isNot(equals(client.icon('skeleton_skull', {'rotation': '4'}))),
+        client.icon('skeleton_skull').rgba,
+        isNot(equals(client.icon('skeleton_skull', {'rotation': '4'}).rgba)),
       );
     },
   );

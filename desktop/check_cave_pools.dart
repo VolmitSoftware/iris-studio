@@ -98,7 +98,7 @@ Future<void> main(List<String> args) async {
         volume.width != 512) {
       throw StateError('Expected complete one-block maps and an Iris region');
     }
-    final pixels = im.decodePng(after.image)!;
+    final pixels = im.decodePng(after.image.png())!;
     int pools = 0, submerged = 0;
     final fluids = <String, int>{};
     for (int z = 0; z < 512; z++) {
@@ -154,7 +154,7 @@ Future<void> main(List<String> args) async {
     if (args.contains('--images')) {
       final atlas = await repositoryAtlas('..');
       final colors = waterMaterialImage(after, atlas);
-      final image = im.decodePng(colors)!;
+      final image = im.decodePng(colors.png())!;
       for (int i = 0; i < 512 * 512; i++) {
         final x = i % 512, z = i ~/ 512;
         if (after.at(x, z)?.path != 'water/cave_pool') continue;
@@ -167,7 +167,7 @@ Future<void> main(List<String> args) async {
       final prefix = '../build/pools-${mixed ? "mixed" : "water"}';
       final scene = RegionOrbit(isolated.renderer(atlas));
       await File('$prefix.zip').writeAsBytes(pack.zip());
-      await File('$prefix-rivers.png').writeAsBytes(colors);
+      await File('$prefix-rivers.png').writeAsBytes(colors.png());
       await File('$prefix-caves.png').writeAsBytes(scene.render().png());
     }
     final highlighted = await rivers(pack, 1, highlight: 'water/cave_pool');
@@ -210,8 +210,8 @@ Future<void> main(List<String> args) async {
       ),
     );
     final plain = await biomes(false), overlay = await biomes(true);
-    final base = im.decodePng(plain.image)!,
-        composite = im.decodePng(overlay.image)!;
+    final base = im.decodePng(plain.image.png())!,
+        composite = im.decodePng(overlay.image.png())!;
     var marked = 0;
     for (final pixel in base) {
       final x = pixel.x, z = pixel.y;
@@ -238,7 +238,7 @@ Future<void> main(List<String> args) async {
     );
     if (args.contains('--images')) {
       await File('../build/pools-${mixed ? "mixed" : "water"}-biomes.png')
-          .writeAsBytes(overlay.image);
+          .writeAsBytes(overlay.image.png());
     }
     final disabled = await rivers(
       pack.write(pack.dimension, {

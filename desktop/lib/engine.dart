@@ -4,13 +4,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/live_noise.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/distribution.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/resources.dart';
+import 'package:iris_studio/zip.dart';
 import 'preview_inputs.dart';
 
 /// A world JVM owns a single immutable snapshot. Independent fields use a
@@ -189,7 +192,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
       }
       return WorldMap(
         request,
-        bytes,
+        PngImage(bytes),
         ByteData.sublistView(data),
         {
           for (final label in labels)
@@ -385,6 +388,23 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
   }
 }
 
+/// An engine linked from another Iris than Studio's own.
+class EngineMismatch implements Exception {
+  final String? version;
+  const EngineMismatch(this.version);
+  @override
+  String toString() => 'The engine is Iris ${version ?? 'unknown'}. Studio needs Iris $irisVersion.';
+}
+
+Future<void> _checkVersion(String home) async {
+  final RegExp core = RegExp(r'^core-(\d[0-9A-Za-z.+-]*)\.jar$');
+  String? version;
+  await for (final FileSystemEntity file in Directory('$home/lib').list()) {
+    version ??= core.firstMatch(file.uri.pathSegments.last)?.group(1);
+  }
+  if (version != irisVersion) throw EngineMismatch(version);
+}
+
 // javaw keeps Windows from opening a console next to the editor.
 String _javaPath(String home) =>
     '$home/runtime/bin/${Platform.isWindows ? 'javaw.exe' : 'java'}';
@@ -518,7 +538,7 @@ class _Session {
         if (!_cancelled) callback.capture!(image);
       } else if (RegExp(r'^STUDIO_REVIEW review-\d+\.zip$').hasMatch(line)) {
         final file = File('${dir.path}/${line.substring(14)}');
-        final files = Pack.readArchive(await file.readAsBytes());
+        final Map<String, Uint8List> files = unzip(await file.readAsBytes());
         await file.delete();
         for (final entry in files.entries) {
           if (!RegExp(
@@ -612,6 +632,7 @@ class _Session {
   Future<void> _prepare(String command) async {
     _preparing = true;
     try {
+      await _checkVersion(home);
       final root = '${dir.path}/input';
       if (inputs != null) {
         await inputs!.prepare(pack, root, _loaded.future, _check, status);

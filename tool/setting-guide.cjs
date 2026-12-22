@@ -4,6 +4,7 @@ const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const {picture,readPicture,until}=require('./pixels.cjs');
 
 async function main() {
   const buffer = execFileSync('python3',['-c',`
@@ -27,12 +28,11 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
   const filter = text=>field('Find a setting').fill(text);
   const slider = page.getByRole('slider',{name:'Adjust value'}).last();
   const shot = name=>page.screenshot({path:'build/guide-'+name+'.png'});
-  const compare = name=>page.waitForFunction(name=>{
-    const src = title=>document.querySelectorAll('img[alt="'+title+' '+name+' sketch"]').item(
-        document.querySelectorAll('img[alt="'+title+' '+name+' sketch"]').length-1
-      )?.src;
-    return src('Current') && src('Preview') && src('Current')!==src('Preview');
-  },name);
+  const compare = async name=>{
+    const current = await readPicture(picture(page,'Current '+name+' sketch').last());
+    await until(picture(page,'Preview '+name+' sketch').last(),
+      now=>now.pixels!==current.pixels,'The preview shows the current value');
+  };
   try {
     await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const picker = page.waitForEvent('filechooser');
@@ -61,7 +61,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     assert.equal(await field('landChance').count(),0);
     await click('Expand comparison');
     await click('Continental');
-    await page.locator('img[alt="Preview Land and water sketch"]').nth(1).waitFor();
+    await picture(page,'Preview Land and water sketch').nth(1).waitFor();
     await shot('expanded');
     await click('Apply value');
     assert.equal(await field('landChance').inputValue(),'0.83');
