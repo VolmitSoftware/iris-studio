@@ -1,7 +1,8 @@
 part of 'region.dart';
 
-/// The orbit camera as one affine map. Positions are local blocks. U and V are
-/// the units of [RegionOrbit.width] and [RegionOrbit.height].
+/// The orbit camera as one affine map, shared by the software paint and hosts
+/// that draw on the GPU. Positions are local blocks. U and V are the units of
+/// [RegionOrbit.width] and [RegionOrbit.height].
 class OrbitLens {
   /// Units per block, the pivot, and how far an anchor moves the picture.
   final double unit, centerX, centerY, centerZ, shiftU, shiftV;
@@ -39,5 +40,40 @@ class OrbitLens {
     }
     return OrbitLens._(unit, centerX, centerY, centerZ, shiftU, shiftV, sx, sz, tilt, up,
         area.local((scene.bounds ?? area.limits).withCut(scene.axis, cut)), width, height);
+  }
+
+  /// U and V of a block position.
+  (double, double) project(double x, double y, double z) {
+    final double a = x - centerX, c = z - centerZ;
+    return (
+      width / 2 - shiftU + (a * sz - c * sx) * unit,
+      height / 2 - shiftV + ((centerY - y) * up + (a * sx + c * sz) * tilt) * unit,
+    );
+  }
+
+  /// Column-major view matrix for a canvas of [w] x [h] pixels that shows
+  /// U, V at (dx + U * scale, dy + V * scale). Depth covers the cut box.
+  Float32List matrix(double scale, double dx, double dy, int w, int h) {
+    double low = double.infinity, high = double.negativeInfinity;
+    for (int i = 0; i < 8; i++) {
+      final int x = i & 1 == 0 ? box.x.$1 : box.x.$2 + 1;
+      final int y = i & 2 == 0 ? box.y.$1 : box.y.$2 + 1;
+      final int z = i & 4 == 0 ? box.z.$1 : box.z.$2 + 1;
+      final double depth = -((x - centerX) * sx + (z - centerZ) * sz) * up - y * tilt;
+      low = math.min(low, depth);
+      high = math.max(high, depth);
+    }
+    // Models reach past the box.
+    low -= 4;
+    high += 4;
+    final double a = 2 * unit * scale / w, b = -2 * unit * scale / h, c = 2 / (high - low);
+    final (double u, double v) = project(0, 0, 0);
+    return Float32List.fromList(<double>[
+      sz * a, sx * tilt * b, -sx * up * c, 0,
+      0, -up * b, -tilt * c, 0,
+      -sx * a, sz * tilt * b, -sz * up * c, 0,
+      2 * (dx + u * scale) / w - 1, 1 - 2 * (dy + v * scale) / h,
+      ((centerX * sx + centerZ * sz) * up - low) * c - 1, 1,
+    ]);
   }
 }

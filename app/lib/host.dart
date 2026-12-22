@@ -337,6 +337,8 @@ abstract class StudioHost implements RegionWorker {
   // A focused biome must never cancel the world explorer or another window.
   RegionWorker createBiomeWorker() => this;
   double get titleInset=>0;
+  /// The page's width and height, where the first layout runs before it is measured.
+  (double, double)? get page => null;
   /// Called once a completed map is accepted by the active view, including
   /// maps computed within Studio and cached maps restored during navigation.
   void mapReady(WorldMap map) {}

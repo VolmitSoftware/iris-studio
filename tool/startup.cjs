@@ -36,6 +36,12 @@ async function visit(browser,missing=()=>false) {
     new PerformanceObserver(list=>{
       for(const task of list.getEntries()) tasks.push(Math.round(task.duration));
     }).observe({type:'longtask',buffered:true});
+    window.dropped=[];
+    new MutationObserver(list=>{
+      for(const {removedNodes} of list) for(const node of removedNodes) {
+        if(node.nodeType===1) dropped.push(...[node,...node.querySelectorAll('button')].filter(e=>e.matches('button')));
+      }
+    }).observe(document,{childList:true,subtree:true});
     window.fetched=[];
     const send=window.fetch;
     window.fetch=(url,options)=>{
@@ -109,6 +115,8 @@ async function firstVisit(browser) {
     assert(size(other)<=otherLimit,`${other.join(', ')} have ${size(other)} bytes`);
     await settle(visitor);
     assert.equal(new Set(files).size,files.length,`Fetched twice: ${files.join(', ')}`);
+    const dropped=await page.evaluate(()=>window.dropped.filter(e=>!e.isConnected).map(e=>e.ariaLabel || e.textContent));
+    assert.deepEqual(dropped,[],'The first screen is built more than once');
     assert(!files.some(f=>f.includes('regions/')),'A region is fetched before anyone asks for it');
 
     // Minecraft's images never arrive in this visit.

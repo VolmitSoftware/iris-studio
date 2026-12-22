@@ -8,6 +8,7 @@ import 'atlas.dart';
 import 'materials.dart' show inlineStates;
 import 'pixels.dart';
 import 'preview.dart';
+import 'region_mesh.dart';
 import 'turn.dart';
 
 part 'orbit.dart';
@@ -15,6 +16,7 @@ part 'orbit_lens.dart';
 part 'orbit_paint.dart';
 part 'region_materials.dart';
 part 'sprites.dart';
+part 'region_looks.dart';
 part 'region_difference.dart';
 part 'slice.dart';
 part 'walk.dart';

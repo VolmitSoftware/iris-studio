@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:iris_studio/picture_urls.dart';
 import 'package:iris_studio/pixels.dart';
@@ -10,6 +11,8 @@ import 'package:iris_studio/surface.dart';
 import 'package:jaspr/client.dart';
 import 'package:jaspr/dom.dart' as dom;
 import 'package:web/web.dart' as web;
+
+import 'gpu_host.dart';
 
 @JS('irisOpenPane')
 external JSFunction? _openPane(String title,double width,double height,JSFunction closed);
@@ -500,7 +503,13 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
   TerrainPatch? _patch;
   web.ResizeObserver? _resize;
   Object? _shown;
-  int? _request;
+  ({web.Window window, int id})? _request;
+
+  /// The camera the GPU paints for, and the part of its frame in [detail].
+  LiveCamera? _live;
+  RegionCrop? _crop;
+  Pixels? _copy;
+  bool _stale = false;
   Object? _camera;
   double travel = 0;
   void point(web.Event e,bool click) {
@@ -515,19 +524,33 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
   int? pointer;
   String get transform => 'translate3d(${dx}px, ${dy}px, 0) scale($scale)';
 
+  /// A popped out view runs on the clock and the pixels of its own window.
+  web.Window get _window => _viewport.currentNode?.ownerDocument?.defaultView ?? web.window;
+
+  void _ask() {
+    if (_request != null) return;
+    final web.Window window = _window;
+    _request = (window: window, id: window.requestAnimationFrame(_show.toJS));
+  }
+
   // Only move the composited canvas. Wheel and drag events never invalidate
   // the terrain, allocate a new frame or trigger a Jaspr rebuild.
   void move({bool report = true}) {
+    _place(report: report);
+    if (component.data.live != null) _ask();
+  }
+
+  void _place({bool report = false}) {
     canvas.style.transform = transform;
     final view = component.data;
     final node = _viewport.currentNode;
     if (node == null) return;
     final box = node.getBoundingClientRect();
-    final w = box.width, h = box.height;
+    final w = box.width, h = box.height, ratio = _window.devicePixelRatio;
     final backing = math.min(w / canvas.width, h / canvas.height);
     canvas.style.setProperty(
       'image-rendering',
-      backing * scale * web.window.devicePixelRatio >= 1 ? 'pixelated' : 'auto',
+      backing * scale * ratio >= 1 ? 'pixelated' : 'auto',
     );
     if (view.viewport == null) {
       detail.style.display = 'none';
@@ -536,31 +559,30 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
     }
     if (report) {
       view.zoom(scale);
-      view.viewport!(w, h, scale, dx, dy, web.window.devicePixelRatio);
+      view.viewport!(w, h, scale, dx, dy, ratio);
     }
-    final patch = _patch;
-    if (patch == null ||
-        !view.model && !RegionCrop.enabled(scale, web.window.devicePixelRatio)) {
+    final crop = _live == null ? _patch?.bounds : _crop;
+    if (crop == null || !view.model && !RegionCrop.enabled(scale, ratio)) {
       detail.style.display = 'none';
       canvas.style.removeProperty('clip-path');
       return;
     }
     final fit = math.min(w / view.widthUnits, h / view.heightUnits);
-    final crop = patch.bounds;
     final l = (w - fit * view.widthUnits) / 2 + crop.left * fit;
     final t = (h - fit * view.heightUnits) / 2 + crop.top * fit;
     final r = l + crop.width * fit, b = t + crop.height * fit;
-    // Remove the backing pixels under transparent texels in the new patch.
+    // Remove the backing pixels under transparent texels in the new patch. The
+    // GPU paints one canvas at a time, so the whole of the other one is old.
     canvas.style.setProperty(
       'clip-path',
-      'polygon(evenodd, 0 0,100% 0,100% 100%,0 100%,0 0, ${l}px ${t}px,${r}px ${t}px,${r}px ${b}px,${l}px ${b}px,${l}px ${t}px)',
+      _live != null ? 'inset(100%)' : 'polygon(evenodd, 0 0,100% 0,100% 100%,0 100%,0 0, ${l}px ${t}px,${r}px ${t}px,${r}px ${b}px,${l}px ${b}px,${l}px ${t}px)',
     );
-    final magnification = fit * scale / crop.scale;
+    final magnification = fit * scale * crop.width / detail.width;
     detail.style
       ..display = 'block'
       ..setProperty(
         'image-rendering',
-        magnification * web.window.devicePixelRatio >= 1 ? 'pixelated' : 'auto',
+        magnification * ratio >= 1 ? 'pixelated' : 'auto',
       )
       ..transform =
           'translate3d(${dx + scale * l}px,${dy + scale * t}px,0) scale($magnification)';
@@ -593,9 +615,142 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
   void dispose() {
     turn.end();
     _resize?.disconnect();
-    if (_request case final id?) web.window.cancelAnimationFrame(id);
-    canvas.width = canvas.height = detail.width = detail.height = 0;
+    if (_request case (:final web.Window window, :final int id)) window.cancelAnimationFrame(id);
+    final LiveCamera? live = _live;
+    live
+      ?..redraw = null
+      ..picture = null;
+    if (live != null && _filled(live)) {
+      live.picture = _read;
+      // Reading waits for the GPU. That would hold up the view that opens now.
+      Timer(const Duration(milliseconds: 100), () {
+        final Pixels last = _read();
+        live.picture = () => last;
+        _empty();
+      });
+    } else {
+      _empty();
+    }
     super.dispose();
+  }
+
+  void _empty() => canvas.width = canvas.height = detail.width = detail.height = 0;
+
+  void _show(num _) {
+    _request = null;
+    final viewport = _viewport.currentNode;
+    if (viewport == null) return;
+    if (canvas.parentNode != viewport) viewport.appendChild(canvas);
+    if (_resize == null) {
+      // An observer stays silent while the page of its window is idle.
+      final JSFunction observer = _window.getProperty<JSFunction>('ResizeObserver'.toJS);
+      _resize = observer.callAsConstructor<web.ResizeObserver>(
+        ((JSArray<web.ResizeObserverEntry> _, web.ResizeObserver __) => move()).toJS,
+      )..observe(viewport);
+    }
+    final LiveCamera? live = component.data.live;
+    if (live != _live) _take(live);
+    if (live != null) return _film(live, viewport);
+    final source = component.data.source;
+    final refreshModel=component.data.model && source!=_shown;
+    if (source is PngImage && source != _shown) {
+      _shown = source;
+      unawaited(_decode(source).then((web.ImageBitmap? image) {
+        if (image != null && mounted && component.data.source == source) {
+          canvas.width = image.width;
+          canvas.height = image.height;
+          (canvas.getContext('2d') as web.CanvasRenderingContext2D).drawImage(image, 0, 0);
+          move(report: false);
+        }
+        image?.close();
+      }));
+    } else if (source is Pixels && source != _shown) {
+      _paint(canvas, source);
+      _shown = source;
+    }
+    final patch = component.data.patch;
+    if (patch != _patch) {
+      _patch = patch;
+      if (patch == null) {
+        _dropDetail();
+      } else {
+        if (detail.parentNode != viewport) viewport.appendChild(detail);
+        _paint(detail, patch.pixels);
+      }
+    }
+    move(report: refreshModel);
+  }
+
+  void _dropDetail() {
+    detail.remove();
+    detail.width = detail.height = 0;
+  }
+
+  void _take(LiveCamera? live) {
+    _live
+      ?..redraw = null
+      ..picture = null;
+    _live = live;
+    _shown = _patch = _copy = null;
+    if (live == null) {
+      _crop = null;
+      _dropDetail();
+      return;
+    }
+    _stale = true;
+    live
+      ..redraw = () {
+        _stale = true;
+        _ask();
+      }
+      ..picture = _picture;
+  }
+
+  /// Paints what the view shows now, unless the canvas has it already.
+  void _film(LiveCamera live, web.HTMLDivElement viewport) {
+    final TerrainFrame view = component.data;
+    final web.DOMRect box = viewport.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return;
+    RegionCrop? visible({required bool pad}) => live.walk != null
+        ? null
+        : RegionCrop.visible(view.widthUnits, view.heightUnits, box.width, box.height, scale, dx, dy,
+              _window.devicePixelRatio, pad: pad, modelScale: 1);
+    final RegionCrop? seen = visible(pad: false);
+    if (!_stale && (seen == null ? _crop == null : _crop?.contains(seen) == true)) return;
+    final RegionCrop? crop = live.moving ? seen : visible(pad: true);
+    if (crop != null && detail.parentNode != viewport) viewport.appendChild(detail);
+    switch ((live.stage as CanvasStage).paint(crop == null ? canvas : detail, live, crop, view.widthUnits, view.heightUnits)) {
+      case Painted.later:
+        _ask();
+      case Painted.missing:
+        break;
+      case Painted.done:
+        _stale = false;
+        _crop = crop;
+        _copy = null;
+        _place();
+    }
+  }
+
+  /// The whole picture, for a view that opens with the same camera.
+  Pixels? _picture() => _filled(_live!) ? _read() : null;
+
+  /// Whether [canvas] shows the whole picture at rest. A zoomed view paints it
+  /// for this.
+  bool _filled(LiveCamera live) {
+    if (live.moving || _stale) return false;
+    final TerrainFrame view = component.data;
+    return _copy != null || _crop == null ||
+        (live.stage as CanvasStage).paint(canvas, live, null, view.widthUnits, view.heightUnits) == Painted.done;
+  }
+
+  Pixels _read() {
+    if (_copy case final Pixels known?) return known;
+    final Pixels image = Pixels(canvas.width, canvas.height);
+    final web.ImageData data = (canvas.getContext('2d') as web.CanvasRenderingContext2D)
+        .getImageData(0, 0, canvas.width, canvas.height);
+    image.rgba.setAll(0, Uint32List.sublistView(data.data.toDart));
+    return _copy = image;
   }
 
   @override
@@ -613,53 +768,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
       pointer = null;
       move(report: false);
     }
-    if (view.source != _shown || view.patch != _patch) {
-      _request ??= web.window.requestAnimationFrame(
-        ((num _) {
-          _request = null;
-          final viewport = _viewport.currentNode;
-          if (viewport == null) return;
-          if (canvas.parentNode != viewport) viewport.appendChild(canvas);
-          if (_resize == null) {
-            _resize = web.ResizeObserver(
-              ((
-                JSArray<web.ResizeObserverEntry> _,
-                web.ResizeObserver __,
-              ) => move()).toJS,
-            )..observe(viewport);
-          }
-          final source = component.data.source;
-          final refreshModel=component.data.model && source!=_shown;
-          if (source is PngImage && source != _shown) {
-            _shown = source;
-            unawaited(_decode(source).then((web.ImageBitmap? image) {
-              if (image != null && mounted && component.data.source == source) {
-                canvas.width = image.width;
-                canvas.height = image.height;
-                (canvas.getContext('2d') as web.CanvasRenderingContext2D).drawImage(image, 0, 0);
-                move(report: false);
-              }
-              image?.close();
-            }));
-          } else if (source is Pixels && source != _shown) {
-            _paint(canvas, source);
-            _shown = source;
-          }
-          final patch = component.data.patch;
-          if (patch != _patch) {
-            _patch = patch;
-            if (patch == null) {
-              detail.remove();
-              detail.width = detail.height = 0;
-            } else {
-              if (detail.parentNode != viewport) viewport.appendChild(detail);
-              _paint(detail, patch.pixels);
-            }
-          }
-          move(report: refreshModel);
-        }).toJS,
-      );
-    }
+    if (view.live != _live || view.live == null && (view.source != _shown || view.patch != _patch)) _ask();
     return Component.element(
       tag: 'div',
       styles: dom.Styles(

@@ -103,3 +103,30 @@ extension _Loading on _Studio {
     ], gap: 10));
   }
 }
+
+/// Mounts its child in a turn of its own, so a weak computer shows the frame
+/// around it first and answers in between.
+class _Later extends StatefulWidget {
+  final Widget child;
+  const _Later(this.child);
+  @override
+  State<_Later> createState() => _LaterState();
+}
+
+class _LaterState extends State<_Later> {
+  bool _open = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_wait());
+  }
+
+  Future<void> _wait() async {
+    await nextTurn();
+    if (mounted) setState(() => _open = true);
+  }
+
+  @override
+  Widget build(BuildContext context) => _open ? widget.child : const SizedBox.shrink();
+}

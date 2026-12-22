@@ -20,6 +20,7 @@ class _GalleryState extends _TerrainState {
   @override
   void didUpdateWidget(_TerrainView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_resting) gpu.close();
     if (_resting || oldWidget.still == null) return;
     hadFocus = _focused;
     final void Function()? next = _next;
@@ -28,6 +29,12 @@ class _GalleryState extends _TerrainState {
     scheduleMicrotask(() {
       if (mounted) next();
     });
+  }
+
+  @override
+  void sketch() {
+    if (!_resting) return super.sketch();
+    base = frame = _empty;
   }
 
   @override
@@ -45,7 +52,7 @@ class _GalleryState extends _TerrainState {
   @override
   Future<void> _finish() async {
     if (_resting) return;
-    if (frame == _empty) super.draw(true);
+    if (frame == _empty) sketch();
     await super._finish();
   }
 

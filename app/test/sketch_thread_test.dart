@@ -27,15 +27,17 @@ class _Port implements SketchPort {
   void close() => closed = true;
 }
 
-const Duration _beat = Duration(milliseconds: 20), _idle = Duration(milliseconds: 60);
+const Duration _beat = Duration(milliseconds: 20), _idle = Duration(milliseconds: 60), _long = Duration(minutes: 1);
 
 class _Bench {
   final List<_Port> ports = <_Port>[];
   final bool refuse;
   int local = 0;
   final NoiseAtlas noise = NoiseAtlas();
-  late final SketchThread thread = SketchThread(_open, noise, idle: _idle, beat: _beat);
-  _Bench({this.refuse = false});
+  final Duration beat, idle;
+  late final SketchThread thread = SketchThread(_open, noise, idle: idle, beat: beat);
+  // A busy computer may take longer than a short beat to answer.
+  _Bench({this.refuse = false, this.beat = _long, this.idle = _long});
   _Port get port => ports.last;
 
   Future<SketchPort?> _open(SketchPost receive, void Function() broken) async {
@@ -99,7 +101,7 @@ void main() {
   });
 
   test('a thread that never answers is given up', () async {
-    final _Bench bench = _Bench();
+    final _Bench bench = _Bench(beat: _beat);
     expect(await bench.run('a').result, 'page a');
     expect(bench.port.closed, isTrue);
     expect(bench.thread.refused, isTrue);
@@ -138,7 +140,7 @@ void main() {
   });
 
   test('a thread that falls silent is replaced', () async {
-    final _Bench bench = _Bench();
+    final _Bench bench = _Bench(beat: _beat);
     final SketchJob<String> job = bench.run('a');
     await bench.ready();
     final _Port silent = bench.port;
@@ -154,7 +156,7 @@ void main() {
   });
 
   test('a slow job is left alone while the thread answers', () async {
-    final _Bench bench = _Bench();
+    final _Bench bench = _Bench(beat: _beat);
     final SketchJob<String> job = bench.run('a');
     await bench.ready();
     for (int i = 0; i < 30; i++) {
@@ -192,7 +194,7 @@ void main() {
   });
 
   test('an idle thread closes and the next job starts another', () async {
-    final _Bench bench = _Bench();
+    final _Bench bench = _Bench(idle: _idle);
     final Pack pack = _pack('{}');
     final SketchJob<String> job = bench.run('a', pack: pack);
     await bench.ready();
@@ -269,7 +271,7 @@ void main() {
   });
 
   test('preparing starts one thread, which rests like any other', () async {
-    final _Bench bench = _Bench();
+    final _Bench bench = _Bench(idle: _idle);
     bench.thread.prepare();
     bench.thread.prepare();
     await bench.ready();

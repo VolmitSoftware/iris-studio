@@ -47,7 +47,7 @@ extension _Shell on _Studio {
             top: 38,
             width: inner,
             height: contentH,
-            child: content,
+            child: host.page == null ? content : _Later(content),
           ),
           if (live != null && !liveDetached)
             Positioned(

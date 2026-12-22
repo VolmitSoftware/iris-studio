@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:iris_studio/noise.dart';
@@ -12,7 +11,7 @@ import 'sketch_message.dart';
 
 class WorkerSketches extends RemoteSketches {
   WorkerSketches(NoiseAtlas atlas)
-    : super(LocalSketches(atlas), () => SketchThread(openWorker, atlas,
+    : super(LocalSketches(atlas), () => SketchThread(workerPort(WorkerScript.worker), atlas,
         onRefused: () => web.console.warn('Sketches run on the page: no worker'.toJS)));
 
 }
@@ -27,8 +26,8 @@ class _WorkerPort implements SketchPort {
   void close() => _worker.terminate();
 }
 
-Future<SketchPort?> openWorker(SketchPost receive, void Function() broken) async {
-  final JSFunction? source = await workerScript();
+OpenPort workerPort(WorkerScript script) => (SketchPost receive, void Function() broken) async {
+  final JSFunction? source = await workerScript(script);
   if (source == null) return null;
   final String url = web.URL.createObjectURL(web.Blob(
     <web.BlobPart>['($source)()'.toJS].toJS, web.BlobPropertyBag(type: 'text/javascript')));
@@ -42,10 +41,10 @@ Future<SketchPort?> openWorker(SketchPost receive, void Function() broken) async
         event.preventDefault();
         final String reason =
             event.isA<web.ErrorEvent>() ? (event as web.ErrorEvent).message : 'no worker';
-        web.console.warn('The sketch worker stopped: $reason'.toJS);
+        web.console.warn('The ${script.title} stopped: $reason'.toJS);
         broken();
       }).toJS);
   } finally {
     web.URL.revokeObjectURL(url);
   }
-}
+};

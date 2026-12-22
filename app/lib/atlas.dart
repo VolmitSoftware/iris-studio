@@ -9,6 +9,7 @@ import 'pixels.dart';
 import 'preview.dart' show Model;
 
 part 'voxel_shape.dart';
+part 'shape_plane.dart';
 part 'entity_models.dart';
 part 'block_models.dart';
 

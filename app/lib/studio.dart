@@ -84,6 +84,7 @@ part 'shell.dart';
 part 'views.dart';
 part 'field_view.dart';
 part 'region_view.dart';
+part 'gpu_view.dart';
 part 'still_view.dart';
 part 'loading.dart';
 part 'model_preview.dart';
@@ -664,8 +665,9 @@ class _Studio extends State<Studio> {
     child: SafeArea(
       child: LayoutBuilder(
         builder: (context, bounds) {
-          winWidth = bounds.maxWidth;
-          winHeight = bounds.maxHeight;
+          final (double, double)? first = bounds.viewportWidth == null ? host.page : null;
+          winWidth = first?.$1 ?? bounds.maxWidth;
+          winHeight = first?.$2 ?? bounds.maxHeight;
           return shell(winWidth, winHeight);
         },
       ),

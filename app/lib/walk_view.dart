@@ -1,10 +1,11 @@
 part of 'studio.dart';
 
-/// The walking camera owns its input and draws only while moving. A stopped
-/// player gets a higher resolution frame without a permanent render loop.
+/// The walking camera owns its input and draws only while moving. Software
+/// draws a stopped player with more pixels, without a permanent render loop.
 class _WalkView extends StatefulWidget {
   final RegionWalk player;
   final double width, height;
+  final _GpuView gpu;
   final void Function() exit;
   final void Function(Pixels) save;
   final Widget? dock;
@@ -12,6 +13,7 @@ class _WalkView extends StatefulWidget {
     this.player,
     this.width,
     this.height,
+    this.gpu,
     this.exit,
     this.save,
     this.dock,
@@ -23,6 +25,10 @@ class _WalkView extends StatefulWidget {
 class _WalkState extends State<_WalkView> {
   late Pixels image;
   RegionWalk get player => widget.player;
+  _GpuView get gpu => widget.gpu;
+  late final void Function() _outside;
+  LiveCamera? _live;
+  final _Parts _parts = _Parts();
   Timer? ticker, settle;
   final time = Stopwatch();
   double get height => math.max(1, widget.height - 34);
@@ -31,8 +37,10 @@ class _WalkState extends State<_WalkView> {
   @override
   void initState() {
     super.initState();
-    draw(true);
-    unawaited(_finish());
+    _outside = gpu.changed;
+    gpu.changed = _staged;
+    image = _render(moving: true);
+    _finish();
   }
 
   @override
@@ -41,7 +49,7 @@ class _WalkState extends State<_WalkView> {
     if (oldWidget.player != player ||
         oldWidget.width != widget.width ||
         oldWidget.height != widget.height) {
-      unawaited(_finish());
+      _finish();
     }
   }
 
@@ -50,6 +58,7 @@ class _WalkState extends State<_WalkView> {
     ticker?.cancel();
     settle?.cancel();
     player.keys.clear();
+    gpu.changed = _outside;
     super.dispose();
   }
 
@@ -62,18 +71,53 @@ class _WalkState extends State<_WalkView> {
     return (width, math.max(1, (width / aspect).round()));
   }
 
-  void draw(bool moving) {
-    _frameId++;
+  Pixels _render({required bool moving}) {
     final (int width, int height) = _size(moving);
-    image = player.render(width, height);
+    return player.render(width, height);
+  }
+
+  void _step() {
+    _frameId++;
+    if (gpu.show(player.scene, walk: player, moving: true)) return _repaint();
+    setState(() {
+      _live = null;
+      image = _render(moving: true);
+    });
+  }
+
+  void _repaint() {
+    final LiveCamera? live = gpu.camera;
+    if (live != _live) return setState(() => _live = live);
+    live!.redraw?.call();
+    _parts.show();
+  }
+
+  // A volume that made room for another view comes back with the next step.
+  // Asking for it here would push out the other one.
+  void _staged() {
+    if (!mounted || ticker != null) return;
+    final bool drawn = gpu.take(player.scene, walk: player);
+    if (drawn != (_live != null)) _settle(drawn);
+  }
+
+  void _finish() => _settle(gpu.show(player.scene, walk: player));
+
+  void _settle(bool drawn) {
+    _frameId++;
+    if (drawn) return _repaint();
+    unawaited(_complete());
   }
 
   /// A step or a new size drops the unfinished frame.
-  Future<void> _finish() async {
-    final int id = ++_frameId;
+  Future<void> _complete() async {
+    final int id = _frameId;
     final (int width, int height) = _size(false);
     final Pixels? full = await player.finish(width, height, () => mounted && _frameId == id);
-    if (full != null && mounted && _frameId == id) setState(() => image = full);
+    if (full == null || !mounted || _frameId != id) return;
+    setState(() {
+      _live = null;
+      image = full;
+    });
   }
 
   void wake() {
@@ -92,9 +136,9 @@ class _WalkState extends State<_WalkView> {
         return;
       }
       changed = false;
-      setState(() => draw(true));
+      _step();
       settle?.cancel();
-      settle = Timer(const Duration(milliseconds: 130), () => unawaited(_finish()));
+      settle = Timer(const Duration(milliseconds: 130), _finish);
     });
   }
 
@@ -134,14 +178,16 @@ class _WalkState extends State<_WalkView> {
 
   @override
   Widget build(BuildContext context) {
+    final (int across, int down) = _live == null ? (image.width, image.height) : _size(false);
     final view = TerrainFrame(
       image,
       height,
       'Walk around',
       player,
       (_) {},
-      widthUnits: image.width,
-      heightUnits: image.height,
+      widthUnits: across,
+      heightUnits: down,
+      live: _live,
       walkKey: key,
       orbit: (dx, dy) {
         player.look(dx, dy);
@@ -161,7 +207,7 @@ class _WalkState extends State<_WalkView> {
               tip: 'Return to orbit · Esc',
             ),
             if (widget.width > 620)
-              label(player.location, mono: true, size: 11),
+              _Part(_parts, () => label(player.location, mono: true, size: 11)),
             if (widget.width > 800)
               label(
                 'WASD · Drag to look · Space to jump · Shift to run',
@@ -182,10 +228,7 @@ class _WalkState extends State<_WalkView> {
                 },
               ),
             ),
-            tool('Save walk PNG', () {
-              draw(false);
-              widget.save(image);
-            }, icon: ArcaneIcon.download),
+            tool('Save walk PNG', () => widget.save(_render(moving: false)), icon: ArcaneIcon.download),
             ?widget.dock,
           ],
         ),

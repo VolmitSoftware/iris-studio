@@ -118,6 +118,45 @@ const paneSlot = Slot<PaneContent>('iris.studio.pane');
 
 typedef TerrainPatch = TerrainDetail;
 
+/// A host that draws block volumes on a GPU. Null on the desktop.
+abstract interface class RegionHost {
+  static RegionHost? current;
+
+  /// Null in browsers without a usable GPU. [changed] tells that a stage got
+  /// ready, lost its volume, or ended.
+  Future<RegionStage?> open(void Function() changed);
+}
+
+/// The GPU copy of the volume one view shows.
+abstract interface class RegionStage {
+  /// False once this stage will never draw again.
+  bool get alive;
+
+  /// Whether [covers] may still turn true without another [follow].
+  bool get busy;
+
+  /// Takes over the volume of [scene]. Costs nothing while it stays the same.
+  void follow(RegionOrbit scene);
+
+  /// Whether every block this camera can see is there.
+  bool covers(RegionOrbit scene, {bool walk = false});
+  void dispose();
+}
+
+/// A camera the host paints. The view changes [orbit] or [walk] in place and
+/// calls [redraw], so moving the camera rebuilds no widget.
+class LiveCamera {
+  final RegionStage stage;
+  final RegionOrbit orbit;
+  final RegionWalk? walk;
+  bool moving = false;
+  void Function()? redraw;
+
+  /// The whole picture, also after the host let go of it. Null while it moves.
+  Pixels? Function()? picture;
+  LiveCamera(this.stage, this.orbit, {this.walk});
+}
+
 /// The orbit camera follows the pointer. Fixed projections repeat a
 /// quarter-turn on hold until a manual turn starts.
 class TurnGesture {
@@ -172,6 +211,9 @@ class TurnGesture {
 
 class TerrainFrame {
   final Raster source;
+
+  /// Set while the host paints. [source] is an older frame then.
+  final LiveCamera? live;
   /// Still pictures reset on a double click and never report a viewport.
   final bool still;
   final void Function(double,double)? pick, hover;
@@ -208,6 +250,7 @@ class TerrainFrame {
     this.label,
     this.camera,
     this.zoom, {
+    this.live,
     this.patch,
     this.viewport,
     this.widthUnits = 0,
@@ -224,7 +267,7 @@ class TerrainFrame {
   // The camera belongs to the resource, independently of the image revision.
   TerrainFrame.still(this.source, this.height, this.label, this.camera,
       {this.pick, this.hover,this.rotate}) :
-      still=true, focus=false, zoom=_ignore, patch=null, viewport=null, model=false, orbit=null, grab=null, walkKey=null,
+      still=true, live=null, focus=false, zoom=_ignore, patch=null, viewport=null, model=false, orbit=null, grab=null, walkKey=null,
       widthUnits=source.width,
       heightUnits=source.height;
   static void _ignore(double scale) {}

@@ -31,7 +31,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       : frame.image;
   MapStats? selection;
   WorldMap? measuredFrame;
-  Pixels? capture;
+  Pixels Function()? capture;
 
   @override
   void initState() {
@@ -157,7 +157,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
     final app = widget.app;
     final frame = preview.frame;
     final image = preview.in3D || layers
-        ? capture?.png()
+        ? capture?.call().png()
         : frame == null
         ? null
         : pixels(frame).png();

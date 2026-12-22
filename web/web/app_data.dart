@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:iris_studio/bundle.dart';
@@ -22,23 +23,28 @@ String appFile(String name) => _path(name);
 Future<Uint8List> appData(String name, {int seconds = 60}) async =>
     (await _data(name.toJS, seconds.toJS).toDart).toDart;
 
-/// worker.js wraps its program in a function, because a script tag is the only
-/// way to load code from disk.
-@JS('irisWorker')
-external JSFunction? get _worker;
+/// Each script wraps its program in a function, because a script tag is the
+/// only way to load code from disk.
+enum WorkerScript {
+  worker('irisWorker', 'sketch worker'),
+  mesh('irisMesh', 'mesh worker');
 
-Future<JSFunction?>? _loading;
+  final String variable, title;
+  const WorkerScript(this.variable, this.title);
+}
+
+final Map<WorkerScript, Future<JSFunction?>> _loading = <WorkerScript, Future<JSFunction?>>{};
 
 /// Null when the script cannot load.
-Future<JSFunction?> workerScript() => _loading ??= _loadWorker();
+Future<JSFunction?> workerScript(WorkerScript script) => _loading[script] ??= _loadWorker(script);
 
-Future<JSFunction?> _loadWorker() async {
+Future<JSFunction?> _loadWorker(WorkerScript script) async {
   try {
-    await _script('worker'.toJS, 20.toJS).toDart;
+    await _script(script.name.toJS, 20.toJS).toDart;
   } catch (error) {
-    web.console.warn('The sketch worker did not load: $error'.toJS);
+    web.console.warn('The ${script.title} did not load: $error'.toJS);
   }
-  return _worker;
+  return globalContext.getProperty<JSFunction?>(script.variable.toJS);
 }
 
 /// App data next to the page, and Minecraft media from Mojang.
@@ -53,7 +59,7 @@ class BrowserAssets implements AssetSource {
       <String, Uint8List>{style: await appData('noise/$style')};
 
   @override
-  Future<void> sketchCode() => workerScript();
+  Future<void> sketchCode() => workerScript(WorkerScript.worker);
 
   @override
   Future<StudioMedia> media() async {

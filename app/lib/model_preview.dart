@@ -4,7 +4,7 @@ part of 'studio.dart';
 /// keeps its orientation and clipping planes, including across docking.
 class _ModelPreview {
   SliceCamera? camera;
-  Pixels? frame;
+  Pixels Function()? frame;
 
   Widget show(
     _Studio app,
@@ -37,9 +37,9 @@ class _ModelPreview {
   }
 
   Future<void> save(_Studio app, String file) async {
-    final pixels = frame;
-    if (pixels == null) throw const FormatException('No model to save.');
-    await app.host.save(file, pixels.png());
+    final Pixels Function()? draw = frame;
+    if (draw == null) throw const FormatException('No model to save.');
+    await app.host.save(file, draw().png());
   }
 }
 

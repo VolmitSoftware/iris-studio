@@ -53,9 +53,10 @@ def folder(name, entries):
 
 for name in ("shapes", "landscapes", "media"):
     single(name, receive((assets / f"{name}.gz").read_bytes()))
-# The worker starts from a Blob, because a page on disk cannot load one.
-single("worker", b"window.irisWorker=function(){self.scheduleImmediate=queueMicrotask.bind(self);\n"
-       + (work / "worker.js").read_bytes() + b"\n};\n")
+# Workers start from a Blob, because a page on disk cannot load one.
+for name, variable in (("worker", b"irisWorker"), ("mesh", b"irisMesh")):
+    single(name, b"window." + variable + b"=function(){self.scheduleImmediate=queueMicrotask.bind(self);\n"
+           + (work / f"{name}.js").read_bytes() + b"\n};\n")
 if not (assets / "iris").is_dir():
     raise SystemExit("Run tool/data.sh for app/lib/assets/iris.")
 folder("iris", {"editor.js": receive((assets / "iris/editor.gz").read_bytes())})
@@ -64,7 +65,9 @@ for name in ("regions", "samples"):
 folder("noise", {f"{style}.js": receive(gzip.compress(tile, 9, mtime=0))
                  for style, tile in unpack((assets / "iris/noise.gz").read_bytes()).items()})
 folder("stills", {file.name: file.read_bytes() for file in (assets / "stills").glob("*.webp")})
-folder("app", {"main.js": (root / "web/web/support.js").read_bytes() + (work / "main.js").read_bytes()})
+# main.js loads its parts from its own folder.
+folder("app", {"main.js": (root / "web/web/support.js").read_bytes() + (work / "main.js").read_bytes(),
+               **{part.name: part.read_bytes() for part in work.glob("main.js_*.part.js")}})
 
 font, notice = studio_font(root)
 put("packages/arcane_ui_jaspr/fonts/lucide.woff2", font)

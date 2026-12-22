@@ -56,12 +56,19 @@ node tool/landscapes.cjs
 node tool/foundations.cjs
 node tool/health.cjs
 node tool/geography.cjs && node tool/shared.cjs
+node tool/defaults.cjs && node tool/webgl.cjs
 node tool/properties.cjs && python3 tool/check-properties.py
 (cd app && dart run tool/images.dart ../build)
 node tool/design.cjs && python3 tool/check-design.py
 (cd desktop && dart run check_images.dart)
 (cd app && dart run tool/check_pack.dart /path/to/pack)
 ```
+
+## 3D views
+
+The browser draws regions, chunks, caves, objects and walks with WebGL2. The software renderer draws the first picture and takes over when the GPU is missing, slow or lost. The desktop app and all saved images use the software renderer.
+
+A change to block shapes, shading or the camera has to reach both. The software side is in `region.dart`, `orbit_paint.dart` and `walk.dart` in `app/lib`. The GPU side is in `region_looks.dart`, `region_mesh.dart` and `shape_plane.dart` there, and in `region_scene.dart` and `region_shaders.dart` in `web/web`. `node tool/webgl.cjs` compares the pictures of both.
 
 ## Versions
 

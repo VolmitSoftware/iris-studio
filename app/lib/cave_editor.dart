@@ -7,7 +7,7 @@ class _CaveState {
   CavePlane axis = CavePlane.cutaway;
   bool region = true;
   RegionVolume? openings;
-  Pixels? frame;
+  Pixels Function()? frame;
   Object? revision, render, sampled;
   Object? _spot;
   PreviewInputs? _inputs;
@@ -580,7 +580,7 @@ extension _CaveEditor on _Studio {
             () => run(() async {
               await host.save(
                 '${loadKey(path).split("/").last}-cave.png',
-                (axis == CavePlane.cutaway ? ui.frame! : ui.image!).png(),
+                (axis == CavePlane.cutaway ? ui.frame!() : ui.image!).png(),
               );
             }),
             icon: ArcaneIcon.download,

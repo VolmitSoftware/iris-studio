@@ -6,7 +6,7 @@ class _WaterState {
   final via = <String, String>{};
   Object? key, modelKey;
   Model? model;
-  Pixels? frame;
+  Pixels Function()? frame;
   _FieldArea? area;
   (int, int)? measuredRegion;
   Pack? _source;
@@ -330,7 +330,7 @@ extension _WaterEditor on _Studio {
             () => run(() async {
               final frame = ui.frame;
               if (frame == null) return;
-              await host.save(ui.imageName, frame.png());
+              await host.save(ui.imageName, frame().png());
             }),
             icon: ArcaneIcon.download,
           ),

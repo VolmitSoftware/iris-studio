@@ -5,6 +5,7 @@ import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketch_thread.dart';
 import 'package:iris_studio/sketches.dart';
 
+import 'app_data.dart' show WorkerScript;
 import 'archive_streams.dart' as streams;
 import 'worker_sketches.dart';
 
@@ -33,7 +34,7 @@ Future<Parcel> _run(
   Parcel Function() parcel,
   Future<Parcel> Function() page,
 ) async {
-  final SketchThread thread = SketchThread(openWorker, NoiseAtlas());
+  final SketchThread thread = SketchThread(workerPort(WorkerScript.worker), NoiseAtlas());
   try {
     return await thread
         .run<Parcel>(

@@ -22,6 +22,7 @@ import 'app_data.dart';
 import 'archives.dart' as archives;
 import 'channel_turn.dart';
 import 'choice_box.dart';
+import 'gpu_host.dart';
 import 'surface.dart';
 import 'region_download.dart';
 import 'region_window.dart';
@@ -39,6 +40,7 @@ external set irisCheckpoint(JSFunction callback);
 Future<void> main() async {
   Jaspr.initializeApp();
   nextTurn = channelTurn;
+  RegionHost.current = GpuHost();
   // Loading the program is a long task of its own on a weak computer.
   await nextTurn();
   runApp(
@@ -58,6 +60,9 @@ Future<void> main() async {
 }
 
 class Browser extends StudioHost {
+  @override
+  (double, double) get page =>
+      (web.window.innerWidth.toDouble(), web.window.innerHeight.toDouble());
   @override
   Sketches createSketches(NoiseAtlas atlas) => WorkerSketches(atlas);
   @override

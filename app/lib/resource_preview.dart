@@ -44,7 +44,7 @@ class _ResourcePreview extends StatefulWidget {
 class _ResourcePreviewState extends State<_ResourcePreview> {
   Timer? pending;
   ResourceImage? image;
-  Pixels? objectFrame;
+  Pixels Function()? objectFrame;
   SketchJob<NoiseGrid>? _job;
   String? problem;
   bool alternate = false;
@@ -242,7 +242,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                     if (interactive && frame == null) return;
                     await app.host.save(
                       '${loadKey(widget.path).split("/").last}-preview.png',
-                      (interactive ? frame! : current.image).png(),
+                      (interactive ? frame!() : current.image).png(),
                     );
                   }),
                   icon: ArcaneIcon.download,
