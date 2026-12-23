@@ -91,7 +91,7 @@ async function check() {
     assert.equal(await field('name').inputValue(), 'Renamed');
     await find('fullbright');
     await choose('Add fullbright').click();
-    await page.getByRole('switch',{name:'fullbright',exact:true}).check({position:{x:22,y:12}});
+    await page.locator('label',{has:page.getByRole('switch',{name:'fullbright',exact:true})}).getByText('True').click();
     await find('regions');
     await choose('regions').click();
     await choose('Open regions/starter.json').click();

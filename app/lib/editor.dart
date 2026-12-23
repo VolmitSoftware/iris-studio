@@ -736,7 +736,7 @@ extension _Editor on _Studio {
                     child: rowItem(
                       link.to,
                       exists ? () => openResource(link.to) : null,
-                      color: exists ? paint.link : const Color(0xffef636f),
+                      color: exists ? paint.link : paint.problem,
                       leading: fileIcon(link.to),
                     ),
                   ),

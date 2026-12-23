@@ -455,7 +455,7 @@ extension _ImageEditor on _Studio {
             for (final message in field.diagnostics)
               label(
                 message,
-                color: const Color(0xffd89d41),
+                color: paint.warning,
                 wrap: true,
                 size: 12,
               ),

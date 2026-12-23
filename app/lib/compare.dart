@@ -303,7 +303,7 @@ extension _Compare on _Studio {
                   child: label(
                     viewError,
                     size: 12,
-                    color: const Color(0xffef636f),
+                    color: paint.problem,
                   ),
                 ),
               ),

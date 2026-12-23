@@ -4,7 +4,7 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'desktop_widgets.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart';
@@ -309,6 +309,7 @@ void main() {
     await _open(tester, gpu);
     await _shine(tester, gpu);
     await tester.tap(_named('Walk around'));
+    await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     expect(_view(tester).live!.walk, isNotNull);
     gpu.stage!.evict();

@@ -1122,7 +1122,7 @@ extension _Properties on _Studio {
             ),
         ]),
       if (issue != null)
-        label(issue, size: 12, wrap: true, color: const Color(0xffed6565)),
+        label(issue, size: 12, wrap: true, color: StudioColors(context.isDark).problem),
       if (numeric && options is List && options.isNotEmpty)
         bar([
           for (final n in options)
@@ -1397,7 +1397,7 @@ class _ScalarState extends State<_Scalar> {
             children: [
               Container(
                 constraints: const BoxConstraints(maxWidth: 70),
-                child: label(error!, size: 11, color: const Color(0xffe66870)),
+                child: label(error!, size: 11, color: StudioColors(context.isDark).problem),
               ),
               ArcaneIcon.undo2(size: IconSize.xs),
             ],

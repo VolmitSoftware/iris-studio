@@ -20,8 +20,7 @@ extension _ExportEditor on _Studio {
   Widget issueIcon(bool error) => Icon.catalogue(
     error ? ArcaneIcon.octagonAlert : ArcaneIcon.triangleAlert,
     size: IconSize.sm,
-    tint: error ? Color(dark ? 0xffff7777 : 0xffb52525)
-        : Color(dark ? 0xffedbe56 : 0xff885600),
+    tint: error ? paint.problem : paint.warning,
   );
 
   void reviewIssues() {
@@ -453,7 +452,7 @@ extension _ExportEditor on _Studio {
             for (final (i, line) in diagnostics.take(limit).indexed)
               label(
                 line,
-                color: i < errors.length ? const Color(0xffed6767) : null,
+                color: i < errors.length ? paint.problem : null,
                 wrap: true,
                 selectable: true,
                 size: 12,

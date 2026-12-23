@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
 import 'package:flutter/widgets.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'desktop_widgets.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';

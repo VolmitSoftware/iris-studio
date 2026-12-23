@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'desktop_widgets.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iob.dart';
@@ -151,7 +151,7 @@ void main() {
     host.onKey!('K', true, false);
     await tester.settle();
     final Finder search = find.descendant(
-      of: find.bySemanticsLabel('Search files, settings and actions'),
+      of: find.bySemanticsLabel(RegExp('^Search files, settings and actions')),
       matching: find.byType(EditableText),
     );
     final Set<Element> typed = await tester.built(() => tester.enterText(search.first, 'regions'));

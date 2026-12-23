@@ -8,7 +8,7 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/studio_theme.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'desktop_widgets.dart';
 import 'package:iris_studio/surface.dart';
 import 'package:iris_studio_desktop/surface.dart';
 import 'package:image/image.dart' as image;
@@ -93,20 +93,20 @@ void main() {
   testWidgets('True and False select one value and Space toggles the switch', (tester) async {
     bool value = false;
     final writes = <bool>[];
-    await tester.pumpWidget(WidgetsApp(
-      color: const Color(0xff000000),
-      builder: (_, _) => Center(child: StatefulBuilder(builder: (_,setState) =>
-        NativeSwitch(StudioSwitch('fullbright',value,(next) => setState(() {
+    await tester.pumpWidget(StatefulBuilder(builder: (_, setState) => ArcaneApp(child: a.ArcaneThemeProvider(
+      theme: studioTheme, child: a.Center(child: a.ToggleSwitch(
+        label: '', ariaLabel: 'fullbright', states: const ('True','False'), size: a.ComponentSize.sm,
+        value: value, onChanged: (next) => setState(() {
           writes.add(next);
           value = next;
-        }), true)))),
-    ));
+        })))))));
     for (final side in ['True','True','False']) {
       await tester.tap(find.text(side));
       await tester.pump();
     }
     expect(writes,[true,false]);
-    expect(tester.widget<FocusableActionDetector>(find.byType(FocusableActionDetector)).focusNode!.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pump();
     expect(writes,[true,false,true]);

@@ -44,7 +44,7 @@ async function check() {
     await field('Search keys, paths and values').fill('hydrology climate enabled');
     await shot('nested');
     await click('Add path hydrology › climate › enabled');
-    await page.getByRole('switch',{name:'enabled',exact:true}).check({position:{x:22,y:12}});
+    await page.locator('label',{has:page.getByRole('switch',{name:'enabled',exact:true})}).getByText('True').click();
     await click('Root');
     await find('regions');
     await click('Edit regions');

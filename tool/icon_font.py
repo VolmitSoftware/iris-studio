@@ -1,4 +1,4 @@
-"""Cut the Lucide font down to the icons that Studio and Arcane UI can draw."""
+"""Cut the fonts of Arcane UI down to what Studio can draw."""
 from io import BytesIO
 import json
 import logging
@@ -39,27 +39,47 @@ def cut(font, icons, names):
     if unknown or not names:
         raise SystemExit(f"Unknown icons: {', '.join(unknown) or 'none found'}")
     codes = {icons[name] for name in names}
-    options = subset.Options()
-    options.flavor = "woff2"
-    options.layout_features = ["*"]
-    options.notdef_outline = True
-    source = subset.load_font(str(font), options)
-    missing = sorted(name for name in names if icons[name] not in source.getBestCmap())
+    held = TTFont(font).getBestCmap()
+    missing = sorted(name for name in names if icons[name] not in held)
     if missing:
         raise SystemExit(f"Icons without a glyph: {', '.join(missing)}")
+    data = keep(font, codes)
+    if set(TTFont(BytesIO(data)).getBestCmap()) != codes:
+        raise SystemExit("The icon font lost a glyph")
+    return data
+
+
+def keep(font, codes):
+    options = subset.Options()
+    options.flavor = "woff2"
+    options.layout_features = ["calt", "ccmp", "kern", "lnum", "locl", "mark", "mkmk", "pnum", "tnum"]
+    options.hinting = False
+    options.notdef_outline = True
+    source = subset.load_font(str(font), options)
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=codes)
     subsetter.subset(source)
     out = BytesIO()
     source.flavor = "woff2"
     source.save(out)
-    if set(TTFont(BytesIO(out.getvalue())).getBestCmap()) != codes:
-        raise SystemExit("The icon font lost a glyph")
     return out.getvalue()
 
 
-def studio_font(root):
+# Latin with its punctuation, arrows and signs. The rest falls back to the system font.
+LATIN = {*range(0x20, 0x7f), *range(0xa0, 0x100), *range(0x2010, 0x2027), *range(0x2190, 0x2194), 0x2212, 0x2248}
+
+
+def studio_fonts(root):
+    """The fonts of the page and their notices, by file name."""
     config = root / "web/.dart_tool/package_config.json"
     arcane, adapter = package(config, "arcane_ui"), package(config, "arcane_ui_jaspr")
+    folder = adapter / "lib/fonts"
     names = referenced([root / "app/lib", root / "web/web", arcane / "lib", adapter / "lib"])
-    return cut(adapter / "lib/fonts/lucide.woff2", catalogue(arcane), names), adapter / "lib/fonts/LICENSE.txt"
+    return {
+        "lucide.woff2": cut(folder / "lucide.woff2", catalogue(arcane), names),
+        "Inter-400-700.woff2": keep(folder / "Inter-400-700.woff2", LATIN),
+        "Hack-Regular.woff2": keep(folder / "Hack-Regular.woff2", LATIN),
+        "Hack-Bold.woff2": keep(folder / "Hack-Bold.woff2", LATIN),
+        "LICENSE.txt": (folder / "LICENSE.txt").read_bytes(),
+        "NOTICES.txt": (folder / "NOTICES.txt").read_bytes(),
+    }

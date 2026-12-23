@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'desktop_widgets.dart';
 import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
@@ -98,7 +98,6 @@ void main() {
       final slots = nativeSlots()
         ..register(surfaceSlot, desktopSurface)
         ..registerLayout(choiceSlot, nativeChoices)
-        ..register(switchSlot, NativeSwitch.new)
         ..register(terrainSlot, NativeTerrain.new);
       await tester.pumpWidget(
         ArcaneApp(
@@ -317,7 +316,7 @@ void main() {
         WorldMap(
           r,
           image.image,
-          ByteData(labels.lengthInBytes),
+          ByteData.sublistView(Int16List(r.size * r.size)..fillRange(0, r.size * r.size, -1)),
           image.subjects,
           complete: false,
         ),

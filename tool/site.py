@@ -10,7 +10,7 @@ import re
 import shutil
 
 from bundles import unpack
-from icon_font import studio_font
+from icon_font import studio_fonts
 
 root = Path(__file__).resolve().parents[1]
 assets = root / "app/lib/assets"
@@ -72,9 +72,8 @@ program = re.sub("[^\0-\x7f]", lambda found: json.dumps(found[0])[1:-1], program
 folder("app", {"main.js": program.encode("ascii"),
                **{part.name: part.read_bytes() for part in work.glob("main.js_*.part.js")}})
 
-font, notice = studio_font(root)
-put("packages/arcane_ui_jaspr/fonts/lucide.woff2", font)
-put("packages/arcane_ui_jaspr/fonts/LICENSE.txt", notice.read_bytes())
+for name, data in studio_fonts(root).items():
+    put(f"packages/arcane_ui_jaspr/fonts/{name}", data)
 for file in sorted((assets / "icons").iterdir()):
     put(f"packages/iris_studio/icons/{file.name}", file.read_bytes())
 

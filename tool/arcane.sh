@@ -1,35 +1,31 @@
 #!/usr/bin/env bash
-# Places the published Arcane UI adapters plus tool/arcane_ui_*.patch in
-# build/arcane for both clients. Run "tool/arcane.sh patch" to renew the
-# patches from the sibling TimeZone-LLC checkouts.
+# Places the Arcane UI commits named in tool/arcane.txt in build/arcane.
+# "tool/arcane.sh pin" moves them to main. ARCANE_HOME names a folder with
+# checkouts to read instead of GitHub, for commits that are not pushed yet.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=0.1.0-beta.1
+from=${ARCANE_HOME:-https://github.com/TimeZone-LLC}
 mkdir -p build/arcane
 
-published() {
-  rm -rf "build/arcane/$1-$version"
-  dart pub unpack "$1:$version" --no-resolve --output build/arcane >/dev/null
-}
+if [[ ${1:-} == pin ]]; then
+  while read -r name _; do
+    commit=$(git ls-remote "$from/$name" refs/heads/main | cut -f1)
+    [[ -n $commit ]] || { echo "No main branch in $from/$name" >&2; exit 1; }
+    echo "$name $commit"
+  done < tool/arcane.txt > build/arcane.txt
+  mv build/arcane.txt tool/arcane.txt
+fi
 
-for name in arcane_ui_jaspr arcane_ui_flutter; do
+while read -r name commit; do
   target=build/arcane/$name
-  if [[ ${1:-} == patch ]]; then
-    checkout=../../TimeZone-LLC/$name
-    [[ -d $checkout/lib ]] || { echo "No checkout at $checkout" >&2; exit 1; }
-    published "$name"
-    (cd "build/arcane/$name-$version" && git diff --no-index --no-prefix --no-color lib "$OLDPWD/$checkout/lib" || true) \
-      | sed -E "s#^(diff --git lib/[^ ]+) .*/$name/(lib/.*)#\1 \2#; s#^\+\+\+ .*/$name/(lib/.*)#+++ \1#" > "tool/$name.patch"
-    rm -rf "build/arcane/$name-$version"
-  else
-    # Pub reads the package on every build, so only replace it after a change.
-    stamp="$version $(git hash-object "tool/$name.patch")"
-    if [[ $(cat "$target/.studio" 2>/dev/null) != "$stamp" ]]; then
-      published "$name"
-      patch -s -p0 -d "build/arcane/$name-$version" < "tool/$name.patch"
-      echo "$stamp" > "build/arcane/$name-$version/.studio"
-      rm -rf "$target"
-      mv "build/arcane/$name-$version" "$target"
-    fi
-  fi
-done
+  # Pub reads the package on every build, so only replace it after a change.
+  [[ $(cat "$target/.commit" 2>/dev/null) != "$commit" ]] || continue
+  work=build/arcane/.$name
+  rm -rf "$work" "$target"
+  git init -q "$work"
+  git -C "$work" fetch -q --depth=1 "$from/$name" "$commit"
+  mkdir "$target"
+  git -C "$work" archive FETCH_HEAD lib pubspec.yaml LICENSE | tar -x -C "$target"
+  rm -rf "$work"
+  echo "$commit" > "$target/.commit"
+done < tool/arcane.txt

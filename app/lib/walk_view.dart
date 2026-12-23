@@ -55,7 +55,12 @@ class _WalkState extends State<_WalkView> {
     if (oldWidget.player != player ||
         oldWidget.width != widget.width ||
         oldWidget.height != widget.height) {
-      _finish();
+      // The next step of a running walk draws at the new size.
+      if (ticker == null) {
+        _finish();
+      } else {
+        changed = true;
+      }
     }
   }
 

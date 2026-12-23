@@ -21,9 +21,10 @@ async function main() {
     const y = async name => (await field(name).boundingBox()).y;
     assert(Math.abs(await y('Search pack')-await y('Find a setting'))<=44);
     const toggle = p.getByRole('switch',{name:'fullbright',exact:true});
-    await toggle.click({position:{x:78,y:12}});
+    const off = p.locator('label',{has:toggle}).getByText('False');
+    await off.click();
     assert.equal(await toggle.isChecked(),false);
-    await toggle.click({position:{x:78,y:12}});
+    await off.click();
     await click('Undo');
     assert.equal(await toggle.isChecked(),true);
     await toggle.press('Space');

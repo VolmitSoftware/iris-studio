@@ -91,7 +91,7 @@ extension _LivePanel on _Studio {
                     size: 12,
                     color: session.error == null
                         ? paint.muted
-                        : const Color(0xffef636f),
+                        : paint.problem,
                   ),
                 ),
               ),

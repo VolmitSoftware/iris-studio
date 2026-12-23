@@ -1,39 +1,23 @@
 import 'package:arcane_ui/arcane_ui.dart';
 
-const studioRadius = 4.0;
+final double studioRadius = studioTheme.radius;
 
-// Iris StudioTheme with the dark surfaces reduced by ten percent.
-// Give secondary text and the filled primary button extra contrast.
-const studioTheme = ArcaneTheme(
-  'Iris Studio',
-  columns: ArcaneTheme.grid,
-  surfaceStyle: SurfaceStyle.plain,
-  colors: Palette(
-    0xffffffff,
-    0xfff7f8fa,
-    0xff000000,
-    0xff515c6b,
-    0xff285fc4,
-    0xffffffff,
-  ),
-  darkColors: Palette(
-    0xff1b1c1f,
-    0xff27292b,
-    0xffdfe1e5,
-    0xffb0b6c0,
-    0xff3164c6,
-    0xffffffff,
-  ),
-  radii: RadiusConfig.uniform(studioRadius),
-  controls: ControlConfig(
-    heightSm: 28,
-    heightMd: 34,
-    fontSize: 13,
-    labelGap: 5,
-  ),
-  gap: 8,
-  bodySize: 13,
-  headingSize: 16,
+const ArcaneTheme _studio = ArcaneTheme.studio;
+
+/// The Studio family of Arcane UI with the 28 px rows of a desktop editor.
+final ArcaneTheme studioTheme = ArcaneTheme(
+  _studio.name,
+  columns: _studio.columns,
+  surfaceStyle: _studio.surfaceStyle,
+  colors: _studio.colors,
+  darkColors: _studio.darkColors,
+  fonts: _studio.fonts,
+  radii: _studio.radii,
+  controls: _studio.controls,
+  motion: _studio.motion,
+  gap: _studio.gap,
+  bodySize: _studio.bodySize,
+  headingSize: _studio.headingSize,
   targetSize: 28,
 );
 
@@ -47,15 +31,16 @@ class StudioColors {
   const StudioColors(this.dark);
   ArcaneTheme get theme => dark ? _dark : _light;
   Palette get palette => theme.colors;
+  ThemePalette get _roles => palette.roles!;
   Color get editor => Color(palette.background);
   Color get panel => Color(palette.surface);
-  Color get navigation => Color(dark ? 0xff1f2024 : 0xffeceef2);
+  Color get navigation => Color(_roles.backgroundSecondary);
   Color get ink => Color(palette.ink);
   Color get muted => Color(palette.muted);
   Color get accent => Color(palette.accent);
-  Color get border => Color(dark ? 0xff46494e : 0xffc9ccd6);
+  Color get border => Color(_roles.border);
   Color get inset => Color(dark ? 0xff202125 : 0xfffafbfc);
-  Color get stripe => Color(dark ? 0xff212226 : 0xfff4f6f9);
+  Color get stripe => Color(_roles.backgroundTertiary);
   Color propertyBackground(int depth, bool odd) {
     if (depth == 0) return odd ? stripe : editor;
     final tones = dark
@@ -79,10 +64,11 @@ class StudioColors {
   }
 
   Color get divider => Color(dark ? 0xff383b3f : 0xffdfe3e9);
-  Color get selected => Color(dark ? 0xff293c63 : 0xffd4e2ff);
-  Color get toggle => Color(dark ? 0xff3c3e43 : 0xffdfe1e5);
+  Color get selected => Color(_roles.primaryContainer);
+  Color get toggle => Color(_roles.secondary);
   Color get pressed => Color(dark ? 0xff243c7d : 0xff1e4fa8);
-  Color get hover => Color(dark ? 0xff33353a : 0xffdfe1e5);
-  Color get problem => Color(dark ? 0xffef636f : 0xffb3261e);
-  Color get link => Color(dark ? 0xff8bbaff : 0xff2456a9);
+  Color get hover => Color(_roles.accent);
+  Color get problem => Color(_roles.destructive);
+  Color get warning => Color(_roles.warning);
+  Color get link => Color(_roles.info);
 }

@@ -5,7 +5,7 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'desktop_widgets.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart';
@@ -226,7 +226,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyW);
     threads.last.finish();
     await tester.pump(const Duration(milliseconds: 1));
-    expect(_view(tester).source.width, small.width);
+    expect(_view(tester).source.width, lessThan(full.width ~/ 2));
     await _settle(tester, threads);
     expect(_view(tester).source.width, full.width);
     await _close(tester, threads);

@@ -16,9 +16,9 @@ Use Dart 3.13, Flutter 3.47.9 and a Java 25 JDK. For the Mac bundle, use a stand
 
 `tool/engine.sh` links the engine again when the Iris libraries change. It refuses libraries from another Iris version than the data, and the desktop app refuses to start such an engine.
 
-Both clients read the Arcane UI adapters from `build/arcane`. `tool/arcane.sh` fills that folder from the published packages plus `tool/arcane_ui_*.patch`. A change in a sibling `TimeZone-LLC` checkout reaches Studio only through `tool/arcane.sh patch`, which renews the patches from it. Commit the renewed patches.
+Studio reads the four Arcane UI packages from `build/arcane`. `tool/arcane.sh` fills that folder with the commits listed in `tool/arcane.txt`. Run `tool/arcane.sh pin` to move the list to the current `main` branches and commit it. `ARCANE_HOME` names a folder with local checkouts to read instead of GitHub.
 
-`tool/web.sh` cuts the icon font down with fontTools. Install it once with `python3 -m pip install fonttools brotli`.
+`tool/web.sh` cuts the icon and text fonts down with fontTools. Install it once with `python3 -m pip install fonttools brotli`.
 
 ```sh
 tool/data.sh

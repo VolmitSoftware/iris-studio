@@ -2,12 +2,11 @@
 # See https://dart.dev/tools/pub/glossary#lockfile
 packages:
   arcane_ui:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: arcane_ui
-      sha256: b4f0b08f06d061ea963ffbb30db634e1aeb6ccd4d66509c5c21d4df8c575cbc0
-      url: "https://pub.dev"
-    source: hosted
+      path: "../build/arcane/arcane_ui"
+      relative: true
+    source: path
     version: "0.1.0-beta.1"
   arcane_ui_jaspr:
     dependency: "direct main"
@@ -25,12 +24,11 @@ packages:
     source: hosted
     version: "0.1.0-beta.1"
   arcane_ui_theme:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: arcane_ui_theme
-      sha256: "006c3629c6d1470ed337f51a1b999df2e41364adfeae6407c595b7c5f4f1e356"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../build/arcane/arcane_ui_theme"
+      relative: true
+    source: path
     version: "0.1.0-beta.1"
   archive:
     dependency: transitive

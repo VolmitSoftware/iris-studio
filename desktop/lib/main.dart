@@ -112,7 +112,6 @@ Future<void> main() async {
         NativePreviewCanvas(canvas.label, child: render(canvas.child)))
     ..registerLayout(choiceSlot, nativeChoices)
     ..registerLayout(partSlot, NativePart.new)
-    ..register(switchSlot, NativeSwitch.new)
     ..register(surfaceSlot, desktopSurface)
     ..register(pictureSlot, nativePicture)
     ..register(stillSlot, NativeStill.new)

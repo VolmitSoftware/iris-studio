@@ -173,16 +173,13 @@ Widget _switch({
   required bool value,
   required void Function(bool) onChanged,
   bool inline = false,
-}) => PlatformSlot(
-  switchSlot,
-  StudioSwitch(label, value, onChanged, inline),
-  fallback: ToggleSwitch(
-    label: inline ? '' : label,
-    ariaLabel: label,
-    size: ComponentSize.sm,
-    value: value,
-    onChanged: onChanged,
-  ),
+}) => ToggleSwitch(
+  label: inline ? '' : label,
+  ariaLabel: label,
+  states: const ('True', 'False'),
+  size: ComponentSize.sm,
+  value: value,
+  onChanged: onChanged,
 );
 
 Widget scroll(

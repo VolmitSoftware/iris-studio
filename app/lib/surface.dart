@@ -71,15 +71,6 @@ Widget picture(Raster image, {required String alt, double? width, double? height
       fallback: const SizedBox.shrink(),
     );
 
-class StudioSwitch {
-  final String label;
-  final bool value, inline;
-  final void Function(bool) onChanged;
-  const StudioSwitch(this.label, this.value, this.onChanged, this.inline);
-}
-
-const switchSlot = Slot<StudioSwitch>('iris.studio.switch');
-
 /// Only mark the rendered preview itself. The host may expose its pixels to
 /// a local agent, so controls and editor panels stay outside this boundary.
 typedef PreviewCanvas = ({String label, Widget child});
