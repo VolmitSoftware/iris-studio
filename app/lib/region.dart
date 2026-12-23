@@ -153,35 +153,45 @@ class RegionVolume {
     return floor+layer;
   }();
 
-  /// An isolated, color-coded cubic field, in the same order as Iris chunks.
-  factory RegionVolume.field(int size,int floor,int Function(int,int,int) color) {
-    if (size < 16 || size % 16 != 0) throw ArgumentError.value(size,'size');
-    final ids = <int,int>{0:0};
-    final offsets = Uint32List(size*size+1);
-    final runs = <int>[];
-    var column = 0;
-    for (int cx=0;cx<size;cx+=16) {
-      for (int cz=0;cz<size;cz+=16) {
-        for (int x=cx;x<cx+16;x++) {
-          for (int z=cz;z<cz+16;z++) {
+  /// The runs of a cube in the order of Iris chunks.
+  static (Uint32List, Uint32List) _cube(int size, int Function(int x, int y, int z) id) {
+    if (size < 16 || size % 16 != 0) throw ArgumentError.value(size, 'size');
+    final Uint32List offsets = Uint32List(size * size + 1);
+    final List<int> runs = <int>[];
+    int column = 0;
+    for (int cx = 0; cx < size; cx += 16) {
+      for (int cz = 0; cz < size; cz += 16) {
+        for (int x = cx; x < cx + 16; x++) {
+          for (int z = cz; z < cz + 16; z++) {
             offsets[column++] = runs.length;
-            var last = -1;
-            for (int y=0;y<size;y++) {
-              final rgb = color(x,y,z);
-              if (rgb == last) continue;
-              final id = ids.putIfAbsent(rgb,()=>ids.length);
-              if (id > 65535) throw const FormatException('Field palette overflow');
-              runs.add(id<<16 | y);
-              last = rgb;
+            int last = -1;
+            for (int y = 0; y < size; y++) {
+              final int next = id(x, y, z);
+              if (next != last) runs.add(next << 16 | y);
+              last = next;
             }
           }
         }
       }
     }
     offsets.last = runs.length;
-    return RegionVolume._(0,0,floor,size,size~/16,
-      ['air',for(final c in ids.keys.skip(1)) '#${c.toRadixString(16).padLeft(6,'0')}'],
-      Uint32List.fromList(runs),offsets,null,size,null,ids.keys.toList());
+    return (Uint32List.fromList(runs), offsets);
+  }
+
+  /// An isolated, color-coded cubic field.
+  factory RegionVolume.field(int size, int floor, int Function(int x, int y, int z) color) {
+    final Map<int, int> ids = <int, int>{0: 0};
+    final (Uint32List runs, Uint32List offsets) = _cube(size, (int x, int y, int z) => ids.putIfAbsent(color(x, y, z), () => ids.length));
+    if (ids.length > 65536) throw const FormatException('Field palette overflow');
+    return RegionVolume._(0, 0, floor, size, size ~/ 16,
+        <String>['air', for (final int c in ids.keys.skip(1)) '#${c.toRadixString(16).padLeft(6, '0')}'],
+        runs, offsets, null, size, null, ids.keys.toList());
+  }
+
+  /// A cube of blocks, each named by its place in [palette].
+  factory RegionVolume.blocks(int size, int floor, List<String> palette, int Function(int x, int y, int z) id) {
+    final (Uint32List runs, Uint32List offsets) = _cube(size, id);
+    return RegionVolume._(0, 0, floor, size, size ~/ 16, List<String>.of(palette), runs, offsets, null, size);
   }
 
   /// Encode an object in the same vertical runs the region camera reads.

@@ -13,10 +13,14 @@ class _WaterState {
   Pack get source => _source!;
   late final terrain = _DraftTerrain();
   bool fluidsOnly = false;
+
+  /// The biome of the cave room. Empty shows it in bare stone.
+  String? roomBiome;
   bool get underground => view == 'Region caves';
   bool get volume => view == '3D' || underground;
   String get imageName => '${source.key}-${underground ? "cave-fluids" : "water"}.png';
-  bool get material => view == 'Channel' || view == 'Pond';
+  bool get room => view == 'Cave room';
+  bool get material => view == 'Channel' || view == 'Pond' || room;
   PreviewLink? link;
   late final cameras = <String, SliceCamera>{};
   WaterPolicy? resolved;
@@ -25,10 +29,29 @@ class _WaterState {
     z: (cz - cz % 32) * 16 + 256,
     span: 512,
   );
+
+  /// Shows what [tab] sets.
+  void look(String tab) {
+    if (tab == 'Ponds') {
+      view = 'Pond';
+    } else if (tab == 'Caves' || _caveWaterTabs.contains(tab)) {
+      view = 'Cave room';
+    } else if (tab == 'Channels' || room) {
+      view = 'Channel';
+    }
+  }
+
   void prepare(_Studio app, String target) {
     if (file != target) {
       file = target;
-      if (!file.startsWith('dimensions/')) tab = 'Policy';
+      roomBiome = null;
+      final bool cave = app.index.caveBiomes.contains(file);
+      if (cave && !_caveWaterTabs.contains(tab)) {
+        tab = _caveWaterTabs.first;
+      } else if (!cave && !file.startsWith('dimensions/')) {
+        tab = 'Policy';
+      }
+      if (material) look(tab);
     }
     final next = (app.pack, file, app.seed, jsonEncode(via));
     if (key == next && _source != null) return;
@@ -61,7 +84,7 @@ extension _WaterEditor on _Studio {
             'Tidal caves' => 'Coasts',
             _ => 'Channels',
           };
-          if (ui.material) ui.view = ui.tab == 'Ponds' ? 'Pond' : 'Channel';
+          if (ui.material) ui.look(ui.tab);
           if (ui.tab == 'Channels') {
             final tiers = waterRows(
               objectOrEmpty(pack.read(hydro.file)['hydrology']),
@@ -108,6 +131,22 @@ extension _WaterEditor on _Studio {
         water: ui,
         detached: waterWindows.containsValue(ui),
         key: ValueKey((ui.file, dim)),
+      );
+    }
+    if (ui.room) {
+      return scene(
+        _CaveRoom(
+          this,
+          ui.source,
+          caveRoomHome(ui),
+          seed,
+          height,
+          'Cave room of ${loadKey(ui.file)}',
+          camera: 'room/${ui.file}',
+          capture: (Pixels Function() frame) => ui.frame = frame,
+          key: ValueKey<String>('room/${ui.file}'),
+        ),
+        height,
       );
     }
     if (ui.view == 'Map') {
@@ -246,10 +285,7 @@ extension _WaterEditor on _Studio {
     final isDim = fileType == 'dimensions';
     void select(String name) => setState(() {
       ui.tab = name;
-      if (ui.material) {
-        if (name == 'Channels') ui.view = 'Channel';
-        if (name == 'Ponds') ui.view = 'Pond';
-      }
+      if (ui.material) ui.look(name);
     });
     final tabs = isDim
         ? [
@@ -258,10 +294,11 @@ extension _WaterEditor on _Studio {
             'Ponds',
             'Coasts',
             'Caves',
+            ..._caveWaterTabs,
             'Fluids',
             'Policy',
           ]
-        : ['Policy'];
+        : ['Policy', ..._caveWaterTabs];
     final actions = stack([
       previewToolbar(
         [
@@ -282,7 +319,7 @@ extension _WaterEditor on _Studio {
         maps: true,
       ),
       bar([
-        for (final name in ['Channel', 'Pond', 'Map', '3D', 'Region caves'])
+        for (final name in ['Channel', 'Pond', 'Cave room', 'Map', '3D', 'Region caves'])
           tool(
             name,
             () => setState(() {
@@ -367,7 +404,9 @@ extension _WaterEditor on _Studio {
         if (detached == null) ...[
           actions,
           waterScene(ui, math.max(190.0, h * .53)),
-          if (ui.material)
+          if (ui.room)
+            if (!ui.file.startsWith('biomes/')) caveRoomRow(ui),
+          if (ui.material && !ui.room)
             hint(
               'Material sketch   ·   ${pond ? "Pond" : "${tier["name"] ?? IrisHydrologyTier.name} bank"}   ·   Iris determines the watercourse and depth from terrain.',
             ),
@@ -382,25 +421,25 @@ extension _WaterEditor on _Studio {
         waterSummary(policy, data),
         for (final issue in issues) hint(issue),
       ],
-      if (isDim)
-        bar([
-          for (final t in tabs)
-            tool(
-              t,
-              () => select(t),
-              active: ui.tab == t,
-              tab: true,
-              padding: 7,
-            ),
-        ], gap: 2)
-      else
-        heading('${words(fileType)}   /   ${loadKey(path)}'),
+      if (!isDim) heading('${words(fileType)}   /   ${loadKey(path)}'),
+      bar([
+        for (final t in tabs)
+          tool(
+            t,
+            () => select(t),
+            active: ui.tab == t,
+            tab: true,
+            padding: 7,
+          ),
+      ], gap: 2),
       switch (ui.tab) {
         'Climate' => waterClimate(hydro),
         'Channels' => waterChannels(hydro, tiers),
         'Ponds' => waterPonds(hydro),
         'Coasts' => waterCoasts(hydro),
         'Caves' => waterCaves(hydro, linked),
+        'Cave pools' => cavePoolControls(_Fields(this, doc).child('hydrologyPolicy'), caveWater(ui)),
+        'Crevasses' => crevasseControls(_Fields(this, doc).child('hydrologyPolicy'), caveWater(ui)),
         'Fluids' => waterFluids(hydro),
         _ => waterPolicy(
           _Fields(this, doc).child('hydrologyPolicy'),
@@ -636,47 +675,16 @@ extension _WaterEditor on _Studio {
               for (final e in waterPlants.entries)
                 Choice(e.key, e.value['partOf']),
             ]),
-            (s) => f.append('decorators', waterPlants[s]!),
+            (s) => addDecorator(f, waterPlants[s]!),
           ),
         ),
         if (allowEmpty) tool('No plants', () => f.set('decorators', [])),
       ]),
       if (plants is List && plants.isEmpty && allowEmpty)
         hint('This policy suppresses the inherited plants.'),
-      if (plants is List)
-        for (final (i, raw) in plants.indexed) ...[
-          Row(
-            children: [
-              Expanded(
-                child: rowItem(
-                  'Water plant ${i + 1}',
-                  () => f.child('decorators').open(i),
-                  text: raw is Json
-                      ? '${raw["partOf"] ?? "Plant ${i + 1}"}'
-                      : '$raw',
-                ),
-              ),
-              tool(
-                'Remove plant ${i + 1}',
-                () => f.removeAt('decorators', i),
-                icon: ArcaneIcon.x,
-              ),
-            ],
-          ),
-          if (raw is Json)
-            waterPlant(
-              f.child('decorators').child(i, prefix: 'Plant ${i + 1}'),
-            ),
-        ],
+      ...decoratorRows(f, 'Plant'),
     ], gap: 5);
   }
-
-  Widget waterPlant(_Fields f) => stack([
-    f.blocks(required: true, title: 'Plant blocks'),
-    f.number('chance', IrisDecorator.chance),
-    f.number('stackMin', IrisDecorator.stackMin),
-    f.number('stackMax', IrisDecorator.stackMax),
-  ], gap: 5);
 
   _Fields waterRow(
     _Fields f,

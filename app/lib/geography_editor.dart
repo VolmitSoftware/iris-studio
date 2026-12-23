@@ -790,7 +790,7 @@ extension _GeographyEditor on _Studio {
                 showView('Palettes');
                 selectToolFile(file);
               }),
-            tool('Edit hydrology', () => editWaterAt(path)),
+            tool(biome && index.caveBiomes.contains(path) ? 'Edit cave water' : 'Edit hydrology', () => editWaterAt(path)),
           ]),
           rule(),
         if (dimension) ...[
@@ -809,6 +809,7 @@ extension _GeographyEditor on _Studio {
           f.number('seaZoom', IrisDimension.seaZoom),
           f.style('regionStyle', IrisDimension.regionStyle),
           f.style('continentalStyle', IrisDimension.continentalStyle),
+          f.style('caveBiomeStyle', IrisDimension.caveBiomeStyle, title: 'Cave biomes'),
         ] else ...[
           f.number('rarity', biome ? IrisBiome.rarity : IrisRegion.rarity),
           if (!biome) ...[
@@ -834,6 +835,11 @@ extension _GeographyEditor on _Studio {
             ),
             terrainEditor(f),
             f.references('caves', 'caves', single: 'cave'),
+            assignmentList(f, 'children', index.caveBiomes.contains(path) ? 'Rooms' : 'Children'),
+            if (f.get('children') case <dynamic>[_, ...]) ...[
+              f.number('childShrinkFactor', IrisBiome.childShrinkFactor, title: 'Shrink'),
+              f.style('childStyle', IrisBiome.childStyle, title: 'Child'),
+            ],
           ],
           climateEditor(f),
         ],
@@ -1014,10 +1020,13 @@ extension _GeographyEditor on _Studio {
   Widget vegetationEditor(_Fields f) {
     final rows = f.get('decorators');
     final links = index.uses[path] ?? [];
+    final bool cave = index.caveBiomes.contains(path);
     return stack([
       group('Vegetation and objects'),
+      ...placementRows(f, cave: cave),
       for (final file
           in links
+              .where((Link link) => !link.trail.contains('place'))
               .map((e) => e.to)
               .toSet()
               .where(
@@ -1031,58 +1040,40 @@ extension _GeographyEditor on _Studio {
           trailing: ArcaneIcon.externalLink(size: IconSize.xs),
         ),
       bar([
-        action(
-          'Add ground cover',
-          () => pickChoice(
-            'Ground cover',
-            '',
-            Choices.of([
-              for (final e in groundCover.entries)
-                Choice(e.key, e.value.$2.join(' · ')),
-            ]),
-            (s) => f.append('decorators', coverRecipe(s)),
+        if (cave)
+          action(
+            'Add cave growth',
+            () => pickChoice(
+              'Cave growth',
+              '',
+              Choices.of([
+                for (final MapEntry<String, Json> e in caveGrowth.entries)
+                  Choice(e.key, words('${e.value['partOf'] ?? IrisDecorator.partOf}'.toLowerCase())),
+              ]),
+              (String s) => addDecorator(f, caveGrowth[s]!),
+              art: (Choice choice) {
+                final Json first = (caveGrowth[choice.key]!['palette'] as List<Json>).first;
+                return blockIcon(first['block'], 32, blockStates(first['block'], first['data']));
+              },
+            ),
+          )
+        else
+          action(
+            'Add ground cover',
+            () => pickChoice(
+              'Ground cover',
+              '',
+              Choices.of([
+                for (final e in groundCover.entries)
+                  Choice(e.key, e.value.$2.join(' · ')),
+              ]),
+              (s) => addDecorator(f, coverRecipe(s)),
+            ),
           ),
-        ),
         if (rows is List && rows.isNotEmpty)
           tool('All decorators', () => f.open('decorators')),
       ]),
-      if (rows is List)
-        for (final (i, row) in rows.indexed)
-          if (row is Json)
-            Row(spacing:4,children:[
-              Expanded(child:Row(children:[
-                if (row['palette'] is List)
-                for (final block
-                    in (row['palette'] as List).whereType<Json>().take(2))
-                  if (block['block'] is String)
-                    _Press(
-                      'Decorator ${i + 1} ${block["block"]}',
-                      () => f.child('decorators').child(i).open('palette'),
-                      height: 32,
-                      padding: 2,
-                      child: blockIcon(block['block'], 32),
-                    ),
-                if (row['palette'] is List && row['palette'].length > 2)
-                  tool('+${row["palette"].length-2}',()=>f.child('decorators').child(i).open('palette')),
-              ])),
-              SizedBox(
-                width: 164,
-                child: f
-                    .child('decorators')
-                    .child(i, prefix: 'Cover ${i + 1}')
-                    .number('chance', IrisDecorator.chance, width: 55),
-              ),
-              tool(
-                'Remove cover ${i + 1}',
-                () => f.removeAt('decorators', i),
-                icon: ArcaneIcon.x,
-              ),
-            ])
-          else
-            rowItem('$row', () => pack.files.containsKey('$row.json')
-                ? openResource('$row.json') : f.open('decorators'),
-                text:'$row'.split('/').last,leading:fileIcon('$row.json'),
-                trailing:ArcaneIcon.externalLink(size:IconSize.xs)),
+      ...decoratorRows(f, 'Cover', cave: cave),
     ], gap: 5);
   }
 }

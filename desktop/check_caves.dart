@@ -23,8 +23,13 @@ Future<void> main() async {
   try {
     for (final (i, name) in [...caveTemplates.keys, 'Combined'].indexed) {
       final key = i < caveTemplates.length ? 'caves/trial-$i.json' : null;
-      final data = await engine.cave(pack, 1337, CavePosition(key, offset: i));
-      stdout.writeln('$name · ${data.counts}');
+      // The name of a cave seeds its noise, so the first place can be solid.
+      CaveVolume data;
+      int offset = i;
+      do {
+        data = await engine.cave(pack, 1337, CavePosition(key, offset: offset));
+      } while (data.counts[CaveCell.rock.index] == CaveVolume.total && key != null && ++offset < i + 8);
+      stdout.writeln('$name · $offset · ${data.counts}');
       if (!data.exact || data.counts.reduce((a, b) => a + b) != 262144) {
         throw StateError('Invalid volume');
       }

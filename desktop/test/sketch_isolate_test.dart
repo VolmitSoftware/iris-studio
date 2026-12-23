@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
+import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
+import 'package:iris_studio/resources.dart' show loadKey;
 import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketch_thread.dart';
 import 'package:iris_studio/sketches.dart';
@@ -80,6 +82,17 @@ void main() {
     expect(a.cells, b.cells);
     expect(a.labels, b.labels);
     expect(a.biomes, b.biomes);
+    final String region = loadKey(pack.files.keys.firstWhere((String path) => path.startsWith('regions/')));
+    for (final (CaveVolume? shape, CaveHome? home) in <(CaveVolume?, CaveHome?)>[
+      (a, null),
+      (null, (biome: 'deep', region: region)),
+    ]) {
+      final CaveScene dressed = await remote.dress(pack, 5, shape, home: home).result;
+      final CaveScene drawn = await local.dress(pack, 5, shape, home: home).result;
+      expect(dressed.open, isTrue);
+      expect(dressed.palette, drawn.palette);
+      expect(dressed.blocks, drawn.blocks);
+    }
   });
 
   test('an isolate reports a broken file and goes on', () async {

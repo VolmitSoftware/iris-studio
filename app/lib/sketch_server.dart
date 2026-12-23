@@ -146,6 +146,7 @@ class SketchServer {
         Parcel.noise),
       'shade' => _do(_sketches.shade(parcel.toNoise(), parcel.toLook()), Parcel.pixels),
       'cave' => _do(_sketches.cave(pack!, seed!, parcel.toCavePosition(), parcel.meta['doc']), Parcel.cave),
+      'dress' => _do(_sketches.dress(pack!, seed!, parcel.arrays.isEmpty ? null : parcel.toCave(), home: parcel.toCaveHome()), Parcel.scene),
       'survey' => _survey(pack!, parcel),
       _ => throw StateError('Unknown sketch $op'),
     };

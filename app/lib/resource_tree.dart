@@ -63,7 +63,8 @@ extension _ResourceTree on _Studio {
     final bool open = row.folder && folders.contains(file);
     final bool active = !row.folder && path == file;
     final int? count = row.folder ? tree.children[file]!.length : null;
-    return part((file, indent, open, active, count, found), () => inset(rowItem(
+    final bool cave = index.caveBiomes.contains(file);
+    return part((file, indent, open, active, count, found, cave), () => inset(rowItem(
       file,
       row.folder
           ? () => setState(() => folders = folders.contains(file)

@@ -53,10 +53,16 @@ files = {
         "IrisSize": {"MAX_COUNT": 9}, "PackLimits": {"MIN": 0.5},
         "hydrologyRanges": {"ponds.depth": {"whole": True, "allowsZero": False}}},
     "registries.json": {"block": {"minecraft:stone": {}}},
+    "placed-blocks.json": {"walls": [{"manySided": False, "blocks": ["minecraft:lever"], "sides": {
+        "north": {"face": "wall", "facing": "south"}, "east": {}}}], "spikes": ["minecraft:icicle"],
+        "doubles": ["minecraft:tall_grass"], "stems": {"minecraft:weeping_vines": "minecraft:weeping_vines_plant"},
+        "loose": ["[waterlogged=true]", "minecraft:poppy"], "flowing": ["minecraft:lava"], "seatRock": ["minecraft:tuff"],
+        "seatTrunks": ["minecraft:oak_log"], "seatOthers": ["minecraft:glass"], "under": {"minecraft:podzol": "minecraft:dirt"}},
 }
 files = {name: json.dumps(value).encode() for name, value in files.items()}
 files["noise/FLAT"] = bytes(4)
 files["golden/noise.json"] = b"[1]"
+files["engine.dart"] = b"enum Shape { ROUND }\n"
 entries = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
 if sys.argv[2] == "damaged":
     files["golden/noise.json"] = b"[2]"
@@ -187,6 +193,34 @@ void main() {
     );
   });
 
+  test('the engine code and the placed blocks become Dart', () {
+    expect(run('whole').exitCode, 0);
+    expect(text('app/lib/iris_engine.dart'), endsWith('\nenum Shape { ROUND }\n'));
+    final String options = text('app/lib/iris_options.dart');
+    expect(options, contains("  'minecraft:lever': 0,"));
+    expect(
+      options,
+      contains(
+        "  (manySided: false, sides: <String, Map<String, String>>{'north': <String, String>{'face': 'wall', 'facing': 'south'}, 'east': <String, String>{}}),",
+      ),
+    );
+  });
+
+  test('the blocks that hold, fall and seat become Dart sets', () {
+    expect(run('whole').exitCode, 0);
+    final String options = text('app/lib/iris_options.dart');
+    for (final (String name, String block) in <(String, String)>[
+      ('looseBlocks', '[waterlogged=true]'),
+      ('flowingBlocks', 'minecraft:lava'),
+      ('seatRock', 'minecraft:tuff'),
+      ('seatTrunks', 'minecraft:oak_log'),
+      ('seatOthers', 'minecraft:glass'),
+    ]) {
+      expect(options, contains("const Set<String> $name = <String>{\n  '$block',"));
+    }
+    expect(options, contains("const Map<String, String> underBlocks = <String, String>{\n  'minecraft:podzol': 'minecraft:dirt',"));
+  });
+
   test('the raw files stay outside the app and equal files are left alone', () {
     expect(run('whole').exitCode, 0);
     expect(text('build/iris/golden/noise.json'), '[1]');
@@ -205,6 +239,7 @@ void main() {
       'lib/iris_release.dart',
       'lib/iris_values.dart',
       'lib/iris_options.dart',
+      'lib/iris_engine.dart',
       'lib/assets/iris/editor.gz',
       'lib/assets/iris/noise.gz',
       '../build/iris/golden/noise.json',

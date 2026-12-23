@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
+import 'cave_scene.dart';
 import 'cave_water.dart';
 import 'caves.dart';
 import 'host.dart';
@@ -101,6 +102,11 @@ abstract interface class Sketches {
   SketchJob<Pixels> shade(NoiseGrid grid, NoiseLook look);
   SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc);
 
+  /// The rock, growth, objects and water around [cave]. Without a cave it is
+  /// the room of [home], which holds one pool, one crevasse and one of each
+  /// object, wherever Iris would put them.
+  SketchJob<CaveScene> dress(Pack pack, int seed, CaveVolume? cave, {CaveHome? home});
+
   /// What surveyPack finds in [pack], or null where the page has to read it.
   SketchJob<Parcel?> survey(Pack pack, Schemas schemas);
 
@@ -143,22 +149,24 @@ class LocalSketches implements Sketches {
     return _run((bool Function() active) => body(pack, active), pack);
   }
 
+  /// Packs on a thread for sketches come without their block files.
+  ModelSource _models(PackTrace pack) => (Set<String> paths) async {
+        final ModelSource? source = models;
+        if (source == null || paths.isEmpty) return pack.files;
+        pack.use(paths);
+        return source(paths);
+      };
+
   @override
   SketchJob<RegionSketch> region(RegionInput input) =>
       _trace(input.pack, (PackTrace pack, bool Function() active) async {
     CaveWater? pools;
     bool sampled = false;
-    final ModelSource? source = models;
     final RegionVolume volume = await estimateRegion(
       (pack: pack, seed: input.seed, x: input.x, z: input.z),
       active,
       noise: atlas,
-      models: source == null
-          ? null
-          : (Set<String> paths) {
-              pack.use(paths);
-              return source(paths);
-            },
+      models: _models(pack),
       onSampled: () => sampled = true,
       onPools: (CaveWater value) => pools = value,
     );
@@ -170,7 +178,7 @@ class LocalSketches implements Sketches {
           {CaveWater? pools, Map<String, Json>? overrides}) =>
       _trace(pack, (PackTrace pack, bool Function() active) async => overrides == null && usesTerrainGrid(pack, request)
           ? await estimateTerrainMap(pack, seed, request, active, noise: atlas, pools: pools)
-          : sketch(pack, request, seed, overrides: overrides ?? const <String, Json>{}));
+          : sketch(pack, request, seed, overrides: overrides ?? const <String, Json>{}, styles: atlas));
 
   @override
   SketchJob<NoiseGrid> noise(Pack pack, int seed, NoiseRequest request, {List<int>? solo, Json? override}) =>
@@ -190,6 +198,14 @@ class LocalSketches implements Sketches {
       _trace(pack, (PackTrace pack, bool Function() active) async {
         pack.use(<String>{?at.path});
         return caveSketch(doc, pack.read(pack.dimension), at, seed, pack: pack);
+      });
+
+  @override
+  SketchJob<CaveScene> dress(Pack pack, int seed, CaveVolume? cave, {CaveHome? home}) =>
+      _trace(pack, (PackTrace pack, bool Function() active) async {
+        final CaveBuild build = CaveBuild(pack, atlas, seed, cave, home: home);
+        build.objects.load(await _models(pack)(build.objects.files));
+        return build.dress();
       });
 
   @override

@@ -2,10 +2,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'expression.dart' show Sample;
 import 'host.dart';
 import 'iris_data.dart';
 import 'iris_options.dart';
 import 'iris_values.dart';
+import 'noise.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'placement.dart';
@@ -67,6 +69,20 @@ MapSubject subjectOf(int id, String path, Json doc) {
   );
 }
 
+/// Steps around the color wheel by the golden angle, so neighbours in a list
+/// of caves never look alike.
+int _caveColor(int order) {
+  final double hue = order * 137.508 % 360 / 60, light = const <double>[.56, .68, .44][order % 3];
+  final double chroma = (1 - (2 * light - 1).abs()) * .42;
+  int channel(int offset) {
+    final double at = (hue + offset) % 6;
+    final double ramp = math.min(1, math.max(0, (at - 3).abs() - 1));
+    return ((light + chroma * (ramp - .5)) * 255).round();
+  }
+
+  return channel(0) << 16 | channel(4) << 8 | channel(2);
+}
+
 /// Offline assignment sketch. Uses the draft's linked regions, weights,
 /// biome colours, generator ranges and layer counts. It does not execute Iris.
 WorldMap sketch(
@@ -74,6 +90,8 @@ WorldMap sketch(
   MapRequest r,
   int seed, {
   Map<String, Json> overrides = const {},
+  // Gives the cave map the noise of its styles.
+  NoiseAtlas? styles,
   void Function(int index, int biome, double altitude, WaterColumn? water)?
   sample,
   void Function(int index, int region)? sampleRegion,
@@ -183,6 +201,44 @@ WorldMap sketch(
   }
   double number(dynamic value, double fallback) =>
       value is num ? value.toDouble() : fallback;
+  // The rooms a cave biome is divided into. Only maps that show caves read them.
+  final Map<int, ({_AssignmentPool pool, Sample? pick, double shrink})> rooms =
+      <int, ({_AssignmentPool pool, Sample? pick, double shrink})>{};
+  final bool showsCaves = r.layer == 'CAVE_LAND' || r.structure != null;
+  Set<int> parents = <int>{if (showsCaves) for (final _AssignmentPool pool in cave.values) ...pool.ids};
+  for (int hop = 0; hop < IrisBiome.CHILD_HOPS; hop++) {
+    final Set<int> next = <int>{};
+    for (final int id in parents) {
+      final Json doc = read(labels[id]!.path);
+      final Object? children = doc['children'];
+      final _AssignmentPool pool = links('biomes', children);
+      if (pool.isEmpty) continue;
+      if (!(children as List<dynamic>).any((dynamic child) => child is Json)) {
+        pool.add(id, 1 / numberOr(doc['rarity'], IrisBiome.rarity).clamp(IrisBiome.rarityRange.min, IrisBiome.rarityRange.max));
+      }
+      final Object style = doc['childStyle'] ?? IrisBiome.childStyle;
+      rooms[id] = (
+        pool: pool,
+        pick: styles == null ? null : NoiseSketch.choice(pack, styles, seed + 123, style),
+        shrink: style is Json && style['seed'] != null ? 1 : number(doc['childShrinkFactor'], IrisBiome.childShrinkFactor),
+      );
+      next.addAll(pool.ids.where((int child) => !rooms.containsKey(child)));
+    }
+    parents = next;
+  }
+  if (showsCaves) {
+    final Set<int> shown = <int>{
+      for (final _AssignmentPool pool in cave.values) ...pool.ids,
+      for (final ({_AssignmentPool pool, Sample? pick, double shrink}) inside in rooms.values) ...inside.pool.ids,
+    };
+    for (final (int i, int id) in shown.indexed) {
+      final MapSubject subject = labels[id]!;
+      if (read(subject.path)['color'] == null) labels[id] = MapSubject(id, _caveColor(i), subject.path, subject.name);
+    }
+  }
+  final Sample? families = !showsCaves || styles == null
+      ? null
+      : NoiseSketch.choice(pack, styles, seed + 3, dimension['caveBiomeStyle'] ?? IrisDimension.caveBiomeStyle, ranked: true);
   final zoom = number(dimension['continentZoom'], IrisDimension.continentZoom)
       .clamp(IrisDimension.continentZoomRange.min, IrisDimension.continentZoomRange.max)
       .toDouble();
@@ -296,14 +352,27 @@ WorldMap sketch(
         ? 'caveBiomeZoom'
         : 'landBiomeZoom';
     final localScale = biomeScale * scales[region]![scaleKey]!;
-    final biome = layer == 'REGION' && r.region == null
+    final bool caves = layer == 'CAVE_LAND' && identical(pool, cave[region]);
+    final double blockX = x * 340 * zoom, blockZ = z * 340 * zoom;
+    int biome = layer == 'REGION' && r.region == null
         ? region
         : focused ??
               (pool.isEmpty
                   ? region
-                  : pool.pick(
-                      noise(u * 1.5 / localScale, v * 1.5 / localScale, 3),
-                    ));
+                  : pool.pick(caves && families != null
+                      ? families(blockX / localScale, blockZ / localScale)
+                      : noise(u * 1.5 / localScale, v * 1.5 / localScale, 3)));
+    if (caves) {
+      for (int hop = 0; hop < IrisBiome.CHILD_HOPS; hop++) {
+        final ({_AssignmentPool pool, Sample? pick, double shrink})? inside = rooms[biome];
+        if (inside == null) break;
+        final double shrink = inside.shrink;
+        final int room = inside.pool.pick(inside.pick?.call(blockX * shrink, blockZ * shrink) ??
+            noise(u * 1.5 * shrink, v * 1.5 * shrink, 11));
+        if (room == biome) break;
+        biome = room;
+      }
+    }
     return (u, v, region, biome, detail, seaPool);
   }
 

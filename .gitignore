@@ -20,5 +20,6 @@ firebase-debug*.log
 # Written by tool/data.sh from the data that Iris builds
 app/lib/iris_release.dart
 app/lib/iris_options.dart
+app/lib/iris_engine.dart
 app/lib/iris_values.dart
 app/lib/assets/iris/

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/live_water.dart';
 import 'package:iris_studio/water.dart';
 
 import 'lib/engine.dart';
@@ -57,11 +58,12 @@ Future<void> main(List<String> args) async {
       if (e != 'All water features') continue;
       File('../build/water.zip').writeAsBytesSync(pack.zip());
       for (final step in [2.0, 4.0]) {
-        final result = await engine.map(
-          pack,
-          1337,
-          MapRequest('RIVER', size: 256, scale: step, borders: false),
-          report: report,
+        final MapRequest request = MapRequest('RIVER', size: 256, scale: step, borders: false);
+        final WorldMap result = await followWater(
+          sample: () => engine.map(pack, 1337, request, report: report),
+          active: () => true,
+          partial: (_) {},
+          progressive: true,
         );
         report(
           '$step  complete=${result.complete}   ${result.shares.map((s) => "${s.subject.name} ${s.fraction.toStringAsFixed(4)}").join(", ")}',

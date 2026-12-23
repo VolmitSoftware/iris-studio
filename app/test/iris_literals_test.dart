@@ -100,7 +100,7 @@ allowed = <(String, Set<String>, String)>[
     },
     'the maps that name a resource, and the ones without a target',
   ),
-  ('app/water_config', <String>{'IrisDecorationPart without NONE CEILING'}, 'the parts that touch water'),
+  ('app/water_config', <String>{'IrisDecorationPart without NONE CEILING WALL'}, 'the parts that touch water'),
   (
     'app/views',
     <String>{'IrisImageMapApplication, mapTileTypes without TERRAIN_HEIGHT SURFACE_BLOCK MASK CUSTOM'},
@@ -133,6 +133,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/entity_textures', <String>{'*'}, 'the kinds of a block'),
   ('app/live_region', <String>{'axis', 'yaw', 'level'}, 'the states of a block'),
   ('app/water', <String>{'age', 'level', 'half'}, 'the states of a block'),
+  ('app/cave_growth', <String>{'half', 'up', 'down'}, 'the states of a block'),
   ('app/materials', <String>{'podzol', 'dirt', 'andesite', 'stone', 'clay', 'gravel', 'calcite', 'diorite', 'tuff', 'sand', 'sandstone', 'basalt', 'blackstone', 'deepslate'}, 'the blocks of a palette'),
   ('app/region', <String>{'air'}, 'a block'),
   ('app/direct', <String>{'*'}, 'an answer of Iris'),

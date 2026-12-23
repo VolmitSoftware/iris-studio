@@ -134,7 +134,19 @@ class NoiseAtlas {
   static final Pixels _blank =
       NoiseGrid(Float32List(160 * 160)..fillRange(0, 160 * 160, .5), 160).image();
 
-  Sample source(String style, int salt) {
+  // Cells keep their value to the edge. Smooth noise changes at every step.
+  final Map<Uint8List, bool> _cells = Map<Uint8List, bool>.identity();
+  bool _hasCells(Uint8List tile) => _cells.putIfAbsent(tile, () {
+    int same = 0;
+    for (int i = 1; i < tile.length; i++) {
+      if (tile[i] == tile[i - 1]) same++;
+    }
+    return same > tile.length ~/ 2;
+  });
+
+  /// [whole] keeps the cells of a cellular style whole, for a choice between
+  /// entries, instead of blending their edges.
+  Sample source(String style, int salt, {bool whole = false}) {
     final Uint8List? tile = _tile(style);
     if (tile == null) {
       _flat.add(style);
@@ -148,12 +160,29 @@ class NoiseAtlas {
       return t < n - 1 ? t : (2 * n - 2) - t;
     }
 
+    final bool cells = whole && _hasCells(tile);
     return (x, z) {
       final a = reflect(ox + x * n / 512), b = reflect(oz + z * n / 512);
       if (!a.isFinite || !b.isFinite) return double.nan;
       final i = math.min(a.floor(), n - 2), j = math.min(b.floor(), n - 2);
       final dx = a - i, dz = b - j;
       final k = j * n + i;
+      if (cells) {
+        final int nw = tile[k], ne = tile[k + 1], sw = tile[k + n], se = tile[k + n + 1];
+        double share(int value) =>
+            (nw == value ? (1 - dx) * (1 - dz) : 0) + (ne == value ? dx * (1 - dz) : 0) +
+            (sw == value ? (1 - dx) * dz : 0) + (se == value ? dx * dz : 0);
+        int most = nw;
+        double best = share(nw);
+        for (final int value in <int>[ne, sw, se]) {
+          final double here = share(value);
+          if (here > best) {
+            most = value;
+            best = here;
+          }
+        }
+        return most / 255;
+      }
       return ((tile[k] * (1 - dx) + tile[k + 1] * dx) * (1 - dz) +
               (tile[k + n] * (1 - dx) + tile[k + n + 1] * dx) * dz) /
           255;
@@ -388,7 +417,38 @@ class NoiseSketch {
   final Pack pack;
   final NoiseAtlas atlas;
   final int seed;
-  NoiseSketch(this.pack, this.atlas, this.seed);
+  final bool _whole;
+  NoiseSketch(this.pack, this.atlas, this.seed) : _whole = false;
+  NoiseSketch._choice(this.pack, this.atlas, this.seed) : _whole = true;
+
+  /// The noise of [style] for picking an entry of a list. With [ranked], equal
+  /// steps from 0 to 1 cover equal ground, as Iris spreads the biomes of a region.
+  static Sample choice(Pack pack, NoiseAtlas atlas, int seed, Object? style, {bool ranked = false}) {
+    final NoiseSketch sketch = NoiseSketch._choice(pack, atlas, seed);
+    final _AxisSample source = sketch._source(sketch._object(style, 'snippet/style'), BigInt.from(seed), 0);
+    if (!ranked) return (double x, double z) => source(x, z, false);
+    final math.Random random = math.Random(1337);
+    double place() => (random.nextDouble() - .5) * 65536;
+    final Float64List samples = Float64List.fromList(<double>[for (int i = 0; i < 4096; i++) source(place(), place(), false)])..sort();
+    int below(double value, bool equal) {
+      int low = 0, high = samples.length;
+      while (low < high) {
+        final int middle = (low + high) >> 1;
+        if (samples[middle] < value || equal && samples[middle] == value) {
+          low = middle + 1;
+        } else {
+          high = middle;
+        }
+      }
+      return low;
+    }
+
+    return (double x, double z) {
+      final double value = source(x, z, false);
+      return (below(value, false) + below(value, true)) / 2 / samples.length;
+    };
+  }
+
   Json _object(dynamic value, [String type = 'snippet/generator']) {
     if (value is Json) return value;
     if (value is String && value.startsWith('snippet/')) {
@@ -456,8 +516,8 @@ class NoiseSketch {
       other = _NoiseSeed.secondAxis(base, roll);
     } else {
       final name = '${style["style"] ?? IrisGeneratorStyle.style}';
-      base = atlas.source(name, tile);
-      other = atlas.source(name, tile + 71);
+      base = atlas.source(name, tile, whole: _whole);
+      other = atlas.source(name, tile + 71, whole: _whole);
     }
     final zoom = _zoom(style, IrisGeneratorStyle.zoom),
         power = number(style, 'exponent', IrisGeneratorStyle.exponent);
@@ -899,5 +959,31 @@ class NoiseGrid {
       }
     }
     return image;
+  }
+}
+
+/// Smooth noise from -1 to 1 whose sign changes about every [spacing] blocks,
+/// like the smooth fields of caves.
+class SmoothNoise {
+  static const int _cells = 32;
+  final double spacing;
+  final Float64List _values = Float64List(_cells * _cells * _cells);
+
+  SmoothNoise(int seed, [this.spacing = 1]) {
+    final math.Random random = math.Random(seed);
+    for (int i = 0; i < _values.length; i++) {
+      _values[i] = random.nextBool() ? 1 : -1;
+    }
+  }
+
+  double at(double x, double y, double z) {
+    final double u = x * 2 / spacing, v = y * 2 / spacing, w = z * 2 / spacing;
+    final int a = u.floor(), b = v.floor(), c = w.floor();
+    double ease(double t) => t * t * (3 - 2 * t);
+    double mix(double from, double to, double share) => from + (to - from) * share;
+    double value(int i, int j, int k) => _values[(((b + j) % _cells) * _cells + (c + k) % _cells) * _cells + (a + i) % _cells];
+    final double s = ease(u - a), t = ease(v - b), r = ease(w - c);
+    double row(int j, int k) => mix(value(0, j, k), value(1, j, k), s);
+    return mix(mix(row(0, 0), row(1, 0), t), mix(row(0, 1), row(1, 1), t), r);
   }
 }

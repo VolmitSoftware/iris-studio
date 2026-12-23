@@ -11,8 +11,10 @@ import 'pack.dart';
 import 'preview.dart';
 
 enum GeographyLayer {
+  room('', 'Cave room', 'caves'),
   layers('', 'Layers', 'palettes'),
   biomes('BIOME', 'Biome map', 'biomes'),
+  caves('CAVE_LAND', 'Cave map', 'caves'),
   height('HEIGHT', 'Height map', 'height'),
   rivers('RIVER', 'Rivers map', 'rivers'),
   terrain('', '3D terrain', 'world-3d');
@@ -41,6 +43,7 @@ class LiveGeography {
   int? roofCut;
   Pack? _draft, _source;
   String? _region;
+  bool _underground = false;
   int _version = 0;
   Timer? _timer;
   WorldMap? frame;
@@ -65,13 +68,18 @@ class LiveGeography {
   int get rx => (area.x / 512).floor();
   int get rz => (area.z / 512).floor();
   bool get biome => path.startsWith('biomes/');
-  Iterable<GeographyLayer> get availableLayers => GeographyLayer.values.where(
-    (layer) =>
-        layer !=
-        (biome && _region == null
-            ? GeographyLayer.biomes
-            : GeographyLayer.layers),
-  );
+  Iterable<GeographyLayer> get availableLayers {
+    final bool alone = biome && _region == null;
+    return GeographyLayer.values.where(
+      (GeographyLayer layer) => switch (layer) {
+        GeographyLayer.room => alone && _underground,
+        GeographyLayer.layers => alone,
+        GeographyLayer.biomes || GeographyLayer.caves => !alone,
+        _ => true,
+      },
+    );
+  }
+
   bool get in3D => layer == GeographyLayer.terrain;
   bool get retryable => error != null || (!pending && frame?.complete == false);
   (int, int) target(MapBounds? selection) =>
@@ -91,17 +99,20 @@ class LiveGeography {
     _refresh();
   }
 
-  void follow(Pack draft, int worldSeed, {String? region}) {
-    if (draft == _draft && worldSeed == seed && region == _region) return;
-    if (region != _region) {
+  /// An [underground] biome is shown as a room of its own.
+  void follow(Pack draft, int worldSeed, {String? region, bool underground = false}) {
+    if (draft == _draft && worldSeed == seed && region == _region && underground == _underground) return;
+    final first = _draft == null;
+    if (region != _region || underground != _underground) {
       _region = region;
+      _underground = underground;
+      if (first && availableLayers.contains(GeographyLayer.room)) layer = GeographyLayer.room;
       if (!availableLayers.contains(layer)) {
         layer = region == null ? GeographyLayer.terrain : GeographyLayer.biomes;
         frame = null;
         materialLayers = null;
       }
     }
-    final first = _draft == null;
     seed = worldSeed;
     _draft = draft;
     try {
@@ -164,6 +175,11 @@ class LiveGeography {
     _timer?.cancel();
     final currentSeed = seed + variation;
     error = null;
+    if (layer == GeographyLayer.room) {
+      pending = false;
+      status = 'Sketch';
+      return;
+    }
     if (layer == GeographyLayer.layers) {
       pending = false;
       materialLayers = null;

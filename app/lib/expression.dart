@@ -17,6 +17,9 @@ const expressionTemplates = {
 class Formula {
   final String source;
   final Map<String, Sample> variables;
+
+  /// Iris passes -1 for z where a formula has only two arguments.
+  final Sample z;
   int _offset = 0;
   String _token = '';
   static final RegExp _space = RegExp(r'(?:\s|//[^\n]*|/\*[^]*?\*/)+');
@@ -57,7 +60,8 @@ class Formula {
 
   /// A variable with one of these names breaks the whole expression in Iris.
   static const Set<String> names = <String>{'x', 'y', 'z', 'pi', 'euler'};
-  Formula(this.source, [this.variables = const <String, Sample>{}]);
+  Formula(this.source, [this.variables = const <String, Sample>{}, this.z = _flat]);
+  static double _flat(double x, double y) => -1;
 
   Sample parse() {
     _offset = 0;
@@ -172,7 +176,7 @@ class Formula {
       return switch (name) {
         'x' => (double x, double _) => x,
         'y' => (double _, double y) => y,
-        'z' => (double _, double _) => -1,
+        'z' => z,
         'pi' => (double _, double _) => math.pi,
         'euler' => (double _, double _) => math.e,
         _ => variables[name] ?? (throw FormatException('Unknown variable $name.')),

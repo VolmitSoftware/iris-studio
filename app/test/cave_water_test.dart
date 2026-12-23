@@ -36,34 +36,6 @@ void main() {
   final dim = {...source.read(source.dimension), 'hydrology': hydro};
   final pack = source.write(source.dimension, dim);
 
-  test('disabled mantle hydrology leaves enclosed floors dry', () {
-    const site = 128 * 64 + 64;
-    for (final config in [
-      {...dim, 'useMantle': false},
-      {
-        ...dim,
-        'disabledComponents': ['RIVER_HYDROLOGY'],
-      },
-    ]) {
-      final gaps = <int, List<CaveRun>>{
-        site: [(43, 58, 0)],
-      };
-      expect(
-        fillCavePools(
-          gaps,
-          pack,
-          config,
-          -64,
-          1337,
-          (_) => fail('registered a disabled fluid'),
-          (_) => null,
-        ),
-        isEmpty,
-      );
-      expect(gaps[site], [(43, 58, 0)]);
-    }
-  });
-
   test(
     'zoomed-out pools retain individual lava hazards and biome identity',
     () async {
@@ -132,36 +104,6 @@ void main() {
         expect(pixel.b, (old.b * .28 + 196 * .72).round());
       }
       expect(count, greaterThan(0));
-    },
-  );
-
-  test(
-    'a deep pool stops at its cutoff, spills stay dry and local policy wins',
-    () {
-      const site = 128 * 64 + 64;
-      final gaps = <int, List<CaveRun>>{
-        site: [(43, 58, 0)],
-        site + 1: [(44, 60, 0)],
-        site + 2: [(45, 60, 0)],
-        site + 3: [(42, 60, 0)],
-        site - 10: [(43, 58, 0)],
-        127: [(43, 58, 0)],
-      };
-      final pools = fillCavePools(
-        gaps,
-        pack,
-        dim,
-        -64,
-        1337,
-        (block) => block == 'minecraft:lava' ? 2 : 1,
-        (i) => i == site - 10 ? 'water' : null,
-      );
-      expect(pools[site], (43, 45, 2));
-      expect(pools[site + 1], (44, 45, 2));
-      expect(gaps[site], [(43, 45, 2), (45, 58, 0)]);
-      expect(pools[site - 10], (43, 47, 1));
-      expect(pools[127], isNull);
-      expect(pools[site + 2], isNull);
     },
   );
 

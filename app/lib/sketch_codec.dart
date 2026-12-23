@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
+import 'cave_scene.dart';
 import 'cave_water.dart';
 import 'caves.dart';
 import 'host.dart';
@@ -228,12 +229,29 @@ class Parcel {
     'x': cave.x, 'y': cave.y, 'z': cave.z, 'seed': cave.seed, 'biomes': cave.biomes, 'exact': cave.exact,
   }, <TypedData>[cave.cells, cave.labels, ?cave.density]);
   CaveVolume toCave() => CaveVolume(
-    meta['x'], meta['y'], meta['z'], meta['seed'], List<String>.from(meta['biomes']),
+    meta['x'], meta['y'], meta['z'], '${meta['seed']}', List<String>.from(meta['biomes']),
     exact: meta['exact'],
     density: arrays.length > 2 ? arrays[2] as Float32List : null,
   )
     ..cells.setAll(0, arrays[0] as Uint8List)
     ..labels.setAll(0, arrays[1] as Uint16List);
+
+  /// The page still shows [cave], so its cells travel as a copy.
+  static Parcel dressRequest(int seed, CaveVolume? cave, CaveHome? home) => Parcel(<String, dynamic>{
+    'seed': seed,
+    if (cave != null) ...<String, dynamic>{'x': cave.x, 'y': cave.y, 'z': cave.z, 'biomes': cave.biomes, 'exact': cave.exact},
+    if (home != null) 'home': <String>[home.biome, home.region],
+  }, <TypedData>[if (cave != null) ...<TypedData>[Uint8List.fromList(cave.cells), Uint16List.fromList(cave.labels)]]);
+  CaveHome? toCaveHome() => switch (meta['home']) {
+    <dynamic>[final String biome, final String region] => (biome: biome, region: region),
+    _ => null,
+  };
+
+  static Parcel scene(CaveScene scene) => Parcel(<String, dynamic>{
+    'x': scene.x, 'y': scene.y, 'z': scene.z, 'palette': scene.palette,
+  }, <TypedData>[scene.blocks]);
+  CaveScene toScene() => CaveScene(
+      meta['x'], meta['y'], meta['z'], List<String>.from(meta['palette']), arrays[0] as Uint16List);
 
   static (Int32List, List<String>) _pools(CaveWater pools) {
     final Map<String, int> palette = <String, int>{};

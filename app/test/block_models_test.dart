@@ -121,4 +121,55 @@ Future<void> main() async {
     expect(hit.color >> 8 & 255, 150);
     expect(custom.render('stone').blank, isFalse);
   });
+
+  test('blocks that caves hang up grow from the side they are held by', () {
+    const Map<String, (double, double, double)> sides = <String, (double, double, double)>{
+      'up': (0, 1, 0),
+      'down': (0, -1, 0),
+      'north': (0, 0, -1),
+      'south': (0, 0, 1),
+      'west': (-1, 0, 0),
+      'east': (1, 0, 0),
+    };
+    // What a thin slice of the block along one side shows, from outside and from across.
+    int paint(VoxelShape shape, String side) {
+      final (double nx, double ny, double nz) = sides[side]!;
+      int hits = 0;
+      for (int i = 0; i < 256; i++) {
+        final double u = (i % 16 + .5) / 16, v = (i ~/ 16 + .5) / 16;
+        double at(double n, double other) => n == 0 ? other : n > 0 ? 1 : 0;
+        if (trace(shape, at(nx, u), at(ny, nx == 0 ? v : u), at(nz, v), -nx, -ny, -nz, 0, .2) != null) hits++;
+        if (v > .2) continue;
+        double deep(double n) => n > 0 ? 1 - v : v;
+        final VoxelHit? across = nx != 0
+            ? trace(shape, deep(nx), u, 0, 0, 0, 1, 0, 1)
+            : ny != 0
+            ? trace(shape, u, deep(ny), 0, 0, 0, 1, 0, 1)
+            : trace(shape, 0, u, deep(nz), 1, 0, 0, 0, 1);
+        if (across != null) hits++;
+      }
+      return hits;
+    }
+
+    String opposite(String side) {
+      final (double x, double y, double z) = sides[side]!;
+      return sides.entries.firstWhere((MapEntry<String, (double, double, double)> e) => e.value == (0 - x, 0 - y, 0 - z)).key;
+    }
+
+    for (final String side in sides.keys) {
+      final VoxelShape crystal = atlas.shape('ice_crystal', <String, String>{'facing': side})!;
+      expect(paint(crystal, opposite(side)), greaterThan(paint(crystal, side)), reason: 'ice_crystal $side');
+      final VoxelShape lichen = atlas.shape('glow_lichen', <String, String>{side: 'true'})!;
+      expect(paint(lichen, side), greaterThan(0), reason: 'glow_lichen $side');
+      expect(paint(lichen, opposite(side)), 0, reason: 'glow_lichen $side');
+      if (side == 'up' || side == 'down') continue;
+      final VoxelShape vine = atlas.shape('vine', <String, String>{side: 'true'})!;
+      expect(paint(vine, side), greaterThan(0), reason: 'vine $side');
+      expect(paint(vine, opposite(side)), 0, reason: 'vine $side');
+      for (final String block in <String>['soul_wall_torch', 'shelf_mushroom']) {
+        final VoxelShape shape = atlas.shape(block, <String, String>{'facing': side})!;
+        expect(paint(shape, opposite(side)), greaterThan(paint(shape, side)), reason: '$block $side');
+      }
+    }
+  });
 }

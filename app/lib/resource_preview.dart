@@ -46,7 +46,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
   Timer? pending;
   ResourceImage? image;
   Pixels Function()? objectFrame;
-  SketchJob<NoiseGrid>? _job;
+  SketchJob<Object>? _job;
   String? problem;
   bool alternate = false;
   int turn = 0, fit = 0, variation = 0;
@@ -126,11 +126,24 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
         if (inputs != null && (samples == null || samples.size == 96 && noise?.pending != true)) {
           final request = NoiseRequest(path, size: noise?.pending == true ? 96 : widget.small ? 224 : 512,
             x: area?.x ?? 0, z: area?.z ?? 0, span: area?.span ?? 512);
-          _job = app.sketches.noise(widget.source, widget.seed + variation, request);
-          samples = await _job!.result;
+          final SketchJob<NoiseGrid> job = app.sketches.noise(widget.source, widget.seed + variation, request);
+          _job = job;
+          samples = await job.result;
           if (!active()) return;
         }
+        final ResourceIndex index = app.inspector.index(widget.source);
+        final CaveLook? look = CaveLook.of(widget.source, path,
+            home: biomesUsing(index, path).map((String biome) => homeOf(index, biome)).firstOrNull);
+        final List<SketchJob<Object>> jobs = <SketchJob<Object>>[];
+        final CaveScene? cave = await look?.sketch(app.sketches, widget.seed + variation, (SketchJob<Object> job) {
+          _job = job;
+          jobs.add(job);
+        });
+        if (!active()) return;
         final PackTrace source = PackTrace(widget.source, app.noiseAtlas);
+        for (final SketchJob<Object> job in jobs) {
+          if (job.inputs case final PreviewInputs inputs?) source.absorb(inputs);
+        }
         final result = ResourceRenderer(
           source,
           app.widget.atlas,
@@ -143,6 +156,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
           area: area,
           cachedNoise: samples,
           exactNoise: noise?.grid != null,
+          cachedCave: cave,
         ).render(widget.path);
         noiseKey = key;
         image = result;
@@ -280,6 +294,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
             : current.object != null || current.volume != null
             ? _TerrainView(
                 area: current.volume,
+                initial: current.cut,
                 savedCamera: app.resourceCameras[widget.path],
                 saveCamera: (camera) =>
                     app.resourceCameras[widget.path] = camera,

@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
+const {execFileSync}=require('node:child_process');
 
 async function check() {
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -11,7 +11,7 @@ async function check() {
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   const button=name=>page.getByRole('button',{name,exact:true}).last();
-  const click=name=>button(name).click();
+  const click=name=>button(name).or(page.getByRole('option',{name})).last().click();
   const field=name=>page.getByLabel(name,{exact:true}).or(page.locator('input[name="'+name+'"]')).last();
   const shot=name=>page.screenshot({path:'build/trial-'+name+'.png'});
   const canvas=page.locator('[aria-label="Placement preview"] canvas').first();
@@ -83,11 +83,20 @@ async function check() {
     await click('Focus changed blocks');
     await shot('procedural');
     await click('Add placement');
+    await click('Design');
+    await click('Settings of object 1');
+    for (const [name,value] of [['Object 1 chance','0.4'],['Object 1 density','3'],['Object 1 offset y','-2']]) {
+      await field(name).fill(value);
+      await field(name).press('Enter');
+    }
+    await shot('row');
     await click('Export dimension');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
     await (await download).saveAs('build/trial-export.zip');
-    assert(fs.statSync('build/trial-export.zip').size>0);
+    const biome=JSON.parse(execFileSync('unzip',['-p','build/trial-export.zip','*/biomes/starter.json'],{encoding:'utf8'}));
+    const {chance,density,translate}=biome.objects[0];
+    assert.deepEqual([chance,density,translate.y],[.4,3,-2]);
     assert.deepEqual(errors,[]);
     console.log('Fixed and procedural trials, comparison, focus, validation, cancellation and export passed.');
   } catch(e) {

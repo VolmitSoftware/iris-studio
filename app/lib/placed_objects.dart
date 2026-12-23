@@ -1,0 +1,219 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'atlas.dart';
+import 'iob.dart';
+import 'iris_engine.dart' show IrisHeadroomRule;
+import 'iris_values.dart';
+import 'materials.dart';
+import 'pack.dart';
+import 'preview.dart';
+import 'recipes.dart';
+import 'water_config.dart' show flagOr, numberOr, objectOrEmpty;
+
+IrisHeadroomRule headroomRule(Object? raw) {
+  final Json room = objectOrEmpty(raw);
+  return IrisHeadroomRule(
+      min: numberOr(room['min'], IrisHeadroom.min).round(), max: numberOr(room['max'], IrisHeadroom.max).round());
+}
+
+/// One entry of the objects or recipes that a biome or region places.
+class PlacementRule {
+  static const String _recipe = 'procedural/';
+  final Json _row;
+
+  /// The seat settings of the row, with their snippets opened.
+  final Json _seat, _size;
+
+  /// Iris places the recipes of a pack by slightly different rules.
+  final bool recipe;
+  final List<String> names;
+  final double chance;
+  final int density;
+  final String mode, support, anchor;
+  final IrisHeadroomRule headroom;
+  final int dx, dy, dz;
+
+  PlacementRule._(this._row, this._seat, this._size, this.recipe, this.names, Json shift)
+      : chance = numberOr(_row['chance'], IrisObjectPlacement.chance).clamp(0, 1).toDouble(),
+        density = numberOr(_row['density'], IrisObjectPlacement.density).round(),
+        mode = '${_row['mode'] ?? IrisObjectPlacement.mode}',
+        support = '${_row['carvingSupport'] ?? IrisObjectPlacement.carvingSupport}',
+        anchor = '${_row['caveAnchorMode'] ?? IrisObjectPlacement.caveAnchorMode}',
+        headroom = headroomRule(_row['headroom']),
+        dx = _moved(shift['x'], IrisObjectTranslate.x, IrisObjectTranslate.xRange),
+        dy = _moved(shift['y'], IrisObjectTranslate.y, IrisObjectTranslate.yRange),
+        dz = _moved(shift['z'], IrisObjectTranslate.z, IrisObjectTranslate.zRange);
+
+  static int _moved(Object? value, int usual, ({num min, num max}) range) =>
+      numberOr(value, usual).round().clamp(range.min, range.max).toInt();
+
+  /// What [doc] places, recipes first.
+  static List<PlacementRule> of(Pack pack, Json doc) => <PlacementRule>[
+        for (final (bool recipe, Object? rows) in <(bool, Object?)>[
+          (true, resolveMaterial(pack, doc['proceduralObjects'])?['recipes']),
+          (false, doc['objects']),
+        ])
+          if (rows is List<dynamic>)
+            for (final dynamic item in rows)
+              if (resolveMaterial(pack, item) case final Json row)
+                if (row['place'] case final List<dynamic> place when place.isNotEmpty)
+                  PlacementRule._(
+                    row,
+                    resolveMaterial(pack, row['stiltSettings']) ?? const <String, dynamic>{},
+                    resolveMaterial(pack, row['scale']) ?? const <String, dynamic>{},
+                    recipe,
+                    <String>[for (final dynamic name in place) '$name'],
+                    resolveMaterial(pack, row['translate']) ?? IrisObjectPlacement.translate,
+                  ),
+      ];
+
+  bool get hangs => mode == 'CEILING_HANG';
+  int get separation =>
+      numberOr(_row['separation'], IrisObjectPlacement.separation).round().clamp(0, IrisObjectPlacement.MAX_SEPARATION);
+  bool get underwater => flagOr(_row['underwater'], IrisObjectPlacement.underwater);
+  bool get afloat => flagOr(_row['onwater'], IrisObjectPlacement.onwater);
+  bool get waterloggable => flagOr(_row['waterloggable'], IrisObjectPlacement.waterloggable);
+
+  /// Whether the anchor is the foot of the object and not its middle.
+  bool get bottom => flagOr(_row['bottom'], IrisObjectPlacement.bottom);
+
+  bool get onSurface => !hangs && support != 'CARVING_ONLY';
+  bool get inCaves => support == 'CARVING_ONLY' || !recipe && support == 'ANYWHERE';
+
+  /// How far it looks for rock to stand on or to hang from.
+  int get scan => math.max(1, numberOr(_seat['organicMaxScan'], IrisStiltSettings.organicMaxScan).round());
+  int get jitter => math.max(0, numberOr(_seat['organicJitter'], IrisStiltSettings.organicJitter).round());
+  Set<String> get excluded => <String>{
+        if (_seat['exclude'] case final List<dynamic> blocks)
+          for (final dynamic block in blocks) '$block'.contains(':') ? '$block' : 'minecraft:$block',
+      };
+  double get scratch => numberOr(_seat['organicScratch'], IrisStiltSettings.organicScratch).clamp(0, 1).toDouble();
+
+  /// The block files that [rules] need besides the recipes.
+  static Set<String> files(Iterable<PlacementRule> rules) => <String>{
+        for (final PlacementRule rule in rules)
+          for (final String name in rule.names)
+            if (!name.startsWith(_recipe)) 'objects/${name.split('#').first}.iob',
+      };
+
+  /// One of the sizes that the row allows.
+  double size(math.Random random) {
+    double of(String key, double usual) =>
+        numberOr(_size[key], usual).clamp(IrisObjectScale.MINIMUM_FACTOR, IrisObjectScale.MAXIMUM_FACTOR).toDouble();
+    final double fixed = of('size', IrisObjectScale.size);
+    if (fixed != IrisObjectScale.size) return fixed;
+    final double least = of('minimumScale', IrisObjectScale.minimumScale), most = of('maximumScale', IrisObjectScale.maximumScale);
+    final int steps = numberOr(_size['variations'], IrisObjectScale.variations)
+        .clamp(IrisObjectScale.variationsRange.min, IrisObjectScale.variationsRange.max)
+        .round();
+    return least == most ? least : least + (most - least) / steps * random.nextInt(steps);
+  }
+}
+
+/// The blocks of an object or of one variant of a recipe, around its anchor.
+class PlacedModel {
+  final List<Voxel> voxels;
+  int left = 0, right = 0, near = 0, far = 0, low = 0, high = 0;
+
+  /// As Iris counts it, with empty layers of the file.
+  final int height;
+
+  /// Grown from a recipe, with its foot at layer 0 and not around its middle.
+  final bool grown;
+
+  /// Every block once, and the entry for each of the [voxels].
+  final List<String> blocks = <String>[];
+  final Int32List slots;
+  late final List<bool> empty = <bool>[for (final String block in blocks) isAir(block)];
+
+  int get _half => height ~/ 2;
+
+  /// How far a surface object is raised to stand on its anchor.
+  int get raised => grown ? 0 : _half;
+
+  /// The layer that lies at the anchor of an object in a cave.
+  int anchorLayer({required bool bottom}) => (grown ? _half - 1 : 0) - (bottom ? _half : 0);
+
+  PlacedModel._(this.voxels, this.height, this.grown) : slots = Int32List(voxels.length) {
+    final Map<String, int> ids = <String, int>{};
+    left = right = voxels.first.x;
+    near = far = voxels.first.z;
+    low = high = voxels.first.y;
+    for (final (int i, Voxel cell) in voxels.indexed) {
+      slots[i] = ids.putIfAbsent(cell.block, () {
+        blocks.add(cell.block);
+        return ids.length;
+      });
+      left = math.min(left, cell.x);
+      right = math.max(right, cell.x);
+      near = math.min(near, cell.z);
+      far = math.max(far, cell.z);
+      low = math.min(low, cell.y);
+      high = math.max(high, cell.y);
+    }
+  }
+
+  static PlacedModel? _of(List<Voxel> voxels, int height, {bool grown = false}) =>
+      voxels.isEmpty ? null : PlacedModel._(voxels, height, grown);
+
+  /// The same object at another size. Each block is the one nearest to it.
+  PlacedModel? scaled(double size) {
+    final int middle = anchorLayer(bottom: false);
+    final Map<(int, int, int), String> cells = <(int, int, int), String>{
+      for (final Voxel cell in voxels) (cell.x, cell.y - middle, cell.z): cell.block,
+    };
+    int from(int at) => ((at + .5) / size).floor();
+    Iterable<int> over(int least, int most) => Iterable<int>.generate(
+        (most * size).ceil() - (least * size).floor() + 2, (int i) => (least * size).floor() + i);
+    return _of(<Voxel>[
+      for (final int y in over(low - middle, high - middle))
+        for (final int z in over(near, far))
+          for (final int x in over(left, right))
+            if (cells[(from(x), from(y), from(z))] case final String block) (x: x, y: y, z: z, block: block),
+    ], (height * size).ceil());
+  }
+}
+
+/// Builds what the placements of a pack name, each only once.
+class PlacedModels {
+  final Pack pack;
+  final Map<String, Uint8List> files;
+  final Map<String, Recipe> _recipes = <String, Recipe>{};
+  final Map<(String, int, double), PlacedModel?> _made = <(String, int, double), PlacedModel?>{};
+  final Set<String> _broken = <String>{};
+  PlacedModels(this.pack, this.files);
+
+  /// One variant of [name], or null for an object that is not there.
+  PlacedModel? load(String name, math.Random random, [double size = 1]) {
+    if (_broken.contains(name)) return null;
+    final String key = name.split('#').first, path = '$key.json';
+    try {
+      int variant = 0;
+      if (key.startsWith(PlacementRule._recipe) && pack.files.containsKey(path)) {
+        final Recipe recipe = _recipes.putIfAbsent(key, () => Recipe(pack.read(path)));
+        variant = name.contains('#') ? int.tryParse(name.split('#').last) ?? -1 : random.nextInt(recipe.variants);
+        if (variant < 0 || variant >= recipe.variants) return null;
+      }
+      return _made.putIfAbsent((key, variant, size),
+          () => size == 1 ? _build(key, variant) : _made.putIfAbsent((key, variant, 1), () => _build(key, variant))?.scaled(size));
+    } on FormatException {
+      _broken.add(name);
+      return null;
+    }
+  }
+
+  PlacedModel? _build(String key, int variant) {
+    if (_recipes[key] case final Recipe recipe?) {
+      final Model model = Growth(pack, recipe, recipe.seed, variant).model();
+      final Iterable<int> layers = model.voxels.map((Voxel cell) => cell.y);
+      return model.voxels.isEmpty
+          ? null
+          : PlacedModel._of(model.voxels, layers.reduce(math.max) - layers.reduce(math.min) + 1, grown: true);
+    }
+    final Uint8List? bytes = files['objects/$key.iob'];
+    if (bytes == null) return null;
+    final FixedObject fixed = FixedObject.read(bytes);
+    return PlacedModel._of(fixed.model.voxels, fixed.height);
+  }
+}

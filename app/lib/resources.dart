@@ -453,6 +453,7 @@ class ResourceIndex {
     ..._images.errors,
     ..._water.errors,
     ..._inletFloors.keys,
+    ..._looseWater.keys,
     ..._reach.errors,
   ];
   late final Map<String, Link> _unused = <String, Link>{
@@ -485,6 +486,13 @@ class ResourceIndex {
             trail: _written(<String, dynamic>{'hydrology': water}, issue.trail),
           ),
   };
+  /// Cave water in blocks that cannot hold it, where a dimension has water.
+  late final Map<String, SettingLocation> _looseWater = <String, SettingLocation>{
+    for (final String path in _water.users)
+      if (_facts[path]?.waterPolicy case final Json policy)
+        for (final WaterProblem issue in looseCaveWater(pack, policy))
+          '$path  /  ${issue.trail.join(" › ")}   ${issue.message}': (file: path, trail: issue.trail),
+  };
   late final Set<String> layoutErrors = <String>{
     for (final (_, ResourceFacts facts) in _findings) ...facts.setup,
     ...heightIssues.keys,
@@ -506,6 +514,7 @@ class ResourceIndex {
         for (final (_, ResourceFacts facts) in _findings) ...facts.locations,
         ..._water.locations,
         ..._inletFloors,
+        ..._looseWater,
         ..._reach.locations,
         for (final MapEntry<String, Link> entry in _unused.entries)
           entry.key: (file: entry.value.from, trail: entry.value.trail),
@@ -527,6 +536,27 @@ class ResourceIndex {
           !reachable.contains(path))
         path,
   ];
+
+  /// The biomes that lie under ground, with the rooms inside them.
+  late final Set<String> caveBiomes = () {
+    final Set<String> found = <String>{};
+    void add(String biome) {
+      if (!found.add(biome)) return;
+      for (final Link link in uses[biome] ?? const <Link>[]) {
+        if (link.type == 'biomes' && link.trail.first == 'children') add(link.to);
+      }
+    }
+
+    for (final String type in const <String>['regions', 'dimensions', 'caves']) {
+      for (final String file in byType[type] ?? const <String>[]) {
+        for (final Link link in uses[file] ?? const <Link>[]) {
+          if (link.type != 'biomes') continue;
+          if (type == 'caves' || link.trail.first == (type == 'regions' ? 'caveBiomes' : 'carving')) add(link.to);
+        }
+      }
+    }
+    return found;
+  }();
 
   Set<String>? sharedFluids(String path) => _water.fluids(path);
 

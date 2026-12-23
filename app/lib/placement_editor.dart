@@ -1,0 +1,52 @@
+part of 'studio.dart';
+
+extension _PlacementEditor on _Studio {
+  /// The recipes and models that [owner] places, with what matters in a [cave].
+  List<Widget> placementRows(_Fields owner, {bool cave = false}) => <Widget>[
+    ...entryRows(owner.child('proceduralObjects'), 'recipes', 'Recipe',
+        (_Fields own, Json row, int i) => _placement(own, row, 'Recipe', i, cave)),
+    ...entryRows(owner, 'objects', 'Object', (_Fields own, Json row, int i) => _placement(own, row, 'Object', i, cave)),
+  ];
+
+  Widget _placement(_Fields own, Json row, String noun, int i, bool cave) {
+    final Object? place = row['place'];
+    final List<String> keys = <String>[if (place is List) ...place.whereType<String>()];
+    final String? first = keys.isEmpty ? null : targetPath('objects', keys.first);
+    final String mode = '${own.get('mode', IrisObjectPlacement.mode)}';
+    return entryRow(
+      own,
+      noun,
+      i,
+      text: keys.isEmpty ? '$noun ${i + 1}' : '${keys.first.split('/').last}${keys.length > 1 ? ' +${keys.length - 1}' : ''}',
+      leading: first == null ? null : fileIcon(first),
+      facts: <String>[_percent(numberOr(row['chance'], IrisObjectPlacement.chance).toDouble())],
+      settings: () => <Widget>[
+        own.references('place', 'objects', title: 'Objects'),
+        own.number('chance', IrisObjectPlacement.chance),
+        own.number('separation', IrisObjectPlacement.separation, title: 'Spacing'),
+        if (numberOr(row['separation'], IrisObjectPlacement.separation) == 0) own.number('density', IrisObjectPlacement.density),
+        own.options('mode', IrisObjectPlacement.mode),
+        own.child('translate', prefix: '${own.prefix} offset').number('y', IrisObjectTranslate.y, title: 'Y offset'),
+        if (cave) ...<Widget>[
+          own.options('carvingSupport', IrisObjectPlacement.carvingSupport),
+          if (mode != 'CEILING_HANG') own.options('caveAnchorMode', IrisObjectPlacement.caveAnchorMode, title: 'Stands on'),
+          headroom(own),
+        ],
+        if (mode.endsWith('STILT') || mode == 'CEILING_HANG') ..._stilt(own.child('stiltSettings', prefix: '${own.prefix} stilt'), mode),
+      ],
+    );
+  }
+
+  List<Widget> _stilt(_Fields stilt, String mode) => <Widget>[
+    group('Stilt'),
+    if (mode == 'ORGANIC_STILT' || mode == 'CEILING_HANG') ...<Widget>[
+      stilt.number('organicMaxScan', IrisStiltSettings.organicMaxScan, title: 'Reach'),
+      stilt.number('organicJitter', IrisStiltSettings.organicJitter, title: 'Ragged edge'),
+      stilt.number('organicScratch', IrisStiltSettings.organicScratch, title: 'Broken tips'),
+    ] else ...<Widget>[
+      stilt.number('yMax', IrisStiltSettings.yMax, title: 'Longest'),
+      stilt.number('yRand', IrisStiltSettings.yRand, title: 'Random length'),
+      stilt.number('overStilt', IrisStiltSettings.overStilt, title: 'Into the ground'),
+    ],
+  ];
+}

@@ -1,5 +1,6 @@
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/iris_values.dart';
 import 'package:iris_studio/object_placement.dart';
 import 'package:iris_studio/pack.dart';
 
@@ -33,6 +34,10 @@ ObjectPlacement rule(
   String mode = 'CENTER_HEIGHT',
   bool underwater = false,
   bool afloat = false,
+  bool inCave = false,
+  String caveAnchor = IrisObjectPlacement.caveAnchorMode,
+  int headroomMin = IrisHeadroom.min,
+  int headroomMax = IrisHeadroom.max,
 }) => ObjectPlacement(
   pack,
   owner,
@@ -44,4 +49,8 @@ ObjectPlacement rule(
   separation: separation,
   underwater: underwater,
   onwater: afloat,
+  inCave: inCave,
+  caveAnchor: caveAnchor,
+  headroomMin: headroomMin,
+  headroomMax: headroomMax,
 );

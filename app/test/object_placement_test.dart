@@ -31,6 +31,21 @@ void main() {
     });
   });
 
+  test('a cave placement writes its support, anchor and headroom', () {
+    final placed = rule(create(), shift: 0, inCave: true, caveAnchor: 'CENTER', headroomMin: 6);
+    expect(placed.draft.read(region)['objects'].single, {
+      'place': ['test'],
+      'chance': 1,
+      'density': 1,
+      'mode': 'CENTER_HEIGHT',
+      'carvingSupport': 'CARVING_ONLY',
+      'caveAnchorMode': 'CENTER',
+      'headroom': {'min': 6},
+    });
+    expect(() => rule(create(), inCave: true, headroomMin: 9, headroomMax: 4), throwsFormatException);
+    expect(rule(create(), headroomMin: 6).draft.read(region)['objects'].single, isNot(contains('headroom')));
+  });
+
   test(
     'invalid values and incompatible linked targets never change the source',
     () {

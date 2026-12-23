@@ -462,13 +462,18 @@ extension _Editor on _Studio {
                   in type == 'objects'
                       ? ['objects', 'procedural']
                       : types.where((e) => !e.startsWith('snippet/')))
-                tool(
+                _Press(
                   t,
                   () => setState(() {
                     folder = t;
                     resourceType = t;
                   }),
                   active: folder == t,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [fileIcon(t), label(t)],
+                  ),
                 ),
             ]),
             if (type == null)

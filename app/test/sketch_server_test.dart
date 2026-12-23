@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
+import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iob.dart';
@@ -104,6 +105,22 @@ void main() {
     final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
     final NoiseRequest request = NoiseRequest(field, size: 48);
     expect((await s.remote.noise(pack, 7, request).result).data, (await local.noise(pack, 7, request).result).data);
+    s.remote.stop();
+  });
+
+  test('a dressed cave and the room of a biome match the ones drawn on the page', () async {
+    final _Sketches s = _Sketches();
+    final LocalSketches local = LocalSketches(_atlas);
+    final Pack pack = create(caves: true);
+    final CaveVolume halls = await local.cave(pack, 5, const CavePosition('caves/halls.json'), pack.read('caves/halls.json')).result;
+    for (final CaveVolume? cave in <CaveVolume?>[halls, null]) {
+      const CaveHome home = (biome: 'starter', region: 'starter');
+      final CaveScene a = await s.remote.dress(pack, 5, cave, home: home).result;
+      final CaveScene b = await local.dress(pack, 5, cave, home: home).result;
+      expect((a.x, a.y, a.z), (b.x, b.y, b.z));
+      expect(a.palette, b.palette);
+      expect(a.blocks, b.blocks);
+    }
     s.remote.stop();
   });
 

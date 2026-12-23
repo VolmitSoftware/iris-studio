@@ -1,5 +1,22 @@
 part of 'creation.dart';
 
+const Json _iceCracks = <String, dynamic>{
+  'lid': <String, dynamic>{
+    'style': <String, dynamic>{'style': 'SIMPLEX', 'zoom': .4},
+    'palette': <Json>[
+      <String, dynamic>{'block': 'minecraft:brittle_ice', 'weight': 5},
+      <String, dynamic>{'block': 'minecraft:snow_block'},
+    ],
+  },
+  'walls': <String, dynamic>{
+    'style': <String, dynamic>{'style': 'SIMPLEX'},
+    'palette': <Json>[
+      <String, dynamic>{'block': 'minecraft:packed_ice', 'weight': 2},
+      <String, dynamic>{'block': 'minecraft:blue_ice'},
+    ],
+  },
+};
+
 /// The presets write ordinary resources. Only foundation-specific features
 /// belong here. A change of landscape never depends on a remote template.
 extension WorldProfile on Foundation {
@@ -185,7 +202,6 @@ extension WorldProfile on Foundation {
         'minimumSlope': .075,
         'fluidClearance': 6,
       },
-    if (this == Foundation.frozen) 'iceCrevasseChance': .07,
   };
 }
 

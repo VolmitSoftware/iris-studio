@@ -347,15 +347,15 @@ extension _Chrome on _Studio {
     );
   }
 
-  Widget fileIcon(String name) => art(switch (name.split('/').first) {
+  Widget fileIcon(String name) => art(switch (name.split('/').skipWhile((String part) => part == 'snippet').firstOrNull) {
     'dimensions' => 'world-3d',
     'regions' => 'regions',
-    'biomes' => 'biomes',
+    'biomes' => history != null && index.caveBiomes.contains(name) ? 'caves' : 'biomes',
     'generators' => 'noise',
     'expressions' => 'noise',
-    'caves' => 'cave-biomes',
+    'caves' || 'cave-profile' || 'cave-field-module' => 'caves',
     'objects' => 'objects',
-    'procedural' => 'procedural',
+    'procedural' || 'procedural-objects' => 'procedural',
     'images' || 'image-maps' => 'image-maps',
     'blocks' => 'palettes',
     'jigsaw-pieces' || 'jigsaw-pools' || 'structures' => 'objects',

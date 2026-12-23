@@ -226,6 +226,46 @@ def options(document):
     return ("\n".join(lines) + "\n").encode()
 
 
+def engine(source):
+    """The parts of the engine that Iris itself rewrites as Dart."""
+    ignored = "constant_identifier_names, non_constant_identifier_names, prefer_initializing_formals, unnecessary_this"
+    return f"// {WRITTEN}\n// ignore_for_file: {ignored}\n".encode() + source
+
+
+def placed_blocks(placed):
+    """What Iris does to the blocks its decorators place."""
+    groups = placed["walls"]
+    record = "({bool manySided, Map<String, Map<String, String>> sides})"
+    lines = ["", "/// The properties that Iris sets on a block that hangs on a wall, by the side of the wall.",
+             f"const List<{record}> wallTurns = <{record}>["]
+    for group in groups:
+        sides = ", ".join(f"{dart(side)}: <String, String>{{{', '.join(f'{dart(name)}: {dart(value)}' for name, value in turned.items())}}}"
+                          for side, turned in group["sides"].items())
+        lines.append(f"  (manySided: {dart(group['manySided'])}, sides: <String, Map<String, String>>{{{sides}}}),")
+    lines += ["];", "", "/// The entry of [wallTurns] for every block that a wall holds.",
+              "const Map<String, int> wallBlocks = <String, int>{"]
+    lines += [f"  {dart(block)}: {index}," for index, group in enumerate(groups) for block in group["blocks"]]
+    lines.append("};")
+    for name, key, about in (
+            ("spikeBlocks", "spikes", "The blocks that Iris shapes along a stack."),
+            ("doubleBlocks", "doubles", "The plants two blocks high."),
+            ("looseBlocks", "loose", "The blocks and block states that hold neither rock nor water."),
+            ("flowingBlocks", "flowing", "The fluids and the blocks that fall."),
+            ("seatRock", "seatRock", "The rock that Iris fills in below the foot of an object."),
+            ("seatTrunks", "seatTrunks", "The trunks that seat an object without rock at its foot."),
+            ("seatOthers", "seatOthers", "The other blocks that seat an object on the rock.")):
+        lines += ["", f"/// {about}", f"const Set<String> {name} = <String>{{"]
+        lines += [f"  {dart(block)}," for block in placed[key]]
+        lines.append("};")
+    for name, key, about in (
+            ("stemBlocks", "stems", "The block that Iris puts between the tip of a stack and its support."),
+            ("underBlocks", "under", "The rock below the blocks that do not fill in themselves.")):
+        lines += ["", f"/// {about}", f"const Map<String, String> {name} = <String, String>{{"]
+        lines += [f"  {dart(block)}: {dart(other)}," for block, other in placed[key].items()]
+        lines.append("};")
+    return ("\n".join(lines) + "\n").encode()
+
+
 def main(source):
     manifest, files = load(source)
     parts = {name: json.loads(files[f"{name}.json"]) for name in ("schemas", "options", "defaults", "limits")}
@@ -233,7 +273,8 @@ def main(source):
         "app/lib/iris_release.dart": release(manifest),
         "app/lib/iris_values.dart": values(
             parts["defaults"], parts["limits"], parts["schemas"], parts["options"]["curveShapes"]),
-        "app/lib/iris_options.dart": options(parts["options"]),
+        "app/lib/iris_options.dart": options(parts["options"]) + placed_blocks(json.loads(files["placed-blocks.json"])),
+        "app/lib/iris_engine.dart": engine(files["engine.dart"]),
         "app/lib/assets/iris/editor.gz": pack({
             "options.json": compact({"noiseStyles": parts["options"]["noiseStyles"]}),
             "registries.json": files["registries.json"],

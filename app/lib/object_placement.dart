@@ -26,6 +26,10 @@ class ObjectPlacement {
     bool underwater = false,
     bool onwater = false,
     bool waterloggable = false,
+    bool inCave = false,
+    String caveAnchor = IrisObjectPlacement.caveAnchorMode,
+    int headroomMin = IrisHeadroom.min,
+    int headroomMax = IrisHeadroom.max,
   }) {
     if (!source.files.containsKey(owner) ||
         !const {'biomes', 'regions'}.contains(owner.split('/').first)) {
@@ -74,6 +78,14 @@ class ObjectPlacement {
     if (underwater && onwater) {
       throw const FormatException('Choose either the surface or the bed.');
     }
+    final bool cave = inCave || mode == 'CEILING_HANG';
+    if (headroomMin < IrisHeadroom.minRange.min ||
+        headroomMax > IrisHeadroom.maxRange.max ||
+        headroomMin > headroomMax) {
+      throw FormatException(
+        'Headroom must go up from ${IrisHeadroom.minRange.min} to at most ${IrisHeadroom.maxRange.max} blocks.',
+      );
+    }
     final root = source.read(owner);
     final list = root.putIfAbsent('objects', () => <dynamic>[]);
     if (list is! List) {
@@ -86,10 +98,16 @@ class ObjectPlacement {
       'chance': chance,
       if (separation == 0) 'density': density else 'separation': separation,
       'mode': mode,
-      if (mode == 'CEILING_HANG') ...{
-        'carvingSupport': 'CARVING_ONLY',
-        'caveAnchorMode': 'CEILING',
-      },
+      if (cave) 'carvingSupport': 'CARVING_ONLY',
+      if (mode == 'CEILING_HANG')
+        'caveAnchorMode': 'CEILING'
+      else if (cave && caveAnchor != IrisObjectPlacement.caveAnchorMode)
+        'caveAnchorMode': caveAnchor,
+      if (cave && (headroomMin, headroomMax) != (IrisHeadroom.min, IrisHeadroom.max))
+        'headroom': <String, dynamic>{
+          if (headroomMin != IrisHeadroom.min) 'min': headroomMin,
+          if (headroomMax != IrisHeadroom.max) 'max': headroomMax,
+        },
       if (shift != 0) 'translate': {'y': shift},
       if (underwater) 'underwater': true,
       if (onwater) 'onwater': true,

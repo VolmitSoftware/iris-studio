@@ -2,7 +2,7 @@ part of 'studio.dart';
 
 class _WizardState {
   Object? version, visual;
-  final LatestSketch<CaveVolume> _shape = LatestSketch<CaveVolume>();
+  final LatestSketch<CaveScene> _shape = LatestSketch<CaveScene>();
   Pack? pack;
   Pixels? image;
   Model? model;
@@ -100,13 +100,12 @@ class _WizardState {
         caves = kept;
         cut = level;
         description = '${d.caveTemplate}   ·   cutaway sketch';
-        final cave = source.read('caves/halls.json');
-        _shape.ask(() => app.sketches.cave(source, app.seed, const CavePosition('caves/halls.json'), cave),
-            (volume) {
+        final CaveLook look = CaveLook.of(source, 'caves/halls.json')!;
+        _shape.ask(() => look.job(app.sketches, app.seed), (CaveScene scene) {
           if (!app.mounted || visual != current) return;
           app.setState(() {
-            caves = volume.openings('Geometry');
-            cut = volume.y + 44;
+            caves = scene.volume;
+            cut = scene.volume.floor + scene.roof;
           });
         }, (problem) {
           if (!app.mounted || visual != current) return;

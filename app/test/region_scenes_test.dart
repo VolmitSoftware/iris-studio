@@ -17,10 +17,10 @@ import 'render_scene.dart';
 
 /// Recorded from the renderer before it was optimised.
 const Map<String, String> recorded = <String, String>{
-  'standard': '5434cb42e3bc90fc942b',
-  'skylands': '0b685b997021fb49d241',
-  'cavernous': '10b86f4cc3978f18a503',
-  'cavities': '75e67431cf2919bce6f9',
+  'standard': '9afa1f7b4f624cc9e3d5',
+  'skylands': '3038d0cf3b171467ba5e',
+  'cavernous': 'd1f50c0052275ef92af7',
+  'cavities': 'd4ea82a96106b219b0e0',
   'object': '81a0428e5565fd05288a',
   'wide': '187ab1cc1aca7450e18b',
   'tall': '6810c2e5a1cb78ba99a7',

@@ -86,6 +86,8 @@ const policyDefaults = <String, dynamic>{
 /// Follow the actual biome parent chain chosen by the author. The alternatives
 /// are kept separate because a child can belong to different regions.
 class WaterPolicy {
+  /// Caves inherit these by rules of their own, see CaveWaterScopes.
+  static const Set<String> _caveWater = <String>{'cavePools', 'crevasses'};
   final Json values = {};
   final Map<String, String> sources = {};
   final Map<String, List<String>> parents = {};
@@ -99,7 +101,7 @@ class WaterPolicy {
       final doc = pack.read(current);
       final policy = objectOrEmpty(doc['hydrologyPolicy']);
       for (final e in policy.entries) {
-        if (e.value == null || values.containsKey(e.key)) continue;
+        if (e.value == null || _caveWater.contains(e.key) || values.containsKey(e.key)) continue;
         values[e.key] = e.value;
         sources[e.key] = current;
       }

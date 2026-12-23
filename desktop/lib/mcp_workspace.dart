@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:iris_studio/agent_port.dart';
+import 'package:iris_studio/cave_look.dart';
+import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/jigsaw.dart';
 import 'package:iris_studio/noise.dart';
@@ -321,6 +323,9 @@ class McpWorkspace {
         });
       case 'iris_render':
       case 'iris_region':
+        int? roof;
+        CaveHome? caveHome(String cave) =>
+            biomesUsing(index, cave).map((String biome) => homeOf(index, biome)).firstOrNull;
         RegionVolume? area;
         Model? model;
         final meta = <String, dynamic>{'path': path, 'seed': seed};
@@ -366,9 +371,13 @@ class McpWorkspace {
               z: field.z,
             ),
           );
-          area = cube.openings(
-            args['alternate'] == true ? 'Biome' : 'Geometry',
-          );
+          if (args['alternate'] == true) {
+            area = cube.openings('Biome');
+          } else {
+            final CaveScene scene = CaveBuild(pack, draft.noise, seed, cube, home: caveHome(path)).dress();
+            area = scene.volume;
+            roof = scene.volume.floor + scene.roof;
+          }
           meta.addAll({
             'source': 'Iris',
             'origin': [cube.x, cube.y, cube.z],
@@ -464,10 +473,12 @@ class McpWorkspace {
             area: field,
             interactiveObjects: true,
             alternate: args['alternate'] == true,
+            home: caveHome(path),
           ).render(path);
           meta.addAll({'source': preview.title, 'caption': preview.caption});
           model = preview.object;
           area = preview.volume;
+          roof = preview.cut;
           if (model == null && area == null) return picture(preview.image.png(), meta);
         }
         if (model != null) {
@@ -485,7 +496,7 @@ class McpWorkspace {
         final selected = volume.limits.parse(args['bounds']);
         final range = selected.along(axis);
         final cut = args['cut'] == null
-            ? null
+            ? (axis == 'Y' && args['bounds'] == null ? roof : null)
             : integer('cut', 0, range.$1, range.$2);
         final section = args['section'] == true;
         final plane =

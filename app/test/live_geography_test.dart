@@ -112,6 +112,26 @@ void main() {
       expect(preview.error, contains('Missing preview resource'));
     },
   );
+  test('cave biomes open in a room, regions add a cave map', () async {
+    preview.dispose();
+    preview = LiveGeography(worker, 'biomes/starter.json', -1, -33, sketches: sketches, delay: Duration.zero);
+    preview.follow(pack, 7, underground: true);
+    expect(preview.layer, GeographyLayer.room);
+    expect(preview.pending, isFalse);
+    expect(worker.calls, isEmpty);
+    preview.select(GeographyLayer.terrain);
+    preview.follow(pack, 7, underground: true);
+    expect(preview.layer, GeographyLayer.terrain);
+
+    preview.dispose();
+    preview = LiveGeography(worker, file, -1, -33, sketches: sketches, delay: Duration.zero);
+    preview.follow(pack, 7);
+    expect(preview.availableLayers, contains(GeographyLayer.caves));
+    expect(preview.availableLayers, isNot(contains(GeographyLayer.room)));
+    preview.select(GeographyLayer.caves);
+    await pump();
+    expect(worker.calls.last.grid.layer, 'CAVE_LAND');
+  });
   test('switching between biome and region retains the map and ignores stale water', () async {
     preview.dispose();
     preview = LiveGeography(

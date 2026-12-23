@@ -25,7 +25,10 @@ class _ObjectTrialState extends State<_ObjectTrial> {
       spacing = '${IrisObjectPlacement.separation}',
       shift = '${IrisObjectTranslate.y}',
       mode = IrisObjectPlacement.mode;
-  String tab = 'Placed', anchor = 'Ground';
+  String tab = 'Placed';
+  late String anchor = app.index.caveBiomes.contains(widget.owner) ? 'In caves' : 'Ground';
+  String stands = IrisObjectPlacement.caveAnchorMode, lowest = '${IrisHeadroom.min}', highest = '${IrisHeadroom.max}';
+  bool get caves => anchor == 'In caves' || mode == 'CEILING_HANG';
   bool waterloggable = false;
   late final cx = app.cx - app.cx % 32, cz = app.cz - app.cz % 32;
   late final worldSeed = app.seed;
@@ -114,6 +117,10 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         onwater: mode != 'CEILING_HANG' && anchor == 'On water',
         waterloggable:
             mode != 'CEILING_HANG' && anchor != 'Underwater' && waterloggable,
+        inCave: caves,
+        caveAnchor: stands,
+        headroomMin: int.tryParse(lowest) ?? 0,
+        headroomMax: int.tryParse(highest) ?? 0,
       );
       (after ??= worker()).follow(trial!.preview, worldSeed, cx, cz);
     } on FormatException catch (e) {
@@ -240,7 +247,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         if (mode != 'CEILING_HANG') ...[
           app.group('Surface'),
           bar([
-            for (final name in ['Ground', 'On water', 'Underwater'])
+            for (final name in ['Ground', 'On water', 'Underwater', 'In caves'])
               tool(
                 name,
                 () => edit(() => anchor = name),
@@ -258,10 +265,18 @@ class _ObjectTrialState extends State<_ObjectTrial> {
               onChanged: (v) => edit(() => waterloggable = v),
             ),
         ],
-        if (mode == 'CEILING_HANG')
-          hint(
-            'Targets carved ceilings. Switch to Original and focus changes to inspect a cave.',
-          ),
+        if (caves) ...[
+          if (mode != 'CEILING_HANG')
+            app.enumRow(
+              'Cave anchor',
+              stands,
+              IrisEnums.IrisCaveAnchorMode,
+              (String next) => edit(() => stands = next),
+              title: 'Stands on',
+            ),
+          field('Lowest headroom', lowest, (String v) => lowest = v, 'Open height from the cave floor to its ceiling'),
+          field('Highest headroom', highest, (String v) => highest = v, 'Open height from the cave floor to its ceiling'),
+        ],
         if (shift != '0' && mode.endsWith('STILT'))
           hint('Stilts extend from the shifted base.'),
         if (issue != null) hint(issue!),

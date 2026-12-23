@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
+import 'cave_scene.dart';
 import 'cave_water.dart';
 import 'caves.dart';
 import 'host.dart';
@@ -335,6 +336,11 @@ class RemoteSketches implements Sketches {
   SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc) => quick.run<CaveVolume>(
     'cave', pack, () => Parcel.caveRequest(seed, at, doc),
     (Parcel p) => p.toCave(), () => page.cave(pack, seed, at, doc));
+
+  @override
+  SketchJob<CaveScene> dress(Pack pack, int seed, CaveVolume? cave, {CaveHome? home}) => quick.run<CaveScene>(
+    'dress', pack, () => Parcel.dressRequest(seed, cave, home),
+    (Parcel p) => p.toScene(), () => page.dress(pack, seed, cave, home: home));
 
   @override
   SketchJob<Parcel?> survey(Pack pack, Schemas schemas) => terrain.run<Parcel?>(

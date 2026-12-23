@@ -3,19 +3,18 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
-import 'caves.dart';
+import 'cave_region.dart';
 import 'cave_water.dart';
 import 'host.dart';
-import 'iob.dart';
 import 'iris_values.dart';
 import 'kept_sketches.dart';
 import 'materials.dart';
 import 'noise.dart';
 import 'pack.dart';
+import 'placed_objects.dart';
 import 'preview.dart';
 import 'preview_inputs.dart';
 import 'preview_link.dart';
-import 'recipes.dart';
 import 'region.dart';
 import 'sketches.dart';
 import 'terrain_grid.dart';
@@ -25,6 +24,9 @@ import 'water.dart';
 export 'terrain_source.dart';
 
 part 'object_sketch.dart';
+
+/// Plants of a cave stay this far below the ground, clear of its layers.
+const int _surfaceDepth = 8;
 
 /// A named class keeps saved view state compatible across hot reloads.
 class SliceCamera {
@@ -400,23 +402,9 @@ Future<RegionVolume> estimateRegion(
   final fluid = material(dimension['fluidPalette'], 'minecraft:water');
   final layers = <int, List<(int, int, int Function())>>{};
   final cover = <int, List<(num, int Function())>>{};
-  final placements = <int, List<Json>>{};
-  void collect(int id, Json doc) {
-    final objects = placements[id] = [];
-    if (dimension['decorate'] == false) return;
-    for (final group in [
-      resolveMaterial(pack, doc['proceduralObjects'])?['recipes'],
-      doc['objects'],
-    ]) {
-      if (group is! List) continue;
-      for (final item in group) {
-        final row = resolveMaterial(pack, item);
-        if (row != null && row['place'] is List && row['place'].isNotEmpty) {
-          objects.add(row);
-        }
-      }
-    }
-  }
+  final Map<int, List<PlacementRule>> placements = <int, List<PlacementRule>>{};
+  final bool decorated = dimension['decorate'] != false;
+  void collect(int id, Json doc) => placements[id] = decorated ? PlacementRule.of(pack, doc) : const <PlacementRule>[];
 
   for (final id in regions.toSet()) {
     final path = grid.subjects[id]!.path;
@@ -431,6 +419,7 @@ Future<RegionVolume> estimateRegion(
       for (final item in layersFor(doc, 'decorators')) {
         final row = resolveMaterial(pack, item);
         if (row == null || row['palette'] is! List) continue;
+        if ((row['partOf'] ?? IrisDecorator.partOf) != IrisDecorator.partOf) continue;
         decorators.add((
           numberOr(row['chance'], IrisDecorator.chance),
           material(row, 'minecraft:air'),
@@ -492,55 +481,20 @@ Future<RegionVolume> estimateRegion(
   }
   int ground(int u, int v) => heights[v * 512 + u];
 
-  String? caveBiome;
-  final gaps = await _caveRuns(
-    source,
-    dimension,
-    bounds,
-    active,
-    register,
-    fluid(),
-    (biome) => caveBiome = biome,
-  );
-  String? policy(Json doc) {
-    final key = objectOrEmpty(doc['hydrologyPolicy'])['fluid'];
-    return key is String && key.isNotEmpty ? key : null;
-  }
-
-  final caveFile = 'biomes/$caveBiome.json';
-  final override = caveBiome != null && pack.files.containsKey(caveFile)
-      ? policy(pack.read(caveFile))
-      : null;
-  final regionPolicy = <int, String?>{};
-  final pools = fillCavePools(
-    gaps,
-    pack,
-    dimension,
-    bounds.floor,
-    source.seed ^ source.x * 65537 ^ source.z,
-    register,
-    (i) {
-      if (override != null) return override;
-      final region = regions[(i ~/ n * 512 + i % n) * 4];
-      return regionPolicy.putIfAbsent(region, () {
-        final path = grid.subjects[region]?.path;
-        final local = path != null && pack.files.containsKey(path)
-            ? policy(pack.read(path))
-            : null;
-        return local ?? policy(dimension);
-      });
-    },
-  );
+  final RegionCaves? caves = await RegionCaves.sample(pack, source.seed, source.x * 16, source.z * 16, active,
+      noise: noise,
+      models: models,
+      ground: (int x, int z) => ground(x - source.x * 16, z - source.z * 16) + bounds.floor,
+      onSampled: onSampled);
+  final Map<int, List<(int, int)>> dug = caves?.runs(register) ?? const <int, List<(int, int)>>{};
   final dryMaterials = <int, int>{};
   final Map<String, Uint8List> files = models == null
       ? pack.files
-      : await models(<String>{
-          for (final List<Json> rows in placements.values)
-            for (final Json row in rows)
-              for (final Object? name in row['place'] as List)
-                if (name is String && !name.startsWith('procedural/'))
-                  'objects/${name.split('#').first}.iob',
-        });
+      : await models(PlacementRule.files(<PlacementRule>[
+          for (final List<PlacementRule> rules in placements.values)
+            for (final PlacementRule rule in rules)
+              if (rule.onSurface) rule,
+        ]));
   if (!active()) throw const FormatException('Estimate cancelled');
   final props = await _placeObjects(
     source,
@@ -554,10 +508,21 @@ Future<RegionVolume> estimateRegion(
     register,
     top,
     bounds.floor,
-    gaps,
     dryMaterials,
     onSampled,
   );
+  if (decorated && caves != null) {
+    final Set<int> changed = <int>{};
+    caves.contents((int u, int y, int v, String block) {
+      if (y + _surfaceDepth >= ground(u, v)) return;
+      final int column = v * 512 + u;
+      (props[column] ??= <int>[]).add(y << 16 | register(block));
+      changed.add(column);
+    });
+    for (final int column in changed) {
+      props[column]!.sort();
+    }
+  }
   final starts = Int32List(12);
   final waterIds = <int>{
     for (final entry in names.entries)
@@ -608,16 +573,9 @@ Future<RegionVolume> estimateRegion(
       if (y > 0) {
         final stone = rock();
         emit(0, stone);
-        final cuts = gaps[i];
-        if (cuts != null) {
-          for (final (index, (base, end, id)) in cuts.indexed) {
-            if (base >= y || base < 1) continue;
-            emit(base, id);
-            if (end < y &&
-                (index + 1 == cuts.length || cuts[index + 1].$1 > end)) {
-              emit(end, stone);
-            }
-          }
+        for (final (int from, int id) in dug[i] ?? const <(int, int)>[]) {
+          if (from >= y) break;
+          emit(from, id < 0 ? stone : id);
         }
       }
       while (count > 0) {
@@ -674,102 +632,18 @@ Future<RegionVolume> estimateRegion(
     },
     active,
   );
-  if (pools.isNotEmpty && onPools != null) {
+  if (caves != null && onPools != null) {
     final snapshot = CaveWater(volume.startX, volume.startZ);
-    for (final entry in pools.entries) {
-      final (base, end, id) = entry.value;
-      final u = entry.key % n * 4, v = entry.key ~/ n * 4;
-      final block = volume.palette[id];
+    for (final MapEntry<int, (int, String)>(key: int column, value: (int y, String block)) in caves.pools.entries) {
+      final u = column % n * 4, v = column ~/ n * 4;
       final fluidName = block.split(':').last;
       for (int z = v; z < v + 4; z++) {
         for (int x = u; x < u + 4; x++) {
-          for (int y = end - 1; y >= base; y--) {
-            if (volume.caveFluids.block(x, z, bounds.floor + y) == fluidName) {
-              snapshot.columns[z * 512 + x] = block;
-              break;
-            }
-          }
+          if (volume.caveFluids.block(x, z, bounds.floor + y) == fluidName) snapshot.columns[z * 512 + x] = block;
         }
       }
     }
     if (snapshot.columns.isNotEmpty) onPools(snapshot);
   }
   return volume;
-}
-
-/// A coarse horizontal sample of the same cave volume shown in the cave
-/// editor. Store openings as runs so moving the slice needs no resampling.
-Future<Map<int, List<(int, int, int)>>> _caveRuns(
-  RegionInput source,
-  Json dimension,
-  WorldHeight bounds,
-  bool Function() active,
-  int Function(String) register,
-  int fluid,
-  void Function(String) onBiome,
-) async {
-  final runs = <int, List<(int, int, int)>>{};
-  if (dimension['carvingEnabled'] == false || dimension['caves'] is! List) {
-    return runs;
-  }
-  final pack = source.pack;
-  final keys = (dimension['caves'] as List)
-      .whereType<String>()
-      .where((k) => pack.files.containsKey('caves/$k.json'))
-      .toList();
-  if (keys.isEmpty) return runs;
-  final key = keys[math.Random(source.seed).nextInt(keys.length)];
-  final path = 'caves/$key.json', doc = pack.read(path);
-  if (doc['biome'] case final String biome) onBiome(biome);
-  final range = objectOrEmpty(doc['depth']);
-  final center =
-      ((numberOr(range['min'], bounds.floor) +
-                  numberOr(range['max'], bounds.sea)) /
-              2)
-          .round();
-  final lava = register('minecraft:lava'), water = register('minecraft:water');
-  for (int u = 0; u < 128; u += 64) {
-    for (int v = 0; v < 128; v += 64) {
-      await nextTurn();
-      if (!active()) throw const FormatException('Estimate cancelled');
-      final volume = caveSketch(
-        doc,
-        dimension,
-        CavePosition(
-          path,
-          x: source.x * 16 + 4 * u + 128,
-          z: source.z * 16 + 4 * v + 128,
-          y: center,
-        ),
-        source.seed,
-        pack: pack,
-        horizontalStep: 4,
-      );
-      for (int i = 0; i < 4096; i++) {
-        final x = i % 64, z = i ~/ 64;
-        final column = (v + z) * 128 + u + x;
-        int start = 0, material = 0;
-        for (int y = 0; y <= 64; y++) {
-          final cell = y == 64 ? 0 : volume.cells[CaveVolume.index(x, y, z)];
-          final next = switch (cell) {
-            1 => 0,
-            3 => water,
-            4 => lava,
-            5 => fluid,
-            _ => -1,
-          };
-          if (start > 0 && next != material) {
-            final end = volume.y + y - bounds.floor;
-            if (end > start) (runs[column] ??= []).add((start, end, material));
-            start = 0;
-          }
-          if (start == 0 && next >= 0) {
-            start = math.max(1, volume.y + y - bounds.floor);
-            material = next;
-          }
-        }
-      }
-    }
-  }
-  return runs;
 }

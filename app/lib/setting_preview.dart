@@ -56,6 +56,9 @@ class _SettingPreviewState extends State<_SettingPreview> {
           _ => null,
         };
       }
+      if (c.type == 'biomes' && key == 'childShrinkFactor') {
+        return c.app.inspector.index(widget.source).caveBiomes.contains(c.path) ? 'CAVE_LAND' : 'BIOME_LAND';
+      }
     }
     if (c.type == 'dimensions' &&
         c.trail.length == 1 &&
@@ -80,19 +83,23 @@ class _SettingPreviewState extends State<_SettingPreview> {
           widget.source, widget.seed, NoiseRequest(c.path, size: size), override: doc);
       return SketchJob<Raster>(job.result.then((NoiseGrid grid) => grid.image()), job.cancel);
     }
-    final regional = c.type == 'regions';
+    final String region = switch (c.type) {
+      'regions' => loadKey(c.path),
+      'biomes' => homeOf(c.app.inspector.index(widget.source), loadKey(c.path)).region,
+      _ => '',
+    };
     final SketchJob<WorldMap> job = sketches.map(
       widget.source,
       widget.seed,
       MapRequest(
         layer!,
-        region: regional ? loadKey(c.path) : null,
+        region: region.isEmpty ? null : region,
         size: size,
         scale: (layer == 'RIVER' ? 1080 : 1920) / size,
         borders: layer == 'REGION',
         water: layer == 'RIVER',
       ),
-      overrides: {regional ? c.path : widget.source.dimension: doc},
+      overrides: {c.type == 'dimensions' ? widget.source.dimension : c.path: doc},
     );
     return SketchJob<Raster>(job.result.then((WorldMap map) => map.image), job.cancel);
   }

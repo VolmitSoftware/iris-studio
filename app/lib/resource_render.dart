@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
+import 'cave_look.dart';
+import 'cave_scene.dart';
 import 'caves.dart';
 import 'geography.dart';
 import 'host.dart';
@@ -37,6 +39,9 @@ class ResourceImage {
   final String? alternate;
   final ({int x,int z,double span})? field;
   final NoiseGrid? samples;
+
+  /// The highest layer of [volume] to show.
+  final int? cut;
   ResourceImage(
     this._image,
     this.title,
@@ -49,6 +54,7 @@ class ResourceImage {
     this.frame,
     this.field,
     this.samples,
+    this.cut,
   });
 }
 
@@ -64,6 +70,10 @@ class ResourceRenderer {
   final ({int x,int z,double span})? area;
   final NoiseGrid? cachedNoise;
   final bool exactNoise;
+  final CaveScene? cachedCave;
+
+  /// The place a cave is shown in. The region map decides without one.
+  final CaveHome? home;
   ResourceRenderer(
     this.pack,
     this.atlas,
@@ -76,6 +86,8 @@ class ResourceRenderer {
     this.area,
     this.cachedNoise,
     this.exactNoise = false,
+    this.cachedCave,
+    this.home,
   });
 
   Json? _linked(String path) =>
@@ -233,7 +245,7 @@ class ResourceRenderer {
       case 'caves':
       case 'snippet/cave-profile':
       case 'snippet/cave-field-module':
-        return _cave(path, doc);
+        return _cave(CaveLook.of(pack, path, home: home)!, 'Cave cutaway');
       case 'image-maps':
         return _imageMap(key);
       case 'snippet/object-placer':
@@ -255,6 +267,7 @@ class ResourceRenderer {
         }
         return render(file);
       case 'snippet/decorator':
+        if (CaveLook.of(pack, path) case final CaveLook look?) return _cave(look, 'Cave growth');
         final layers = pack.read(pack.dimension)['rockPalette'];
         final sample = <String, dynamic>{
           'layers': [layers ?? IrisDimension.rockPalette],
@@ -354,50 +367,24 @@ class ResourceRenderer {
     );
   }
 
-  ResourceImage _cave(String path, Json doc) {
-    final dimension = pack.read(pack.dimension);
-    final world = WorldHeight.read(dimension, pack);
-    final profile = path.startsWith('snippet/cave-profile/')
-        ? doc
-        : resolveMaterial(pack, doc['noise']);
-    final (double lo, double hi) = caveHeights(
-      doc['depth'],
-      profile,
-      world.floor,
-      world.sea,
-    );
-    final y = ((lo + math.min(hi, world.sea + 14)) / 2).round();
-    final volume = caveSketch(
-      {...doc, 'noise': ?profile},
-      dimension,
-      CavePosition(path, y: y),
-      seed,
-      pack: pack,
-    );
-    final count = CaveVolume.total - volume.counts.first;
-    final flat = alternate || count == 0;
-    if (interactiveObjects && !flat) {
-      return ResourceImage(null,'Cave cutaway',
-        'Sketch   ·   Y ${volume.y} to ${volume.y+63}',
-        volume:volume.openings('Geometry'),alternate:'Section');
+  ResourceImage _cave(CaveLook look, String name) {
+    final CaveScene scene = cachedCave ?? look.draw(noise, seed);
+    final RegionVolume volume = scene.volume;
+    final String place = look.at == null ? 'Sketch' : 'Sketch   ·   Y ${scene.y} to ${scene.y + CaveScene.size - 1}';
+    if (alternate || !scene.open) {
+      return ResourceImage(
+        scene.slice(atlas, CavePlane.x, CaveScene.size ~/ 2),
+        'Cross section',
+        scene.open ? place : 'Solid rock in this sample',
+        alternate: scene.open ? 'Cutaway' : null,
+      );
     }
-    return ResourceImage(
-      volume.render(
-        flat ? CavePlane.x : CavePlane.cutaway,
-        flat ? 32 : 63,
-        turn: turn,
-      ),
-      flat ? 'Cross section' : 'Cave cutaway',
-      count == 0
-          ? 'Solid rock in this sample'
-          : 'Sketch   ·   Y ${volume.y} to ${volume.y + 63}',
-      rotate: !flat,
-      alternate: count == 0
-          ? null
-          : flat
-          ? 'Cutaway'
-          : 'Section',
-    );
+    final int cut = volume.floor + scene.roof;
+    if (interactiveObjects) return ResourceImage(null, name, place, volume: volume, cut: cut, alternate: 'Section');
+    final RegionOrbit orbit = RegionOrbit(volume.renderer(atlas))
+      ..pitch = .85
+      ..yaw = math.pi * (.25 + turn / 2);
+    return ResourceImage(orbit.render(cut: cut), name, place, rotate: true, alternate: 'Section');
   }
 
   ResourceImage _replacement(List<Json> rules) {

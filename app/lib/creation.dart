@@ -397,6 +397,7 @@ class Creation {
       if (rock != 'stone' || rockState.isNotEmpty)
         'rockPalette': palette(rock, rockState),
       if (rivers) 'hydrology': _hydrology(),
+      if (rivers && caves && base == Foundation.frozen) 'hydrologyPolicy': <String, dynamic>{'crevasses': _iceCracks},
       if (caves) ...{
         'carvingEnabled': true,
         'caves': ['halls'],

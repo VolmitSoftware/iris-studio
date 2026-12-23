@@ -182,8 +182,9 @@ void main() {
     Json pools(Json fields) => <String, dynamic>{
       'underground': <String, dynamic>{'cavePools': fields},
     };
-    expect(water(pools(<String, dynamic>{'radius': 16})), hasLength(1));
-    expect(water(pools(<String, dynamic>{'radius': 16, 'enabled': false})), isEmpty);
+    final num wide = IrisCavePools.radiusRange.max + 1;
+    expect(water(pools(<String, dynamic>{'radius': wide})), hasLength(1));
+    expect(water(pools(<String, dynamic>{'radius': wide, 'enabled': false})), isEmpty);
     expect(
       water(<String, dynamic>{
         'underground': <String, dynamic>{

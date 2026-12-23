@@ -44,6 +44,93 @@ Json coverRecipe(String name) {
   };
 }
 
+const Map<String, Json> caveGrowth = <String, Json>{
+  'Glow lichen': {
+    'partOf': 'WALL',
+    'chance': .12,
+    'style': {'style': 'SIMPLEX', 'zoom': .4},
+    'palette': <Json>[
+      {'block': 'minecraft:glow_lichen'},
+    ],
+    'wallBand': {'from': .3},
+  },
+  'Shelf mushrooms': {
+    'partOf': 'WALL',
+    'chance': .05,
+    'palette': <Json>[
+      {'block': 'minecraft:shelf_mushroom'},
+    ],
+    'wallBand': {'from': .1, 'to': .6},
+  },
+  'Wall vines': {
+    'partOf': 'WALL',
+    'chance': .06,
+    'stackMin': 2,
+    'stackMax': 6,
+    'palette': <Json>[
+      {'block': 'minecraft:vine'},
+    ],
+    'wallBand': {'from': .5, 'floorGap': 2},
+  },
+  'Soul torches': {
+    'partOf': 'WALL',
+    'chance': .01,
+    'palette': <Json>[
+      {'block': 'minecraft:soul_wall_torch'},
+    ],
+    'wallBand': {'to': .5, 'floorGap': 2, 'ceilingGap': 2},
+    'headroom': {'min': 5},
+  },
+  'Hanging roots': {
+    'partOf': 'CEILING',
+    'chance': .08,
+    'palette': <Json>[
+      {'block': 'minecraft:hanging_roots'},
+    ],
+  },
+  'Icicles': {
+    'partOf': 'CEILING',
+    'chance': .06,
+    'stackMin': 1,
+    'stackMax': 2,
+    'palette': <Json>[
+      {'block': 'minecraft:icicle'},
+    ],
+  },
+  'Dripstone': {
+    'partOf': 'CEILING',
+    'chance': .05,
+    'scaleStack': true,
+    'stackMin': 10,
+    'stackMax': 45,
+    'absoluteMaxStack': 6,
+    'palette': <Json>[
+      {'block': 'minecraft:pointed_dripstone'},
+    ],
+  },
+  'Sulfur spikes': {
+    'chance': .05,
+    'stackMin': 1,
+    'stackMax': 3,
+    'palette': <Json>[
+      {'block': 'minecraft:sulfur_spike'},
+    ],
+  },
+  'Ice crystals': {
+    'chance': .03,
+    'palette': <Json>[
+      {'block': 'minecraft:ice_crystal'},
+    ],
+  },
+  'Moss carpet': {
+    'chance': .2,
+    'style': {'style': 'SIMPLEX', 'zoom': .4},
+    'palette': <Json>[
+      {'block': 'minecraft:moss_carpet'},
+    ],
+  },
+};
+
 class BiomePlan {
   String id = '',
       name = '',

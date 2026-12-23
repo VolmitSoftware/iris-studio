@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'atlas.dart';
 import 'channel_shape.dart';
+import 'iris_engine.dart' show CaveCrevasses, CavePoolUnset;
+import 'iris_options.dart' show flowingBlocks, looseBlocks;
 import 'iris_values.dart';
+import 'materials.dart';
 import 'pack.dart';
 import 'schema.dart';
 
@@ -317,7 +320,7 @@ List<WaterProblem> waterProblems(Json hydro, [Json? policy]) {
       pools.containsKey('freeboard') ? 'freeboard' : 'maxDepth',
     ], 'Cave pool freeboard must stay below maximum depth.');
   }
-  if (policy != null) issues.addAll(waterPolicyProblems(policy, names));
+  if (policy != null) issues.addAll(waterPolicyProblems(policy, names, dimension: policy, hydrology: hydro));
   return issues;
 }
 
@@ -554,7 +557,12 @@ void _pairLimits(
 
 /// A policy names fluid profiles provided by the dimension it runs in.
 /// A shared biome can be valid in one dimension and broken in another.
-List<WaterProblem> waterPolicyProblems(Json policy, Set<String> names) {
+List<WaterProblem> waterPolicyProblems(
+  Json policy,
+  Set<String> names, {
+  required Json dimension,
+  required Json hydrology,
+}) {
   final issues = <WaterProblem>[];
   void report(List<dynamic> path, String message) =>
       issues.add((trail: ['hydrologyPolicy', ...path], message: message));
@@ -579,7 +587,174 @@ List<WaterProblem> waterPolicyProblems(Json policy, Set<String> names) {
     report(['fluid'], 'Area policy needs a fluid profile for $fluid.');
   }
   _decoratorProblems(policy, const [], report);
+  if (policy['cavePools'] case final Json pools) {
+    _cavePoolProblems(
+      pools,
+      objectOrEmpty(dimension['cavePools']),
+      objectOrEmpty(objectOrEmpty(hydrology['underground'])['cavePools']),
+      report,
+    );
+  }
+  if (policy['crevasses'] case final Json crevasses) _crevasseProblems(crevasses, names, report);
   return issues;
+}
+
+final Map<String, (num, num)> _poolPolicyLimits = <String, ({num min, num max})>{
+  'density': IrisCavePoolPolicy.densityRange,
+  'streamChance': IrisCavePoolPolicy.streamChanceRange,
+  'minArea': IrisCavePoolPolicy.minAreaRange,
+  'maxArea': IrisCavePoolPolicy.maxAreaRange,
+  'maxDepth': IrisCavePoolPolicy.maxDepthRange,
+  'cut': IrisCavePoolPolicy.cutRange,
+  'steps': IrisCavePoolPolicy.stepsRange,
+  'rimWidth': IrisCavePoolPolicy.rimWidthRange,
+  'crustCover': IrisCavePoolPolicy.crustCoverRange,
+}.map((String key, ({num min, num max}) range) => MapEntry<String, (num, num)>(key, (range.min, range.max)));
+
+final Map<String, (num, num)> _crevasseLimits = <String, ({num min, num max})>{
+  'chance': IrisCrevasses.chanceRange,
+  'forkChance': IrisCrevasses.forkChanceRange,
+  'lidCover': IrisCrevasses.lidCoverRange,
+}.map((String key, ({num min, num max}) range) => MapEntry<String, (num, num)>(key, (range.min, range.max)));
+
+/// A pool takes the values that its policy leaves out from the dimension.
+void _cavePoolProblems(
+  Json pools,
+  Json dimension,
+  Json base,
+  void Function(List<dynamic>, String) report,
+) {
+  bool clean = true;
+  void refuse(List<dynamic> path, String message) {
+    clean = false;
+    report(<dynamic>['cavePools', ...path], message);
+  }
+
+  Object? of(String key) => pools[key] ?? dimension[key] ?? base[key];
+  _limits(pools, _poolPolicyLimits, const <Object>[], refuse);
+  _wholePair(pools, 'radius', (IrisCavePools.radiusRange.min, IrisCavePools.radiusRange.max), const <Object>[], refuse);
+  _wholePair(pools, 'freeboard', const (0, double.infinity), const <Object>[], refuse);
+  _emptyPalettes(pools, const <String>['bed', 'rim', 'crust'], const <Object>[], refuse);
+  _decoratorProblems(pools, const <Object>[], refuse);
+  if (!clean) return;
+  if ((pools['minArea'] ?? pools['maxArea']) != null &&
+      numberOr(of('minArea'), IrisCavePools.minArea) > numberOr(of('maxArea'), IrisCavePools.maxArea)) {
+    refuse(<Object>[pools['minArea'] == null ? 'maxArea' : 'minArea'], 'Cave pools minimum area exceeds the maximum.');
+  }
+  final num free = switch (of('freeboard')) {
+    <Object?>[_, final num last] => last,
+    _ => IrisCavePools.freeboard.last,
+  };
+  if ((pools['maxDepth'] ?? pools['freeboard']) != null && free >= numberOr(of('maxDepth'), IrisCavePools.maxDepth)) {
+    refuse(<Object>[pools['freeboard'] == null ? 'maxDepth' : 'freeboard'], 'Cave pool freeboard must stay below maximum depth.');
+  }
+  if ((pools['steps'] ?? pools['cut']) != null &&
+      numberOr(of('cut'), CavePoolUnset.cut) == 0 &&
+      numberOr(of('steps'), CavePoolUnset.steps) > CavePoolUnset.steps) {
+    refuse(<Object>[pools['steps'] == null ? 'cut' : 'steps'], 'Cut pools into the floor to give them steps.');
+  }
+}
+
+void _crevasseProblems(Json crevasses, Set<String> names, void Function(List<dynamic>, String) report) {
+  bool clean = true;
+  void refuse(List<dynamic> path, String message) {
+    clean = false;
+    report(<dynamic>['crevasses', ...path], message);
+  }
+
+  final Json bottom = objectOrEmpty(crevasses['bottom']);
+  const List<Object> under = <Object>['bottom'];
+  _limits(crevasses, _crevasseLimits, const <Object>[], refuse);
+  _wholePair(crevasses, 'length', const (IrisCrevasses.MIN_LENGTH, IrisCrevasses.MAX_LENGTH), const <Object>[], refuse);
+  _wholePair(crevasses, 'width', const (IrisCrevasses.MIN_WIDTH, IrisCrevasses.MAX_WIDTH), const <Object>[], refuse);
+  _wholePair(crevasses, 'depth', const (IrisCrevasses.MIN_DEPTH, IrisCrevasses.MAX_DEPTH), const <Object>[], refuse);
+  _wholePair(bottom, 'depth', const (IrisCrevasseBottom.MIN_DEPTH, IrisCrevasseBottom.MAX_DEPTH), under, refuse);
+  _emptyPalettes(crevasses, const <String>['lid', 'walls'], const <Object>[], refuse);
+  _emptyPalettes(bottom, const <String>['fill', 'floor'], under, refuse);
+  final Object? fluid = bottom['fluid'];
+  if (fluid != null && bottom['fill'] != null) {
+    refuse(const <Object>['bottom', 'fill'], 'Keep the fluid or the fill at the bottom.');
+  }
+  if (fluid != null && !names.contains(fluid)) {
+    refuse(const <Object>['bottom', 'fluid'], 'Crevasses need a fluid profile for $fluid.');
+  }
+  if (!clean) return;
+  List<num> ends(Object? pair, List<num> usual) => pair is List ? pair.cast<num>() : usual;
+  final num shallowest = ends(crevasses['depth'], IrisCrevasses.depth).first;
+  final num run = shallowest * CaveCrevasses.RUN_PER_DEPTH;
+  if (run > ends(crevasses['length'], IrisCrevasses.length).first) {
+    refuse(
+      <Object>[crevasses['length'] == null ? 'depth' : 'length'],
+      'A crevasse $shallowest deep has to be ${run.ceil()} long or more.',
+    );
+  }
+  if ((fluid ?? bottom['fill']) != null &&
+      ends(bottom['depth'], IrisCrevasseBottom.depth).last > shallowest - CaveCrevasses.OPEN_ABOVE_FILL) {
+    refuse(
+      bottom['depth'] == null ? const <Object>['depth'] : const <Object>['bottom', 'depth'],
+      'Keep the filling ${CaveCrevasses.OPEN_ABOVE_FILL} blocks below the shallowest crevasse.',
+    );
+  }
+}
+
+/// Two whole numbers, least first.
+void _wholePair(
+  Json group,
+  String key,
+  (num, num) limits,
+  List<dynamic> trail,
+  void Function(List<dynamic>, String) report,
+) {
+  if (group[key] case final Object value) {
+    if (value case <Object?>[final num first, final num last]
+        when first <= last && first >= limits.$1 && last <= limits.$2 && first == first.truncate() && last == last.truncate()) {
+      return;
+    }
+    report(<dynamic>[...trail, key], _span(key, limits.$1, limits.$2));
+  }
+}
+
+void _emptyPalettes(Json group, List<String> keys, List<dynamic> trail, void Function(List<dynamic>, String) report) {
+  for (final String key in keys) {
+    if (group[key] case final Json palette when palette['palette'] is! List || (palette['palette'] as List<dynamic>).isEmpty) {
+      report(<dynamic>[...trail, key], 'Choose at least one block for the $key.');
+    }
+  }
+}
+
+/// The blocks that Iris refuses to hold cave water with, the way that a fill
+/// may at least be soft.
+List<WaterProblem> looseCaveWater(Pack pack, Json policy) {
+  final List<WaterProblem> found = <WaterProblem>[];
+  void check(Object? group, List<String> path, List<String> keys, {bool soft = false}) {
+    for (final String key in keys) {
+      final Object? blocks = resolveMaterial(pack, objectOrEmpty(group)[key])?['palette'];
+      if (blocks is! List<dynamic>) continue;
+      for (final dynamic item in blocks) {
+        final Json? block = resolveMaterial(pack, item);
+        if (block == null || block['block'] is! String) continue;
+        final BlockAppearance state = resolveBlock(pack, blockWithState(block));
+        final bool refused = soft
+            ? flowingBlocks.contains(state.id)
+            : looseBlocks.contains(state.id) ||
+                state.states.entries.any((MapEntry<String, String> value) => looseBlocks.contains('[${value.key}=${value.value}]'));
+        if (!refused) continue;
+        found.add((
+          trail: <dynamic>['hydrologyPolicy', ...path, key],
+          message: soft
+              ? 'Choose a $key that neither flows nor falls instead of ${block['block']}.'
+              : 'Choose a solid block for the $key instead of ${block['block']}.',
+        ));
+      }
+    }
+  }
+
+  check(policy['cavePools'], const <String>['cavePools'], const <String>['bed', 'rim', 'crust']);
+  check(policy['crevasses'], const <String>['crevasses'], const <String>['lid', 'walls']);
+  final Object? bottom = objectOrEmpty(policy['crevasses'])['bottom'];
+  check(bottom, const <String>['crevasses', 'bottom'], const <String>['floor']);
+  check(bottom, const <String>['crevasses', 'bottom'], const <String>['fill'], soft: true);
+  return found;
 }
 
 void _materialProblems(
@@ -587,13 +762,12 @@ void _materialProblems(
   List<dynamic> trail,
   void Function(List<dynamic>, String) report,
 ) {
-  final Json materials = objectOrEmpty(group['materials']);
-  for (final String key in const <String>['bed', 'shore', 'bank', 'rock']) {
-    if (materials[key] case final Json palette
-        when palette['palette'] is! List || (palette['palette'] as List).isEmpty) {
-      report([...trail, 'materials', key], 'Choose at least one block for the $key.');
-    }
-  }
+  _emptyPalettes(
+    objectOrEmpty(group['materials']),
+    const <String>['bed', 'shore', 'bank', 'rock'],
+    <dynamic>[...trail, 'materials'],
+    report,
+  );
 }
 
 void _decoratorProblems(

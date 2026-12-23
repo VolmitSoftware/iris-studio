@@ -106,7 +106,11 @@ bool _sameWater(ResourceFacts? a, ResourceFacts? b) =>
     ? identical(a, b)
     : jsonEncode(a.waterPolicy) == jsonEncode(b.waterPolicy) &&
           '${a.fillingFluids}' == '${b.fillingFluids}' &&
+          jsonEncode(_cavePools(a)) == jsonEncode(_cavePools(b)) &&
           '${a._disabled}' == '${b._disabled}';
+
+/// Pool policies answer to these where they leave a value out.
+Json _cavePools(ResourceFacts facts) => objectOrEmpty(objectOrEmpty(facts._water?['underground'])['cavePools']);
 
 /// Which water policies the dimensions with hydrology reach, and whether the
 /// fluids they name exist there.
@@ -134,20 +138,33 @@ class _WaterUse {
     for (final String path in _owners.keys.toList()..sort()) {
       final Json? policy = facts[path]?.waterPolicy;
       if (policy == null) continue;
-      for (final WaterProblem issue in waterPolicyProblems(policy, fluids(path)!)) {
-        final Iterable<String> missing = issue.trail.last == 'fluid'
-            ? _owners[path]!
-                  .where((String o) => !_fluids[o]!.contains(policy['fluid']))
-                  .map(loadKey)
-            : const <String>[];
-        final String context = missing.isEmpty ? '' : ' Check ${missing.join(", ")}.';
-        final String detail =
-            '$path  /  ${issue.trail.join(" › ")}   ${issue.message}$context';
-        errors.add(detail);
-        locations[detail] = (file: path, trail: issue.trail);
+      final Set<String> names = fluids(path)!;
+      for (final String owner in _owners[path]!) {
+        for (final WaterProblem issue in waterPolicyProblems(
+          policy,
+          names,
+          dimension: facts[owner]!.waterPolicy ?? const <String, dynamic>{},
+          hydrology: facts[owner]!._water!,
+        )) {
+          final Object? fluid = issue.trail
+              .skip(1)
+              .fold<Object?>(policy, (Object? value, Object? key) => value is Json ? value[key] : null);
+          final Iterable<String> missing = issue.trail.last == 'fluid'
+              ? _owners[path]!.where((String o) => !_fluids[o]!.contains(fluid)).map(loadKey)
+              : const <String>[];
+          final String context = missing.isEmpty ? '' : ' Check ${missing.join(", ")}.';
+          final String detail =
+              '$path  /  ${issue.trail.join(" › ")}   ${issue.message}$context';
+          if (locations.containsKey(detail)) continue;
+          errors.add(detail);
+          locations[detail] = (file: path, trail: issue.trail);
+        }
       }
     }
   }
+
+  /// The files whose water policy a dimension with water reads.
+  Iterable<String> get users => <String>{..._fluids.keys, ..._owners.keys}.toList()..sort();
 
   /// Only offer fluid names that work in every enabled dimension using
   /// this policy. A disconnected draft can still use its primary dimension.

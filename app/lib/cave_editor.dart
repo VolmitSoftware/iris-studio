@@ -1,7 +1,7 @@
 part of 'studio.dart';
 
 class _CaveState {
-  String tab = 'Shape', channel = 'Geometry', file = '';
+  String tab = 'Shape', channel = 'Blocks', file = '';
   final _Readout readout = _Readout();
   int x = 0, y = 0, z = 0, offset = 0, slice = 63;
   CavePlane axis = CavePlane.cutaway;
@@ -16,20 +16,29 @@ class _CaveState {
   CaveVolume? design, combined;
   bool together = false;
   Pixels? image;
+
+  /// The pillar form whose settings are open.
+  int form = -1;
+
+  /// The cave biome the blocks are shown in. Empty asks the region map.
+  String? home;
+  final LatestSketch<CaveScene> _dressing = LatestSketch<CaveScene>();
+  CaveScene? scene;
+  CaveVolume? _dressed;
+  CaveHome? _place;
+  Pack? _dressedIn;
   CaveVolume? get volume => together && combined != null ? combined : design;
   void prepare(_Studio app, Pack pack, String path, Json doc, int seed) {
     if (file != path) {
       file = path;
       design = null;
-      y = 0;
-      final depth = doc['depth'];
-      if (depth is Json) {
-        y = ((caveNumber(depth['min'], CaveDepth.min) + caveNumber(depth['max'], CaveDepth.max)) / 2)
-            .round();
-      }
-      if (doc['noise'] is Json) y = 0;
+      scene = null;
+      home = null;
+      form = -1;
+      y = CaveLook.of(pack, path)?.at?.y ?? 0;
       tab = doc.containsKey('noise') ? 'Profile' : 'Shape';
-      channel = 'Geometry';
+      channel = 'Blocks';
+      if (axis == CavePlane.cutaway) slice = CaveVolume.n - 1;
     }
     final key = (pack, path, x, y, z, seed, offset);
     if (revision != key) {
@@ -66,15 +75,26 @@ class _CaveState {
     final volume = this.volume;
     if (volume == null) return;
     if (channel == 'Density' && volume.density == null) channel = 'Geometry';
+    if (channel == 'Blocks') _dress(app, pack, seed, volume, together ? null : app.caveHome(this), doc);
+    final CaveScene? dressed = scene;
     final visual = (
       volume,
       combined,
       axis,
       axis == CavePlane.cutaway ? null : slice,
       channel,
+      channel == 'Blocks' ? (dressed, app.widget.atlas) : null,
     );
     if (visual != render) {
-      if (axis == CavePlane.cutaway) {
+      if (channel == 'Blocks') {
+        if (dressed != null) {
+          if (axis == CavePlane.cutaway) {
+            openings = dressed.volume;
+          } else {
+            image = dressed.slice(app.widget.atlas, axis, slice);
+          }
+        }
+      } else if (axis == CavePlane.cutaway) {
         openings = volume.openings(channel, other: combined);
       } else {
         image = volume.render(axis, slice, channel: channel, other: combined);
@@ -83,21 +103,81 @@ class _CaveState {
       readout.text = '';
     }
   }
+
+  void _dress(_Studio app, Pack pack, int seed, CaveVolume volume, CaveHome? place, Json doc) {
+    if (identical(volume, _dressed) && place == _place && (identical(pack, _dressedIn) || !_dressing.busy && (_dressing.inputs?.matches(pack) ?? false))) {
+      return;
+    }
+    _dressed = volume;
+    _place = place;
+    _dressedIn = pack;
+    final CaveVolume shown = volume.exact && place != null ? volume.painted(doc) : volume;
+    _dressing.ask(() => app.sketches.dress(pack, seed, shown, home: place), (CaveScene next) {
+      if (!app.mounted || !identical(volume, this.volume)) return;
+      app.setState(() {
+        if (scene == null && axis == CavePlane.cutaway) slice = next.roof;
+        scene = next;
+      });
+    }, (Object error) {
+      if (!app.mounted || !identical(volume, _dressed)) return;
+      app.setState(() {
+        channel = 'Geometry';
+        app.message = error is FormatException ? error.message : '$error';
+      });
+    });
+  }
+
+  /// The highest layer the cutaway starts with. Rock over a room would hide it.
+  int get _roof => channel == 'Blocks' ? scene?.roof ?? CaveVolume.n - 1 : CaveVolume.n - 1;
+
+  void look(String next) {
+    final bool cut = axis == CavePlane.cutaway && (next == 'Blocks') != (channel == 'Blocks');
+    channel = next;
+    if (cut) slice = _roof;
+  }
+
+  void turn(CavePlane plane) {
+    if (plane == axis) return;
+    if (plane == CavePlane.cutaway) {
+      slice = _roof;
+    } else if (axis == CavePlane.cutaway) {
+      slice = CaveVolume.n ~/ 2;
+    }
+    axis = plane;
+  }
 }
 
 /// The noise of a cave without one, which CaveNoise.smooth picks in Iris.
 const Json _smoothNoise = <String, dynamic>{'style': 'SIMPLEX'};
 
 extension _CaveEditor on _Studio {
-  void createCave() => pickChoice(
-    'Cave templates',
-    '',
-    Choices.of([
-      for (final e in caveTemplates.entries)
-        Choice(e.key, e.value.keys.map(words).join(' · ')),
-    ]),
-    (s) => newResource(type: 'caves', initial: caveTemplates[s]),
-  );
+  void createCave() {
+    Json? pillars(String name) => caveTemplates[name]!['cavern']?['pillars'];
+    pickChoice(
+      'Cave templates',
+      '',
+      Choices.of(<Choice>[
+        for (final MapEntry<String, Json> e in caveTemplates.entries)
+          Choice(e.key, <String>[
+            for (final String part in const <String>['cavern', 'tunnel', 'noise'])
+              if (e.value.containsKey(part)) words(part),
+            for (final Json form in pillars(e.key)?['forms'] ?? const <Json>[]) words('${form['shape']}'.toLowerCase()),
+          ].join(' · ')),
+      ]),
+      (String s) => newResource(type: 'caves', initial: caveTemplates[s]),
+      art: (Choice choice) {
+        final Json? standing = pillars(choice.key);
+        return SizedBox(
+          width: 57,
+          height: 57,
+          child: standing == null
+              ? Center(child: art('caves', size: 28))
+              : picture(pillarPicture(standing['forms'][0], standing['thickness'], size: 57), width: 57, height: 57, alt: ''),
+        );
+      },
+      artHeight: 64,
+    );
+  }
 
   void sampleCave({bool combined = false}) {
     final ui = caveUI, source = pack, key = ui.revision;
@@ -122,7 +202,6 @@ extension _CaveEditor on _Studio {
           ui.design = cube;
           ui.sampled = key;
         }
-        ui.channel = 'Geometry';
         ui.together = combined;
       },
     );
@@ -176,33 +255,50 @@ extension _CaveEditor on _Studio {
     );
   }
 
+  CaveHome? caveHome(_CaveState ui) {
+    final String? biome = ui.home ?? biomesUsing(index, ui.file).firstOrNull;
+    return biome == null || biome.isEmpty ? null : homeOf(index, biome);
+  }
+
+  /// A number, or a range of them. Pillars pick [each] their own value from a
+  /// range, so only there it needs no noise.
   Widget caveValue(
     _Fields owner,
     String key,
     Object fallback, {
     ({num min, num max})? limits,
     String? title,
+    bool each = false,
   }) {
     final raw = owner.get(key, fallback);
     final name = owner.name(key);
     if (raw is Json) {
       final group = owner.whole(key, raw, prefix: name);
+      final bool styled = !each || raw['style'] != null;
+      Widget end(String key, num usual) => Expanded(
+        child: group.number(key, raw[key] ?? usual, title: words(key), min: limits?.min, max: limits?.max, width: 31),
+      );
       return stack([
-        bar([
-          label(title ?? words(key), bold: true),
-          tool(
-            'Fix $name',
-            () => owner.set(key, plain(caveNumber(raw, fallback))),
-          ),
-          if (owner.get(key) != null)
-            tool('Edit $name', () => group.open(), icon: ArcaneIcon.pencil),
-        ]),
-        group.number('min', raw['min'] ?? CaveValue.min, min: limits?.min, max: limits?.max),
-        group.number('max', raw['max'] ?? CaveValue.max, min: limits?.min, max: limits?.max),
+        Row(
+          children: [
+            Expanded(child: label(title ?? words(key), size: 12, muted: true)),
+            if (!styled)
+              tool('Vary $name by place', () => group.set('style', _smoothNoise), icon: ArcaneIcon.waves),
+            if (owner.get(key) != null)
+              tool('Edit $name', () => group.open(), icon: ArcaneIcon.pencil),
+            tool(
+              'Fix $name',
+              () => owner.set(key, plain(caveNumber(raw, fallback))),
+              icon: ArcaneIcon.slidersHorizontal,
+              active: true,
+            ),
+          ],
+        ),
+        Row(spacing: 7, children: [end('min', CaveValue.min), end('max', CaveValue.max)]),
         if (caveNumber(raw['min'], CaveValue.min) > caveNumber(raw['max'], CaveValue.max))
           hint('Minimum exceeds maximum.'),
-        group.style('style', _smoothNoise, title: 'Range'),
-      ], gap: 5);
+        if (styled) group.style('style', _smoothNoise, title: 'Range'),
+      ], gap: 4);
     }
     return Row(
       spacing: 2,
@@ -350,7 +446,7 @@ extension _CaveEditor on _Studio {
           hint(
             'Named noise profiles stay enabled. Remove the assignment to disable this one.',
           ),
-
+        if (fileType == 'caves') root.reference('biome', 'biomes'),
         group('Height above floor'),
         ...heights(cave, IrisCaveProfile.verticalRange),
         cave.number('surfaceClearance', IrisCaveProfile.surfaceClearance),
@@ -468,22 +564,10 @@ extension _CaveEditor on _Studio {
           caveValue(room, 'height', CaveCavern.height, limits: CaveCavern.heightRange),
           caveValue(room, 'coverage', CaveCavern.coverage, limits: CaveCavern.coverageRange),
           caveValue(room, 'roughness', CaveCavern.roughness, limits: CaveCavern.roughnessRange),
+          room.number('terraces', CaveCavern.terraces, width: 98),
           room.style('style', _smoothNoise, title: 'Room'),
           section(room, 'pillars', <String, dynamic>{}),
-          if (pillars.object is Json) ...[
-            caveValue(pillars, 'spacing', CavePillars.spacing, limits: CavePillars.spacingRange),
-            caveValue(pillars, 'thickness', CavePillars.thickness, limits: CavePillars.thicknessRange),
-            caveValue(pillars, 'flare', CavePillars.flare, limits: CavePillars.flareRange),
-            if (pillars.get('vertical') != null) ...[
-              caveValue(pillars, 'vertical', pillars.get('vertical'), limits: CavePillars.verticalRange),
-              tool('Continuous pillars', () => pillars.set('vertical', null)),
-            ] else
-              tool(
-                'Break pillars vertically',
-                () => pillars.set('vertical', 32),
-              ),
-            pillars.style('style', _smoothNoise, title: 'Pillars'),
-          ],
+          if (pillars.object is Json) ...pillarControls(pillars),
         ],
         rule(),
         section(root, 'tunnel', <String, dynamic>{}),
@@ -537,6 +621,24 @@ extension _CaveEditor on _Studio {
     ], gap: 7);
   }
 
+  Widget caveHomeRow(_CaveState ui) {
+    const String map = 'Cave map';
+    final Set<String> users = <String>{...biomesUsing(index, path)};
+    final String home = caveHome(ui)?.biome ?? '';
+    return choiceRow(
+      'Cave biome',
+      home.isEmpty ? map : home,
+      Choices(() => <Choice>[
+        const Choice(map),
+        for (final String biome in users) Choice(biome, 'Uses this cave', 'biomes/$biome.json'),
+        for (final String file in index.byType['biomes'] ?? const <String>[])
+          if (!users.contains(loadKey(file))) Choice(loadKey(file), '', file),
+      ], known: (String _) => true),
+      (String biome) => setState(() => ui.home = biome == map ? '' : biome),
+      title: 'Shown in',
+    );
+  }
+
   Widget caveDesigner(double w, double h, Json doc) {
     final ui = caveUI, named = fileType == 'caves';
     ui.prepare(this, pack, path, named ? doc : {'noise': doc}, seed);
@@ -577,7 +679,7 @@ extension _CaveEditor on _Studio {
           if (named) action('Assign cave', useCave),
           tool(
             'Save cave image',
-            () => run(() async {
+            ui.channel == 'Blocks' && ui.scene == null ? null : () => run(() async {
               await host.save(
                 '${loadKey(path).split("/").last}-cave.png',
                 (axis == CavePlane.cutaway ? ui.frame!() : ui.image!).png(),
@@ -593,7 +695,7 @@ extension _CaveEditor on _Studio {
                 combined ? 'Combined' : 'Design',
                 () => setState(() {
                   ui.together = combined;
-                  ui.channel = 'Geometry';
+                  if (ui.channel == 'Difference') ui.look('Geometry');
                 }),
                 active: ui.together == combined,
               ),
@@ -603,19 +705,14 @@ extension _CaveEditor on _Studio {
           for (final plane in CavePlane.values)
             tool(
               plane.title,
-              () => setState(() {
-                if (axis == CavePlane.cutaway && slice == 63 && plane != axis) {
-                  ui.slice = 32;
-                }
-                if (axis != plane && plane == CavePlane.cutaway) ui.slice = 63;
-                ui.axis = plane;
-              }),
+              () => setState(() => ui.turn(plane)),
               active: axis == plane,
               tab: true,
             ),
         ], gap: 2),
         bar([
           for (final item in [
+            'Blocks',
             'Geometry',
             'Biome',
             if (cube.density != null) 'Density',
@@ -624,16 +721,18 @@ extension _CaveEditor on _Studio {
             tool(
               item,
               () => setState(() {
-                ui.channel = item;
+                ui.look(item);
                 if (item == 'Difference') ui.together = false;
               }),
               active: ui.channel == item,
             ),
           hint('64³   $current'),
         ], gap: 4),
+        if (ui.channel == 'Blocks' && !ui.together) caveHomeRow(ui),
         LayoutBuilder(
           builder: (_, bounds) {
             final side = math.min(bounds.maxWidth, math.max(206.0, h * .54));
+            if (ui.channel == 'Blocks' && ui.scene == null) return _RegionLoader('Sampling…', side);
             if (axis == CavePlane.cutaway) {
               return _TerrainView(
                 key: ValueKey(path),
@@ -651,7 +750,11 @@ extension _CaveEditor on _Studio {
             void point(double x, double y) {
               final u = (x * 64).floor().clamp(0, 63),
                   v = (y * 64).floor().clamp(0, 63);
-              final text = cube.describe(axis, u, v, slice);
+              final (int a, int b, int c) = axis.position(u, v, slice);
+              final text = <String>[
+                cube.describe(axis, u, v, slice),
+                if (ui.channel == 'Blocks') words(ui.scene!.block(a, b, c).split('[').first.split(':').last),
+              ].join('   ·   ');
               if (!ui.readout.show(text)) setState(() {});
             }
 
@@ -690,7 +793,7 @@ extension _CaveEditor on _Studio {
             label(current, size: 12, mono: true),
           ],
         ),
-        if (axis == CavePlane.cutaway && !ui.openings!.hasOpenings)
+        if (cube.counts[CaveCell.rock.index] + cube.counts[CaveCell.pillar.index] == CaveVolume.total)
           hint(
             'No openings in this sample. Move the sample or change the depth.',
           ),
@@ -714,7 +817,7 @@ extension _CaveEditor on _Studio {
             if (cube.biomes.where((s) => s.isNotEmpty).isEmpty)
               hint('No biome assignment in this sample.'),
           ])
-        else
+        else if (ui.channel == 'Geometry')
           bar([
             for (final cell in CaveCell.values)
               if (cube.counts[cell.index] > 0)
@@ -732,7 +835,7 @@ extension _CaveEditor on _Studio {
           ], gap: 12),
         hint(
           cube.exact
-              ? 'Iris   ·   ${ui.together ? "Combined carving" : loadKey(path)}   ·   seed ${cube.seed}'
+              ? 'Iris${ui.channel == 'Blocks' ? ' shape, sketched blocks' : ''}   ·   ${ui.together ? "Combined carving" : loadKey(path)}   ·   seed ${cube.seed}'
               : 'Shape sketch · approximate spacing, openings and fluids. Sample in Iris for generated caves.',
         ),
         for (final link in index.usedBy[path] ?? const <Link>[])

@@ -69,7 +69,7 @@ async function main(){
       await click('Create linked resources');
       await submit('exhaustionChance','0.25');
       await click('Tag placement block');
-      await page.getByRole('button',{name:/biomes\/starter.json.*#1/}).first().click();
+      await page.getByRole('option').filter({hasText:/biomes\/starter.json.*#1/}).first().click();
       await page.getByText('Blocks in this placement',{exact:true}).first().waitFor();
       await page.screenshot({path:'build/population-marker.png'});
       await page.getByRole('button',{name:/^Mark /}).first().click();

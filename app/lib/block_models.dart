@@ -45,16 +45,19 @@ class _BlockModels {
     'rotation': '0',
     'power': '0',
     'lit': 'true',
-    'up': 'true',
     'part': 'foot',
     'attachment': 'floor',
   };
 
-  static bool _matches(Json condition, Map<String, String> state) {
+  static String? _default(String block, String key) => key == 'up' && (block.endsWith('_wall') || block.contains('mushroom_'))
+      ? 'true'
+      : _defaults[key];
+
+  static bool _matches(String block, Json condition, Map<String, String> state) {
     for (final entry in condition.entries) {
       final value = entry.value;
       if (entry.key == 'OR' || entry.key == 'AND') {
-        bool matches(dynamic rule) => _matches(rule, state);
+        bool matches(dynamic rule) => _matches(block, rule, state);
         if (entry.key == 'OR'
             ? !(value as List).any(matches)
             : !(value as List).every(matches)) {
@@ -64,7 +67,7 @@ class _BlockModels {
         final choices = value.toString().split('|');
         final prop =
             state[entry.key] ??
-            _defaults[entry.key] ??
+            _default(block, entry.key) ??
             (choices.contains('none') ? 'none' : 'false');
         if (!choices.contains(prop)) return false;
       }
@@ -77,7 +80,7 @@ class _BlockModels {
   static Json _first(dynamic spec) =>
       (spec is List ? spec.first : spec) as Json;
 
-  Iterable<Json> _specs(Json rules, Map<String, String> state) sync* {
+  Iterable<Json> _specs(String block, Json rules, Map<String, String> state) sync* {
     if (rules['variants'] case final Json variants) {
       Json? selected;
       var best = -1;
@@ -91,7 +94,7 @@ class _BlockModels {
             score = -1;
             break;
           }
-          if ((_defaults[key] ?? 'false') == value) {
+          if ((_default(block, key) ?? 'false') == value) {
             score += 2;
           } else if (value == 'lower' ||
               value == 'north_south' ||
@@ -107,7 +110,7 @@ class _BlockModels {
       if (selected != null) yield selected;
     } else if (rules['multipart'] case final List parts) {
       for (final part in parts) {
-        if (part['when'] == null || _matches(part['when'], state)) {
+        if (part['when'] == null || _matches(block, part['when'], state)) {
           yield _first(part['apply']);
         }
       }
@@ -124,7 +127,7 @@ class _BlockModels {
       name = name == 'chain' ? 'iron_chain' : 'chain';
     }
     final rules = _file('blockstates/$name');
-    for (final spec in _specs(rules, state)) {
+    for (final spec in _specs(name, rules, state)) {
       final model = _model(spec['model'], {});
       final textures = model['textures'] as Json?;
       String? resolve(String key) {

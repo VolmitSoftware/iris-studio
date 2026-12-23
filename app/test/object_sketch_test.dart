@@ -1,4 +1,5 @@
 import 'package:iris_studio/live_region.dart';
+import 'package:iris_studio/object_placement.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/region.dart';
@@ -167,4 +168,21 @@ void main() {
       expect(a.block(p.x + 512, p.z, p.y + 1), isNot(contains('air')));
     },
   );
+
+  test('a cave placement follows the biome of the cave, its headroom and its anchor', () async {
+    const String den = 'biomes/den.json';
+    final Pack pack = create(caves: true);
+    final Pack rooms = pack
+        .write(den, <String, dynamic>{'name': 'Den'})
+        .write(region, <String, dynamic>{...pack.read(region), 'caveBiomes': <String>['den']});
+    Future<int> stairs(ObjectPlacement placed) async {
+      final RegionVolume volume = await render(placed.draft);
+      return volume.palette.any((String block) => block.contains('oak_stairs')) ? 1 : 0;
+    }
+
+    expect(await stairs(rule(rooms, owner: den, inCave: true, shift: 0)), 1);
+    expect(await stairs(rule(rooms, owner: biome, inCave: true, shift: 0)), 0);
+    expect(await stairs(rule(rooms, owner: den, inCave: true, shift: 0, headroomMin: 200, headroomMax: 256)), 0);
+    expect(await stairs(rule(rooms, owner: den, inCave: true, shift: 0, caveAnchor: 'CEILING')), 1);
+  });
 }

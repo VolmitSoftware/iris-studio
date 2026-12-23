@@ -21,7 +21,11 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
     ),
   );
   bool get layers => preview.layer == GeographyLayer.layers;
-  String get cameraKey => layers ? '${widget.path}/layers' : widget.path;
+  bool get room => preview.layer == GeographyLayer.room;
+
+  /// Whether the layer shows the resource instead of a place in the world.
+  bool get apart => layers || room;
+  String get cameraKey => apart ? '${widget.path}/${preview.layer.name}' : widget.path;
   int fit = 0;
   bool measure = false;
   bool? materialOverride;
@@ -37,15 +41,22 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
   void initState() {
     super.initState();
     preview.listeners.add(refresh);
-    preview.follow(widget.source, widget.seed, region: widget.previewRegion);
+    follow();
   }
 
   @override
   void didUpdateWidget(_ResourcePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    preview.follow(widget.source, widget.seed, region: widget.previewRegion);
+    follow();
     remeasure();
   }
+
+  void follow() => preview.follow(
+    widget.source,
+    widget.seed,
+    region: widget.previewRegion,
+    underground: widget.app.inspector.index(widget.source).caveBiomes.contains(widget.path),
+  );
 
   void remeasure() {
     final frame = preview.frame;
@@ -120,7 +131,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
         ? 'r.${preview.rx}.${preview.rz} · 512 × 512'
         : 'X ${preview.area.x}   Z ${preview.area.z} · ${preview.area.span.round()} blocks';
     final seed = 'Seed ${preview.seed + preview.variation}';
-    if (layers) return '${preview.status}   ·   $seed';
+    if (apart) return '${preview.status}   ·   $seed';
     if (preview.biome && preview.in3D) {
       return '$location   ·   ${preview.status}   ·   $seed';
     }
@@ -136,9 +147,9 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
   }
 
   void reset() {
-    if (preview.in3D || layers) {
+    if (preview.in3D || apart) {
       widget.app.resourceCameras.remove(cameraKey);
-      if (!layers) preview.terrain.terrainSlice = null;
+      if (!apart) preview.terrain.terrainSlice = null;
     } else {
       final x = widget.app.cx, z = widget.app.cz;
       preview.move((
@@ -156,7 +167,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
   void save() {
     final app = widget.app;
     final frame = preview.frame;
-    final image = preview.in3D || layers
+    final image = preview.in3D || apart
         ? capture?.call().png()
         : frame == null
         ? null
@@ -219,7 +230,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
             icon: ArcaneIcon.palette,
             padding: 4,
           ),
-        if (!small && !preview.in3D && !layers)
+        if (!small && !preview.in3D && !apart)
           tool(
             'Measure preview',
             () => setState(() {
@@ -263,6 +274,19 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
   Widget surface(double width, double height) {
     final app = widget.app;
     final name = 'Preview of ${widget.path}';
+    if (room) {
+      return _CaveRoom(
+        app,
+        widget.source,
+        homeOf(app.inspector.index(widget.source), loadKey(widget.path)),
+        widget.seed + preview.variation,
+        height,
+        name,
+        camera: cameraKey,
+        capture: (Pixels Function() frame) => capture = frame,
+        key: ValueKey((cameraKey, fit)),
+      );
+    }
     if ((preview.in3D && preview.terrain.area != null ||
             layers && preview.materialLayers != null) &&
         preview.error == null) {

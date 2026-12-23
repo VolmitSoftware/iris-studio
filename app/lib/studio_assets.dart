@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'cave_scene.dart' show CaveHome, CaveScene;
 import 'cave_water.dart' show CaveWater;
 import 'caves.dart' show CavePosition, CaveVolume;
 import 'creation.dart' show Foundation;
@@ -273,6 +274,10 @@ class ReadySketches implements Sketches {
   @override
   SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc) =>
       _after<CaveVolume>(pack, () => _sketches.cave(pack, seed, at, doc), doc);
+
+  @override
+  SketchJob<CaveScene> dress(Pack pack, int seed, CaveVolume? cave, {CaveHome? home}) =>
+      _after<CaveScene>(pack, () => _sketches.dress(pack, seed, cave, home: home));
 
   @override
   SketchJob<Parcel?> survey(Pack pack, Schemas schemas) => _sketches.survey(pack, schemas);

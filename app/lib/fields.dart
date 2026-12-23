@@ -339,6 +339,18 @@ extension _FieldGroups on _Fields {
     ], gap: 3);
   }
 
+  /// Two settings of this object next to each other.
+  Widget ends(String title, List<(String key, num usual, String title)> fields, {double width = 31}) => stack([
+    label(title, size: 12, muted: true),
+    Row(
+      spacing: 7,
+      children: [
+        for (final (String key, num usual, String title) in fields)
+          Expanded(child: number(key, usual, title: title, width: width)),
+      ],
+    ),
+  ], gap: 3);
+
   /// Add an item from an existing registry or create it alongside its owner.
   void addReference(
     String key,
@@ -446,8 +458,10 @@ extension _FieldGroups on _Fields {
     String key = 'palette',
     String? title,
     bool required = false,
+    bool weighted = false,
   }) {
     final entries = get(key);
+    final bool shares = weighted && entries is List && entries.length > 1;
     void add() => app.pickMaterialBlock(null, (data) => append(key, data));
     return stack([
       Row(
@@ -469,6 +483,19 @@ extension _FieldGroups on _Fields {
                           .block('block', IrisBlockData.block, data: true)
                     : app.rowItem('$v', () => open(key)),
               ),
+              if (shares && v is Json)
+                SizedBox(
+                  width: 64,
+                  child: app.inspectorField(
+                    '${name(key)} ${i + 1} weight',
+                    v['weight'] ?? IrisBlockData.weight,
+                    (value) => child(key).child(i).set('weight', value),
+                    title: '×',
+                    width: 10,
+                    min: IrisBlockData.weightRange.min,
+                    max: IrisBlockData.weightRange.max,
+                  ),
+                ),
               if (!required || entries.length > 1)
                 tool(
                   'Remove ${name(key)} block ${i + 1}',
