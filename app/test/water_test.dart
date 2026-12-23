@@ -1,3 +1,4 @@
+import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
@@ -29,6 +30,9 @@ void main() {
       expect(h['persist'], isFalse);
     }
     expect(h['tiers'], hasLength(3));
+    expect(h['tiers'][1], containsPair('edge', 'CONTOUR'));
+    expect(h['tiers'][1]['riverbed']['enabled'], isTrue);
+    expect(h['tiers'].map((dynamic tier) => tier['stepHeight'] ?? 2), <int>[1, 1, 2]);
     expect(h['tiers'][2]['delta']['channels'], 3);
     expect(h['tiers'][0]['waterfallMinDrop'], 4);
     expect(riverTiers[0].containsKey('waterfallMinDrop'), isFalse);
@@ -40,6 +44,39 @@ void main() {
       containsAll(['minecraft:gravel', 'minecraft:water']),
     );
     expect(water.voxels, waterSection(pack, h, {}, h['tiers'][0], 72).voxels);
+  });
+  test('a river in a wide bed keeps its water narrow and paints the dry bed', () {
+    Json tier({bool bed = false, bool valley = false}) => <String, dynamic>{
+      'name': 'river',
+      'halfWidth': <num>[10, 10],
+      'inset': 4,
+      'edge': 'CONTOUR',
+      'riverbed': <String, dynamic>{'enabled': bed, 'water': .4},
+      'valley': <String, dynamic>{'enabled': valley},
+      'materials': <String, dynamic>{
+        'bed': <String, dynamic>{
+          'palette': <Json>[
+            <String, dynamic>{'block': 'minecraft:gravel'},
+          ],
+        },
+      },
+    };
+    int wet(Json tier) => waterSection(pack, <String, dynamic>{}, <String, dynamic>{}, tier, 7).voxels
+        .where((cell) => cell.z == 0 && cell.y == 0 && cell.block == 'minecraft:water')
+        .length;
+    Map<int, ({int y, String block})> tops(Json tier) {
+      final Map<int, ({int y, String block})> top = <int, ({int y, String block})>{};
+      for (final cell in waterSection(pack, <String, dynamic>{}, <String, dynamic>{}, tier, 7).voxels) {
+        if (cell.z == 0 && cell.y >= (top[cell.x]?.y ?? -99)) top[cell.x] = (y: cell.y, block: cell.block);
+      }
+      return top;
+    }
+
+    expect(wet(tier()), greaterThan(17));
+    expect(wet(tier(bed: true)), lessThan(9));
+    expect(tops(tier(bed: true))[7], (y: 0, block: 'minecraft:gravel'));
+    expect(tops(tier(valley: true))[12]!.y, lessThanOrEqualTo(1));
+    expect(tops(tier())[14]!.y, greaterThan(1));
   });
   test('pond materials fill every layer under the water and honor the seeded shape', () {
     final config = <String, dynamic>{

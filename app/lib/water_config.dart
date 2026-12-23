@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'atlas.dart';
+import 'channel_shape.dart';
 import 'iris_values.dart';
 import 'pack.dart';
 import 'schema.dart';
@@ -164,6 +165,17 @@ List<WaterProblem> waterProblems(Json hydro, [Json? policy]) {
       report([...path, 'halfWidth'], 'Check the half-width range for $name.');
     }
     _limits(t, _tierLimits, path, report);
+    _limits(t, _shapeLimits, path, report);
+    _pairLimits(t, _tierPairs, path, report);
+    if (bandReach(t) > HydrologySettings.MAX_BANK_BAND) {
+      final num band = numberOr(t['bankBand'], IrisHydrologyTier.bankBand);
+      if (band <= HydrologySettings.MAX_BANK_BAND) {
+        report([
+          ...path,
+          band > 0 ? 'bankBand' : 'floodplain',
+        ], 'Keep the banks and floodplain of $name within ${HydrologySettings.MAX_BANK_BAND} blocks.');
+      }
+    }
     final Json delta = objectOrEmpty(t['delta']);
     final num reach =
         numberOr(delta['length'], IrisHydrologyDelta.length) +
@@ -426,6 +438,53 @@ const Map<String, (num, num)> _tierLimits = <String, (num, num)>{
   'delta.length': (HydrologySettings.MIN_DELTA_LENGTH, HydrologySettings.MAX_DELTA_LENGTH),
 };
 
+/// Iris holds these settings to the bounds of their schema.
+final Map<String, (num, num)> _shapeLimits = <String, ({num min, num max})>{
+  'widthVariation': IrisHydrologyTier.widthVariationRange,
+  'bendAsymmetry': IrisHydrologyTier.bendAsymmetryRange,
+  'floodplain': IrisHydrologyTier.floodplainRange,
+  'contour.spread': IrisHydrologyContour.spreadRange,
+  'contour.wobble': IrisHydrologyContour.wobbleRange,
+  'contour.roughness': IrisHydrologyContour.roughnessRange,
+  'contour.cutReach': IrisHydrologyContour.cutReachRange,
+  'contour.cutReachPerWidth': IrisHydrologyContour.cutReachPerWidthRange,
+  'bed.noise': IrisHydrologyBed.noiseRange,
+  'meander.angle': IrisHydrologyMeander.angleRange,
+  'meander.wavelength': IrisHydrologyMeander.wavelengthRange,
+  'meander.irregularity': IrisHydrologyMeander.irregularityRange,
+  'meander.skew': IrisHydrologyMeander.skewRange,
+  'meander.fatness': IrisHydrologyMeander.fatnessRange,
+  'meander.steepSlope': IrisHydrologyMeander.steepSlopeRange,
+  'meander.smoothing': IrisHydrologyMeander.smoothingRange,
+  'bars.minHalfWidth': IrisHydrologyBars.minHalfWidthRange,
+  'bars.reach': IrisHydrologyBars.reachRange,
+  'rocks.density': IrisHydrologyRocks.densityRange,
+  'rocks.size': IrisHydrologyRocks.sizeRange,
+  'falls.run': IrisHydrologyFalls.runRange,
+  'falls.size': IrisHydrologyFalls.sizeRange,
+  'falls.rocks': IrisHydrologyFalls.rocksRange,
+  'riverbed.water': IrisHydrologyRiverbed.waterRange,
+  'riverbed.lean': IrisHydrologyRiverbed.leanRange,
+  'riverbed.wander': IrisHydrologyRiverbed.wanderRange,
+  'riverbed.variation': IrisHydrologyRiverbed.variationRange,
+  'riverbed.arms': IrisHydrologyRiverbed.armsRange,
+  'riverbed.overgrown': IrisHydrologyRiverbed.overgrownRange,
+  'valley.plain': IrisHydrologyValley.plainRange,
+  'valley.plainPerWidth': IrisHydrologyValley.plainPerWidthRange,
+  'valley.slope': IrisHydrologyValley.slopeRange,
+  'valley.variation': IrisHydrologyValley.variationRange,
+  'valley.outerSlope': IrisHydrologyValley.outerSlopeRange,
+  'valley.reach': IrisHydrologyValley.reachRange,
+  'valley.reachPerWidth': IrisHydrologyValley.reachPerWidthRange,
+  'source.growth': IrisHydrologySource.growthRange,
+  'source.minLength': IrisHydrologySource.minLengthRange,
+}.map((String key, ({num min, num max}) range) => MapEntry<String, (num, num)>(key, (range.min, range.max)));
+
+const Map<String, (num, num)> _tierPairs = <String, (num, num)>{
+  'meander.bendLength': (HydrologySettings.MIN_BEND_LENGTH, HydrologySettings.MAX_BEND_LENGTH),
+  'riverbed.armSize': (0, HydrologySettings.MAX_ARM_SIZE),
+};
+
 const Map<String, (num, num)> _poolLimits = <String, (num, num)>{
   'radius': (HydrologySettings.MIN_CAVE_POOL_RADIUS, HydrologySettings.MAX_CAVE_POOL_RADIUS),
   'maxDepth': (HydrologySettings.MIN_CAVE_POOL_DEPTH, double.infinity),
@@ -472,6 +531,27 @@ void _limits(
   }
 }
 
+/// Pairs of numbers above zero.
+void _pairLimits(
+  Json group,
+  Map<String, (num, num)> limits,
+  List<dynamic> trail,
+  void Function(List<dynamic>, String) report,
+) {
+  for (final MapEntry(:String key, value: (num low, num high)) in limits.entries) {
+    final List<String> path = key.split('.');
+    Object? value = group;
+    for (final String field in path) {
+      value = objectOrEmpty(value)[field];
+    }
+    if (value == null) continue;
+    if (value case <Object?>[final num first, final num last] when first > 0 && first >= low && last <= high && first <= last) {
+      continue;
+    }
+    report(<dynamic>[...trail, ...path], _span(path.last, low, high));
+  }
+}
+
 /// A policy names fluid profiles provided by the dimension it runs in.
 /// A shared biome can be valid in one dimension and broken in another.
 List<WaterProblem> waterPolicyProblems(Json policy, Set<String> names) {
@@ -508,7 +588,7 @@ void _materialProblems(
   void Function(List<dynamic>, String) report,
 ) {
   final Json materials = objectOrEmpty(group['materials']);
-  for (final String key in const <String>['bed', 'shore', 'bank']) {
+  for (final String key in const <String>['bed', 'shore', 'bank', 'rock']) {
     if (materials[key] case final Json palette
         when palette['palette'] is! List || (palette['palette'] as List).isEmpty) {
       report([...trail, 'materials', key], 'Choose at least one block for the $key.');

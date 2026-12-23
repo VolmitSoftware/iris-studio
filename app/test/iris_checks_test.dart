@@ -98,6 +98,61 @@ void main() {
       })),
       <String>['hydrology.tiers.0.estuary.flare'],
     );
+    for (final MapEntry(key: String part, value: Json fields) in <String, Json>{
+      'contour': <String, dynamic>{'spread': 3.5, 'wobble': -.1, 'roughness': 4, 'cutReach': 40, 'cutReachPerWidth': 9},
+      'bed': <String, dynamic>{'noise': 5},
+      'meander': <String, dynamic>{
+        'angle': 90,
+        'wavelength': 1,
+        'irregularity': 2,
+        'skew': .3,
+        'fatness': -.3,
+        'steepSlope': 0,
+        'smoothing': .6,
+        'bendLength': <num>[20, 200],
+      },
+      'bars': <String, dynamic>{'minHalfWidth': 0, 'reach': .9},
+      'rocks': <String, dynamic>{'density': 2, 'size': 7},
+      'falls': <String, dynamic>{'run': 3, 'size': 1, 'rocks': 2},
+      'riverbed': <String, dynamic>{
+        'water': 0,
+        'lean': 2,
+        'wander': 2,
+        'variation': 2,
+        'arms': 2,
+        'overgrown': 2,
+        'armSize': <num>[.2, 1.2],
+      },
+      'valley': <String, dynamic>{
+        'plain': 40,
+        'plainPerWidth': 5,
+        'slope': 0,
+        'variation': 2,
+        'outerSlope': 3,
+        'reach': 2,
+        'reachPerWidth': 9,
+      },
+      'source': <String, dynamic>{'growth': 4, 'minLength': 400},
+    }.entries) {
+      expect(
+        water(tier(<String, dynamic>{part: fields})).toSet(),
+        <String>{for (final String field in fields.keys) 'hydrology.tiers.0.$part.$field'},
+        reason: part,
+      );
+    }
+    expect(
+      water(tier(<String, dynamic>{'widthVariation': .7, 'bendAsymmetry': 2, 'floodplain': 0})).toSet(),
+      <String>{'hydrology.tiers.0.widthVariation', 'hydrology.tiers.0.bendAsymmetry'},
+    );
+    expect(water(tier(<String, dynamic>{'bankBand': 64, 'floodplain': 1})), <String>['hydrology.tiers.0.bankBand']);
+    expect(
+      water(tier(<String, dynamic>{
+        'materials': <String, dynamic>{
+          'rock': <String, dynamic>{'palette': <Json>[]},
+        },
+      })),
+      <String>['hydrology.tiers.0.materials.rock'],
+    );
     expect(
       water(tier(<String, dynamic>{
         'halfWidth': <num>[2, 64],

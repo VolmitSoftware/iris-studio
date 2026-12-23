@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'atlas.dart';
+import 'channel_shape.dart';
 import 'iris_values.dart';
 import 'materials.dart';
 import 'pack.dart';
@@ -8,6 +9,7 @@ import 'preview.dart';
 import 'resources.dart';
 import 'water_config.dart';
 
+export 'channel_shape.dart';
 export 'water_config.dart';
 export 'water_presets.dart';
 
@@ -357,22 +359,25 @@ Model waterSection(
               : middle(tier['halfWidth'], IrisHydrologyTier.halfWidth))
           .round()
           .clamp(1, 24);
+  final ChannelShape? shape = pond || !contoured(tier) ? null : ChannelShape(tier, radius);
+  final num wet = shape == null ? radius : math.max(1, radius * shape.water);
   final deep =
       (pond
               ? math.min(
                   middle(seeded['depth'], IrisPondSeeded.depth),
                   numberOr(shore['maxDepth'], IrisPondShore.maxDepth),
                 )
-              : radius *
+              : wet *
                     numberOr(tier['depthRatio'], IrisHydrologyTier.depthRatio))
           .round()
           .clamp(1, 16);
   final banks =
       (pond
               ? numberOr(shore['shelf'], IrisPondShore.shelf)
-              : numberOr(tier['bankBand'], IrisHydrologyTier.bankBand))
+              : shape?.reach ?? numberOr(tier['bankBand'], IrisHydrologyTier.bankBand))
           .round()
           .clamp(0, 10);
+  final int plain = shape == null ? 0 : math.min<int>(shape.plain.round(), banks ~/ 2);
   final halfLength = pond ? radius + 3 : 6;
   final taper = pond
       ? numberOr(shore['taper'], IrisPondShore.taper).clamp(1, 64) / 7
@@ -385,7 +390,8 @@ Model waterSection(
     objectOrEmpty(hydro['deformation'])['bankSlope'],
     IrisHydrologyDeformation.bankSlope,
   );
-  final String style = '${section['bankStyle'] ?? IrisHydrologyTier.bankStyle}';
+  final String style = shape == null ? '${section['bankStyle'] ?? IrisHydrologyTier.bankStyle}' : 'SMOOTH';
+  final int inset = pond ? 0 : numberOr(tier['inset'], IrisHydrologyTier.inset).round().clamp(0, 5);
   final rows = policy['decorators'] ?? section['decorators'];
   final plants = rows is List && flagOr(d['decorate'], IrisDimension.decorate)
       ? WaterPlants<String>(pack, rows, (key) => key)
@@ -416,25 +422,24 @@ Model waterSection(
       final distance = pond
           ? math.sqrt(x * x + z * z * (1.3 - .3 * roundness))
           : (x - math.sin(z * .35) * .8).abs();
-      final submerged = distance < radius;
+      final submerged = distance < wet;
+      final dryBed = !submerged && distance < radius;
       final bank = distance - radius;
       final u = (bank / math.max(1, banks)).clamp(0.0, 1.0);
       final curve = bankCurve(style, u);
       final ground = submerged
           ? -math.max(
               1,
-              (deep * (1 - math.pow(distance / radius, taper))).round(),
+              (deep * (1 - math.pow(distance / wet, taper))).round(),
             )
-          : bankClimb(style, u, (curve * banks * slope).clamp(0, 7)).round() +
-                (pond
-                    ? 0
-                    : numberOr(
-                        tier['inset'],
-                        IrisHydrologyTier.inset,
-                      ).round().clamp(0, 5));
+          : dryBed
+          ? 0
+          : shape != null
+          ? 1 + math.min<int>(inset + 2, (math.max(0, bank - plain) * (shape.slope ?? (inset + 2) / math.max(1, banks - plain))).round())
+          : bankClimb(style, u, (curve * banks * slope).clamp(0, 7)).round() + inset;
       for (int y = -deep - 3; y <= ground; y++) {
         final layer = ground - y;
-        final material = layer == 0 && submerged
+        final material = layer == 0 && (submerged || dryBed)
             ? bed()
             : !submerged && bank < 2 && layer < soilDepth
             ? beach()

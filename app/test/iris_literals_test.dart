@@ -38,6 +38,8 @@ allowed = <(String, Set<String>, String)>[
   ),
   ('app/population_editor', <String>{'type'}, 'the text of an empty field'),
   ('app/water_editor', <String>{'fluid'}, 'the text of an empty field'),
+  ('app/water', <String>{'bed'}, 'a block for a palette that is unset'),
+  ('app/schema', <String>{'minLength'}, 'a keyword of JSON Schema'),
   ('app/recipe_controls', <String>{'role'}, 'the text of an empty field'),
   ('app/resource_render', <String>{'type'}, 'the text of an empty field'),
   ('app/jigsaw', <String>{'key'}, 'a step of a replay'),

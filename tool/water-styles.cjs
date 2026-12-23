@@ -49,7 +49,7 @@ async function check() {
     await wait(/No planned water here/);
     await choose('Water policy for starter','Wetlands');
     await wait(/Pond.*%/);
-    for (const name of ['Mountain stream','River delta','Oases','Lake country','Underground river','Tidal caves']) await toggle(name);
+    for (const name of ['Mountain stream','River delta','Winding river','Oases','Lake country','Underground river','Tidal caves']) await toggle(name);
     await choose('Channel fluid','lava');
     await wait(/Approximate water sketch/);
     await wait(/Pond.*%/);
@@ -103,6 +103,9 @@ async function check() {
     await page.locator('input[name="Tier minCatchment"]').first().waitFor();
     assert.equal(await page.locator('input[name="Tier minCatchment"]').first().inputValue(),'900');
     await wait(/^lava$/);
+    await wait(/^WINDING$/);
+    assert.equal(await page.locator('input[name="Valley reach"]').first().inputValue(),'30');
+    assert.equal(await page.locator('input[name="Tier bankBand"]').count(),0);
     await click('3D');
     await wait(/Region 0, 0.*512 × 512 blocks/);
     assert.equal((await pixels('Hydrology terrain'))===final,true,'Reopened terrain differs from Review');
@@ -124,7 +127,7 @@ async function check() {
     await click('Undo');
     await page.getByRole('button',{name:'Save ZIP',exact:true}).waitFor();
     assert.deepEqual(errors,[]);
-    console.log('Six water templates, biome policy, channel/pond fluid edits, Review, ZIP, fresh reopen and Hydrology terrain passed.');
+    console.log('Seven water templates, biome policy, channel/pond fluid edits, Review, ZIP, fresh reopen and Hydrology terrain passed.');
   } catch(e) {
     await shot('error');
     console.error(errors,(await page.locator('body').innerText()).slice(-1450));

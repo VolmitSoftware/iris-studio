@@ -126,11 +126,12 @@ class WaterSketch {
       min,
       HydrologySettings.MAX_HALF_WIDTH,
     );
-    final width =
+    final bed =
         (min +
                 numberOr(tier['widthFactor'], IrisHydrologyTier.widthFactor) *
                     math.sqrt(catchment / 2500))
             .clamp(min, max);
+    final width = bed * ChannelShape(tier, bed).water;
     if (distance >= width) return null;
     final HydrologyFeature feature = switch (tier['name']) {
       'stream' => HydrologyFeatures.stream,
@@ -397,6 +398,8 @@ class WaterBank {
                       objectOrEmpty(section['shore'])['taper'],
                       IrisPondShore.taper,
                     )
+                  : contoured(section)
+                  ? ChannelShape(section, middle(section['halfWidth'], IrisHydrologyTier.halfWidth)).reach
                   : numberOr(section['bankBand'], IrisHydrologyTier.bankBand))
               .round()
               .clamp(0, HydrologySettings.MAX_BANK_BAND),
@@ -408,7 +411,7 @@ class WaterBank {
                 IrisHydrologyMaterials.shoreDepthRange.max,
               )
               .toInt(),
-      style = '${section['bankStyle'] ?? IrisHydrologyTier.bankStyle}',
+      style = !pond && contoured(section) ? 'SMOOTH' : '${section['bankStyle'] ?? IrisHydrologyTier.bankStyle}',
       shore = materials['shore'] is Json ? materials['shore'] : null,
       bank = materials['bank'] is Json ? materials['bank'] : null;
 }

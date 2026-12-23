@@ -71,7 +71,11 @@ extension _WaterEditor on _Studio {
                 .indexWhere(
                   (t) =>
                       t['name'] ==
-                      (name == 'Mountain stream' ? 'stream' : 'major'),
+                      switch (name) {
+                        'Mountain stream' => 'stream',
+                        'Winding river' => 'river',
+                        _ => 'major',
+                      },
                 )
                 .clamp(0, math.max(0, tiers.length - 1));
           }
@@ -748,13 +752,23 @@ extension _WaterEditor on _Studio {
       f.toggle('cascades', IrisHydrologyTier.cascades),
       f.number('waterfallMinDrop', IrisHydrologyTier.waterfallMinDrop, title: 'Waterfall drop'),
       f.number('stepHeight', IrisHydrologyTier.stepHeight),
-      f.number('bankBand', IrisHydrologyTier.bankBand),
-      f.options('bankStyle', IrisHydrologyTier.bankStyle),
+      f.number('widthVariation', IrisHydrologyTier.widthVariation),
+      f.options('edge', IrisHydrologyTier.edge),
+      if (!contoured(tiers[i])) ...[
+        f.number('bankBand', IrisHydrologyTier.bankBand),
+        f.options('bankStyle', IrisHydrologyTier.bankStyle),
+      ],
+      f.number('bendAsymmetry', IrisHydrologyTier.bendAsymmetry),
+      if (!contoured(tiers[i]) || !flagOr(objectOrEmpty(tiers[i]['valley'])['enabled'], IrisHydrologyValley.enabled))
+        f.number('floodplain', IrisHydrologyTier.floodplain),
+      f.toggle('coverCuts', IrisHydrologyTier.coverCuts),
+      f.toggle('cleanShores', IrisHydrologyTier.cleanShores),
       waterFluidRow(
         f,
         objectOrEmpty(hydro.object),
         fallback: IrisHydrologyTier.fluid,
       ),
+      ...waterShape(f, tiers[i]),
       group('Estuary'),
       estuary.number('length', IrisHydrologyEstuary.length),
       estuary.number('flare', IrisHydrologyEstuary.flare),
@@ -768,15 +782,99 @@ extension _WaterEditor on _Studio {
       ),
       delta.number('spreadDegrees', IrisHydrologyDelta.spreadDegrees),
       delta.number('length', IrisHydrologyDelta.length),
-      waterMaterials(f),
+      waterMaterials(f, rock: contoured(tiers[i])),
       waterPlantsEditor(f),
     ], gap: 7);
   }
 
-  Widget waterMaterials(_Fields f) {
+  List<Widget> waterShape(_Fields f, Json tier) {
+    _Fields part(String key) => f.child(key, prefix: words(key));
+    final bed = part('bed'), meander = part('meander'), source = part('source');
+    final String curve = '${meander.get('shape', IrisHydrologyMeander.shape)}';
+    List<Widget> section(String key, bool enabled, List<Widget> Function(_Fields) fields) {
+      final _Fields own = part(key);
+      return [
+        own.toggle('enabled', enabled, words(key)),
+        if (own.get('enabled', enabled) == true) ...fields(own),
+      ];
+    }
+
+    return [
+      group('Bends'),
+      meander.options('shape', IrisHydrologyMeander.shape),
+      if (curve != 'SINE') ...[
+        meander.number('angle', IrisHydrologyMeander.angle),
+        meander.number('wavelength', IrisHydrologyMeander.wavelength),
+        meander.number('irregularity', IrisHydrologyMeander.irregularity),
+        meander.number('skew', IrisHydrologyMeander.skew),
+        meander.number('fatness', IrisHydrologyMeander.fatness),
+        meander.number('steepSlope', IrisHydrologyMeander.steepSlope),
+      ],
+      if (curve == 'WINDING') ...[
+        meander.number('smoothing', IrisHydrologyMeander.smoothing),
+        meander.pair(
+          'bendLength',
+          IrisHydrologyMeander.bendLength,
+          decimal: true,
+          min: HydrologySettings.MIN_BEND_LENGTH,
+          max: HydrologySettings.MAX_BEND_LENGTH,
+        ),
+      ],
+      group('Bed'),
+      bed.options('shape', IrisHydrologyBed.shape),
+      bed.number('noise', IrisHydrologyBed.noise),
+      group('Source'),
+      source.number('growth', IrisHydrologySource.growth),
+      source.number('minLength', IrisHydrologySource.minLength),
+      if (contoured(tier)) ...[
+        group('Contour'),
+        for (final (String key, num usual) in const <(String, num)>[
+          ('spread', IrisHydrologyContour.spread),
+          ('wobble', IrisHydrologyContour.wobble),
+          ('roughness', IrisHydrologyContour.roughness),
+          ('cutReach', IrisHydrologyContour.cutReach),
+          ('cutReachPerWidth', IrisHydrologyContour.cutReachPerWidth),
+        ])
+          part('contour').number(key, usual),
+        ...section('riverbed', IrisHydrologyRiverbed.enabled, (_Fields own) => [
+          own.number('water', IrisHydrologyRiverbed.water),
+          own.number('lean', IrisHydrologyRiverbed.lean),
+          own.number('wander', IrisHydrologyRiverbed.wander),
+          own.number('variation', IrisHydrologyRiverbed.variation),
+          own.number('arms', IrisHydrologyRiverbed.arms),
+          own.pair('armSize', IrisHydrologyRiverbed.armSize, decimal: true, min: .001, max: HydrologySettings.MAX_ARM_SIZE),
+          own.number('overgrown', IrisHydrologyRiverbed.overgrown),
+        ]),
+        ...section('valley', IrisHydrologyValley.enabled, (_Fields own) => [
+          own.number('plain', IrisHydrologyValley.plain),
+          own.number('plainPerWidth', IrisHydrologyValley.plainPerWidth),
+          own.number('slope', IrisHydrologyValley.slope),
+          own.number('variation', IrisHydrologyValley.variation),
+          own.number('outerSlope', IrisHydrologyValley.outerSlope),
+          own.number('reach', IrisHydrologyValley.reach),
+          own.number('reachPerWidth', IrisHydrologyValley.reachPerWidth),
+        ]),
+        ...section('bars', IrisHydrologyBars.enabled, (_Fields own) => [
+          own.number('minHalfWidth', IrisHydrologyBars.minHalfWidth),
+          own.number('reach', IrisHydrologyBars.reach),
+        ]),
+        ...section('rocks', IrisHydrologyRocks.enabled, (_Fields own) => [
+          own.number('density', IrisHydrologyRocks.density),
+          own.number('size', IrisHydrologyRocks.size),
+        ]),
+        ...section('falls', IrisHydrologyFalls.enabled, (_Fields own) => [
+          own.number('run', IrisHydrologyFalls.run),
+          own.number('size', IrisHydrologyFalls.size),
+          own.number('rocks', IrisHydrologyFalls.rocks),
+        ]),
+      ],
+    ];
+  }
+
+  Widget waterMaterials(_Fields f, {bool rock = false}) {
     final m = f.child('materials');
     return stack([
-      for (final key in ['bed', 'shore', 'bank']) ...[
+      for (final key in ['bed', 'shore', 'bank', if (rock) 'rock']) ...[
         if (m.get(key) is String)
           rowItem('${m.get(key)}', () => openResource('${m.get(key)}.json'))
         else
@@ -785,7 +883,7 @@ extension _WaterEditor on _Studio {
               .blocks(title: words(key), required: true),
         if (m.get(key) != null)
           bar([
-            tool('Use biome $key', () => m.set(key, null)),
+            tool(key == 'rock' ? 'Use bed' : 'Use biome $key', () => m.set(key, null)),
             tool('Edit $key', () => m.open(key), icon: ArcaneIcon.pencil),
           ]),
       ],

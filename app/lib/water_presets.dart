@@ -41,6 +41,48 @@ const waterTemplates = <String, Json>{
       },
     ],
   },
+  'Winding river': {
+    'tiers': [
+      {
+        'name': 'stream',
+        'stepHeight': 1,
+        'cascades': false,
+        'edge': 'CONTOUR',
+        'coverCuts': true,
+        'cleanShores': true,
+        'bed': {'shape': 'SHALLOW', 'noise': .6},
+        'meander': {'shape': 'WINDING'},
+        'valley': {'enabled': true},
+      },
+      {
+        'name': 'river',
+        'halfWidth': [4, 12],
+        'stepHeight': 1,
+        'cascades': false,
+        'edge': 'CONTOUR',
+        'coverCuts': true,
+        'cleanShores': true,
+        'widthVariation': .25,
+        'bendAsymmetry': .6,
+        'bed': {'shape': 'SHALLOW', 'noise': .6},
+        'meander': {'shape': 'WINDING'},
+        'riverbed': {'enabled': true, 'water': .6},
+        'valley': {'enabled': true},
+        'rocks': {'enabled': true},
+        'falls': {'enabled': true},
+        'source': {'growth': 160, 'minLength': 64},
+        'materials': {
+          'rock': {
+            'palette': [
+              {'block': 'minecraft:stone', 'weight': 4},
+              {'block': 'minecraft:andesite', 'weight': 3},
+              {'block': 'minecraft:cobblestone', 'weight': 2},
+            ],
+          },
+        },
+      },
+    ],
+  },
   'Lake country': {
     'lakes': {'enabled': true, 'minArea': 16384, 'maxArea': 4194304},
     'ponds': {
