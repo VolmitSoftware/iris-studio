@@ -56,8 +56,8 @@ class _ImageState {
         if (bytes == null) {
           throw FormatException('Choose a source PNG. Missing $png.');
         }
-        source ??= PngSource(bytes);
-        if (doc != null) field = ImageField(source!, doc);
+        source ??= ImageField.decoded(bytes);
+        if (doc != null) field = ImageField.load(pack, loadKey(path), source);
       } on FormatException catch (e) {
         issue = e.message;
       }

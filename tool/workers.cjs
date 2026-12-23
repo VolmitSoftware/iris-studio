@@ -40,6 +40,7 @@ function browser({refuse,late,crash,silent}) {
     postMessage(message,transfer) {
       trace.push({to:this.number,op:message.op,id:message.id});
       super.postMessage(message,transfer);
+      if(message.op==='map') window.mapping?.();
       if(message.op==='map' && (doomed.has(this.number) || doomed.size<(crash||0))) {
         doomed.add(this.number);
         super.postMessage(null);
@@ -214,9 +215,14 @@ async function main() {
     const dunes=await until(refused.map('Rivers'),now=>now.pixels!==rivers.pixels,'Dunes changed nothing');
     await close(refused,'edited on the page');
     const from=(await page.trace()).length;
+    // The page presses Undo itself, before the map can be finished.
+    await page.getByRole('button',{name:'Undo',exact:true}).last().evaluate(undo=>{
+      window.mapping=()=>{
+        window.mapping=null;
+        setTimeout(()=>undo.click());
+      };
+    });
     await page.press('Rivers');
-    await page.waitForFunction(n=>window.trace.slice(n).some(e=>e.op==='map'),from);
-    await page.press('Undo');
     await until(page.map('Rivers'),now=>now.pixels===rivers.pixels,'Undo kept the replaced pack');
     const jobs=(await page.trace()).slice(from);
     const first=jobs.find(e=>e.op==='map');

@@ -2,6 +2,7 @@
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
+const {picture,changed,restored,steady} = require('./pixels.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -76,8 +77,16 @@ async function check() {
     await click('Only this subtree');
     await shot('tree');
     await click('Whole model');
+    // The small pictures are drawn after the page and follow every edit.
+    const variant = picture(page,'Variation 1');
+    const grown = await steady(variant);
     await click('Add child');
     await click('Add blob');
+    await changed(variant,grown);
+    await click('Undo');
+    await restored(variant,grown);
+    await click('Redo');
+    await changed(variant,grown);
     await click('Duplicate part');
     await click('Remove part');
     await click('Save part');
@@ -86,7 +95,7 @@ async function check() {
     await click('Add child');
     await by('button','Insert Saved canopy').waitFor();
     assert.deepEqual(errors,[]);
-    console.log('Verified two resizable splits, equal canvases, orbit isolation, variants, swap and hierarchy actions.');
+    console.log('Verified two resizable splits, equal canvases, orbit isolation, variants and their pictures, swap and hierarchy actions.');
   } catch (e) {
     await shot('failure');
     console.error(errors,(await page.locator('body').innerText()).slice(-950));

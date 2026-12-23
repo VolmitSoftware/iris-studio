@@ -76,7 +76,10 @@ void main() {
       expect(ImageField.load(pack, 'm0').sample(3, 3), 0);
       final Pack inverted = pack.write('image-maps/m0.json',
           <String, dynamic>{'source': 'grey', 'type': 'GRAYSCALE_MASK', 'inverted': true});
-      expect(ImageField.load(inverted, 'm0').sample(3, 3), 1);
+      final ImageField edited = ImageField.load(inverted, 'm0');
+      expect(edited.sample(3, 3), 1);
+      expect(ImageField.load(pack, 'm0').source, same(edited.source));
+      expect(ImageField.decoded(grey), same(edited.source));
       expect(ImageField.load(pack, 'm0').sample(3, 3), 0);
       final im.Image white = im.Image(width: 8, height: 8, numChannels: 1)..clear(im.ColorRgb8(255, 255, 255));
       expect(ImageField.load(pack.write('images/grey.png', im.encodePng(white)), 'm0').sample(3, 3), 1);

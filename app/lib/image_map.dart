@@ -292,17 +292,18 @@ class ImageField {
       diagnostics.add('$transparent pixels have transparency.');
     }
   }
-  factory ImageField.load(Pack pack, String key) {
+  factory ImageField.load(Pack pack, String key, [PngSource? source]) {
     final path = 'image-maps/$key.json';
     final Uint8List? file = pack.files[path];
     if (file == null) throw FormatException('Missing $path');
     final doc = pack.read(path);
     final raw = pack.files['images/${doc["source"]}.png'];
     if (raw == null) throw FormatException('Missing PNG for $key.');
+    source ??= decoded(raw);
     final (Uint8List, ImageField)? kept = _recent.remove(path);
-    final ImageField field = kept != null && identical(kept.$1, file) && identical(kept.$2.source.bytes, raw)
+    final ImageField field = kept != null && identical(kept.$1, file) && identical(kept.$2.source, source)
         ? kept.$2
-        : ImageField(PngSource(raw), doc);
+        : ImageField(source, doc);
     _recent[path] = (file, field);
     int pixels = 0;
     for (final (_, ImageField e) in _recent.values) {
@@ -313,6 +314,14 @@ class ImageField {
       pixels -= oldest.width * oldest.height;
     }
     return field;
+  }
+
+  /// The pixels a loaded map has of [bytes], or new ones.
+  static PngSource decoded(Uint8List bytes) {
+    for (final (_, ImageField field) in _recent.values) {
+      if (identical(field.source.bytes, bytes)) return field.source;
+    }
+    return PngSource(bytes);
   }
 
   /// Each change of a view asks for the same maps again. Together they are no
