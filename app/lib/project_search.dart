@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'file_tree.dart';
 import 'pack.dart';
+import 'sketch_codec.dart' show Parcel;
 
 final RegExp _separator = RegExp(r'[\s._/\-›:#]+');
 final RegExp _extension = RegExp(r'\.[^.]+$');
@@ -40,6 +41,45 @@ class ProjectSearch {
   }
 
   void forget(Uint8List bytes) => _rows[bytes] = null;
+
+  bool knows(Uint8List bytes) => _rows[bytes] != null;
+
+  /// The settings of [documents] for [adopt] on another thread.
+  (List<List<Object>> texts, List<TypedData> arrays) hand(List<Uint8List> documents) {
+    final List<_Rows> rows = <_Rows>[for (final Uint8List bytes in documents) _rows[bytes]!];
+    final Int32List starts = Int32List(rows.length + 1);
+    for (int i = 0; i < rows.length; i++) {
+      starts[i + 1] = starts[i] + rows[i].keys.length;
+    }
+    Int32List join(Int32List Function(_Rows rows) part) {
+      final Int32List all = Int32List(starts.last);
+      for (int i = 0; i < rows.length; i++) {
+        all.setAll(starts[i], part(rows[i]));
+      }
+      return all;
+    }
+
+    return (
+      <List<Object>>[_keys.steps, _keys.folded, _values.steps, _values.folded],
+      <TypedData>[
+        starts,
+        join((_Rows rows) => rows.keys),
+        join((_Rows rows) => rows.values),
+        join((_Rows rows) => rows.parents),
+      ],
+    );
+  }
+
+  void adopt(List<Uint8List> documents, Parcel parcel) {
+    final [Int32List starts, Int32List keys, Int32List values, Int32List parents, ...] =
+        parcel.arrays.cast<Int32List>();
+    _keys.merge(parcel.list<Object>(0), parcel.list<String>(1), keys);
+    _values.merge(parcel.list<Object>(2), parcel.list<String>(3), values);
+    for (int i = 0; i < documents.length; i++) {
+      Int32List part(Int32List all) => Int32List.sublistView(all, starts[i], starts[i + 1]);
+      _rows[documents[i]] = _Rows(part(keys), part(values), part(parents));
+    }
+  }
 
   _Rows _settings(Uint8List bytes) {
     final _Rows? known = _rows[bytes];
@@ -100,14 +140,28 @@ class _Texts {
   final List<Object> steps = <Object>[];
   final List<String> labels = <String>[], folded = <String>[];
 
-  int id(Object step) {
-    final int? known = _ids[step];
-    if (known != null) return known;
+  int id(Object step) => _ids[step] ?? _add(step);
+
+  int _add(Object step, [String? fold]) {
     final String label = step is int ? '#${step + 1}' : '$step';
     steps.add(step);
     labels.add(label);
-    folded.add(ProjectSearch.normalize(label));
+    folded.add(fold ?? ProjectSearch.normalize(label));
     return _ids[step] = steps.length - 1;
+  }
+
+  /// Makes [ids], which count the texts of another thread, count these.
+  void merge(List<Object> other, List<String> folds, Int32List ids) {
+    final Int32List here = Int32List(other.length);
+    bool same = true;
+    for (int i = 0; i < other.length; i++) {
+      here[i] = _ids[other[i]] ?? _add(other[i], folds[i]);
+      same = same && here[i] == i;
+    }
+    if (same) return;
+    for (int i = 0; i < ids.length; i++) {
+      if (ids[i] >= 0) ids[i] = here[ids[i]];
+    }
   }
 }
 
@@ -122,17 +176,16 @@ class _Rows {
     late final void Function(Object? node, int row) children;
     void add(Object step, Object? node, int parent) {
       final int row = keys.length;
+      final bool nested = node is! String && (node is Map || node is List);
       keys.add(texts.id(step));
-      values.add(node is Map || node is List ? -1 : data.id('$node'));
+      values.add(nested ? -1 : data.id('$node'));
       parents.add(parent);
-      children(node, row);
+      if (nested) children(node, row);
     }
 
     children = (Object? node, int row) {
       if (node is Map) {
-        for (final MapEntry<Object?, Object?> entry in node.entries) {
-          add(entry.key!, entry.value, row);
-        }
+        node.forEach((Object? key, Object? value) => add(key!, value, row));
       } else if (node is List) {
         for (int i = 0; i < node.length; i++) {
           add(i, node[i], row);

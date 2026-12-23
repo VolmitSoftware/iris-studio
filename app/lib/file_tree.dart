@@ -35,10 +35,14 @@ class FileTree {
   }
 
   static bool _isVisible(String path) {
-    final List<String> parts = path.toLowerCase().split('/');
-    if (parts.any((String s) => s.startsWith('.') || s == '__macosx')) {
-      return false;
+    if (path.startsWith('.') || path.contains('/.')) return false;
+    if ((path.endsWith('.json') || path.endsWith('.iob')) &&
+        path.contains('/') &&
+        !path.contains('__')) {
+      return true;
     }
+    final List<String> parts = path.toLowerCase().split('/');
+    if (parts.contains('__macosx')) return false;
     final String name = parts.last;
     if (name.endsWith('.code-workspace') || name.endsWith('.iml')) return false;
     if (parts.length > 1) return true;
@@ -53,27 +57,28 @@ class FileTree {
   late final Map<String, List<String>> children = _folders();
 
   Map<String, List<String>> _folders() {
-    final Map<String, Set<String>> tree = <String, Set<String>>{};
+    final Map<String, (List<String>, List<String>)> tree = <String, (List<String>, List<String>)>{};
+    (List<String>, List<String>) entries(String folder) =>
+        tree[folder] ??= (<String>[], <String>[]);
+    // Sorted paths keep the files of a folder together, so a folder is new
+    // when the path before was not in it.
+    final List<String> open = <String>[];
     for (final String path in visible) {
       String parent = '';
-      for (final String name in path.split('/')) {
-        final String child = parent.isEmpty ? name : '$parent/$name';
-        (tree[parent] ??= <String>{}).add(child);
-        parent = child;
+      int level = 0;
+      for (int end = path.indexOf('/'); end >= 0; end = path.indexOf('/', end + 1)) {
+        if (level == open.length || open[level].length != end || !path.startsWith(open[level])) {
+          open.length = level;
+          open.add(path.substring(0, end));
+          entries(parent).$1.add(open[level]);
+        }
+        parent = open[level++];
       }
+      entries(parent).$2.add(path);
     }
     return <String, List<String>>{
-      for (final MapEntry<String, Set<String>> entry in tree.entries)
-        entry.key: entry.value.toList()
-          ..sort((String a, String b) {
-            if (a.startsWith('.') != b.startsWith('.')) {
-              return a.startsWith('.') ? 1 : -1;
-            }
-            final bool folder = tree.containsKey(a);
-            return folder == tree.containsKey(b)
-                ? a.compareTo(b)
-                : (folder ? -1 : 1);
-          }),
+      for (final MapEntry<String, (List<String>, List<String>)> entry in tree.entries)
+        entry.key: <String>[...entry.value.$1..sort(), ...entry.value.$2],
     };
   }
 

@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/image_map.dart';
+import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 
@@ -117,4 +118,13 @@ void main() {
       expect(inspector.index(remapped).errors, isEmpty);
     },
   );
+  test('a decoded map is kept until its project closes', () {
+    final Pack drawn = pack
+        .write('images/coast.png', source.bytes)
+        .write('image-maps/coast.json', <String, Object>{'source': 'coast', 'type': 'RGB_HEIGHT'});
+    final ImageField first = ImageField.load(drawn, 'coast');
+    expect(ImageField.load(drawn, 'coast'), same(first));
+    ImageField.forget();
+    expect(ImageField.load(drawn, 'coast'), isNot(same(first)));
+  });
 }

@@ -7,11 +7,13 @@ import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/revisions.dart';
 import 'package:iris_studio/turn.dart';
 import 'package:iris_studio/zip.dart';
+import 'package:web/web.dart' as web;
 
 import '../../app/test/draft_checks.dart';
 import '../web/archive_streams.dart' as streams;
 import '../web/archives.dart' as archives;
 import '../web/channel_turn.dart';
+import '../web/folders.dart';
 import '../web/storage.dart';
 
 @JS('irisCheck')
@@ -38,6 +40,8 @@ final Map<String, Future<void> Function()> _checks =
       'a stop at any change keeps the old draft': _stops,
       'damaged archives give the messages of the Dart reader': _damaged,
       'archives survive a round trip': _roundTrip,
+      'a large archive gives its documents first': _documentsFirst,
+      'a folder keeps its files and their order': _folder,
       'a damaged entry ends the work': _endsEarly,
       'a step too large for the browser costs the history only': _largeStep,
     };
@@ -79,8 +83,13 @@ Future<void> _stops() async {
   await store.list();
   final DraftWriter writer = DraftWriter(store);
   final RevisionJournal journal = RevisionJournal();
-  // More than one batch of files.
-  final History history = History(draftPack(600));
+  // More than one record of files.
+  final History history = History(
+    draftPack(300).edit(<String, Uint8List?>{
+      'objects/a.iob': Uint8List(5 << 20),
+      'objects/b.iob': Uint8List(5 << 20),
+    }),
+  );
   final List<void Function()> turns = <void Function()>[
     () {},
     () => history.edit(
@@ -126,7 +135,7 @@ Future<void> _stops() async {
     previous = history.current;
   }
   // Every change of the smaller saves was tried.
-  _expect('$stops' == '[621, 25, 3, 26, 5]', 'stops after $stops changes');
+  _expect('$stops' == '[9, 25, 3, 26, 5]', 'stops after $stops changes');
 }
 
 final Map<String, Uint8List> _files = <String, Uint8List>{
@@ -185,9 +194,73 @@ Future<void> _roundTrip() async {
   );
 }
 
+Future<void> _documentsFirst() async {
+  final Random random = Random(3);
+  final Map<String, Uint8List> files = <String, Uint8List>{
+    for (int i = 0; i < 40; i++) ...<String, Uint8List>{
+      'valley/objects/$i.iob': Uint8List.fromList(
+        List<int>.generate(1 << 19, (_) => random.nextInt(256)),
+      ),
+      'valley/loot/$i.json': encodeDocument(<String, int>{'rolls': i}),
+      'valley/.iris/schema/$i.json': Uint8List(i),
+    },
+    ..._files,
+  };
+  Map<String, Uint8List>? early;
+  final Map<String, Uint8List> read = await archives.readArchive(
+    writeZip(files),
+    (Map<String, Uint8List> documents) => early = documents,
+  );
+  _expect(_sameFiles(read, files), 'the files disagree');
+  _expect(
+    early!.keys.join(' ') ==
+        files.keys
+            .where((String name) => name.endsWith('.json') && !name.contains('/.'))
+            .join(' '),
+    'the documents did not come first',
+  );
+  _expect(
+    early!.entries.every(
+      (MapEntry<String, Uint8List> file) =>
+          identical(read[file.key], file.value),
+    ),
+    'the documents were read twice',
+  );
+}
+
+Future<void> _folder() async {
+  final Map<String, Uint8List> files = <String, Uint8List>{
+    for (int i = 0; i < 1200; i++) ...<String, Uint8List>{
+      'valley/objects/$i.iob': Uint8List(i % 7)..fillRange(0, i % 7, i),
+      'valley/loot/$i.json': encodeDocument(<String, int>{'rolls': i}),
+    },
+  };
+  Map<String, Uint8List>? early;
+  final Map<String, Uint8List> read = await readFolder(
+    <String, web.Blob>{
+      for (final MapEntry<String, Uint8List> file in files.entries)
+        file.key: web.Blob(<web.BlobPart>[file.value.toJS].toJS),
+    },
+    (Map<String, Uint8List> documents) => early = documents,
+  );
+  _expect(_sameFiles(read, files), 'the files disagree');
+  _expect(
+    read.keys.join(' ') == files.keys.join(' '),
+    'the reads change the order',
+  );
+  _expect(early!.length == 1200, 'the documents did not come first');
+  _expect(
+    early!.entries.every(
+      (MapEntry<String, Uint8List> file) =>
+          identical(read[file.key], file.value),
+    ),
+    'the documents were read twice',
+  );
+}
+
 Future<void> _endsEarly() async {
   final Uint8List bytes = writeZip(<String, Uint8List>{
-    for (int i = 0; i < 2000; i++) 'loot/$i.json': Uint8List(300),
+    for (int i = 0; i < 2000; i++) 'loot/$i.json': Uint8List(3000),
   });
   // The checksum of the first entry in the directory.
   bytes[ByteData.sublistView(bytes, bytes.length - 6).getUint32(0, Endian.little) + 16] ^= 1;

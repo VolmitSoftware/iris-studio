@@ -46,6 +46,17 @@ class _Cursor {
       }
     }
   }
+
+  /// This branch in the open file as it is now. A row stays on screen while
+  /// other settings change.
+  _Cursor get now {
+    if (app.path != path) return this;
+    final Object? current = app.document.value;
+    return identical(current, document) || validTrail(current, trail).length < trail.length
+        ? this
+        : _Cursor(app, current, trail);
+  }
+
   Json raw(dynamic key) =>
       available[key] ?? app.widget.schemas.property(schema, key);
   bool has(dynamic key) => value is List
@@ -164,11 +175,14 @@ class _Cursor {
   );
 }
 
+/// What a row takes from the width of its list.
+typedef _RowShape = ({bool tall, bool wide, double title, double number});
+
 class _SettingRow extends StatefulWidget {
   final Widget child;
   final Color background;
   final String help;
-  const _SettingRow(this.background, this.help, this.child, {super.key});
+  const _SettingRow(this.background, this.help, this.child);
   @override
   State<_SettingRow> createState() => _SettingRowState();
 }
@@ -434,7 +448,7 @@ extension _Properties on _Studio {
           label: 'Property name',
           autofocus: true,
           value: name,
-          onChanged: (v) => setState(() => name = v),
+          onChanged: (v) => setPanel(() => name = v),
         ),
         if (taken) hint('This property is already set.'),
         bar([
@@ -535,22 +549,27 @@ extension _Properties on _Studio {
     final allowed =
         !list || c.value.length < (c.schema['maxItems'] ?? double.infinity);
     void insert() {
+      final _Cursor branch = c.now;
       if (list) {
-        final key = c.value.length;
-        final List<Setting> kinds = c.forms(key);
+        final key = branch.value.length;
+        final List<Setting> kinds = branch.forms(key);
         if (kinds.length == 1 || (kinds.length == 2 && kinds.last.snippet)) {
-          chooseProperty(c, key, kinds.first);
+          chooseProperty(branch, key, kinds.first);
         } else {
-          changeForm(c, key, adding: true);
+          changeForm(branch, key, adding: true);
         }
       } else {
-        addKey(c);
+        addKey(branch);
       }
     }
 
-    final crumbBar = Row(
+    final String place = crumbs.isEmpty
+        ? words(fileType)
+        : crumbs.map((k) => k is int ? '#${k + 1}' : '$k').join(' › ');
+    final bool inside = crumbs.isNotEmpty;
+    Widget crumbBar() => Row(
       children: [
-        if (crumbs.isNotEmpty)
+        if (inside)
           tool(
             'Up one level',
             () => setState(() {
@@ -560,7 +579,7 @@ extension _Properties on _Studio {
             }),
             icon: ArcaneIcon.arrowUp,
           ),
-        if (crumbs.isNotEmpty && w > 400)
+        if (inside && w > 400)
           tool(
             'Root',
             () => setState(() {
@@ -571,12 +590,7 @@ extension _Properties on _Studio {
           ),
 
         Expanded(
-          child: label(
-            crumbs.isEmpty
-                ? words(fileType)
-                : crumbs.map((k) => k is int ? '#${k + 1}' : '$k').join(' › '),
-            bold: true,
-          ),
+          child: label(place, bold: true),
         ),
         tool(
           'Search nested',
@@ -589,7 +603,7 @@ extension _Properties on _Studio {
           action(add, allowed ? insert : null, primary: true),
       ],
     );
-    final controls = Row(
+    Widget controls() => Row(
       spacing: 6,
       children: [
         Expanded(
@@ -621,6 +635,12 @@ extension _Properties on _Studio {
       ],
     );
     final area = math.max(1.0, h - _filterHeight);
+    final _RowShape shape = (
+      tall: tall,
+      wide: w > 430,
+      title: (w * .35).clamp(170.0, 310.0),
+      number: math.min(150.0, w * .26),
+    );
     Widget inspector(double width,double height) {
       final previewHeight=paneWidth('Preview height',math.min(details ? height*.5 : height-8,width*.95+76),
           165,math.max(165,height-(details ? 152 : 8)));
@@ -632,7 +652,10 @@ extension _Properties on _Studio {
           if(details && height>317) rowDivider('Preview height',previewHeight,165,height-152),
         ],
         if (details)
-          inset(detail(c, selected),x:12,y:10),
+          part((
+            doc, pack, settingPointer([...c.trail, selected]), seed, widget.atlas, noiseAtlas.revision,
+            widget.schemas.values.registries,
+          ), () => inset(detail(c, selected),x:12,y:10)),
       ],gap:0),height,id:'resource-side-$path'),
     );
     }
@@ -641,7 +664,9 @@ extension _Properties on _Studio {
       children: [
         Expanded(
           child: stack([
-            filterHeader(crumbBar, controls),
+            part((
+              settingPointer(crumbs), path, filter, allKeys, list, allowed, keys.length, absent.length, w > 400, tall,
+            ), () => filterHeader(crumbBar(), controls())),
             if (rows.isEmpty)
               inset(
                 stack([
@@ -669,26 +694,22 @@ extension _Properties on _Studio {
                       10.0 + branch.trail.length * 14,
                       w * .25,
                     );
-                    return Container(
+                    final text = branch.value.isEmpty == true &&
+                            (possible.isEmpty ||
+                                !allKeys ||
+                                jsonEncode(branch.trail) != jsonEncode(crumbs))
+                        ? 'Empty'
+                        : 'Available settings   ·   ${possible.length}';
+                    return part((text, pad), () => Container(
                       alignment: Alignment.centerLeft,
                       padding: EdgeInsets.only(left: pad),
-                      child: label(
-                        branch.value.isEmpty == true &&
-                                (possible.isEmpty ||
-                                    !allKeys ||
-                                    jsonEncode(branch.trail) !=
-                                        jsonEncode(crumbs))
-                            ? 'Empty'
-                            : 'Available settings   ·   ${possible.length}',
-                        size: 12,
-                        muted: true,
-                      ),
-                    );
+                      child: label(text, size: 12, muted: true),
+                    ));
                   }
                   final focused =
                       selectedKey == '$key' &&
                       jsonEncode(branch.trail) == jsonEncode(crumbs);
-                  return propertyRow(branch, key, w, focused, i.isOdd);
+                  return propertyRow(branch, key, shape, focused, i.isOdd);
                 },
               ),
           ], gap: 0),
@@ -719,7 +740,7 @@ extension _Properties on _Studio {
     final Object value => summary(value),
   };
 
-  Widget propertyRow(_Cursor c, dynamic key, double w, bool focused, bool odd) {
+  Widget propertyRow(_Cursor c, dynamic key, _RowShape shape, bool focused, bool odd) {
     final has = c.has(key);
     final Setting schema = c.selected(key);
     final value = c.get(key);
@@ -741,17 +762,31 @@ extension _Properties on _Studio {
     final bool unknown = options != null && value != null && value != '' && !options.has(_choiceKey(schema, value));
     final String fallback = _defaultText(schema);
     final multi = c.forms(key).length > 1;
-    final colWidth = (w * .35).clamp(170.0, 310.0);
     final depth = c.trail.length;
     final pointer = settingPointer([...c.trail, key]);
     final open = isComplex && expanded.contains(jsonEncode([...c.trail, key]));
+    final bool required = c.required(key);
+    final bool linked = dest != null && pack.files.containsKey(dest);
+    final int length = c.value is List ? c.value.length : 0;
+    final bool full = length >= (c.schema['maxItems'] ?? double.infinity);
+    final bool details = multi ||
+        !settingsSide &&
+            (value is num || schema['default'] is num ||
+                key == 'dimensionHeight' || key is String && !c.available.containsKey(key));
+    final _BlockFace? face = has && image != null
+        ? blockFace(image, value is Json && value['data'] is Map
+            ? {for (final e in value['data'].entries) '${e.key}': '${e.value}'}
+            : null)
+        : !has && block && fallback.isNotEmpty
+        ? blockFace(fallback)
+        : null;
     final String description = schema.doc;
     final help = [
       pointer,
       if (description.isNotEmpty) description,
       [
         schema.label,
-        c.required(key) ? 'Required' : 'Optional',
+        required ? 'Required' : 'Optional',
         if (fallback.isNotEmpty) 'Default   $fallback',
       ].join('   ·   '),
     ].join('\n');
@@ -766,11 +801,18 @@ extension _Properties on _Studio {
           selectedKey = '$key';
         });
       } else {
-        chooseProperty(c, key, schema);
+        final _Cursor branch = c.now;
+        chooseProperty(branch, key, branch.selected(key));
       }
     }
 
-    final name = _Press(
+    // The help names the setting, its form and its default.
+    final Object shown = (
+      help, summaryText, isComplex ? null : value, schema.label, isComplex || pick ? null : schema,
+      (has: has, complex: isComplex, pick: pick, multi: multi, open: open, unknown: unknown, details: details),
+      (dest, linked), color ? colorCode(value) : null, face, key is int ? (length, full) : null,
+    );
+    Widget name() => _Press(
       titleKey,
       control,
       fill: true,
@@ -796,99 +838,117 @@ extension _Properties on _Studio {
               title,
               mono: true,
               size: 12,
-              muted: !has && !c.required(key),
+              muted: !has && !required,
             ),
           ),
         ],
       ),
     );
-    final Widget editor;
-    if (!has) {
-      editor = _Press(
-        'Add $titleKey',
-        control,
-        fill: true,
-        flat: true,
-        padding: 10,
-        height: w < 525 ? 32 : 36,
-        child: Row(
-          spacing: 6,
-          children: [
-            if (block && fallback.isNotEmpty) blockIcon(fallback, 25),
-            Expanded(
-              child: label(
-                fallback.isNotEmpty
-                    ? 'Default   $fallback'
-                    : c.required(key)
-                    ? 'Required'
-                    : '${schema.label}   ·   optional',
-                size: 12,
-                muted: true,
+    Widget field() {
+      final Widget editor;
+      if (!has) {
+        editor = _Press(
+          'Add $titleKey',
+          control,
+          fill: true,
+          flat: true,
+          padding: 10,
+          height: shape.tall ? 32 : 36,
+          child: Row(
+            spacing: 6,
+            children: [
+              if (face != null) faceIcon(face, 25),
+              Expanded(
+                child: label(
+                  fallback.isNotEmpty
+                      ? 'Default   $fallback'
+                      : required
+                      ? 'Required'
+                      : '${schema.label}   ·   optional',
+                  size: 12,
+                  muted: true,
+                ),
               ),
-            ),
-            label('Add', size: 12, color: paint.link),
-          ],
-        ),
-      );
-    } else if (!pick && value is bool) {
-      editor = _switch(
-        label: titleKey,
-        inline: true,
-        value: value,
-        onChanged: (v) => c.put(key, v),
-      );
-    } else if (isComplex || pick || value == null) {
-      editor = _Press(
-        'Edit $titleKey',
-        value == null ? () => changeForm(c, key) : control,
-        fill: true,
-        flat: true,
-        height: w < 525 ? 32 : 36,
-        padding: 10,
-        child: Row(
-          spacing: 6,
-          children: [
-            if (image != null)
-              blockIcon(
-                image,
-                26,
-                value is Json && value['data'] is Map
-                    ? {
-                        for (final e in value['data'].entries)
-                          '${e.key}': '${e.value}',
-                      }
-                    : null,
+              label('Add', size: 12, color: paint.link),
+            ],
+          ),
+        );
+      } else if (!pick && value is bool) {
+        editor = _switch(
+          label: titleKey,
+          inline: true,
+          value: value,
+          onChanged: (v) => c.put(key, v),
+        );
+      } else if (isComplex || pick || value == null) {
+        editor = _Press(
+          'Edit $titleKey',
+          value == null ? () => changeForm(c.now, key) : control,
+          fill: true,
+          flat: true,
+          height: shape.tall ? 32 : 36,
+          padding: 10,
+          child: Row(
+            spacing: 6,
+            children: [
+              if (face != null) faceIcon(face, 26),
+              if (color && colorCode(value) != null)
+                swatch(colorCode(value)!, 20),
+              if (dest != null) fileIcon(dest),
+              Expanded(
+                child: label(
+                  summaryText.isEmpty ? 'Choose…' : summaryText,
+                  size: 12,
+                  mono: !isComplex,
+                  color: unknown ? paint.problem : paint.link,
+                ),
               ),
-            if (color && colorCode(value) != null)
-              swatch(colorCode(value)!, 20),
-            if (dest != null) fileIcon(dest),
-            Expanded(
-              child: label(
-                summaryText.isEmpty ? 'Choose…' : summaryText,
-                size: 12,
-                mono: !isComplex,
-                color: unknown ? paint.problem : paint.link,
-              ),
-            ),
-            if (unknown) unknownMark(),
-            if (!isComplex) ArcaneIcon.chevronDown(size: IconSize.xs),
-          ],
-        ),
-      );
-    } else {
-      editor = _Scalar(
-        key: ValueKey('$path/${c.trail}/$titleKey'),
-        name: titleKey,
-        value: value,
-        schema: schema,
-        write: (v) => c.put(key, v),
-        focus: control,
-      );
+              if (unknown) unknownMark(),
+              if (!isComplex) ArcaneIcon.chevronDown(size: IconSize.xs),
+            ],
+          ),
+        );
+      } else {
+        editor = _Scalar(
+          key: ValueKey('$path/${c.trail}/$titleKey'),
+          name: titleKey,
+          value: value,
+          schema: schema,
+          write: (v) => c.put(key, v),
+          focus: control,
+        );
+      }
+      return !has || isComplex || pick || value == null
+          ? editor
+          : Row(
+              children: [
+                const SizedBox(width: 8),
+                if (value is bool)
+                  editor
+                else if (value is num)
+                  SizedBox(width: shape.number, child: editor)
+                else
+                  Expanded(child: editor),
+                if (value is bool || value is num)
+                  Expanded(
+                    child: _Press(
+                      'Select $pointer',
+                      control,
+                      fill: true,
+                      flat: true,
+                      height: shape.tall ? 32 : 36,
+                      padding: 0,
+                      child: const SizedBox.shrink(),
+                    ),
+                  ),
+              ],
+            );
     }
-    final buttons = Row(
+
+    Widget buttons() => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (dest != null && pack.files.containsKey(dest))
+        if (linked)
           tool(
             'Open $dest',
             () => openResource(dest),
@@ -897,11 +957,11 @@ extension _Properties on _Studio {
         if (multi)
           tool(
             'Format $titleKey',
-            () => changeForm(c, key),
+            () => changeForm(c.now, key),
             icon: ArcaneIcon.repeat,
             padding: 4,
           ),
-        if (has && key is int && w > 430) ...[
+        if (has && key is int && shape.wide) ...[
           tool(
             'Move $titleKey up',
             key == 0 ? null : () => c.reorder(key, key - 1),
@@ -910,11 +970,11 @@ extension _Properties on _Studio {
           ),
           tool(
             'Move $titleKey down',
-            key + 1 >= c.value.length ? null : () => c.reorder(key, key + 1),
+            key + 1 >= length ? null : () => c.reorder(key, key + 1),
             icon: ArcaneIcon.arrowDown,
             padding: 3,
           ),
-          if (c.value.length < (c.schema['maxItems'] ?? double.infinity))
+          if (!full)
             tool(
               'Duplicate $titleKey',
               () => c.duplicate(key),
@@ -922,11 +982,10 @@ extension _Properties on _Studio {
               padding: 3,
             ),
         ],
-        if (multi || (!settingsSide && (value is num || schema['default'] is num ||
-            key == 'dimensionHeight' || (key is String && !c.available.containsKey(key)))))
+        if (details)
           tool(
             'Details $titleKey',
-            () => selectKey(c, key),
+            () => selectKey(c.now, key),
             icon: ArcaneIcon.slidersHorizontal,
             tip: 'Value controls and formats',
             padding: 4,
@@ -936,7 +995,7 @@ extension _Properties on _Studio {
             (value.length > 60 || value.contains('\n')))
           tool(
             'Edit text',
-            () => editText(c, key, value),
+            () => editText(c.now, key, value),
             icon: ArcaneIcon.maximize,
           ),
         if (has)
@@ -948,58 +1007,32 @@ extension _Properties on _Studio {
           ),
       ],
     );
-    final field = !has || isComplex || pick || value == null
-        ? editor
-        : Row(
-            children: [
-              const SizedBox(width: 8),
-              if (value is bool)
-                editor
-              else if (value is num)
-                SizedBox(width: math.min(150.0, w * .26), child: editor)
-              else
-                Expanded(child: editor),
-              if (value is bool || value is num)
-                Expanded(
-                  child: _Press(
-                    'Select $pointer',
-                    control,
-                    fill: true,
-                    flat: true,
-                    height: w < 525 ? 32 : 36,
-                    padding: 0,
-                    child: const SizedBox.shrink(),
-                  ),
-                ),
-            ],
-          );
-    return _SettingRow(
+    return part((shown, shape, focused, odd), () => _SettingRow(
       focused ? paint.selected : paint.propertyBackground(depth, odd),
       help,
       Container(
-        height: w < 525 ? 68 : 36,
+        height: shape.tall ? 68 : 36,
         padding: const EdgeInsets.only(right: 6),
-        child: w < 525
+        child: shape.tall
             ? stack([
                 Row(
                   children: [
-                    Expanded(child: name),
-                    buttons,
+                    Expanded(child: part(shown, name)),
+                    part((shown, shape.wide), buttons),
                   ],
                 ),
-                SizedBox(height: 32, child: field),
+                part((shown, shape.tall, shape.number), () => SizedBox(height: 32, child: field())),
               ], gap: 0)
             : Row(
                 children: [
-                  SizedBox(width: colWidth + 14, child: name),
+                  SizedBox(width: shape.title + 14, child: part(shown, name)),
                   Container(width: 1, height: 36, color: paint.divider),
-                  Expanded(child: field),
-                  buttons,
+                  Expanded(child: part((shown, shape.tall, shape.number), field)),
+                  part((shown, shape.wide), buttons),
                 ],
               ),
       ),
-      key: ValueKey('$path/$pointer'),
-    );
+    ), key: ValueKey('$path/$pointer'));
   }
 
   Widget detail(_Cursor c, dynamic key) {

@@ -33,7 +33,7 @@ async function main(){
     await click('Rolling hills');
     await click('Review');
     await click('Create project');
-    await click('Open world settings');
+    await click('Pack');
     await page.locator('input[name="Search pack"]').first().fill('biomes/starter.json');
     await click('biomes/starter.json');
     await click('Manage resource');

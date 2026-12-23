@@ -2,8 +2,10 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
+
+import 'bundle.dart' show Blocks;
+import 'inflate.dart';
 
 /// HTTP access to Mojang. [start] and [end] are an inclusive byte range;
 /// without them the whole resource is returned.
@@ -68,25 +70,45 @@ class MediaIndex {
   }
 }
 
-class _Files<V> extends UnmodifiableMapBase<String, V> {
-  final Map<String, _File> _index;
+class _Files<V> extends UnmodifiableMapBase<String, V> implements Blocks<V> {
+  // Plain numbers, because the map is also sent to other threads.
+  final Map<String, int> _names;
+  final Int32List _places;
   final List<Uint8List> _spans;
   final V Function(Uint8List bytes) _read;
-  _Files(this._index, this._spans, this._read);
+  _Files._(this._names, this._places, this._spans, this._read);
+
+  factory _Files(Map<String, _File> index, List<Uint8List> spans, V Function(Uint8List bytes) read) {
+    final Map<String, int> names = <String, int>{};
+    final Int32List places = Int32List(index.length * 4);
+    for (final MapEntry<String, _File>(:String key, :_File value) in index.entries) {
+      final int at = names[key] = names.length * 4;
+      places
+        ..[at] = value.span
+        ..[at + 1] = value.start
+        ..[at + 2] = value.end
+        ..[at + 3] = value.stored ? 1 : 0;
+    }
+    return _Files<V>._(names, places, spans, read);
+  }
 
   @override
-  Iterable<String> get keys => _index.keys;
+  Map<String, V> placed(Uint8List Function(Uint8List block) place) =>
+      _Files<V>._(_names, _places, <Uint8List>[for (final Uint8List span in _spans) place(span)], _read);
+
   @override
-  int get length => _index.length;
+  Iterable<String> get keys => _names.keys;
   @override
-  bool containsKey(Object? key) => _index.containsKey(key);
+  int get length => _names.length;
+  @override
+  bool containsKey(Object? key) => _names.containsKey(key);
 
   @override
   V? operator [](Object? key) {
-    final _File? file = _index[key];
-    if (file == null) return null;
-    final Uint8List raw = Uint8List.sublistView(_spans[file.span], file.start, file.end);
-    return _read(file.stored ? raw : Uint8List.fromList(Inflate(raw).getBytes()));
+    final int? at = _names[key];
+    if (at == null) return null;
+    final Uint8List raw = Uint8List.sublistView(_spans[_places[at]], _places[at + 1], _places[at + 2]);
+    return _read(_places[at + 3] == 1 ? raw : inflate(raw));
   }
 }
 

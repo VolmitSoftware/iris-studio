@@ -8,13 +8,16 @@ class _GalleryState extends _TerrainState {
   static final Pixels _empty = Pixels(1, 1);
   void Function()? _next;
   bool _focused = false;
+
+  /// Stays until other threads have the first picture of the region.
+  _StillPicture? _last;
   @override
   bool hadFocus = false;
   bool get _resting => widget.still != null;
 
   void _wake([void Function()? next]) {
     if (next != null) _next = next;
-    widget.still!.wake();
+    widget.still?.wake();
   }
 
   @override
@@ -22,7 +25,9 @@ class _GalleryState extends _TerrainState {
     super.didUpdateWidget(oldWidget);
     if (_resting) gpu.close();
     if (_resting || oldWidget.still == null) return;
+    _hold(region);
     hadFocus = _focused;
+    if (frame == _unpainted) _last = oldWidget.still;
     final void Function()? next = _next;
     if (next == null) return;
     _next = null;
@@ -32,9 +37,21 @@ class _GalleryState extends _TerrainState {
   }
 
   @override
+  void _hold(RegionRenderer? next) => super._hold(_resting ? null : next);
+
+  @override
   void sketch() {
     if (!_resting) return super.sketch();
     base = frame = _empty;
+  }
+
+  @override
+  void _repaint() {
+    if (_last == null) return super._repaint();
+    setState(() {
+      _last = null;
+      hadFocus = _focused;
+    });
   }
 
   @override
@@ -82,7 +99,7 @@ class _GalleryState extends _TerrainState {
 
   @override
   Widget scene(TerrainFrame Function() terrain) {
-    final _StillPicture? still = widget.still;
+    final _StillPicture? still = widget.still ?? _last;
     if (still == null) return super.scene(terrain);
     final TerrainFrame rest = terrain();
     return LayoutBuilder(

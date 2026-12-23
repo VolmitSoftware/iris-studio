@@ -1,10 +1,14 @@
 part of 'studio.dart';
 
 extension _ExportEditor on _Studio {
+  ({int errors, int warnings}) get issues => (
+    errors: index.exportErrors.length,
+    warnings: index.warnings.length -
+        ignoredWarnings.where(index.warnings.contains).length,
+  );
+
   Widget issueIndicator() {
-    final errors = index.exportErrors.length;
-    final count = index.warnings.length -
-        ignoredWarnings.where(index.warnings.contains).length;
+    final (:int errors, warnings: int count) = issues;
     if (errors == 0 && count == 0) return const SizedBox.shrink();
     return _Press('Project issues', reviewIssues,
       tip: '$errors errors · $count warnings',
@@ -32,12 +36,12 @@ extension _ExportEditor on _Studio {
         ...warnings.where((s) => showIgnored || !ignoredWarnings.contains(s)),
       ].where((s) => s.toLowerCase().contains(term.toLowerCase())).toList();
       return stack([
-        searchBox('Filter results', term, (s) => setState(() => term = s)),
+        searchBox('Filter results', term, (s) => setPanel(() => term = s)),
         bar([
           label('${errors.length} errors · ${warnings.length - ignored} warnings'),
           if (ignored > 0)
             tool(showIgnored ? 'Hide ignored' : 'Show ignored ($ignored)',
-              () => setState(() => showIgnored = !showIgnored)),
+              () => setPanel(() => showIgnored = !showIgnored)),
         ]),
         if (rows.isEmpty)
           hint(term.isEmpty ? 'No active issues.' : 'No matching issues.')
@@ -199,7 +203,7 @@ extension _ExportEditor on _Studio {
           .where((s) => s.toLowerCase().contains(term.toLowerCase()))
           .toList();
       return stack([
-        searchBox('Filter results', term, (s) => setState(() => term = s)),
+        searchBox('Filter results', term, (s) => setPanel(() => term = s)),
         hint(
           matches.isEmpty
               ? 'No matches. Clear the filter to see every issue.'

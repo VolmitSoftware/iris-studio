@@ -1,13 +1,112 @@
 part of 'studio.dart';
 
+/// Pictures still to be drawn, as many per task as fit into 12 ms.
+class _Drawings {
+  static final Set<_DrawnState> _waiting = <_DrawnState>{};
+  static Timer? _timer;
+
+  static void add(_DrawnState picture) {
+    _waiting.add(picture);
+    _timer ??= Timer(Duration.zero, _run);
+  }
+
+  static void remove(_DrawnState picture) {
+    _waiting.remove(picture);
+    if (_waiting.isNotEmpty) return;
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  static void _run() {
+    final Stopwatch clock = Stopwatch()..start();
+    try {
+      while (_waiting.isNotEmpty && clock.elapsedMilliseconds < 12) {
+        final _DrawnState next = _waiting.first;
+        _waiting.remove(next);
+        next._draw();
+      }
+    } finally {
+      _timer = _waiting.isEmpty ? null : Timer(Duration.zero, _run);
+    }
+  }
+}
+
+/// A small picture that is drawn after the page around it is shown.
+class _Drawn extends StatefulWidget {
+  /// Identifies the picture. The widget draws again when it changes.
+  final Object subject;
+
+  /// Null before [draw] made it.
+  final Raster? ready;
+  final Raster Function() draw;
+  final String alt;
+  final double? width;
+  final double height;
+
+  /// Shows the old picture until the new one is drawn.
+  final bool keep;
+  const _Drawn(this.subject, this.ready, this.draw,
+      {required this.alt, required this.height, this.width, this.keep = false});
+  @override
+  State<_Drawn> createState() => _DrawnState();
+}
+
+class _DrawnState extends State<_Drawn> {
+  Raster? _image;
+  bool _unreadable = false;
+
+  void _take() {
+    _unreadable = false;
+    _image = widget.ready ?? (widget.keep ? _image : null);
+    if (widget.ready == null) _Drawings.add(this);
+  }
+
+  void _draw() => setState(() {
+    try {
+      _image = widget.draw();
+    } on Exception {
+      _image = null;
+      _unreadable = true;
+    }
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _take();
+  }
+
+  @override
+  void didUpdateWidget(_Drawn old) {
+    super.didUpdateWidget(old);
+    if (old.subject != widget.subject) _take();
+  }
+
+  @override
+  void dispose() {
+    _Drawings.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _image == null
+      ? SizedBox(
+          width: widget.width,
+          height: widget.height,
+          child: _unreadable ? const Center(child: Text('Unreadable')) : null,
+        )
+      : picture(
+          _image!,
+          alt: widget.alt,
+          width: widget.width,
+          height: widget.height,
+          fillWidth: widget.width == null,
+        );
+}
+
 class _ObjectState {
   final _objects = <Uint8List, FixedObject>{};
   final Map<(Uint8List, Atlas), Pixels> _icons = <(Uint8List, Atlas), Pixels>{};
-  final Set<(Uint8List, Atlas)> _waiting = <(Uint8List, Atlas)>{};
-  final Map<Uint8List, Object> _unreadable = <Uint8List, Object>{};
-  Timer? _drawing;
-  // A refresh rebuilds the page, so finished thumbnails appear in groups.
-  final Stopwatch _shown = Stopwatch()..start();
   String comparison = '', material = '', materialQuery = '';
   int page = 0;
   void clear() {
@@ -15,10 +114,6 @@ class _ObjectState {
     page = 0;
     _objects.clear();
     _icons.clear();
-    _unreadable.clear();
-    _waiting.clear();
-    _drawing?.cancel();
-    _drawing = null;
   }
 
   FixedObject fixed(Uint8List bytes) {
@@ -36,33 +131,6 @@ class _ObjectState {
       key,
       () => fixed(bytes).model.render(atlas, pixels: 140),
     );
-  }
-
-  /// Null until the drawing is ready. Large models draw one per task.
-  Pixels? thumb(Uint8List bytes, Atlas atlas, void Function() refresh) {
-    if (_unreadable[bytes] case final error?) throw error;
-    final (Uint8List, Atlas) key = (bytes, atlas);
-    if (_icons[key] case final ready?) return ready;
-    _waiting.add(key);
-    _drawing ??= Timer(Duration.zero, () => _draw(refresh));
-    return null;
-  }
-
-  void _draw(void Function() refresh) {
-    final Stopwatch clock = Stopwatch()..start();
-    while (_waiting.isNotEmpty && clock.elapsedMilliseconds < 12) {
-      final (Uint8List bytes, Atlas atlas) = _waiting.first;
-      _waiting.remove((bytes, atlas));
-      try {
-        icon(bytes, atlas);
-      } catch (error) {
-        _unreadable[bytes] = error;
-      }
-    }
-    _drawing = _waiting.isEmpty ? null : Timer(Duration.zero, () => _draw(refresh));
-    if (_waiting.isNotEmpty && _shown.elapsedMilliseconds < 100) return;
-    _shown.reset();
-    refresh();
   }
 }
 
@@ -82,16 +150,19 @@ extension _Lab on _Studio {
     if (model.voxels.isEmpty) {
       return SizedBox(height: height, child: Center(child: hint('No visible blocks in this model.')));
     }
-    return _TerrainView(
-      key: ValueKey((file, name)),
-      model: model,
-      atlas: widget.atlas,
-      highlight: highlight,
-      height: height,
-      example: false,
-      caption: name,
-      save: (bytes) => run(() => host.save(
-          '${loadKey(file).split("/").last}-$variant.png', bytes)),
+    return scene(
+      _TerrainView(
+        key: ValueKey((file, name)),
+        model: model,
+        atlas: widget.atlas,
+        highlight: highlight,
+        height: height,
+        example: false,
+        caption: name,
+        save: (bytes) => run(() => host.save(
+            '${loadKey(file).split("/").last}-$variant.png', bytes)),
+      ),
+      height,
     );
   }
 
@@ -261,7 +332,7 @@ extension _Lab on _Studio {
               active: file == path,
               fill: true,
               child: stack([
-                fixedThumb(file),
+                objectThumb(pack.files[file]!, file, height: 80),
                 label(loadKey(file).split('/').last, size: 11),
               ], gap: 2),
             ),
@@ -270,33 +341,10 @@ extension _Lab on _Studio {
     ], gap: 5);
   }
 
-  Widget objectThumb(
-    Uint8List bytes,
-    String alt, {
-    double? width,
-    required double height,
-  }) {
-    final Pixels? image = objectUI.thumb(bytes, widget.atlas, refresh);
-    return image == null
-        ? SizedBox(width: width, height: height)
-        : picture(
-            image,
-            alt: alt,
-            width: width,
-            height: height,
-            fillWidth: width == null,
-          );
-  }
-
-  Widget fixedThumb(String file) {
-    try {
-      return objectThumb(pack.files[file]!, file, height: 80);
-    } on FormatException {
-      return const SizedBox(
-        height: 80,
-        child: Center(child: Text('Unreadable')),
-      );
-    }
+  Widget objectThumb(Uint8List bytes, String alt, {double? width, required double height}) {
+    final (Uint8List, Atlas) key = (bytes, widget.atlas);
+    return _Drawn(key, objectUI._icons[key], () => objectUI.icon(bytes, widget.atlas),
+        alt: alt, width: width, height: height);
   }
 
   Widget fixedView(double w, double h) {

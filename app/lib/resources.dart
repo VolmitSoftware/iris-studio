@@ -8,6 +8,7 @@ import 'image_map.dart';
 import 'iris_data.dart' show Registries;
 import 'iris_values.dart';
 import 'materials.dart' show blockStates;
+import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
 import 'pack_files.dart';
 import 'population.dart';
@@ -15,11 +16,15 @@ import 'project_search.dart';
 import 'schema.dart';
 import 'setting_options.dart';
 import 'setting_values.dart';
+import 'sketch_codec.dart' show Parcel;
+import 'sketches.dart' show SketchCancelled, SketchJob;
 import 'turn.dart';
 import 'water_config.dart';
+import 'word_stream.dart';
 
 part 'resource_checks.dart';
 part 'resource_facts.dart';
+part 'survey.dart';
 
 String loadKey(String file) {
   final type = Schemas.forPath(file);
@@ -90,6 +95,7 @@ class PackInspector {
   final ProjectSearch search = ProjectSearch();
   final Expando<Map<String, ResourceFacts>> _facts =
       Expando<Map<String, ResourceFacts>>();
+  final Expando<_Form> _forms = Expando<_Form>();
   // Undo returns to these files. Older ones are read again when needed.
   final Queue<(String, Uint8List)> _replaced = Queue<(String, Uint8List)>();
   static const int _maxReplaced = 64;
@@ -103,17 +109,28 @@ class PackInspector {
   }
 
   /// Makes the next [index] of a new pack in turns short enough for the UI.
-  Future<void> prepare(Pack pack) async {
+  /// Reads the documents until another thread has the [survey] of them.
+  Future<void> prepare(Pack pack, [SketchJob<Parcel?>? survey, NoiseAtlas? noise]) async {
+    Parcel? found;
+    survey?.result.then<void>((Parcel? value) => found = value).ignore();
+    await nextTurn();
+    final FileTree tree = FileTree(pack.files.keys);
+    await nextTurn();
+    final Map<String, ResourceFacts> facts = <String, ResourceFacts>{};
     final Stopwatch turn = Stopwatch()..start();
-    for (final String path in pack.files.keys) {
-      _factsOf(pack, path);
+    for (final String path in tree.files) {
+      if (found case final Parcel answer) {
+        found = null;
+        await _adopt(pack, answer, noise!);
+      }
+      if (_factsOf(pack, path) case final ResourceFacts read) facts[path] = read;
       if (turn.elapsedMilliseconds < 8) continue;
       await nextTurn();
       turn.reset();
     }
+    survey?.cancel();
     await nextTurn();
-    index(pack);
-    await nextTurn();
+    _index = ResourceIndex._read(pack, schemas.values, tree, facts);
   }
 
   ResourceFacts inspect(String path, Uint8List bytes) {
@@ -125,18 +142,17 @@ class PackInspector {
   bool _hasSchema(String path, String type) =>
       isResource(path) && schemas.root(type).isNotEmpty;
 
-  ResourceFacts? _factsOf(Pack pack, String path) {
-    if (!path.endsWith('.json') || !path.contains('/') || path.startsWith('.')) {
-      return null;
-    }
-    final Uint8List? bytes = pack.files[path];
-    if (bytes == null ||
-        !_required.contains(path.split('/').first) &&
-            !_hasSchema(path, Schemas.forPath(path))) {
-      return null;
-    }
-    return inspect(path, bytes);
-  }
+  /// Whether [path] names a document that the checks read.
+  bool _checks(String path) =>
+      path.endsWith('.json') &&
+      path.contains('/') &&
+      !path.startsWith('.') &&
+      (_required.contains(path.split('/').first) || _hasSchema(path, Schemas.forPath(path)));
+
+  ResourceFacts? _factsOf(Pack pack, String path) => switch (pack.files[path]) {
+    final Uint8List bytes when _checks(path) => inspect(path, bytes),
+    _ => null,
+  };
 
   void _replace(String path, Uint8List bytes, Pack current) {
     _replaced.add((path, bytes));
@@ -170,13 +186,25 @@ bool _sameLinks(List<Link> a, List<Link> b) {
 /// What depends on the ids of the app data or of a connected server.
 class _CatalogFindings {
   final Registries registries;
-  final List<_Finding> _blocks;
   final ResourceIndex _index;
-  _CatalogFindings(this._index, this.registries)
-    : _blocks = <_Finding>[
-        for (final (String path, ResourceFacts facts) in _index._findings) ...facts._unlistedIn(registries, path),
-      ];
+  // The files with blocks or states that are not listed, in order.
+  final List<String> _files;
+  _CatalogFindings._(this._index, this.registries, this._files);
+  _CatalogFindings(ResourceIndex index, Registries registries)
+    : this._(index, registries, index.files.where(_unlisted(index, registries)).toList());
 
+  _CatalogFindings _update(ResourceIndex next, Set<String> changed) => _CatalogFindings._(
+    next,
+    registries,
+    mergePaths(_files, changed.where(_unlisted(next, registries)), changed),
+  );
+
+  static bool Function(String) _unlisted(ResourceIndex index, Registries registries) =>
+      (String path) => index._facts[path]?._unlistedIn(registries, path).isNotEmpty ?? false;
+
+  late final List<_Finding> _blocks = <_Finding>[
+    for (final String path in _files) ..._index._facts[path]!._unlistedIn(registries, path),
+  ];
   late final List<String> compatibility = <String>[for (final _Finding finding in _blocks) finding.text];
   late final Map<String, SettingLocation> locations = <String, SettingLocation>{
     ..._index._locations,
@@ -214,10 +242,17 @@ class ResourceIndex {
 
   factory ResourceIndex(Pack pack, PackInspector inspector) {
     final FileTree tree = FileTree(pack.files.keys);
-    final Map<String, ResourceFacts> facts = <String, ResourceFacts>{
-      for (final String path in tree.files)
-        path: ?inspector._factsOf(pack, path),
-    };
+    return ResourceIndex._read(pack, inspector.schemas.values, tree, <String, ResourceFacts>{
+      for (final String path in tree.files) path: ?inspector._factsOf(pack, path),
+    });
+  }
+
+  factory ResourceIndex._read(
+    Pack pack,
+    SettingValues values,
+    FileTree tree,
+    Map<String, ResourceFacts> facts,
+  ) {
     final _ImageLinks images = _ImageLinks(pack, tree, facts);
     final Map<String, List<Link>> uses = <String, List<Link>>{};
     final Map<String, List<Link>> usedBy = <String, List<Link>>{};
@@ -232,7 +267,7 @@ class ResourceIndex {
     final _Reach reach = _Reach(pack, tree, uses);
     return ResourceIndex._(
       pack,
-      inspector.schemas.values,
+      values,
       tree,
       Layered<List<Link>>(uses),
       Layered<List<Link>>(usedBy),
@@ -341,7 +376,7 @@ class ResourceIndex {
         inspector._replace(path, old, next);
       }
     }
-    return ResourceIndex._(
+    final ResourceIndex index = ResourceIndex._(
       next,
       _values,
       tree,
@@ -358,6 +393,8 @@ class ResourceIndex {
       walk ? _Reach(next, tree, uses_) : _reach,
       water ? _WaterUse(next, tree, facts, uses_, images) : _water,
     );
+    index._catalog = _catalog?._update(index, changed);
+    return index;
   }
 
   /// The incoming links of every file that a change of [links] touches.
@@ -477,8 +514,8 @@ class ResourceIndex {
   late final Set<String> _notices = <String>{
     ...notes,
     ...designNotes,
-    for (final MapEntry<String, Set<String>> entry in unrecognized.entries)
-      '${entry.key}   Unlisted keys: ${entry.value.map((String s) => s.split("/").last).toSet().join(", ")}',
+    for (final (String path, ResourceFacts facts) in _findings)
+      if (facts.unrecognized.isNotEmpty) '$path   Unlisted keys: ${facts._strayKeys}',
   };
 
   /// Resources that no dimension uses.

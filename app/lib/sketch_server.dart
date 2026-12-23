@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'noise.dart';
 import 'pack.dart';
 import 'preview_inputs.dart';
+import 'resources.dart' show surveyPack;
 import 'sketch_codec.dart';
 import 'sketch_thread.dart';
 import 'sketches.dart';
@@ -124,6 +125,12 @@ class SketchServer {
     return answer;
   }
 
+  Future<Parcel> _survey(Pack pack, Parcel editor) {
+    bool active = true;
+    _cancel = () => active = false;
+    return surveyPack(pack, editor.toFiles(), () => active);
+  }
+
   Future<Parcel> _work(String op, Parcel parcel, Pack? pack) {
     final int? seed = parcel.meta['seed'];
     return switch (op) {
@@ -139,6 +146,7 @@ class SketchServer {
         Parcel.noise),
       'shade' => _do(_sketches.shade(parcel.toNoise(), parcel.toLook()), Parcel.pixels),
       'cave' => _do(_sketches.cave(pack!, seed!, parcel.toCavePosition(), parcel.meta['doc']), Parcel.cave),
+      'survey' => _survey(pack!, parcel),
       _ => throw StateError('Unknown sketch $op'),
     };
   }

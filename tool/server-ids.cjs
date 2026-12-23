@@ -29,7 +29,24 @@ async function visit(browser,width,catalog) {
     await click('Server snapshot');
     await page.getByText('Blocks not read itemsadder',{exact:true}).waitFor();
     await tab.fits();
-    await click('Disconnect');
+    if(width<500) await click('Disconnect');
+    else {
+      // The side pane takes the states of a block from the same ids.
+      await click('Close');
+      const filter=page.locator('input[name="Find a setting"]');
+      await filter.fill('');
+      for(const name of ['layers','Item 1','palette','Item 1','data']) {
+        await page.getByText(name,{exact:true}).last().click({force:true});
+      }
+      await filter.fill('axis');
+      await page.getByText('/layers/0/palette/0/data/axis',{exact:true}).waitFor();
+      assert.equal(await button('Rename key').count(),0);
+      await click('Server snapshot');
+      await click('Disconnect');
+      await button('Rename key').waitFor();
+      await filter.fill('');
+      await click('Root');
+    }
   }
   await list();
   await row('minecraft:plains').waitFor();

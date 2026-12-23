@@ -147,20 +147,23 @@ extension _WaterEditor on _Studio {
       ui.modelKey = key;
     }
     final mode = ui.view;
-    return _TerrainView(
-      key: ValueKey((ui.file, mode)),
-      model: ui.model,
-      savedCamera: ui.cameras[mode],
-      saveCamera: (value) => ui.cameras[mode] = value,
-      atlas: widget.atlas,
-      height: height,
-      caption: 'Water section',
-      example: false,
-      minimal: true,
-      capture: (frame) => ui.frame = frame,
-      save: (bytes) => run(() async {
-        await host.save('${pack.key}-water.png', bytes);
-      }),
+    return scene(
+      _TerrainView(
+        key: ValueKey((ui.file, mode)),
+        model: ui.model,
+        savedCamera: ui.cameras[mode],
+        saveCamera: (value) => ui.cameras[mode] = value,
+        atlas: widget.atlas,
+        height: height,
+        caption: 'Water section',
+        example: false,
+        minimal: true,
+        capture: (frame) => ui.frame = frame,
+        save: (bytes) => run(() async {
+          await host.save('${pack.key}-water.png', bytes);
+        }),
+      ),
+      height,
     );
   }
 

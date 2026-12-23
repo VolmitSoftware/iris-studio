@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -7,9 +8,14 @@ import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/landscapes.dart';
+import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/project_search.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/sketch_codec.dart';
+import 'package:iris_studio/sketches.dart' show SketchCancelled, SketchJob;
+import 'package:iris_studio/turn.dart';
 import 'package:iris_studio/water_config.dart';
 import 'package:test/test.dart';
 
@@ -166,7 +172,7 @@ void main() {
     final Random random = Random(11);
     final List<Pack> seen = <Pack>[world()];
     Pack pack = seen.first;
-    final Set<String> states = <String>{};
+    final Set<String> states = <String>{}, unlisted = <String>{};
     final Map<String, int> kinds = <String, int>{};
     for (int turn = 0; turn < 380; turn++) {
       final List<String> files = pack.files.keys.toList();
@@ -190,7 +196,7 @@ void main() {
           : pick(documents);
       String kind;
       try {
-        switch (random.nextInt(15)) {
+        switch (random.nextInt(16)) {
           case 0:
             kind = 'remove';
             if (path != pack.dimension) pack = pack.remove(path);
@@ -266,6 +272,15 @@ void main() {
                 : pack.write('blocks/steps.json', <String, String>{
                     'block': 'minecraft:oak_stairs',
                   });
+          case 10:
+            kind = 'unlisted';
+            final String owner = pick(documents.where((String p) => p.startsWith('biomes/')).toList());
+            pack = pack.write(owner, <String, Object?>{
+              ...pack.read(owner),
+              'layers': <Json>[
+                <String, Object>{'palette': <Json>[<String, Object>{'block': 'minecraft:made_$turn'}]},
+              ],
+            });
           default:
             kind = 'edit';
             pack = pack.write(path, mutate(pack.read(path), random, files));
@@ -279,6 +294,7 @@ void main() {
       seen.add(pack);
       final String updated = describe(inspector.index(pack));
       states.add(updated);
+      unlisted.add('${inspector.index(pack).compatibility}');
       expect(
         updated,
         describe(
@@ -288,7 +304,8 @@ void main() {
       );
     }
     expect(states.length, greaterThan(200));
-    expect(kinds.keys, containsAll(<String>['remove', 'rename', 'copy', 'add', 'undo', 'damage', 'water', 'policy', 'found', 'block', 'edit']));
+    expect(unlisted.length, greaterThan(5));
+    expect(kinds.keys, containsAll(<String>['remove', 'rename', 'copy', 'add', 'undo', 'damage', 'water', 'policy', 'found', 'block', 'unlisted', 'edit']));
   });
 
   test('one edit reads one document and shares the rest', () async {
@@ -312,5 +329,135 @@ void main() {
       inspector.inspect(biome, pack.files[biome]!),
       same(inspector.inspect(biome, pack.files[biome]!)),
     );
+  });
+
+  group('a survey from another thread', () {
+    final Map<String, Uint8List> editor = repositoryBundle('..', 'iris/editor');
+
+    // What a transfer between threads leaves of it.
+    Future<Parcel> survey(Pack pack) async {
+      final Parcel sent = await surveyPack(pack, editor);
+      return Parcel(jsonDecode(jsonEncode(sent.meta)), <TypedData>[
+        for (final TypedData array in sent.arrays) Int32List.fromList(array as Int32List),
+      ]);
+    }
+
+    test('leaves the same index, settings and noise styles', () async {
+      final PackInspector shared = PackInspector(schemas);
+      final Random random = Random(3);
+      Pack pack = world().edit(<String, Uint8List?>{
+        'biomes/marks.json': encodeDocument(<String, Object?>{
+          'name': 'Marks',
+          'layers': <Object?>[
+            <String, Object?>{
+              'palette': <Object?>[
+                <String, Object?>{'block': 'minecraft:oak_log', 'data': <String, Object?>{'axis': 'up'}},
+                <String, Object?>{'block': 'other:thing[a=b]'},
+              ],
+              'style': <String, Object?>{'style': 'SIMPLEX', 'zoom': 1.5},
+            },
+          ],
+        }),
+        'loot/broken.json': utf8.encode('{"a"'),
+      });
+      final Set<String> states = <String>{};
+      for (int turn = 0; turn < 20; turn++) {
+        final List<String> documents = pack.files.keys
+            .where((String path) => path.endsWith('.json') && path.contains('/') && !path.startsWith('.'))
+            .toList();
+        for (int i = 0; i < 12; i++) {
+          final String path = documents[random.nextInt(documents.length)];
+          try {
+            pack = pack.write(path, mutate(pack.read(path), random, documents));
+          } on FormatException {
+            continue;
+          }
+        }
+        // A pack from a file has no bytes in common with the one before.
+        pack = Pack(pack.key, pack.files.map(
+          (String path, Uint8List bytes) => MapEntry<String, Uint8List>(path, Uint8List.fromList(bytes)),
+        ));
+        final PackInspector plain = PackInspector(schemas);
+        final NoiseAtlas noise = NoiseAtlas()..names = schemas.values.noiseNames;
+        final NoiseAtlas other = NoiseAtlas()..names = schemas.values.noiseNames;
+        final String expected = describe(plain.index(pack));
+        final Set<String> styles = noise.stylesIn(pack);
+        await shared.prepare(pack, SketchJob<Parcel?>(survey(pack), () {}), other);
+        expect(describe(shared.index(pack)), expected, reason: 'turn $turn');
+        expect(other.stylesIn(pack), styles);
+        states.add(expected);
+        for (final String query in const <String>['name', 'e', '#1', 'style zoom', '1']) {
+          List<String> settings(ProjectSearch search) => <String>[
+            for (final SettingMatch match in search.find(pack, pack.files.keys, query).take(400))
+              '${match.rank} ${match.file} ${match.hit.steps} ${match.hit.label} ${match.hit.value}',
+          ];
+          expect(settings(shared.search), settings(plain.search), reason: query);
+        }
+      }
+      expect(states.length, greaterThan(15));
+    });
+
+    test('saves reading the documents again', () async {
+      final Pack pack = world();
+      final Parcel found = await survey(pack);
+      // Only the documents that others refer to are read for the index itself.
+      final Pack silent = Pack(pack.key, <String, Uint8List>{
+        for (final MapEntry<String, Uint8List> file in pack.files.entries)
+          file.key: RegExp('^(biomes|regions|loot)/').hasMatch(file.key) ? Uint8List(1) : file.value,
+      });
+      final PackInspector inspector = PackInspector(schemas);
+      final NoiseAtlas noise = NoiseAtlas()..names = schemas.values.noiseNames;
+      await inspector.prepare(silent, SketchJob<Parcel?>(Future<Parcel?>.value(found), () {}), noise);
+      final PackInspector plain = PackInspector(schemas);
+      expect(describe(inspector.index(silent)), describe(plain.index(pack)));
+      expect(
+        inspector.search.find(silent, silent.files.keys, 'name').length,
+        plain.search.find(pack, pack.files.keys, 'name').length,
+      );
+      expect(noise.stylesIn(silent), (NoiseAtlas()..names = schemas.values.noiseNames).stylesIn(pack));
+    });
+
+    test('does not hold up the pack when it never comes or comes late', () async {
+      final Pack pack = world();
+      final Parcel found = await survey(pack);
+      final String expected = describe(PackInspector(schemas).index(pack));
+      final Set<String> styles = (NoiseAtlas()..names = schemas.values.noiseNames).stylesIn(pack);
+      final Future<void> Function() turn = nextTurn;
+      addTearDown(() => nextTurn = turn);
+      final Completer<Parcel?> late = Completer<Parcel?>();
+      for (final Future<Parcel?> answer in <Future<Parcel?>>[
+        Completer<Parcel?>().future,
+        Future<Parcel?>.error(StateError('No thread'))..ignore(),
+        late.future,
+      ]) {
+        int turns = 0;
+        // The first two turns come before the documents.
+        nextTurn = () {
+          if (++turns == 4 && !late.isCompleted) late.complete(found);
+          return turn();
+        };
+        int cancelled = 0;
+        final PackInspector inspector = PackInspector(schemas);
+        final NoiseAtlas noise = NoiseAtlas()..names = schemas.values.noiseNames;
+        await inspector.prepare(pack, SketchJob<Parcel?>(answer, () => cancelled++), noise);
+        expect(describe(inspector.index(pack)), expected);
+        expect(noise.stylesIn(pack), styles);
+        expect(cancelled, 1, reason: 'the thread is free for the first map');
+      }
+    });
+
+    test('ends when nobody wants it any more', () async {
+      await expectLater(
+        surveyPack(
+          Pack('large', <String, Uint8List>{
+            for (final MapEntry<String, Uint8List> file in world().files.entries)
+              for (int i = 0; i < 200; i++) '${file.key.replaceFirst('.json', '')}-$i.json': file.value,
+          }),
+          editor,
+          () => false,
+        ),
+        throwsA(isA<SketchCancelled>()),
+      );
+    });
   });
 }

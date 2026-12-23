@@ -486,8 +486,10 @@ Future<WorldMap> estimateTerrainMap(
   final rivers = request.layer == 'RIVER';
   final overlay =
       request.layer == 'BIOME' && request.water && request.display == 'PICKS';
-  final underground =
-      (rivers || overlay) && pools != null && request.scale <= 16;
+  // Test this against null where it is read. Behind a flag, compiled code
+  // reads its fields ahead of the loop, also when there are no pools.
+  final CaveWater? underground =
+      (rivers || overlay) && request.scale <= 16 ? pools : null;
   final Map<int, MapSubject> subjects = rivers
       ? waterFeatures
       : <int, MapSubject>{
@@ -497,7 +499,7 @@ Future<WorldMap> estimateTerrainMap(
   var materials = rivers ? grid.waterMaterials : null;
   // A completed 3D volume contributes its own pool history. Keep those
   // additions out of cached surface tiles and other preview windows.
-  if (underground && materials != null && pools.columns.isNotEmpty) {
+  if (underground != null && materials != null && underground.columns.isNotEmpty) {
     materials = WaterMaterials(
       ByteData.sublistView(
         Uint8List.fromList(materials.indices.buffer.asUint8List()),
@@ -508,8 +510,8 @@ Future<WorldMap> estimateTerrainMap(
   final poolIds = <String, int>{};
   final startX = request.x - n * request.scale / 2;
   final startZ = request.z - n * request.scale / 2;
-  final overview = underground && request.scale > 1
-      ? pools.overview(startX, startZ, n, request.scale)
+  final overview = underground != null && request.scale > 1
+      ? underground.overview(startX, startZ, n, request.scale)
       : null;
   final levels = request.layer == 'HEIGHT' ? Int16List(n * n) : null;
   late final colors = [
@@ -540,10 +542,10 @@ Future<WorldMap> estimateTerrainMap(
       final i = z * n + x;
       final biome = grid.surface[i], region = grid.regions[i];
       int? feature = grid.features[i] < 0 ? null : grid.features[i];
-      if (underground && feature == null) {
+      if (underground != null && feature == null) {
         final block = overview != null
             ? overview[i]
-            : pools.at(
+            : underground.at(
                 (request.x + (x - n / 2) * request.scale).floor(),
                 (request.z + (z - n / 2) * request.scale).floor(),
               );

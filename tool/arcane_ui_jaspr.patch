@@ -1,8 +1,18 @@
 diff --git lib/arcane_ui_jaspr.dart lib/arcane_ui_jaspr.dart
-index 0f698c4..011f0f7 100644
+index 104871a..0074723 100644
 --- lib/arcane_ui_jaspr.dart
 +++ lib/arcane_ui_jaspr.dart
-@@ -627,10 +627,11 @@ const _css = """
+@@ -222,6 +222,9 @@ class _Node extends h.StatelessComponent {
+   final _Host host;
+   final a.Widget node;
+   const _Node(this.host, this.node, {super.key});
++  // Jaspr reuses an element when the types match, and every widget is a _Node.
++  @override
++  Type get runtimeType => node.runtimeType;
+   @override
+   h.Component build(h.BuildContext context) {
+     final w = node;
+@@ -627,10 +630,11 @@ const _css = """
  .arcane-ui input[type=checkbox],.arcane-ui input[type=radio]{width:20px;margin:0}
  .arcane-ui .check input{flex:none;min-height:0;cursor:inherit;padding:0}
  .arcane-ui .check:has(input:disabled){cursor:default}
@@ -18,7 +28,7 @@ index 0f698c4..011f0f7 100644
  @media (forced-colors:none){
  .arcane-ui .arcane-progress{appearance:none;border:none;background:var(--progress-track);color:var(--progress-ink)}
  .arcane-ui .arcane-progress::-webkit-progress-bar{background:var(--progress-track)}
-@@ -726,8 +727,8 @@ h.Component _primitive(
+@@ -726,8 +730,8 @@ h.Component _primitive(
    final render = host.render;
    final t = c.theme, p = t.colors;
    const text = h.Component.text;
@@ -29,7 +39,7 @@ index 0f698c4..011f0f7 100644
    if (w is a.ProseTable) return _proseTable(w, host, t);
    if (w is a.LayoutBuilder) return _Layout(host, w);
    if (w is CalendarWeekdays) {
-@@ -787,7 +788,9 @@ h.Component _primitive(
+@@ -787,7 +791,9 @@ h.Component _primitive(
          'grid-template-columns': 'minmax(0,1fr)',
          'justify-items': 'start',
        },
@@ -40,7 +50,7 @@ index 0f698c4..011f0f7 100644
    }
    if (w is a.Wrap) {
      return _el(
-@@ -888,6 +891,10 @@ h.Component _primitive(
+@@ -888,6 +894,10 @@ h.Component _primitive(
        a.Container() => child.margin is a.AutoMargin,
        _ => false,
      };
@@ -51,7 +61,7 @@ index 0f698c4..011f0f7 100644
      return box(w.child, {
        // A bare ArcaneApp can render without a Theme stylesheet.
        if (border != null || w.padding != null) 'box-sizing': 'border-box',
-@@ -919,6 +926,13 @@ h.Component _primitive(
+@@ -919,6 +929,13 @@ h.Component _primitive(
            ((child is a.Collection && !child.fillWidth) ||
                (w.height != null && (child is a.Align || autoMargin))))
          'display': 'grid',
@@ -65,7 +75,7 @@ index 0f698c4..011f0f7 100644
        if (w.alignment != null) ..._alignment(w.alignment!),
        if (b != null) ...{
          'min-width': _px(b.minWidth),
-@@ -926,7 +940,9 @@ h.Component _primitive(
+@@ -926,7 +943,9 @@ h.Component _primitive(
          if (b.maxWidth.isFinite) 'max-width': _px(b.maxWidth),
          if (b.maxHeight.isFinite) 'max-height': _px(b.maxHeight),
        },
@@ -76,7 +86,7 @@ index 0f698c4..011f0f7 100644
    }
    if (w is a.SafeArea) {
      return box(w.child, {
-@@ -2249,6 +2265,10 @@ h.Component _primitive(
+@@ -2249,6 +2268,10 @@ h.Component _primitive(
            },
            if (w.autofocus && !w.disabled) 'autofocus': '',
            if (w.name != null) 'name': w.name!,
@@ -88,7 +98,7 @@ index 0f698c4..011f0f7 100644
            if (w.disabled || control.disabled) 'disabled': '',
            if (w.required) 'required': '',
 diff --git lib/src/browser.dart lib/src/browser.dart
-index cb8a1e0..9220e92 100644
+index a00a5b3..20dd0a3 100644
 --- lib/src/browser.dart
 +++ lib/src/browser.dart
 @@ -357,9 +357,29 @@ VoidCallback watchViewport(void Function(double top, double bottom) onChange) {
@@ -152,7 +162,7 @@ index cb8a1e0..9220e92 100644
  }
  
 diff --git lib/src/menu.dart lib/src/menu.dart
-index ee9554f..5b06c1a 100644
+index c79905d..921d4e5 100644
 --- lib/src/menu.dart
 +++ lib/src/menu.dart
 @@ -635,7 +635,7 @@ class _MenuState extends h.State<_Menu> {
@@ -177,7 +187,7 @@ index ee9554f..5b06c1a 100644
                  'width': '260px',
                  'max-width': 'calc(100vw - 16px)',
 diff --git lib/src/menu_skin.dart lib/src/menu_skin.dart
-index ce71e4e..604220d 100644
+index 8ffdfd3..133375d 100644
 --- lib/src/menu_skin.dart
 +++ lib/src/menu_skin.dart
 @@ -25,6 +25,9 @@ class _MenuSkin {

@@ -124,5 +124,10 @@ extension _DraftRecovery on _Studio {
     message = drawer = dialogName = '';
     draftFailure = null;
     dialog = null;
+    sketches.stop();
+    _forgetPack();
+    journal = RevisionJournal();
+    writer = DraftWriter(host.drafts);
+    _inspector = null;
   });
 }

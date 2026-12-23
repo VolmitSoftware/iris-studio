@@ -60,12 +60,7 @@ extension _Wizard on _Studio {
     Map<String, String>? data,
   }) {
     return bar([
-      picture(
-        widget.atlas.icon(value, data ?? {}),
-        alt: value,
-        width: 46,
-        height: 46,
-      ),
+      blockPicture(value, 46, data ?? const <String, String>{}, value),
       action(
         '$label · ${value.replaceAll('_', ' ')}',
         () => browse(
@@ -864,12 +859,7 @@ extension _Wizard on _Studio {
     return Row(
       spacing: 4,
       children: [
-        picture(
-          widget.atlas.icon(materialPresets[current]!.first.$3.keys.first, {}),
-          alt: current,
-          width: 24,
-          height: 24,
-        ),
+        blockPicture(materialPresets[current]!.first.$3.keys.first, 24, const <String, String>{}, current),
         Expanded(
           child: enumRow(
             name,

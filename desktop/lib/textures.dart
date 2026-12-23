@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/bundle.dart' show bundled;
 import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/zip.dart';
@@ -75,11 +76,11 @@ class TextureSource {
 
   static Future<DesktopTextures> _decode(File file, Uint8List bytes) async {
     final Map<String, Uint8List> images = await Isolate.run(
-      () => Atlas.blockImages(<String, Uint8List>{
+      () => bundled(Atlas.blockImages(<String, Uint8List>{
         for (final ZipEntry entry in zipDirectory(bytes))
           if (!entry.folder && !entry.link && entry.size <= 4 * 1024 * 1024)
             entry.name: entry.inflate(),
-      }),
+      })),
     );
     return (file: file, media: StudioMedia(images, const <String, String>{}, 'Resource pack'));
   }

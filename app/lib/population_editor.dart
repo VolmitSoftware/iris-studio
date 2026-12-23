@@ -670,7 +670,7 @@ extension _PopulationEditor on _Studio {
                 label(s, wrap: true, bold: true),
                 bar([
                   for (final e in previews.entries)
-                    picture(objectUI.icon(e.value, widget.atlas), width: 110, height: 110, alt: e.key),
+                    objectThumb(e.value, e.key, width: 110, height: 110),
                 ]),
                 hint(
                   'Select a block from the fixed models. Counts include all matching blocks before placement.',

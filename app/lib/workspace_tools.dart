@@ -325,7 +325,7 @@ extension _WorkspaceTools on _Studio {
     final start = (files.indexOf(path) - slots + 1).clamp(0, files.length);
     final visible = files.skip(start).take(slots);
     final tabWidth = (width - 34) / visible.length;
-    return Container(
+    return part((width, path, files.join('\n')), () => Container(
       color: paint.panel,
       height: _editorHeader,
       child: Row(
@@ -354,7 +354,7 @@ extension _WorkspaceTools on _Studio {
           ),
         ],
       ),
-    );
+    ));
   }
 
   void searchProject() {
@@ -369,6 +369,7 @@ extension _WorkspaceTools on _Studio {
     final ProjectSearch search = inspector.search;
     var term = '', scope = 'All', selected = 0;
     _SearchResults results = _SearchResults();
+    final ListTop top = ListTop();
     void open(int index) {
       if (history?.current != source || index < 0 || index >= results.length) {
         return;
@@ -491,7 +492,7 @@ extension _WorkspaceTools on _Studio {
       final page = math.max(1, height ~/ rowHeight);
       moveSearch = (int step) {
         if (results.length > 0) {
-          setState(
+          setPanel(
             () => selected = (selected + step).clamp(0, results.length - 1),
           );
         }
@@ -500,7 +501,7 @@ extension _WorkspaceTools on _Studio {
         searchBox(
           'Search files, settings and actions',
           term,
-          (value) => setState(() {
+          (value) => setPanel(() {
             term = value;
             update();
           }),
@@ -511,7 +512,7 @@ extension _WorkspaceTools on _Studio {
           for (final name in ['All', 'Files', 'Settings', 'Actions'])
             tool(
               name,
-              () => setState(() {
+              () => setPanel(() {
                 scope = name;
                 update();
               }),
@@ -540,17 +541,19 @@ extension _WorkspaceTools on _Studio {
           )
         else
           ListView.builder(
-            key: ValueKey('project-$scope-$term'),
+            key: top.keyFor((scope, term)),
+            onScroll: top.scrolled,
             height: height,
             itemExtent: rowHeight,
             itemCount: results.length,
             scrollTop: (selected ~/ page) * page * rowHeight,
             itemBuilder: (_, i) {
               final hit = results[i];
-              return _Press(
-                'Open ${hit.title} in ${hit.detail}',
+              final String title = hit.title, detail = hit.detail;
+              return part((source, i, title, detail, i == selected), () => _Press(
+                'Open $title in $detail',
                 () => open(i),
-                tip: '${hit.title}   ·   ${hit.detail}',
+                tip: '$title   ·   $detail',
                 fill: true,
                 active: i == selected,
                 height: 44,
@@ -560,14 +563,14 @@ extension _WorkspaceTools on _Studio {
                     hit.icon(),
                     Expanded(
                       child: stack([
-                        label(hit.title, bold: i == selected),
-                        label(hit.detail, size: 11, muted: true),
+                        label(title, bold: i == selected),
+                        label(detail, size: 11, muted: true),
                       ], gap: 1),
                     ),
                     if (i == selected) label('↵', muted: true),
                   ],
                 ),
-              );
+              ));
             },
           ),
         if (results.length > 0)

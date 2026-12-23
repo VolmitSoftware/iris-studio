@@ -53,6 +53,23 @@ void main() {
     expect(validTrail(recipe, ['parts', 9, 'stem']), ['parts']);
     expect(validTrail(recipe, ['parts', 0, 'role', 'key']), ['parts', 0]);
   });
+  test('rank a key before its path, value and description', () {
+    final List<SettingPath> paths = SettingPath.discover(schemas, 'dimensions', <String, dynamic>{
+      'name': 'Wide Fluid',
+      'custom list': <dynamic>['fluid', <String, dynamic>{'fluid_height': 2}],
+    });
+    List<String> found(String query) => <String>[
+      for (final SettingPath path in SettingPath.search(paths, query, setOnly: true)) path.label,
+    ];
+    expect(found('Fluid-Height'), <String>['custom list › #2 › fluid_height']);
+    expect(found('fluid'), <String>[
+      'custom list › #2 › fluid_height', 'name', 'custom list › #1', //
+    ]);
+    expect(found('customlist#2'), <String>['custom list › #2 › fluid_height']);
+    expect(found('human readable'), <String>['name']);
+    // A list item is found by its index, as in a pointer.
+    expect(found('0'), <String>['custom list › #1']);
+  });
   test('a finite path catalog covers every registered root and can instantiate every missing branch', () {
     for (final type in [...schemas.types, ...schemas.snippets.keys]) {
       final paths = SettingPath.discover(schemas, type, <String, dynamic>{});

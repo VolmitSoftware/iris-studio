@@ -1,5 +1,34 @@
 part of 'studio.dart';
 
+/// The panel over the screen, with a state of its own for [_Shell.setPanel].
+class _OpenPanel extends StatefulWidget {
+  final _Studio app;
+  final double width, height;
+  const _OpenPanel(this.app, this.width, this.height);
+  @override
+  State<_OpenPanel> createState() => _OpenPanelState();
+}
+
+class _OpenPanelState extends State<_OpenPanel> {
+  @override
+  void initState() {
+    super.initState();
+    widget.app._openPanel = this;
+  }
+
+  @override
+  void dispose() {
+    if (widget.app._openPanel == this) widget.app._openPanel = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: <Widget>[
+    Positioned.fill(child: widget.app.shade(widget.app.dismissPanel)),
+    widget.app.overlay(widget.width, widget.height),
+  ]);
+}
+
 extension _Shell on _Studio {
   Widget shell(double w, double h) {
     final project = history != null && draft == null && choose == null;
@@ -47,7 +76,7 @@ extension _Shell on _Studio {
             top: 38,
             width: inner,
             height: contentH,
-            child: host.page == null ? content : _Later(content),
+            child: _mountsLater ? _Later(content) : content,
           ),
           if (live != null && !liveDetached)
             Positioned(
@@ -76,7 +105,7 @@ extension _Shell on _Studio {
               height: contentH,
               child: Container(
                 color: paint.navigation,
-                child: Row(children: [
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(child: sidebar(panelWidth - 1, contentH)),
                   Container(width: 1, height: contentH, color: paint.border),
                 ]),
@@ -128,10 +157,8 @@ extension _Shell on _Studio {
                 border: true,
               ),
             ),
-          if (drawer.isNotEmpty || dialog != null) ...[
-            Positioned.fill(child: shade(dismissPanel)),
-            overlay(w, h),
-          ],
+          if (drawer.isNotEmpty || dialog != null)
+            Positioned.fill(key: const ValueKey<String>('panel'), child: _OpenPanel(this, w, h)),
           ...paneWindows(),
         ],
       ),
@@ -160,6 +187,12 @@ extension _Shell on _Studio {
       cancel();
     });
   }
+
+  /// Changes what only the open panel shows. The screen behind it stays.
+  void setPanel(void Function() change) => switch (_openPanel) {
+    final _OpenPanelState open => open.setState(change),
+    null => setState(change),
+  };
 
   void panel(
     String name,
@@ -308,6 +341,17 @@ extension _Shell on _Studio {
         : !project
         ? 'Iris Studio'
         : pack.key;
+    final map = isMap && _tiles.containsKey(view);
+    return part((
+      w,
+      host.titleInset,
+      name,
+      project ? (tab, issues, history!.canUndo, history!.canRedo) : null,
+      map ? (view, grid, shading, borders, water) : null,
+    ), () => _toolbar(w, project, name, map));
+  }
+
+  Widget _toolbar(double w, bool project, String name, bool map) {
     return Container(
       color: paint.panel,
       padding: EdgeInsets.only(left:host.titleInset+8,right:8,top:4,bottom:5),
@@ -343,7 +387,7 @@ extension _Shell on _Studio {
                 ],
               ),
             ),
-          if (project && w >= 940 && isMap && _tiles.containsKey(view)) ...[
+          if (map && w >= 940) ...[
             Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
               tool('Refresh', () => renderMap(force:true), icon: ArcaneIcon.refreshCw, tip: 'Refresh map (R)'),
               tool('Reset zoom', resetMap, icon: ArcaneIcon.focus, tip: 'Reset zoom and center at 0, 0'),
@@ -386,7 +430,28 @@ extension _Shell on _Studio {
     );
   }
 
-  Widget footer(double w, bool project) => Container(
+  Widget footer(double w, bool project) {
+    final text = project ? status : 'Iris Studio $irisVersion   /   ${widget.atlas.sourceLabel}';
+    return part((
+      w,
+      text,
+      assets.mediaProblem != null,
+      busy,
+      generating ? (activity, watch.elapsed.inSeconds, fraction) : null,
+      project
+          ? (
+              previewLink != null || previewShare != null,
+              session != null,
+              tab == 'Maps' ? (hover, mapX, mapZ) : null,
+              draftFailure != null,
+              dirty,
+              switch (host.agent) { final port? => (port.active, port.status), null => null },
+            )
+          : null,
+    ), () => _footer(w, project, text));
+  }
+
+  Widget _footer(double w, bool project, String text) => Container(
     color: paint.panel,
     padding: const EdgeInsets.symmetric(horizontal: 10),
     child: Row(
@@ -400,7 +465,7 @@ extension _Shell on _Studio {
                 tool('Textures offline', texturesPanel, height: 22, icon: ArcaneIcon.imageOff),
               Expanded(
                 child: label(
-                  project ? status : 'Iris Studio $irisVersion   /   ${widget.atlas.sourceLabel}',
+                  text,
                   muted: true,
                   size: 11,
                 ),

@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as im;
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/caves.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
 
@@ -16,12 +16,15 @@ class _TestAtlas implements Atlas {
   List<String> get blocks => ['stone', 'oak_leaves', 'grass_block'];
 
   @override
-  im.Image render(String block, [Map<String, String> state = const {},int density=1]) {
-    final image = im.Image(width: 68, height: 68, numChannels: 4);
+  bool knows(String block) => blocks.contains(block);
+
+  @override
+  Pixels render(String block, [Map<String, String> state = const {},int density=1]) {
+    final Pixels image = Pixels(68, 68);
     for (var y = 2; y < 66; y++) {
       for (var x = 2; x < 66; x++) {
         if (block == 'oak_leaves' && (x + y).isOdd) continue;
-        image.setPixelRgba(x, y, x, y, blocks.indexOf(block) * 90, 255);
+        image.rgba[y * 68 + x] = Pixels.channels(x, y, blocks.indexOf(block) * 90);
       }
     }
     return image;

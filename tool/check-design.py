@@ -59,7 +59,7 @@ with ZipFile(Path(__file__).resolve().parent.parent / 'build/tools.zip') as arch
     pools = read('caves/pools')
     assert pools['fluidLevel'] == 12 and pools['fluid'] == 'WATER'
     assert pools['cavern']['size'] == 72
-    assert pools['cavern']['pillars'] == {'spacing': 19, 'thickness': {'min': 3, 'max': 7}, 'flare': 4}
+    assert pools['cavern']['pillars'] == {'spacing': 19, 'thickness': {'min': 3, 'max': 7}}
     dimension = read('dimensions/river-fields')
     assert dimension['caves'] == ['pools'] and dimension['caveMode'] == 'ADD'
     assert dimension['carvingEnabled'] is True

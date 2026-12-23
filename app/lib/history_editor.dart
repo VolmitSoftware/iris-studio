@@ -209,19 +209,19 @@ extension _HistoryEditor on _Studio {
     });
   }
 
-  Widget revisionImage(String file, Uint8List bytes) {
-    try {
-      if (file.endsWith('.png') && im.decodePng(bytes) == null) {
-        return hint('Unreadable PNG');
-      }
-      final image = file.endsWith('.iob')
-          ? objectUI.icon(bytes, widget.atlas)
-          : PngImage(bytes);
-      return picture(image, width: 135, height: 116, alt: file);
-    } on FormatException {
-      return hint('Unreadable model');
-    }
-  }
+  Widget revisionImage(String file, Uint8List bytes) => file.endsWith('.iob')
+      ? objectThumb(bytes, file, width: 135, height: 116)
+      : _Drawn(
+          bytes,
+          null,
+          () {
+            Pixels.decode(bytes);
+            return PngImage(bytes);
+          },
+          alt: file,
+          width: 135,
+          height: 116,
+        );
 
   Widget versions(double w, double h) {
     final session = history!;

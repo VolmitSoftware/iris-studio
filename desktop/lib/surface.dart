@@ -485,9 +485,10 @@ class _NativeTerrainState extends State<NativeTerrain> {
   }
 
   void decode() {
-    if (pending) return;
-    pending = true;
     final source = widget.data.source;
+    // Other threads still paint the first picture.
+    if (pending || source.width == 0) return;
+    pending = true;
     void accept(ui.Image next) {
         pending = false;
         if (!mounted) {

@@ -1,7 +1,9 @@
+import 'package:image/image.dart' as im;
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:test/test.dart';
 
+import 'drawn.dart';
 import 'trace.dart';
 
 void main() async {
@@ -20,9 +22,9 @@ void main() async {
     expect(icons, hasLength(3));
   });
   test('water tint follows depth without filling the chain cutouts', () {
-    final water = atlas.render('water');
-    final dry = atlas.render('chain');
-    final wet = atlas.render('chain', {'waterlogged': 'true'});
+    final im.Image water = atlas.render('water').image;
+    final im.Image dry = atlas.render('chain').image;
+    final im.Image wet = atlas.render('chain', {'waterlogged': 'true'}).image;
     int gaps = 0, shaded = 0;
     double low = 1, high = 0;
     for (final a in dry) {

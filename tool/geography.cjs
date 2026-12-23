@@ -25,8 +25,19 @@ async function main(){
     await click('Standard Overworld');
     await click('Review');
     await click('Create project');
+    // A second copy would drop what was typed into the first.
+    await page.evaluate(()=>{
+      window.mounted=0;
+      new MutationObserver(changes=>{
+        for(const change of changes) for(const node of change.addedNodes) {
+          if(node.querySelector?.('input[name="regionZoom"]')) window.mounted++;
+        }
+      }).observe(document.body,{childList:true,subtree:true});
+    });
     await click('Geography');
     await submit('regionZoom','1.4');
+    await page.getByRole('button',{name:/^Locate /}).first().waitFor();
+    assert.equal(await page.evaluate(()=>window.mounted),1,'Geography builds its fields more than once');
     await click('Create region');
     await fill('Region name','Northern range');
     await fill('Region key','north');

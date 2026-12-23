@@ -6,19 +6,22 @@ import 'dart:typed_data';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/revisions.dart';
+import 'package:iris_studio/sketch_codec.dart' show Parcel;
 import 'package:web/web.dart' as web;
 
 /// Drafts and settings in IndexedDB. localStorage is too small for a pack.
 ///
 /// `drafts` holds the settings, the draft list and one "token:key" text per
-/// draft. `files` holds a record per file, `history` the revision index of
-/// each draft and a record per older version.
+/// draft. `files` holds the pack of the first save in few large records and
+/// then a record per changed file, which is null for a removed one. `history`
+/// holds the revision index of each draft and a record per older version.
 class BrowserStorage implements DraftStore {
   static const int _version = 3;
   static const String _list = 'recent';
   static const List<String> _stores = <String>['drafts', 'files', 'history'];
   // One task should not have to copy a whole pack.
   static const int _batch = 256;
+  static const int _bundle = 8 << 20;
   // Chromium refuses a value of 127 MiB, and the whole transaction with it.
   static const int _largest = 120 << 20;
   static final RegExp _id = RegExp(r'^pack-[0-9]+$');
@@ -110,10 +113,12 @@ class BrowserStorage implements DraftStore {
     return result.future;
   }
 
-  static web.IDBKeyRange _range(String id, [String? after]) =>
+  /// The records of a draft: those of a path or a version follow a slash and
+  /// the large ones a colon.
+  static web.IDBKeyRange _range(String id, String sign, [String? after]) =>
       web.IDBKeyRange.bound(
-        (after ?? '$id/').toJS,
-        '${id}0'.toJS,
+        (after ?? '$id$sign').toJS,
+        '$id${String.fromCharCode(sign.codeUnitAt(0) + 1)}'.toJS,
         after != null,
         true,
       );
@@ -208,16 +213,23 @@ class BrowserStorage implements DraftStore {
     final String id = commit.id;
     final web.IDBObjectStore files = tx.objectStore('files');
     final web.IDBObjectStore history = tx.objectStore('history');
-    if (commit.base == null) files.delete(_range(id));
+    if (commit.base == null) {
+      files
+        ..delete(_range(id, ':'))
+        ..delete(_range(id, '/'));
+    }
     if (commit.base == null || commit.history == null) {
       history
         ..delete(id.toJS)
-        ..delete(_range(id));
+        ..delete(_range(id, '/'));
     }
     if (commit.history case final HistoryChange change) {
       history.put(change.index.toJS, id.toJS);
       change.records.forEach((int version, Uint8List? bytes) {
-        _put(history, '$id/$version', bytes);
+        final JSString key = '$id/$version'.toJS;
+        bytes == null
+            ? history.delete(key)
+            : history.put(_own(bytes).toJS, key);
       });
     }
     drafts.put('${commit.token}:${commit.pack.key}'.toJS, id.toJS);
@@ -227,12 +239,13 @@ class BrowserStorage implements DraftStore {
       labels[id] = commit.label;
       drafts.put(jsonEncode(labels).toJS, _list.toJS);
     }).toJS;
-    final Iterator<MapEntry<String, Uint8List?>> rest =
-        commit.files.entries.iterator;
+    final Iterator<(String, JSAny?)> rest =
+        (commit.base == null ? _bundled(commit) : _changed(commit)).iterator;
+    final int batch = commit.base == null ? 1 : _batch;
     void next() {
       web.IDBRequest? last;
-      for (int i = 0; i < _batch && rest.moveNext(); i++) {
-        last = _put(files, '$id/${rest.current.key}', rest.current.value);
+      for (int i = 0; i < batch && rest.moveNext(); i++) {
+        last = files.put(rest.current.$2, rest.current.$1.toJS);
       }
       last?.onsuccess = ((web.Event _) => next()).toJS;
     }
@@ -240,18 +253,50 @@ class BrowserStorage implements DraftStore {
     next();
   }
 
-  static web.IDBRequest _put(
-    web.IDBObjectStore store,
-    String key,
-    Uint8List? data,
-  ) {
-    if (data == null) return store.delete(key.toJS);
-    // Storing a view stores the whole buffer behind it.
-    final Uint8List own = data.buffer.lengthInBytes == data.length
-        ? data
-        : Uint8List.fromList(data);
-    return store.put(own.toJS, key.toJS);
+  static Iterable<(String, JSAny?)> _changed(DraftCommit commit) =>
+      commit.files.entries.map(
+        (MapEntry<String, Uint8List?> file) => (
+          '${commit.id}/${file.key}',
+          file.value == null ? null : _own(file.value!).toJS,
+        ),
+      );
+
+  static Iterable<(String, JSAny?)> _bundled(DraftCommit commit) sync* {
+    Map<String, Uint8List> part = <String, Uint8List>{};
+    int size = 0, count = 0;
+    (String, JSAny?) record() {
+      final Parcel parcel = Parcel.files(part);
+      part = <String, Uint8List>{};
+      size = 0;
+      return (
+        '${commit.id}:${'${count++}'.padLeft(4, '0')}',
+        <JSAny>[
+          jsonEncode(parcel.meta).toJS,
+          for (final TypedData array in parcel.arrays) array.jsify()!,
+        ].toJS,
+      );
+    }
+
+    for (final MapEntry<String, Uint8List?> file in commit.files.entries) {
+      if (size > 0 && size + file.value!.length > _bundle) yield record();
+      part[file.key] = file.value!;
+      size += file.value!.length;
+    }
+    if (part.isNotEmpty) yield record();
   }
+
+  static Map<String, Uint8List> _unbundled(JSAny? record) {
+    final [JSAny meta, JSAny ends, JSAny bytes] =
+        (record! as JSArray<JSAny>).toDart;
+    return Parcel(jsonDecode((meta as JSString).toDart), <TypedData>[
+      (ends as JSUint32Array).toDart,
+      (bytes as JSUint8Array).toDart,
+    ]).toFiles();
+  }
+
+  // Storing a view stores the whole buffer behind it.
+  static Uint8List _own(Uint8List data) =>
+      data.buffer.lengthInBytes == data.length ? data : Uint8List.fromList(data);
 
   @override
   Future<StoredDraft?> load(String id) => _transaction(
@@ -265,14 +310,24 @@ class BrowserStorage implements DraftStore {
     final web.IDBRequest manifest = tx.objectStore('drafts').get(id.toJS);
     final web.IDBObjectStore history = tx.objectStore('history');
     final web.IDBRequest index = history.get(id.toJS);
-    final Map<String, Uint8List> files = _readAll(tx.objectStore('files'), id);
-    final Map<String, Uint8List> records = _readAll(history, id);
+    final web.IDBObjectStore files = tx.objectStore('files');
+    final Map<String, JSAny?> bundles = _readAll(files, id, ':', 1);
+    final Map<String, JSAny?> changed = _readAll(files, id, '/', _batch);
+    final Map<String, JSAny?> records = _readAll(history, id, '/', _batch);
     await done;
     final String? stored = (manifest.result as JSString?)?.toDart;
     if (stored == null) return null;
     final int split = stored.indexOf(':');
     if (split < 0) throw StateError('This draft cannot be read');
-    final Pack pack = Pack(stored.substring(split + 1), files);
+    final Map<String, Uint8List> content = <String, Uint8List>{
+      for (final JSAny? bundle in bundles.values) ..._unbundled(bundle),
+    };
+    changed.forEach((String path, JSAny? bytes) {
+      bytes == null
+          ? content.remove(path)
+          : content[path] = (bytes as JSUint8Array).toDart;
+    });
+    final Pack pack = Pack(stored.substring(split + 1), content);
     if (!pack.files.containsKey(pack.dimension)) {
       throw StateError('Draft dimension is missing');
     }
@@ -283,30 +338,34 @@ class BrowserStorage implements DraftStore {
       versions == null
           ? null
           : StoredHistory(versions, <int, Uint8List>{
-              for (final MapEntry<String, Uint8List> record in records.entries)
-                int.parse(record.key): record.value,
+              for (final MapEntry<String, JSAny?> record in records.entries)
+                int.parse(record.key): (record.value! as JSUint8Array).toDart,
             }),
     );
   }
 
   /// Fills the returned map until the transaction ends.
-  static Map<String, Uint8List> _readAll(web.IDBObjectStore store, String id) {
-    final Map<String, Uint8List> result = <String, Uint8List>{};
+  static Map<String, JSAny?> _readAll(
+    web.IDBObjectStore store,
+    String id,
+    String sign,
+    int batch,
+  ) {
+    final Map<String, JSAny?> result = <String, JSAny?>{};
     void next(web.IDBKeyRange range) {
-      final web.IDBRequest names = store.getAllKeys(range, _batch);
-      final web.IDBRequest values = store.getAll(range, _batch);
+      final web.IDBRequest names = store.getAllKeys(range, batch);
+      final web.IDBRequest values = store.getAll(range, batch);
       values.onsuccess = ((web.Event _) {
         final List<JSString> keys = (names.result as JSArray<JSString>).toDart;
-        final List<JSUint8Array> data =
-            (values.result as JSArray<JSUint8Array>).toDart;
+        final List<JSAny?> data = (values.result as JSArray<JSAny?>).toDart;
         for (int i = 0; i < keys.length; i++) {
-          result[keys[i].toDart.substring(id.length + 1)] = data[i].toDart;
+          result[keys[i].toDart.substring(id.length + 1)] = data[i];
         }
-        if (keys.length == _batch) next(_range(id, keys.last.toDart));
+        if (keys.length == batch) next(_range(id, sign, keys.last.toDart));
       }).toJS;
     }
 
-    next(_range(id));
+    next(_range(id, sign));
     return result;
   }
 }

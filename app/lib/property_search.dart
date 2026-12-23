@@ -15,6 +15,10 @@ extension _PropertySearch on _Studio {
     var setOnly = false;
     final catalog = SettingPath.discover(schemas, fileType, doc, from: crumbs);
     final start = List.of(crumbs);
+    final ListTop top = ListTop();
+    late List<SettingPath> found;
+    void find() => found = SettingPath.search(catalog, term, setOnly: setOnly);
+    find();
     void open(SettingPath entry) {
       try {
         final trail = [...entry.steps]..removeLast();
@@ -42,12 +46,14 @@ extension _PropertySearch on _Studio {
     }
 
     panel('Find nested settings', (width, height) {
-      final found = SettingPath.search(catalog, term, setOnly: setOnly);
       return stack([
         searchBox(
           'Search keys, paths and values',
           term,
-          (s) => setState(() => term = s),
+          (s) => setPanel(() {
+            term = s;
+            find();
+          }),
           autofocus: true,
         ),
         Row(
@@ -61,12 +67,18 @@ extension _PropertySearch on _Studio {
             ),
             tool(
               'All keys',
-              () => setState(() => setOnly = false),
+              () => setPanel(() {
+                setOnly = false;
+                find();
+              }),
               active: !setOnly,
             ),
             tool(
               'Set only',
-              () => setState(() => setOnly = true),
+              () => setPanel(() {
+                setOnly = true;
+                find();
+              }),
               active: setOnly,
             ),
           ],
@@ -78,11 +90,12 @@ extension _PropertySearch on _Studio {
           )
         else
           ListView.builder(
-            key: ValueKey('search-$term-$setOnly'),
+            key: top.keyFor((term, setOnly)),
+            onScroll: top.scrolled,
             itemExtent: 54,
             itemCount: found.length,
             height: math.max(24, height - 106),
-            itemBuilder: (_, i) {
+            itemBuilder: (_, i) => part(found[i], () {
               final row = found[i];
               final short = row.exists
                   ? summary(row.value)
@@ -116,7 +129,7 @@ extension _PropertySearch on _Studio {
                   ],
                 ),
               );
-            },
+            }),
           ),
       ], gap: 6);
     });

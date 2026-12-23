@@ -212,7 +212,7 @@ print(len(z.namelist()))`);
       };
     }));
     let before={drafts:0,files:0,history:0},value='Valley';
-    for(const [at,edit] of [[3],[1000],[0],[1,'Lost'],[3,'Lost'],[0,'Kept']]){
+    for(const [at,edit] of [[3],[4],[0],[1,'Lost'],[3,'Lost'],[0,'Kept']]){
       const it=await start();
       if(edit)await it.open();
       await it.page.evaluate(at=>{window.dieAt=at;},at);

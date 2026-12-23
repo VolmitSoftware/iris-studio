@@ -13,7 +13,7 @@ extension _Colors on _Studio {
   void pickColor(String caption, String initial, void Function(String) done) {
     var input = initial.isEmpty ? '#548D42' : initial;
     var rgb = colorCode(input) ?? 0x548d42;
-    void select(int color) => setState(() {
+    void select(int color) => setPanel(() {
       input = hexColor(color);
       rgb = color;
     });
@@ -32,7 +32,7 @@ extension _Colors on _Studio {
                   error: valid
                       ? null
                       : 'Enter a six-digit color such as #5C8737',
-                  onChanged: (s) => setState(() {
+                  onChanged: (s) => setPanel(() {
                     input = s;
                     rgb = colorCode(s) ?? rgb;
                   }),

@@ -65,8 +65,11 @@ for name in ("regions", "samples"):
 folder("noise", {f"{style}.js": receive(gzip.compress(tile, 9, mtime=0))
                  for style, tile in unpack((assets / "iris/noise.gz").read_bytes()).items()})
 folder("stills", {file.name: file.read_bytes() for file in (assets / "stills").glob("*.webp")})
+# One character outside Latin-1 makes a browser keep all of a script in two bytes each.
+program = (root / "web/web/support.js").read_text() + (work / "main.js").read_text()
+program = re.sub("[^\0-\x7f]", lambda found: json.dumps(found[0])[1:-1], program)
 # main.js loads its parts from its own folder.
-folder("app", {"main.js": (root / "web/web/support.js").read_bytes() + (work / "main.js").read_bytes(),
+folder("app", {"main.js": program.encode("ascii"),
                **{part.name: part.read_bytes() for part in work.glob("main.js_*.part.js")}})
 
 font, notice = studio_font(root)

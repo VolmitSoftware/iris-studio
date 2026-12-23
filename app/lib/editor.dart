@@ -1,6 +1,28 @@
 part of 'studio.dart';
 
+/// The open file, decoded once per revision. Rows of the editor compare it.
+class _Document {
+  final Uint8List bytes;
+  Object? value;
+  String? problem;
+  _Document(this.bytes) {
+    try {
+      value = jsonDecode(utf8.decode(bytes));
+    } on FormatException catch (error) {
+      problem = error.message;
+    }
+  }
+}
+
 extension _Editor on _Studio {
+  _Document get document {
+    final Uint8List bytes = pack.files[path]!;
+    return switch (_document) {
+      final _Document known? when identical(known.bytes, bytes) => known,
+      _ => _document = _Document(bytes),
+    };
+  }
+
   void openResource(
     String file, {
     List<dynamic> trail = const [],
@@ -39,11 +61,11 @@ extension _Editor on _Studio {
       crumbs
         ..clear()
         ..addAll(safeTrail);
-      final dirs = file.split('/')..removeLast();
-      while (dirs.isNotEmpty) {
-        folders.add(dirs.join('/'));
-        dirs.removeLast();
-      }
+      final List<String> dirs = file.split('/')..removeLast();
+      final List<String> above = <String>[
+        for (int depth = 1; depth <= dirs.length; depth++) dirs.take(depth).join('/'),
+      ];
+      if (!folders.containsAll(above)) folders = <String>{...folders, ...above};
       filter = selectedKey = placementQuery = newKey = query = message =
           drawer = '';
       dialog = null;
@@ -75,81 +97,6 @@ extension _Editor on _Studio {
     }
   }
 
-  Widget browser(double w, double h) {
-    final q = browserQuery.toLowerCase().trim();
-    final List<({bool folder, int level, String path})> rows = <({String path, int level, bool folder})>[
-      if (q.isNotEmpty)
-        for (final String path in index.tree.matching(q))
-          (path: path, level: 0, folder: false),
-    ];
-    if (q.isEmpty) {
-      void visit(String dir, int level) {
-        for (final entry in index.children[dir] ?? const <String>[]) {
-          final branch = index.children.containsKey(entry);
-          rows.add((path: entry, level: level, folder: branch));
-          if (branch && folders.contains(entry)) visit(entry, level + 1);
-        }
-      }
-
-      visit('', 0);
-    }
-    return stack([
-      Container(
-        color: paint.panel,
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Row(spacing: 3, children: [
-          Expanded(child: searchBox(
-            'Search pack',
-            browserQuery,
-            (s) => setState(() => browserQuery = s),
-          )),
-          tool('Collapse folders', () => setState(folders.clear),
-              icon: ArcaneIcon.chevronsUp, padding: 5),
-          tool('New resource', () => newResource(), icon: ArcaneIcon.plus, padding: 5),
-        ]),
-      ),
-      rule(),
-      if (rows.isEmpty)
-        inset(hint('No files match this path.'))
-      else
-        ListView.builder(
-          key: ValueKey('files-$q'),
-          height: math.max(1, h - 45),
-          itemExtent: 30,
-          itemCount: rows.length,
-          itemBuilder: (_, i) {
-            final row = rows[i], file = row.path;
-            final isOpen = folders.contains(file);
-            return inset(rowItem(
-              file,
-              row.folder
-                  ? () => setState(() {
-                      if (!folders.add(file)) folders.remove(file);
-                    })
-                  : () => openResource(file),
-              leading: row.folder
-                  ? (isOpen ? ArcaneIcon.folderOpen : ArcaneIcon.folderClosed)(
-                      size: IconSize.sm,
-                    )
-                  : fileIcon(file),
-              text: q.isNotEmpty ? file : file.split('/').last,
-              indent: math.min(row.level * 10.0, w * .44),
-              tip: file,
-              active: !row.folder && path == file,
-              trailing: row.folder
-                  ? label(
-                      '${index.children[file]!.length}',
-                      size: 11,
-                      muted: true,
-                    )
-                  : null,
-            ), x: 6, y: 1);
-          },
-        ),
-    ], gap: 0);
-  }
-
   Widget workspace(double w, double h) {
     return switch (tab) {
       'Maps' => worldView(w, h),
@@ -169,15 +116,9 @@ extension _Editor on _Studio {
   Widget resource(double w, double h) {
     final bytes = pack.files[path];
     if (bytes == null) return overview(w, h);
-    dynamic doc;
-    String? parseError;
-    if (path.endsWith('.json')) {
-      try {
-        doc = jsonDecode(utf8.decode(bytes));
-      } on FormatException catch (e) {
-        parseError = e.message;
-      }
-    }
+    final _Document? open = path.endsWith('.json') ? document : null;
+    final dynamic doc = open?.value;
+    final String? parseError = open?.problem;
     final isJson = path.endsWith('.json') && parseError == null;
     final isModel = path.endsWith('.iob');
     final preview = isModel || path.endsWith('.png') || isJson && doc is Json &&
@@ -197,74 +138,10 @@ extension _Editor on _Studio {
         : sections.contains(pane)
         ? pane
         : sections.first;
-    final actions = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (previewDetached)
-          tool('Dock Preview', () => dock(path), icon: ArcaneIcon.panelRight),
-        if (isJson)
-          tool('Find nested settings', searchNested, icon: ArcaneIcon.search),
-        if (w >= 640)
-          tool(
-            'Duplicate resource',
-            () => manageResource(true),
-            icon: ArcaneIcon.copy,
-          ),
-        tool(
-          'Manage resource',
-          () => manageResource(false),
-          icon: ArcaneIcon.ellipsis,
-        ),
-      ],
-    );
     return stack([
-      Container(
-        height: _editorHeader,
-        color: paint.panel,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          spacing: 6,
-          children: [
-            tool('Back', up, icon: ArcaneIcon.arrowLeft),
-            fileIcon(path),
-            Expanded(
-              child: Tooltip(
-                message: path,
-                child: label(w < 540 ? path.split('/').last : path, bold: true),
-              ),
-            ),
-            if (!compact)
-              for (final item in sections)
-                tool(
-                  item,
-                  () => setState(() => pane = item),
-                  active: current == item,
-                  tab: true,
-                  height: _editorHeader,
-                ),
-            actions,
-          ],
-        ),
-      ),
+      _resourceHeader(w, sections, current, compact: compact, settings: isJson),
       rule(),
-      if (compact)
-        Container(
-          height: 32,
-          color: paint.panel,
-          child: Row(
-            children: [
-              for (final item in sections)
-                tool(
-                  item,
-                  () => setState(() => pane = item),
-                  active: current == item,
-                  tab: true,
-                  height: 32,
-                  padding: w < 390 ? 3 : 7,
-                ),
-            ],
-          ),
-        ),
+      if (compact) _sectionTabs(w, sections, current),
       ((double height) {
         if (current == 'Source') {
           final steps = validTrail(doc, crumbs);
@@ -336,7 +213,7 @@ extension _Editor on _Studio {
           return resourcePreview(height);
         }
         if (current == 'References') return references(w, height);
-        if (current == 'Design' && doc is Json) return design(w, height, doc);
+        if (current == 'Design' && doc is Json) return design(w, height, pack.read(path));
         if (isJson) return properties(w, height, doc, preview:preview && !previewDetached);
         if (isModel) return fixedView(w, height);
         if (fileType == 'images' && path.endsWith('.png')) {
@@ -379,6 +256,72 @@ extension _Editor on _Studio {
       })(h - _editorRow - (compact ? 32 : 0)),
     ], gap: 0);
   }
+
+  Widget _sectionTool(String name, String current, double height, double? padding) => tool(
+    name,
+    () => setState(() => pane = name),
+    active: current == name,
+    tab: true,
+    height: height,
+    padding: padding,
+  );
+
+  Widget _sectionTabs(double w, List<String> sections, String current) =>
+      part((path, sections.join(), current, w < 390), () => Container(
+        height: 32,
+        color: paint.panel,
+        child: Row(
+          children: [
+            for (final String name in sections) _sectionTool(name, current, 32, w < 390 ? 3 : 7),
+          ],
+        ),
+      ));
+
+  Widget _resourceHeader(double w, List<String> sections, String current, {
+    required bool compact,
+    required bool settings,
+  }) => part((
+    path, compact ? '' : sections.join(), current, settings, previewDetached, w < 540, w < 640,
+  ), () => Container(
+    height: _editorHeader,
+    color: paint.panel,
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    child: Row(
+      spacing: 6,
+      children: [
+        tool('Back', up, icon: ArcaneIcon.arrowLeft),
+        fileIcon(path),
+        Expanded(
+          child: Tooltip(
+            message: path,
+            child: label(w < 540 ? path.split('/').last : path, bold: true),
+          ),
+        ),
+        if (!compact)
+          for (final String name in sections) _sectionTool(name, current, _editorHeader, null),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (previewDetached)
+              tool('Dock Preview', () => dock(path), icon: ArcaneIcon.panelRight),
+            if (settings)
+              tool('Find nested settings', searchNested, icon: ArcaneIcon.search),
+            if (w >= 640)
+              tool(
+                'Duplicate resource',
+                () => manageResource(true),
+                icon: ArcaneIcon.copy,
+              ),
+            tool(
+              'Manage resource',
+              () => manageResource(false),
+              icon: ArcaneIcon.ellipsis,
+            ),
+          ],
+        ),
+      ],
+    ),
+  ));
 
   Json starterResource(String type, String id) {
     final current = widget.schemas;
@@ -722,7 +665,10 @@ extension _Editor on _Studio {
     });
   }
 
-  Widget references(double w, double h, {bool global = false}) {
+  Widget references(double w, double h, {bool global = false}) =>
+      part((index, path, referenceQuery, global, h), () => _references(h, global));
+
+  Widget _references(double h, bool global) {
     final outgoing = index.uses[path] ?? [],
         incoming = index.usedBy[path] ?? [];
     final q = referenceQuery.toLowerCase();
@@ -762,7 +708,7 @@ extension _Editor on _Studio {
             itemBuilder: (_, i) {
               final link = links[i];
               final exists = pack.files.containsKey(link.to);
-              return Row(
+              return part((link, exists), () => Row(
                 spacing: 6,
                 children: [
                   Expanded(
@@ -790,7 +736,7 @@ extension _Editor on _Studio {
                     ),
                   ),
                 ],
-              );
+              ));
             },
           ),
       ], gap: 8),

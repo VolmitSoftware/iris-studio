@@ -203,7 +203,7 @@ class RegionWalk {
 
   // A small moving window avoids binary-searching the column runs at every
   // ray step. Zero is empty and material IDs are offset by one.
-  final Uint32List _cells = Uint32List(128 * 128 * 128);
+  late final Uint32List _cells = Uint32List(128 * 128 * 128);
   // Material IDs fit in 16 bits. Larger values point to a shared run of
   // neighboring faces, keeping empty steps and ordinary cubes inexpensive.
   static const int _extended = 65537;
@@ -288,22 +288,18 @@ class RegionWalk {
     return frame;
   }
 
-  /// The frame [render] draws, in turns that leave room for input.
+  /// The frame [render] draws, without holding up input.
   Future<Pixels?> finish(int width, int height, bool Function() active) async {
     await nextTurn();
-    if (!active()) return null;
+    return active() ? glance(width, height, active) : null;
+  }
+
+  Future<Pixels?> glance(int width, int height, bool Function() active) =>
+      scene.region._paint(WalkJob(this, width, height), _begin, active);
+
+  void Function(int from, int to) _begin(Pixels frame) {
     _cache();
-    final Pixels frame = Pixels(width, height);
-    final Stopwatch clock = Stopwatch()..start();
-    for (int row = 0; row < height; row += 4) {
-      if (clock.elapsedMilliseconds >= 7) {
-        await nextTurn();
-        if (!active()) return null;
-        clock.reset();
-      }
-      _rows(frame, row, math.min(row + 4, height));
-    }
-    return frame;
+    return (int from, int to) => _rows(frame, from, to);
   }
 
   // A ray stays within 51 blocks, so it cannot leave the window of cells.

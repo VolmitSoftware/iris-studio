@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
@@ -63,6 +64,51 @@ void main() {
       expect(map.describe(-1, 1), isEmpty);
     },
   );
+
+  test('a measurement counts every value in the order of the pixels', () {
+    const int size = 48;
+    final Random random = Random(7);
+    final ByteData labels = ByteData(size * size * 2), ids = ByteData(size * size * 2);
+    final Int16List heights = Int16List(size * size);
+    for (int i = 0; i < size * size; i++) {
+      labels.setInt16(i * 2, random.nextInt(9) - 2);
+      ids.setUint16(i * 2, random.nextInt(4));
+      heights[i] = random.nextInt(90) - 64;
+    }
+    final WorldMap map = WorldMap(
+      const MapRequest('HEIGHT', size: size),
+      Pixels(size, size),
+      labels,
+      // Two labels name one file, and label 6 names none.
+      <int, MapSubject>{
+        for (int id = 0; id < 6; id++) id: MapSubject(id, 0, 'biomes/${id % 5}.json', '$id'),
+      },
+      heights: heights,
+      waterMaterials: WaterMaterials(ids, <String>['minecraft:water', 'minecraft:lava', 'minecraft:ice']),
+    );
+    final MapBounds box = const MapBounds(5, 9, 41, 30);
+    final Map<int, int> levels = <int, int>{};
+    final Map<String, int> materials = <String, int>{}, files = <String, int>{};
+    int sum = 0;
+    for (int z = box.z0; z < box.z1; z++) {
+      for (int x = box.x0; x < box.x1; x++) {
+        final int i = z * size + x, y = heights[i];
+        sum += y;
+        levels[y] = (levels[y] ?? 0) + 1;
+        final String? file = map.at(x, z)?.path, block = map.waterMaterials![i];
+        if (file != null) files[file] = (files[file] ?? 0) + 1;
+        if (block != null && labels.getInt16(i * 2) >= 0) materials[block] = (materials[block] ?? 0) + 1;
+      }
+    }
+    final MapStats stats = map.measure(box);
+    expect(stats.mean, sum / box.samples);
+    expect(stats.levels.entries.map((e) => (e.key, e.value)), levels.entries.map((e) => (e.key, e.value)));
+    expect(stats.materials.entries.map((e) => (e.key, e.value)), materials.entries.map((e) => (e.key, e.value)));
+    expect(
+      <String, double>{for (final Share row in stats.shares) row.subject.path: row.fraction},
+      files.map((String file, int count) => MapEntry<String, double>(file, count / box.samples)),
+    );
+  });
 
   test('Rivers hover identifies every channel, pond and seam block in the offline region', () async {
     final d = waterDraft()

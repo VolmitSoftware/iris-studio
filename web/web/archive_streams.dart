@@ -8,25 +8,37 @@ import 'package:web/web.dart' as web;
 
 // Each entry spends most of its time waiting for the browser.
 const int _inFlight = 32;
+// Starting a stream takes longer than inflating this much without one.
+const int _streamed = 1024;
 const int _gzipHead = 10, _gzipTail = 8;
 
-/// Inflates a pack archive into one buffer.
-Future<Parcel> readArchive(Uint8List archive) async {
-  final List<ZipEntry> entries = packEntries(archive);
+/// Whether the first view of a pack reads the file.
+bool isDocument(String name) =>
+    name.endsWith('.json') && !name.startsWith('.') && !name.contains('/.');
+
+/// Inflates a pack archive into one buffer, or only the [documents] or only
+/// the other files.
+Future<Parcel> readArchive(Uint8List archive, [bool? documents]) async {
+  final List<ZipEntry> entries = <ZipEntry>[
+    for (final ZipEntry entry in packEntries(archive))
+      if (documents == null || isDocument(entry.name) == documents) entry,
+  ];
   final Uint32List ends = Uint32List(entries.length);
   int total = 0;
   for (int i = 0; i < entries.length; i++) {
     ends[i] = total += entries[i].size;
   }
   final Uint8List bytes = Uint8List(total);
-  await _share(entries.length, (int i) async {
+  await together(entries.length, (int i) async {
     final ZipEntry entry = entries[i];
     final Uint8List target = Uint8List.sublistView(
       bytes,
       ends[i] - entry.size,
       ends[i],
     );
-    if (entry.method == 0 || !await _inflate(entry, target)) {
+    if (entry.method == 0 ||
+        entry.size < _streamed ||
+        !await _inflate(entry, target)) {
       target.setAll(0, entry.inflate());
     }
   });
@@ -38,7 +50,7 @@ Future<Parcel> readArchive(Uint8List archive) async {
 Future<Uint8List> writeArchive(Map<String, Uint8List> files) async {
   final List<String> names = files.keys.toList();
   final List<Uint8List?> packed = List<Uint8List?>.filled(names.length, null);
-  await _share(names.length, (int i) async {
+  await together(names.length, (int i) async {
     packed[i] = await _deflate(files[names[i]]!);
   });
   final ZipWriter writer = ZipWriter(DateTime.now());
@@ -66,7 +78,7 @@ Future<Uint8List> writeArchive(Map<String, Uint8List> files) async {
 }
 
 /// Runs [work] for every index, with a pause so that events get their turn.
-Future<void> _share(int count, Future<void> Function(int index) work) async {
+Future<void> together(int count, Future<void> Function(int index) work) async {
   final Stopwatch turn = Stopwatch()..start();
   int next = 0;
   Future<void> run() async {
@@ -154,9 +166,12 @@ web.ReadableStreamDefaultReader _feed(
 }
 
 /// The two archive jobs as messages between the page and its worker.
-Future<Parcel> runArchive(String op, Parcel parcel) async => switch (op) {
-  'unzip' => await readArchive(parcel.arrays.single as Uint8List),
-  _ => Parcel(const <String, dynamic>{}, <TypedData>[
+Future<Parcel> runArchive(String op, Parcel parcel) async {
+  if (op == 'unzip') {
+    final (Uint8List bytes, bool? documents) = parcel.toArchive();
+    return readArchive(bytes, documents);
+  }
+  return Parcel(const <String, dynamic>{}, <TypedData>[
     await writeArchive(parcel.toFiles()),
-  ]),
-};
+  ]);
+}

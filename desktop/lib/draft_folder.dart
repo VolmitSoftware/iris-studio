@@ -11,6 +11,8 @@ import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/revisions.dart';
 import 'package:iris_studio/zip.dart' show crc32;
 
+import 'packed_files.dart';
+
 /// Drafts on disk, one folder per draft. A commit writes its files under new
 /// names and then replaces `head`, the only file that says which others count.
 class DraftFolder implements DraftStore {
@@ -247,9 +249,9 @@ class DraftFolder implements DraftStore {
 
   static Future<(Uint8List, int)> _encode(
     Map<String, Uint8List?> files,
-  ) async => _size(files) < _inline
-      ? _sealed(files)
-      : await Isolate.run(() => _sealed(files));
+  ) async => _size(files) < _inline ? _sealed(files) : await _encodeAway(PackedFiles(files));
+
+  static Future<(Uint8List, int)> _encodeAway(PackedFiles files) => Isolate.run(() => _sealed(files.open()));
 
   static Future<(Uint8List, int)> _merge(
     String folder,

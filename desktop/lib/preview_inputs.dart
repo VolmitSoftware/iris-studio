@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
 
+import 'packed_files.dart';
+
 /// StudioNoise closes its IrisData before each ready message. Its next
 /// request can safely replace just the changed files in this private tree.
 /// A worker never points its lazy Java readers at a mutable author folder.
@@ -26,7 +28,7 @@ class FieldInputs {
       // Cached style data is valid only for this exact set of linked files.
       final cache = Directory('$root/.cache');
       if (await cache.exists()) await cache.delete(recursive: true);
-      final result = await _sync(root, changes, {}, {}, removed);
+      final result = await _sync(root, PackedFiles(changes), {}, {}, removed);
       report?.call(
         'Wrote ${result.written} · Reused ${pack.files.length - result.written} field inputs',
         1,
@@ -92,7 +94,7 @@ class PreviewInputs {
         final linked = Map.of(_linked);
         final result = await _sync(
           root.path,
-          changes,
+          PackedFiles(changes),
           sources,
           linked,
           removed,
@@ -141,7 +143,7 @@ class PreviewInputs {
 // for archive-backed projects. A link is always unlinked before replacement.
 Future<({Map<String, String> links, int written})> _sync(
   String root,
-  Map<String, Uint8List> changes,
+  PackedFiles changes,
   Map<String, String> sources,
   Map<String, String> links,
   List<String> removed,
@@ -165,8 +167,8 @@ Future<({Map<String, String> links, int written})> _sync(
   }
   int written = 0;
   final directories = <String>{};
-  for (final entry in changes.entries) {
-    final key = entry.key, data = entry.value;
+  for (final entry in changes.open().entries) {
+    final key = entry.key, data = entry.value!;
     final dest = File('$root/$key');
     final path = sources[key];
     final reference = path != null && _matches(path, data);

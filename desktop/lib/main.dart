@@ -23,20 +23,19 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/pack_files.dart';
 import 'package:iris_studio/zip.dart';
 import 'package:iris_studio/distribution.dart';
 import 'package:iris_studio/direct.dart' show StudioCode;
 import 'package:iris_studio/preview.dart';
+import 'package:iris_studio/region.dart' show PaintHost, RegionVolume;
 import 'package:iris_studio/caves.dart';
+import 'package:iris_studio/screen_part.dart';
 import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
-import 'package:iris_studio/sketch.dart';
+import 'package:iris_studio/sketch_thread.dart';
 import 'package:iris_studio/sketches.dart';
-import 'package:iris_studio/cave_water.dart' show CaveWater;
 import 'package:iris_studio/noise.dart' show NoiseAtlas;
-import 'package:iris_studio/terrain_grid.dart' show usesTerrainGrid;
 import 'package:path_provider/path_provider.dart';
 
 import 'assets.dart';
@@ -45,10 +44,15 @@ import 'direct_client.dart';
 import 'draft_folder.dart';
 import 'engine.dart';
 import 'mcp_port.dart';
+import 'pack_reader.dart';
+import 'packed_files.dart';
+import 'paint_pool.dart';
 import 'pairing_launch.dart';
 import 'preview_share.dart';
 import 'region_window.dart';
 import 'river_jobs.dart';
+import 'screen_part.dart';
+import 'sketch_isolate.dart';
 import 'still.dart';
 import 'textures.dart';
 
@@ -107,6 +111,7 @@ Future<void> main() async {
     ..registerLayout(previewCanvasSlot, (canvas, render) =>
         NativePreviewCanvas(canvas.label, child: render(canvas.child)))
     ..registerLayout(choiceSlot, nativeChoices)
+    ..registerLayout(partSlot, NativePart.new)
     ..register(switchSlot, NativeSwitch.new)
     ..register(surfaceSlot, desktopSurface)
     ..register(pictureSlot, nativePicture)
@@ -152,6 +157,7 @@ Future<void> main() async {
       : check == 'ui'
       ? sample
       : null;
+  PaintHost.current = PaintPool();
   final app = ArcaneApp(
     slots: slots,
     child: Studio(assets, host, initialPack: visual ? initial : null),
@@ -232,32 +238,12 @@ class _WaterWorker implements MapWorker {
   }
 }
 
-class _DesktopSketches extends LocalSketches {
-  const _DesktopSketches(super.atlas);
-  @override
-  SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request,
-      {CaveWater? pools, Map<String, Json>? overrides}) {
-    if (overrides == null && usesTerrainGrid(pack, request)) {
-      return super.map(pack, seed, request, pools: pools);
-    }
-    // Exclude objects and texture bytes from the isolate message.
-    final Pack fields = Pack(pack.key, <String, Uint8List>{
-      for (final MapEntry<String, Uint8List> e in pack.files.entries)
-        if (e.key.startsWith('dimensions/') || e.key.startsWith('regions/') ||
-            e.key.startsWith('biomes/') || e.key.startsWith('snippet/range/')) e.key: e.value,
-    });
-    return SketchJob<WorldMap>(
-      Isolate.run(() => sketch(fields, request, seed, overrides: overrides ?? const <String, Json>{})),
-      () {},
-    );
-  }
-}
-
 class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   double get titleInset=>Platform.isMacOS ? 82 : 0;
   @override
-  Sketches createSketches(NoiseAtlas atlas) => _DesktopSketches(atlas);
+  Sketches createSketches(NoiseAtlas atlas) =>
+      RemoteSketches(LocalSketches(atlas), () => SketchThread(sketchIsolate, atlas));
 
   late final DesktopAssets assets;
   @override
@@ -289,7 +275,7 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   RegionWindow createRegionWindow() => MacRegionWindow();
   @override
-  Future<Uint8List> sampleRegion(String name) => DesktopAssets.read('regions/$name');
+  Future<RegionVolume> sampleVolume(String name) => DesktopAssets.read('regions/$name', RegionVolume.read);
 
   @override
   Future<Uint8List> generateRegion(Pack pack, int seed, int x, int z, {Report? report}) =>
@@ -415,8 +401,10 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   Future<Map<String, Uint8List>> readArchive(Uint8List bytes) =>
       Isolate.run(() => unzip(bytes));
   @override
-  Future<Uint8List> writeArchive(Map<String, Uint8List> files) =>
-      Isolate.run(() => writeZip(files));
+  Future<Uint8List> writeArchive(Map<String, Uint8List> files) => _deflate(PackedFiles(files));
+
+  static Future<Uint8List> _deflate(PackedFiles files) =>
+      Isolate.run(() => writeZip(files.open().cast<String, Uint8List>()));
 
   @override
   Future<Chunk> generate(Pack pack, int seed, int x, int z, {Report? report}) =>
@@ -432,7 +420,7 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   }
 
   @override
-  Future<Pack?> open({bool folder = false}) async {
+  Future<Pack?> open({bool folder = false, void Function(Pack documents)? early}) async {
     if (!folder) {
       final file = await openFile(
         acceptedTypeGroups: [
@@ -442,35 +430,13 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
           ),
         ],
       );
-      if (file == null) return null;
-      return Pack.open(
-        await readArchive(await file.readAsBytes()),
-        filename: file.name,
-      );
+      return file == null ? null : readPack(file.path, file.name);
     }
     final path = await getDirectoryPath();
     if (path == null) return null;
-    final input = <String, Uint8List>{};
-    Future<void> visit(Directory dir) async {
-      await for (final item in dir.list(followLinks: false)) {
-        final name = item.path
-            .substring(path.length + 1)
-            .replaceAll(Platform.pathSeparator, '/');
-        if (name.split('/').last == '.git') continue;
-        checkPath(name);
-        if (item is Directory) await visit(item);
-        if (item is File) {
-          final data = input[name] = await item.readAsBytes();
-          engine.inputs.reference(data, item.absolute.path);
-        }
-        if (item is Link) {
-          throw FormatException('Linked files are not supported: $name');
-        }
-      }
-    }
-
-    await visit(Directory(path));
-    return Pack.open(input);
+    final (Pack pack, Map<Uint8List, String> places) = await readPackFolder(path);
+    places.forEach(engine.inputs.reference);
+    return pack;
   }
 
   @override

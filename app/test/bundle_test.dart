@@ -23,6 +23,14 @@ void main() {
     expect(files['a'], <int>[3, 4, 5]);
   });
 
+  // Packs made from a bundle are compared file by file with identical().
+  test('a file is the same object each time', () {
+    final Map<String, Uint8List> files = readBundle(raw('[["a",3],["b",1]]', <int>[1, 2, 3, 4]));
+    expect(files['a'], same(files['a']));
+    expect(files.values.first, same(files['a']));
+    expect(files['c'], isNull);
+  });
+
   test('a cut or padded bundle is refused', () {
     final Uint8List whole = raw('[["a",3]]', <int>[1, 2, 3]);
     expect(() => readBundle(Uint8List.sublistView(whole, 0, whole.length - 1)), throwsFormatException);

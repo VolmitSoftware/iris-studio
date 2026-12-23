@@ -14,6 +14,8 @@ import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
+import 'drawn.dart';
+
 Future<void> main() async {
   final atlas=await repositoryAtlas('..');
   final noise=NoiseAtlas(repositoryBundle('..', 'iris/noise'));
@@ -52,10 +54,10 @@ Future<void> main() async {
           full.rgba.sublist(offset,offset+patch.width));
     }
     expect(await scene.detail(crop,()=>false),isNull);
-    final dense=atlas.render('oak_leaves',const {},4);
+    final im.Image dense=atlas.render('oak_leaves',const {},4).image;
     expect(dense.width,272);
     expect(dense.any((p)=>p.a==0),isTrue);
-    final edge=atlas.render('stone',const {},4);
+    final im.Image edge=atlas.render('stone',const {},4).image;
     expect(edge.getPixel(135,8).a,255);
     expect(edge.getPixel(132,8).a,0);
   });

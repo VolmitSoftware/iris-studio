@@ -33,29 +33,25 @@ extension _Templates on _Studio {
     }
     final png = item.index.targets('images').firstOrNull;
     if (png != null) {
-      final image = im.decodePng(source.files[png]!);
-      if (image != null) {
-        return Pixels.of(im.copyResize(image, width: 80, height: 80));
+      try {
+        return Pixels.decode(source.files[png]!).scaled(80, 80);
+      } on FormatException {
+        // Its blocks stand in for an unreadable image.
       }
     }
     final blocks = item.index.blocks.keys
         .map(normalizeBlock)
-        .where(widget.atlas.blocks.contains)
+        .where(widget.atlas.knows)
         .toSet()
         .take(3)
         .toList();
     if (blocks.isEmpty) return null;
-    final image = im.Image(width: 96, height: 96, numChannels: 4);
+    final Pixels image = Pixels(96, 96);
     for (final (i, block) in blocks.reversed.indexed) {
-      final tile = im.copyResize(
-        widget.atlas.render(block),
-        width: 62,
-        height: 62,
-      );
       final offset = blocks.length == 1 ? 17 : i * 34 ~/ (blocks.length - 1);
-      im.compositeImage(image, tile, dstX: offset, dstY: offset);
+      image.draw(widget.atlas.render(block).scaled(62, 62), offset, offset);
     }
-    return Pixels.of(image);
+    return image;
   }
 
   Future<void> addTemplate(
@@ -118,17 +114,17 @@ extension _Templates on _Studio {
           TextInput(
             label: 'Template name',
             value: name,
-            onChanged: (s) => setState(() => name = s),
+            onChanged: (s) => setPanel(() => name = s),
           ),
           TextInput(
             label: 'Collection',
             value: collection,
-            onChanged: (s) => setState(() => collection = s),
+            onChanged: (s) => setPanel(() => collection = s),
           ),
           Checkbox(
             label: 'Favorite',
             value: favorite,
-            onChanged: (v) => setState(() => favorite = v),
+            onChanged: (v) => setPanel(() => favorite = v),
           ),
           if (fields.isNotEmpty) ...[
             group('Starting parameters   ·   ${selected.length} selected'),
@@ -138,7 +134,7 @@ extension _Templates on _Studio {
             searchBox(
               'Filter parameters',
               filter,
-              (s) => setState(() => filter = s),
+              (s) => setPanel(() => filter = s),
             ),
             if (choices.isNotEmpty)
               ListView.builder(
@@ -150,7 +146,7 @@ extension _Templates on _Studio {
                   final f = choices[i];
                   return rowItem(
                     'Parameter ${f.label}',
-                    () => setState(() {
+                    () => setPanel(() {
                       if (!selected.add(f.id)) selected.remove(f.id);
                     }),
                     text: f.label,
@@ -331,14 +327,14 @@ extension _Templates on _Studio {
               ),
               tool(
                 'Favorites',
-                () => setState(() => favorites = !favorites),
+                () => setPanel(() => favorites = !favorites),
                 active: favorites,
               ),
             ]),
             searchBox(
               'Search templates and collections',
               term,
-              (s) => setState(() => term = s),
+              (s) => setPanel(() => term = s),
             ),
             if (type != null) hint('Showing $type templates.'),
             if (list.isEmpty)
@@ -469,7 +465,7 @@ extension _Templates on _Studio {
             for (final s in ['overworld', 'underworld'])
               tool(
                 words(s),
-                () => setState(() => source = s),
+                () => setPanel(() => source = s),
                 active: source == s,
                 tab: true,
               ),
@@ -480,7 +476,7 @@ extension _Templates on _Studio {
                 if (type == null || t == 'objects' || t == 'procedural')
                   tool(
                     words(t),
-                    () => setState(() {
+                    () => setPanel(() {
                       kind = t;
                       query = '';
                     }),
@@ -490,7 +486,7 @@ extension _Templates on _Studio {
           searchBox(
             'Find an Iris template',
             query,
-            (s) => setState(() => query = s),
+            (s) => setPanel(() => query = s),
           ),
           hint(
             '${list.length} ${list.length == 1 ? "template" : "templates"}   /   Each copy includes its dependencies.',
@@ -670,7 +666,7 @@ extension _Templates on _Studio {
             TextInput(
               label: project ? 'New dimension key' : 'New resource key',
               value: key,
-              onChanged: (v) => setState(() => key = v),
+              onChanged: (v) => setPanel(() => key = v),
             ),
             if (owners.isNotEmpty)
               enumRow('placement', owner, [skip, ...owners], (s) {
@@ -683,7 +679,7 @@ extension _Templates on _Studio {
                 for (final r in BiomeRole.values)
                   tool(
                     r.label,
-                    () => setState(() => role = r),
+                    () => setPanel(() => role = r),
                     active: r == role,
                   ),
               ]),
@@ -693,7 +689,7 @@ extension _Templates on _Studio {
                 _switch(
                   label: f.label,
                   value: inputs[f.id] == 'true',
-                  onChanged: (v) => setState(() => inputs[f.id] = v.toString()),
+                  onChanged: (v) => setPanel(() => inputs[f.id] = v.toString()),
                 )
               else if (f.schema['enum'] is List &&
                   (f.schema['enum'] as List).isNotEmpty)
@@ -711,7 +707,7 @@ extension _Templates on _Studio {
                 TextInput(
                   label: f.label,
                   value: inputs[f.id]!,
-                  onChanged: (v) => setState(() => inputs[f.id] = v),
+                  onChanged: (v) => setPanel(() => inputs[f.id] = v),
                 ),
             if (error.isNotEmpty) Text(error, color: TextColor.error),
             if (entries.isNotEmpty) ...[

@@ -9,13 +9,34 @@ import 'app_data.dart' show WorkerScript;
 import 'archive_streams.dart' as streams;
 import 'worker_sketches.dart';
 
-Future<Map<String, Uint8List>> readArchive(Uint8List archive) async =>
-    (await _run(
-      'unzip',
-      // The worker takes the buffer it is sent.
-      () => Parcel(<String, dynamic>{}, <TypedData>[Uint8List.fromList(archive)]),
-      () => streams.readArchive(archive),
-    )).toFiles();
+// Two workers have to copy the archive twice.
+const int _large = 6 << 20;
+
+/// [early] gets the documents of a large archive, which the result holds too,
+/// while a second worker still inflates the objects.
+Future<Map<String, Uint8List>> readArchive(
+  Uint8List archive, [
+  void Function(Map<String, Uint8List> documents)? early,
+]) async {
+  Future<Map<String, Uint8List>> read([bool? documents]) async => (await _run(
+    'unzip',
+    // The worker takes the buffer it is sent.
+    () => Parcel.archive(Uint8List.fromList(archive), documents),
+    () => streams.readArchive(archive, documents),
+  )).toFiles();
+  Future<Map<String, Uint8List>> first() async {
+    final Map<String, Uint8List> files = await read(true);
+    early?.call(files);
+    return files;
+  }
+
+  if (archive.length < _large) return read();
+  final List<Map<String, Uint8List>> parts = await Future.wait(
+    <Future<Map<String, Uint8List>>>[first(), read(false)],
+    eagerError: true,
+  );
+  return <String, Uint8List>{...parts.first, ...parts.last};
+}
 
 Future<Uint8List> writeArchive(Map<String, Uint8List> files) async =>
     (await _run(

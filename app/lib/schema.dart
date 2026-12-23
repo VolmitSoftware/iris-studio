@@ -13,7 +13,7 @@ num plain(num value) => value == value.truncateToDouble() ? value.toInt() : valu
 /// The settings of every resource type, as Iris exports them. Definitions are
 /// shared, so a node stays the same object wherever it is used.
 class Schemas {
-  final Map<String, Uint8List> _files;
+  final Map<String, Uint8List> files;
   late final Json _schemas = _file('schemas.json');
   late final Json _roots = objectOrEmpty(_schemas['types']);
   late final Json _definitions = objectOrEmpty(_schemas['definitions']);
@@ -29,7 +29,7 @@ class Schemas {
 
   /// The editor bundle that tool/data.py writes, or nothing until it is here.
   /// Each file is read when something needs it, so none delays the first view.
-  Schemas(this._files);
+  Schemas(this.files);
 
   late final SettingValues values = SettingValues(
     this,
@@ -45,7 +45,7 @@ class Schemas {
     ],
   );
 
-  Json _file(String name) => switch (_files[name]) {
+  Json _file(String name) => switch (files[name]) {
     final Uint8List file => jsonDecode(utf8.decode(file)) as Json,
     null => <String, dynamic>{},
   };
@@ -54,9 +54,10 @@ class Schemas {
 
   Json root(String type) => (_roots[type] ?? snippets[type] ?? _nothing) as Json;
 
-  static String forPath(String path) => path.startsWith('snippet/')
-      ? path.split('/').take(2).join('/')
-      : path.split('/').first;
+  static String forPath(String path) {
+    final int end = path.indexOf('/', path.startsWith('snippet/') ? 8 : 0);
+    return end < 0 ? path : path.substring(0, end);
+  }
 
   static String kind(Object? value) => switch (value) {
     Map<dynamic, dynamic>() => 'object',
@@ -150,9 +151,12 @@ class Schemas {
   /// The form that [value] has, or that the default has when nothing is set.
   Setting resolve(Json node, [Object? value]) {
     final List<Setting> all = forms(node);
-    return all.where((Setting form) => value == null && !form.free ? form.containsKey('default') : _takes(form, value))
-            .firstOrNull ??
-        all.first;
+    if (all.length > 1) {
+      for (final Setting form in all) {
+        if (value == null && !form.free ? form.containsKey('default') : _takes(form, value)) return form;
+      }
+    }
+    return all.first;
   }
 
   Json property(Json parent, Object? key) {

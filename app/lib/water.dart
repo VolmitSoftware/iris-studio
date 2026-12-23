@@ -325,21 +325,28 @@ Model waterSection(
     hydro,
     'fluids',
   ).where((f) => f['name'] == fluid).firstOrNull;
-  String pick(dynamic palette, String fallback) {
+  // Reads a palette once. Each call then only rolls for one of its blocks.
+  String Function() picker(dynamic palette, String fallback) {
     final list = palette is List
         ? palette
         : resolveMaterial(pack, palette)?['palette'];
-    if (list is! List || list.isEmpty) return fallback;
-    final total = list.fold<int>(0, (a, b) => a + weightOf(b));
-    var n = rng.nextInt(total);
-    for (final item in list) {
-      n -= weightOf(item);
-      if (n >= 0) continue;
-      final parsed = resolveMaterial(pack, item);
-      if (parsed == null) break;
-      return resolveBlock(pack, blockWithState(parsed)).key;
-    }
-    return fallback;
+    if (list is! List || list.isEmpty) return () => fallback;
+    final List<int> weights = <int>[for (final item in list) weightOf(item)];
+    final int total = weights.fold<int>(0, (int a, int b) => a + b);
+    final List<String?> blocks = List<String?>.filled(list.length, null);
+    return () {
+      int n = rng.nextInt(total);
+      for (int i = 0; i < weights.length; i++) {
+        n -= weights[i];
+        if (n >= 0) continue;
+        if (blocks[i] case final String block?) return block;
+        final parsed = resolveMaterial(pack, list[i]);
+        return blocks[i] = parsed == null
+            ? fallback
+            : resolveBlock(pack, blockWithState(parsed)).key;
+      }
+      return fallback;
+    };
   }
 
   final seeded = objectOrEmpty(section['seeded']);
@@ -391,6 +398,17 @@ Model waterSection(
             IrisHydrologyMaterials.shoreDepthRange.max,
           )
           .toInt();
+  final String Function() bed = picker(mats['bed'], 'minecraft:gravel');
+  final String Function() beach = picker(mats['shore'], 'minecraft:sand');
+  final String Function() verge = picker(mats['bank'], 'minecraft:grass_block');
+  final String Function() rock = picker(
+    d['rockPalette'] ?? IrisDimension.rockPalette,
+    'minecraft:stone',
+  );
+  final String Function() source = picker(
+    profile?['palette'] ?? IrisFluidProfile.palette,
+    'minecraft:water',
+  );
   void put(int x, int y, int z, String id) =>
       model.voxels.add((x: x, y: y, z: z, block: id));
   for (int z = -halfLength; z <= halfLength; z++) {
@@ -417,25 +435,19 @@ Model waterSection(
       for (int y = -deep - 3; y <= ground; y++) {
         final layer = ground - y;
         final material = layer == 0 && submerged
-            ? pick(mats['bed'], 'minecraft:gravel')
+            ? bed()
             : !submerged && bank < 2 && layer < soilDepth
-            ? pick(mats['shore'], 'minecraft:sand')
+            ? beach()
             : layer == 0
-            ? pick(mats['bank'], 'minecraft:grass_block')
+            ? verge()
             : layer == 1
             ? 'minecraft:dirt'
-            : pick(
-                d['rockPalette'] ?? IrisDimension.rockPalette,
-                'minecraft:stone',
-              );
+            : rock();
         put(x, y, z, material);
       }
       void emit(int y, String block) => put(x, y, z, block);
       if (submerged) {
-        final liquid = pick(
-          profile?['palette'] ?? IrisFluidProfile.palette,
-          'minecraft:water',
-        );
+        final liquid = source();
         final aquatic = isWaterSource(liquid) ? plants : null;
         final start =
             aquatic?.place('SEA_FLOOR', rng, ground + 1, 0, emit) ?? ground + 1;

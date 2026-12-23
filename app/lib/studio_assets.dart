@@ -15,6 +15,7 @@ import 'pack.dart';
 import 'pixels.dart';
 import 'samples.dart';
 import 'schema.dart';
+import 'sketch_codec.dart' show Parcel;
 import 'sketches.dart';
 
 /// Block images, entity sheets and block models from Minecraft or a resource pack.
@@ -187,8 +188,7 @@ class StudioAssets {
       for (final String name in names)
         _once('noise/$name', () async {
           try {
-            if (!noise.tiles.containsKey(name)) noise.add(await _source.noise(name));
-            _notify();
+            if (!noise.tiles.containsKey(name) && noise.add(await _source.noise(name))) _notify();
           } catch (_) {
             noise.failed(name);
             rethrow;
@@ -197,7 +197,8 @@ class StudioAssets {
     ]);
   }
 
-  Future<void> _fields(Pack pack, [Json? override]) async {
+  /// The noise that [pack] and [override] use.
+  Future<void> fields(Pack pack, [Json? override]) async {
     await editor();
     await styles(noise.stylesIn(pack, override));
   }
@@ -205,7 +206,7 @@ class StudioAssets {
   /// Everything a project shows, except media, which follows on its own.
   Future<void> project(Pack pack) async {
     unawaited(media());
-    await Future.wait(<Future<void>>[shapes(), _fields(pack)]);
+    await Future.wait(<Future<void>>[shapes(), fields(pack)]);
   }
 
   Future<void> samples(Foundation type) => _once('samples/${type.name}', () async {
@@ -234,7 +235,7 @@ class ReadySketches implements Sketches {
     bool cancelled = false;
     Future<T> run() async {
       try {
-        await _assets._fields(pack, override);
+        await _assets.fields(pack, override);
       } on AssetsUnavailable catch (error) {
         if (!error.name.startsWith('noise/')) rethrow;
         _assets.failed?.call(error);
@@ -274,8 +275,11 @@ class ReadySketches implements Sketches {
       _after<CaveVolume>(pack, () => _sketches.cave(pack, seed, at, doc), doc);
 
   @override
+  SketchJob<Parcel?> survey(Pack pack, Schemas schemas) => _sketches.survey(pack, schemas);
+
+  @override
   void prepare() => _sketches.prepare();
 
   @override
-  void dispose() => _sketches.dispose();
+  void stop() => _sketches.stop();
 }

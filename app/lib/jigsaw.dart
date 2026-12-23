@@ -914,18 +914,8 @@ extension SocketDrawing on JigPiece {
         y1,
         JigProjection.side - 1,
       );
-      im.fillRect(
-        image,
-        x1: x1,
-        x2: x2,
-        y1: y1,
-        y2: y2,
-        color: im.ColorRgb8(
-          (32 + 72 * t).round(),
-          (63 + 104 * t).round(),
-          (98 + 139 * t).round(),
-        ),
-      );
+      fillOpaque(image, x1, y1, x2, y2,
+          (32 + 72 * t).round() << 16 | (63 + 104 * t).round() << 8 | (98 + 139 * t).round());
     }
     for (final active in [false, true]) {
       for (final c in sockets) {

@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as im;
-
 import 'atlas.dart';
 import 'creation.dart';
 import 'pixels.dart';
@@ -178,8 +176,32 @@ class Chunk {
   }
 }
 
+/// Orders [items] by a whole number. Equal ones keep their order.
+List<T> ranked<T>(List<T> items, int Function(T item) rank) {
+  if (items.isEmpty) return items;
+  final Int32List ranks = Int32List(items.length);
+  int low = rank(items.first), high = low;
+  for (int i = 0; i < items.length; i++) {
+    final int at = ranks[i] = rank(items[i]);
+    if (at < low) low = at;
+    if (at > high) high = at;
+  }
+  final Int32List next = Int32List(high - low + 2);
+  for (final int at in ranks) {
+    next[at - low + 1]++;
+  }
+  for (int i = 1; i < next.length; i++) {
+    next[i] += next[i - 1];
+  }
+  final List<T> result = List<T>.filled(items.length, items.first);
+  for (int i = 0; i < items.length; i++) {
+    result[next[ranks[i] - low]++] = items[i];
+  }
+  return result;
+}
+
 typedef Voxel = ({int x, int y, int z, String block});
-typedef ProjectedBlock = ({int u,int v,int depth,Voxel voxel});
+typedef ProjectedBlock = ({int u, int v, Voxel voxel});
 
 class Model {
   final List<Voxel> voxels = [];
@@ -201,13 +223,14 @@ class Model {
     return variants;
   }
 
-  Map<String, int> get materials {
+  /// Counted once, after the last voxel was added.
+  late final Map<String, int> materials = () {
     final entries = <String, int>{};
     for (final voxel in voxels) {
       entries[voxel.block] = (entries[voxel.block] ?? 0) + 1;
     }
     return entries;
-  }
+  }();
 
   ({int width, int height, int depth}) get size {
     if (voxels.isEmpty) return (width: 0, height: 0, depth: 0);
@@ -233,31 +256,39 @@ class Model {
     );
   }
 
-  ({List<ProjectedBlock> points,int left,int top,int width,int height}) project(int angle,{double fraction=1}) {
-    final points = <ProjectedBlock>[];
-    int left = 0, right = 0, top = 0, bottom = 0;
-    final limit=(voxels.length*fraction).ceil();
-    int index=0;
-    for (final voxel in voxels) {
-      final (x, z) = switch (angle % 4) {
-        1 => (-voxel.z, voxel.x),
-        2 => (-voxel.x, -voxel.z),
-        3 => (voxel.z, -voxel.x),
-        _ => (voxel.x, voxel.z),
-      };
-      final u = 2 * (x - z), v = x + z - 2 * voxel.y;
-      if(index++ < limit) points.add((u:u,v:v,depth:x+z+voxel.y,voxel:voxel));
-      if(index==1) {
-        left=right=u;
-        top=bottom=v;
+  /// The first part of the model as [fraction] says, back to front.
+  ({List<ProjectedBlock> points, int left, int top, int width, int height}) project(int angle,
+      {double fraction = 1}) {
+    final int count = (voxels.length * fraction).ceil();
+    final Int32List us = Int32List(count), vs = Int32List(count), depths = Int32List(count);
+    int left = 0, right = 0, top = 0, bottom = 0, index = 0;
+    for (final Voxel voxel in voxels) {
+      final int x = switch (angle % 4) { 1 => -voxel.z, 2 => -voxel.x, 3 => voxel.z, _ => voxel.x };
+      final int z = switch (angle % 4) { 1 => voxel.x, 2 => -voxel.z, 3 => -voxel.x, _ => voxel.z };
+      final int u = 2 * (x - z), v = x + z - 2 * voxel.y;
+      if (index < count) {
+        us[index] = u;
+        vs[index] = v;
+        depths[index] = x + z + voxel.y;
+      }
+      if (index++ == 0) {
+        left = right = u;
+        top = bottom = v;
       }
       left = math.min(left, u);
       right = math.max(right, u);
       top = math.min(top, v);
       bottom = math.max(bottom, v);
     }
-    points.sort((a,b)=>a.depth.compareTo(b.depth));
-    return (points:points,left:left-3,top:top-3,width:right-left+6,height:bottom-top+6);
+    final List<int> order =
+        ranked(List<int>.generate(count, (int i) => i, growable: false), (int i) => depths[i]);
+    return (
+      points: <ProjectedBlock>[for (final int i in order) (u: us[i], v: vs[i], voxel: voxels[i])],
+      left: left - 3,
+      top: top - 3,
+      width: right - left + 6,
+      height: bottom - top + 6,
+    );
   }
 
   Pixels render(
@@ -271,51 +302,43 @@ class Model {
     final frame=project(angle,fraction:fraction);
     final scale=math.min(maxScale,pixels/math.max(frame.width,frame.height));
     final edge = math.max(1, (scale * 4.25).round());
-    final canvas = im.Image(
-      width: (frame.width * scale).ceil(),
-      height: (frame.height * scale).ceil(),
-      numChannels: 4,
-    );
-    final tiles = <String, im.Image>{};
+    final Pixels canvas = Pixels((frame.width * scale).ceil(), (frame.height * scale).ceil());
+    final Map<String, Pixels> tiles = <String, Pixels>{};
     final visible = frame.points;
     // A cold offline browser can have shape definitions but no block images.
     // Only substitute a material diagram if the entire model would be empty.
     // A partially textured model keeps its original transparent faces.
     for (final p in visible) {
-      tiles.putIfAbsent(p.voxel.block, () {
-        final sprite = blockSprite(atlas, p.voxel.block, angle);
-        return im.copyResize(sprite, width: edge, height: edge);
-      });
+      tiles[p.voxel.block] ??= blockSprite(atlas, p.voxel.block, angle).scaled(edge, edge);
     }
-    if (!tiles.values.any((tile) => tile.any((p) => p.a != 0))) {
+    if (tiles.values.every((Pixels tile) => tile.blank)) {
       tiles.updateAll(
-        (block, _) => im.copyResize(
-          diagramBlock(block.split(':').last.split('[').first),
-          width: edge,
-          height: edge,
-        ),
+        (String block, _) =>
+            diagramBlock(block.split(':').last.split('[').first).scaled(edge, edge),
       );
     }
     if (highlight != null) {
-      for (final entry in tiles.entries) {
-        if (entry.key == highlight) continue;
-        for (final pixel in entry.value) {
-          pixel.a = pixel.a * .12;
+      tiles.updateAll((String block, Pixels tile) {
+        if (block == highlight) return tile;
+        final Pixels faint = Pixels(tile.width, tile.height);
+        for (int i = 0; i < tile.rgba.length; i++) {
+          final int p = tile.rgba[i];
+          faint.rgba[i] = p & 0xffffff | ((p >>> 24) * .12).toInt() << 24;
         }
-      }
+        return faint;
+      });
     }
     for (final p in visible) {
-      im.compositeImage(
-        canvas,
+      canvas.draw(
         tiles[p.voxel.block]!,
-        dstX: ((p.u - frame.left) * scale).round() - edge ~/ 2,
-        dstY: ((p.v - frame.top) * scale).round() - edge ~/ 2,
+        ((p.u - frame.left) * scale).round() - edge ~/ 2,
+        ((p.v - frame.top) * scale).round() - edge ~/ 2,
       );
     }
-    return Pixels.of(canvas);
+    return canvas;
   }
 
-  static im.Image blockSprite(
+  static Pixels blockSprite(
     Atlas atlas,
     String block,
     int angle, {
@@ -342,12 +365,12 @@ class Model {
             : rotate(e.value),
     };
     final sprite = atlas.render(
-      atlas.blocks.contains(id) ? id : 'stone',
+      atlas.knows(id) ? id : 'stone',
       oriented,
       density,
     );
 
-    if (fallback && !sprite.any((p) => p.a > 0)) return diagramBlock(id);
+    if (fallback && sprite.blank) return diagramBlock(id);
     return sprite;
   }
 
@@ -373,32 +396,27 @@ class Model {
     );
   }
 
-  static im.Image diagramBlock(String id) {
-    const edge = 32;
-    final tile = im.Image(width: edge, height: edge, numChannels: 4);
-    if (isAir(id) ||
-        const {
-          'barrier',
-          'structure_void',
-          'light',
-          'moving_piston',
-        }.contains(id)) {
-      return tile;
-    }
-    final color = materialColor(id);
-    for (final pixel in tile) {
-      final dx = (pixel.x + .5 - edge / 2).abs() / 2;
-      if (pixel.y + .5 < dx || pixel.y + .5 > edge - dx) continue;
-      final shade = pixel.y + .5 < edge / 2 - dx
-          ? 1
-          : pixel.x < edge / 2
-          ? .76
-          : .55;
-      pixel
-        ..r = (color >> 16) * shade
-        ..g = ((color >> 8) & 255) * shade
-        ..b = (color & 255) * shade
-        ..a = 255;
+  static final Map<int?, Pixels> _diagrams = <int?, Pixels>{};
+
+  static Pixels diagramBlock(String id) {
+    final bool empty = isAir(id) ||
+        const <String>{'barrier', 'structure_void', 'light', 'moving_piston'}.contains(id);
+    final int? color = empty ? null : materialColor(id);
+    return _diagrams[color] ??= _diagram(color);
+  }
+
+  static Pixels _diagram(int? color) {
+    const int edge = 32;
+    final Pixels tile = Pixels(edge, edge);
+    if (color == null) return tile;
+    for (int y = 0; y < edge; y++) {
+      for (int x = 0; x < edge; x++) {
+        final double dx = (x + .5 - edge / 2).abs() / 2;
+        if (y + .5 < dx || y + .5 > edge - dx) continue;
+        final double shade = y + .5 < edge / 2 - dx ? 1 : x < edge / 2 ? .76 : .55;
+        int lit(int shift) => ((color >> shift & 255) * shade).toInt();
+        tile.rgba[y * edge + x] = Pixels.channels(lit(16), lit(8), lit(0));
+      }
     }
     return tile;
   }

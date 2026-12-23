@@ -131,7 +131,7 @@ void main() {
     await assets.media();
     expect(assets.atlas, isNot(same(before)));
     expect(assets.atlas.sourceLabel, 'Minecraft test');
-    expect(assets.atlas.texture('minecraft:block/stone').getPixel(0, 0).b, 200);
+    expect(assets.atlas.texture('minecraft:block/stone').rgba.first >> 16 & 255, 200);
     await Future<void>.delayed(const Duration(milliseconds: 60));
     expect(changes, 1);
     final Atlas after = assets.atlas;
@@ -196,6 +196,16 @@ void main() {
     expect(assets.noise.revision, 1);
     expect(changes, greaterThan(0));
     expect(assets.noise.tiles.keys, unorderedEquals(<String>['IRIS', 'PERLIN']));
+  });
+
+  test('a tile that nothing has drawn yet does not redraw the page', () async {
+    await assets.editor();
+    await assets.styles(<String>{'IRIS', 'PERLIN'});
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(changes, 0);
+    assets.noise.icon('STATIC');
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(changes, 1);
   });
 
   test('a tile that does not arrive is reported once and tried again by the next view', () async {

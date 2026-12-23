@@ -122,6 +122,8 @@ void main() {
       'snippet/style/soft.json': encodeDocument(<String, Object?>{'style': 'FRACTAL_FBM_SIMPLEX'}),
       'biomes/broken.json': Uint8List.fromList('{"style":"PERLIN"'.codeUnits),
       'objects/tree.iob': Uint8List.fromList('"STATIC"'.codeUnits),
+      // Iris lists every style in the schemas it adds to a pack.
+      '.iris/schema/biomes-schema.json': Uint8List.fromList('{"enum":["STATIC"]}'.codeUnits),
     });
     final NoiseAtlas atlas = NoiseAtlas()..names = names;
     const Set<String> expected = <String>{'FLAT', 'IRIS', 'CELLULAR_HEIGHT', 'FRACTAL_FBM_SIMPLEX', 'PERLIN'};

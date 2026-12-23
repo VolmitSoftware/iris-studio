@@ -311,6 +311,13 @@ String summary(dynamic value) {
 final _icons = <String, PngImage>{};
 
 extension _Chrome on _Studio {
+  /// See [ScreenPart]. Colors need no input of their own.
+  Widget part(Object inputs, Widget Function() build, {Key? key}) => PlatformSlot(
+    partSlot,
+    ScreenPart((dark, inputs), build),
+    key: key,
+    fallback: Builder(builder: (_) => build()),
+  );
   // Align both rows and the shared lower border across the split pane.
   Widget filterHeader(Widget heading, Widget filter) => stack([
     Container(

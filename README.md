@@ -1,12 +1,14 @@
 # Iris Studio
 
-Iris Studio edits local Iris packs in a shared Arcane UI application. The Jaspr client runs from disk. The Flutter desktop host uses an isolated Java 25 process for Iris generation and model previews. See [the Iris manual](https://github.com/VolmitSoftware/docs/blob/master/iris/10-studio-vscode-schemas.md) for authoring and export.
+Iris Studio is the editor for [Iris](https://github.com/VolmitSoftware/Iris), the world generation engine for Minecraft. Open it at [iris.volmitsoftware.com](https://iris.volmitsoftware.com). The two always have the same version number, and each supports only the latest version of the other.
+
+It edits local Iris packs in a shared Arcane UI application. The Jaspr client runs from disk. The Flutter desktop host uses an isolated Java 25 process for Iris generation and model previews. See [the Iris manual](https://github.com/VolmitSoftware/docs/blob/master/iris/10-studio-vscode-schemas.md) for authoring and export.
 
 ## Build from a checkout
 
 Use Dart 3.13, Flutter 3.47.9 and a Java 25 JDK. For the Mac bundle, use a standalone Temurin 25 JDK. The engine script selects a cached Gradle Temurin toolchain when available, or accepts an explicit path to its `jlink` via `IRIS_JLINK`. Dependencies are locked per host.
 
-Iris is the submodule `iris/`. Fetch it with `git submodule update --init` and keep a VolmLib checkout in a folder above it, for example beside this one. Every build script takes the version, the data and the engine from that Iris:
+[Iris](https://github.com/VolmitSoftware/Iris) is the submodule `iris/`. Fetch it with `git submodule update --init` and keep a VolmLib checkout in a folder above it, for example beside this one. Every build script takes the version, the data and the engine from that Iris:
 
 - `IRIS_HOME` selects another Iris checkout.
 - `IRIS_DATA` names a finished `iris.zip`, so the data needs no Gradle build.
@@ -66,7 +68,7 @@ node tool/design.cjs && python3 tool/check-design.py
 
 ## 3D views
 
-The browser draws regions, chunks, caves, objects and walks with WebGL2. The software renderer draws the first picture and takes over when the GPU is missing, slow or lost. The desktop app and all saved images use the software renderer.
+The browser draws regions, chunks, caves, objects and walks with WebGL2. The software renderer draws the first picture and takes over when the GPU is missing, slow or lost. The desktop app and all saved images use the software renderer. For its views the desktop app splits each picture over the processor cores in `desktop/lib/paint_pool.dart`.
 
 A change to block shapes, shading or the camera has to reach both. The software side is in `region.dart`, `orbit_paint.dart` and `walk.dart` in `app/lib`. The GPU side is in `region_looks.dart`, `region_mesh.dart` and `shape_plane.dart` there, and in `region_scene.dart` and `region_shaders.dart` in `web/web`. `node tool/webgl.cjs` compares the pictures of both.
 

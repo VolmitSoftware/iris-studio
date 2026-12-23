@@ -296,6 +296,7 @@ void main() {
     final Pack first = _pack('{}', objects: <String, List<int>>{'oak': <int>[1], 'gone': <int>[2]});
     final Pack second = Pack('trial', <String, Uint8List>{
       ...first.files,
+      '.iris/schema/biomes-schema.json': Uint8List(5),
       'biomes/a.json': Uint8List(3),
       'objects/oak.iob': Uint8List.fromList(<int>[3]),
       'objects/new.iob': Uint8List.fromList(<int>[4]),

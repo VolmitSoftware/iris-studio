@@ -73,17 +73,17 @@ extension _World on _Studio {
       );
     }
     return stack([
-      Container(
+      part(sideViews, () => Container(
         color: paint.editor,
         child: Row(children: [
           mode('Views', true),
           Container(width: 1, height: _editorHeader, color: paint.border),
           mode('Pack', false),
         ]),
-      ),
+      )),
       rule(),
       if (sideViews)
-        scroll(
+        part((view, tab, h), () => scroll(
           inset(
             stack([
               for (final (i, item) in _views.indexed) ...[
@@ -106,7 +106,7 @@ extension _World on _Studio {
           h - _editorRow,
           id: 'views',
           name: 'Studio views',
-        )
+        ))
       else
         browser(w, h - _editorRow),
     ], gap: 0);
@@ -198,16 +198,22 @@ extension _World on _Studio {
       fraction = value;
     }
 
+    (String, int, int) progress() =>
+        (activity, watch.elapsed.inSeconds, ((fraction ?? 0) * 100).round());
+    late (String, int, int) shown;
     setState(() {
       viewError = '';
       watch
         ..reset()
         ..start();
       activity = 'Preparing preview';
-      tick = Timer.periodic(
-        const Duration(milliseconds: 350),
-        (_) => refresh(),
-      );
+      shown = progress();
+      tick = Timer.periodic(const Duration(milliseconds: 350), (_) {
+        final (String, int, int) now = progress();
+        if (now == shown && !pendingWaterMap) return;
+        shown = now;
+        refresh();
+      });
     });
     try {
       final value = await task(report);

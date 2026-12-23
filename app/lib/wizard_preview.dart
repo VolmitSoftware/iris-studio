@@ -156,14 +156,7 @@ class _WizardState {
     void stripe(int from, int to, int color) {
       final start = y(to), end = y(from);
       if (start > end) return;
-      im.fillRect(
-        canvas,
-        x1: 35,
-        y1: start,
-        x2: 235,
-        y2: end,
-        color: im.ColorRgb8(color >> 16, color >> 8 & 255, color & 255),
-      );
+      fillOpaque(canvas, 35, start, 235, end, color);
     }
 
     stripe(d.floor, d.ceiling, 0x506883);
@@ -197,14 +190,7 @@ class _WizardState {
         color: white,
         thickness: 2,
       );
-      im.fillRect(
-        canvas,
-        x1: 264,
-        x2: 480,
-        y1: label - 14,
-        y2: label + 13,
-        color: im.ColorRgb8(50, 58, 70),
-      );
+      fillOpaque(canvas, 264, label - 14, 480, label + 13, 0x323a46);
       im.drawString(
         canvas,
         '$name  $height',

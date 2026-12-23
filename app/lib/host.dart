@@ -13,6 +13,7 @@ import 'noise.dart' show NoiseAtlas;
 import 'sketches.dart';
 import 'studio_assets.dart' show StudioMedia;
 import 'caves.dart';
+import 'region.dart' show RegionVolume;
 import 'zip.dart';
 
 typedef Report = void Function(String activity, [double? fraction]);
@@ -189,6 +190,19 @@ List<StartChunk> readStarts(MapRequest request, Object? data) {
   return starts.toList();
 }
 
+/// Counts 16 bit values.
+class _Tally {
+  final Uint32List _counts = Uint32List(1 << 16);
+  // In order of their first appearance.
+  final List<int> values = <int>[];
+
+  void add(int value) {
+    if (_counts[value & 0xffff]++ == 0) values.add(value);
+  }
+
+  int operator [](int value) => _counts[value & 0xffff];
+}
+
 class WorldMap {
   final MapRequest request;
   final Raster image;
@@ -230,38 +244,41 @@ class WorldMap {
         box.x1<=box.x0 || box.z1<=box.z0) {
       throw RangeError('Invalid map selection');
     }
-    final counts=<int,int>{}, levels=<int,int>{};
+    final _Tally counts = _Tally(), levels = _Tally(), blocks = _Tally();
     final ys=heights;
-    final materials = <String, int>{};
     final water = waterMaterials;
     int sum=0;
     for(int z=box.z0;z<box.z1;z++) {
       for(int i=z*n+box.x0;i<z*n+box.x1;i++) {
         final id=labels.getInt16(i*2);
-        counts[id]=(counts[id]??0)+1;
-        if (water != null && id >= 0) {
-          final key = water[i];
-          if (key != null) materials[key] = (materials[key] ?? 0) + 1;
-        }
+        counts.add(id);
+        if (water != null && id >= 0) blocks.add(water.indices.getUint16(i * 2));
         if(ys!=null) {
           final y=ys[i];
           sum+=y;
-          levels[y]=(levels[y]??0)+1;
+          levels.add(y);
         }
       }
     }
     final byPath=<String,MapSubject>{}, hits=<String,int>{};
-    for(final entry in counts.entries) {
-      final subject=subjects[entry.key];
+    for(final int id in counts.values) {
+      final subject=subjects[id];
       if(subject==null) continue;
       byPath[subject.path]=subject;
-      hits[subject.path]=(hits[subject.path]??0)+entry.value;
+      hits[subject.path]=(hits[subject.path]??0)+counts[id];
+    }
+    final materials = <String, int>{};
+    for (final int id in blocks.values) {
+      if (id == 0) continue;
+      final String key = water!.palette[id - 1];
+      materials[key] = (materials[key] ?? 0) + blocks[id];
     }
     final rows=<Share>[
       for(final e in hits.entries)
         (subject:byPath[e.key]!,fraction:e.value/box.samples)
     ]..sort((a,b)=>b.fraction.compareTo(a.fraction));
-    return MapStats(box, rows, levels, sum/box.samples, materials);
+    return MapStats(box, rows, <int, int>{for (final int y in levels.values) y: levels[y]},
+        sum/box.samples, materials);
   }
   WorldMap(
     this.request,
@@ -367,7 +384,9 @@ abstract class StudioHost implements RegionWorker {
   RegionDownload? get regionDownload => null;
   Future<(int, String)> direct(Uri uri, {String? body, String? bearer}) =>
       throw UnsupportedError('Direct connections unavailable');
-  Future<Pack?> open({bool folder = false});
+
+  /// Hosts that read the documents of a pack first pass them to [early].
+  Future<Pack?> open({bool folder = false, void Function(Pack documents)? early});
   Future<Uint8List?> pick(String extension);
   Future<bool> save(String name, Uint8List data);
   Future<String?> read(String key);
@@ -391,6 +410,7 @@ abstract class StudioHost implements RegionWorker {
   }) => throw UnsupportedError('Requires desktop');
   Future<Uint8List> sampleRegion(String name) =>
       throw UnsupportedError('No bundled regions');
+  Future<RegionVolume> sampleVolume(String name) async => RegionVolume.read(await sampleRegion(name));
   Future<Uint8List> generateRegion(
     Pack pack,
     int seed,

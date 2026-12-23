@@ -147,7 +147,10 @@ extension _Inspector on _Studio {
     });
   }
 
-  Widget toolBrowser(double w, double h) {
+  Widget toolBrowser(double w, double h) =>
+      part((index.tree, view, query, path, h), () => _toolBrowser(h));
+
+  Widget _toolBrowser(double h) {
     final files = toolFiles
         .where(
           (file) => file.toLowerCase().contains(query.trim().toLowerCase()),
@@ -191,7 +194,7 @@ extension _Inspector on _Studio {
           itemExtent: 28,
           itemBuilder: (_, i) {
             final file = files[i];
-            return inset(rowItem(
+            return part((file, path == file), () => inset(rowItem(
               file,
               () {
                 if(dialogName=='Select resource') closePanel();
@@ -209,7 +212,7 @@ extension _Inspector on _Studio {
                   : loadKey(file),
               leading: fileIcon(file),
               tip: file,
-            ),x:6,y:0);
+            ),x:6,y:0));
           },
         )
       else

@@ -19,7 +19,7 @@ class ShapePlane {
       this.vx, this.vy, this.vz, this.light, this.flush, this.pixels);
 
   factory ShapePlane._(_Surface face) {
-    final im.Image texture = face.texture;
+    final Pixels texture = face.texture;
     final int wide = texture.width;
     // Rays read a texel at uv * width / 16 along both axes.
     final List<double> at = <double>[for (final num v in face.uv) v * wide / 16];
@@ -50,11 +50,12 @@ class ShapePlane {
   }
 
   static int _texel(_Surface face, double x, double y) {
-    final im.Pixel p = face.texture.getPixel(
-        x.floor().clamp(0, face.texture.width - 1), y.floor().clamp(0, face.texture.height - 1));
-    if (p.a == 0) return 0;
-    int channel(num value, int shift) => value * ((face.tint >> shift) & 255) ~/ 255;
-    return p.a.toInt() << 24 | channel(p.b, 0) << 16 | channel(p.g, 8) << 8 | channel(p.r, 16);
+    final Pixels texture = face.texture;
+    final int p = texture.rgba[y.floor().clamp(0, texture.height - 1) * texture.width +
+        x.floor().clamp(0, texture.width - 1)];
+    if (p >>> 24 == 0) return 0;
+    int channel(int at, int shift) => (p >> at & 255) * ((face.tint >> shift) & 255) ~/ 255;
+    return p & 0xff000000 | channel(16, 0) << 16 | channel(8, 8) << 8 | channel(0, 16);
   }
 
   static int _flush(_Surface face) {

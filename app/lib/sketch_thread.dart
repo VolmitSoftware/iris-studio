@@ -11,6 +11,7 @@ import 'noise.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'preview_inputs.dart';
+import 'schema.dart' show Schemas;
 import 'sketch_codec.dart';
 import 'sketches.dart';
 
@@ -277,7 +278,8 @@ class SketchThread {
     final Map<String, Uint8List> changed = <String, Uint8List>{};
     final List<String> stale = <String>[], gone = <String>[];
     pack.files.forEach((String name, Uint8List bytes) {
-      if (identical(before[name], bytes)) return;
+      // No estimate reads the hidden files, and the schemas of Iris are large.
+      if (name.startsWith('.') || identical(before[name], bytes)) return;
       if (!name.startsWith('objects/')) {
         changed[name] = bytes;
       } else if (base != null) {
@@ -285,7 +287,8 @@ class SketchThread {
       }
     });
     for (final String name in before.keys) {
-      if (!pack.files.containsKey(name)) (name.startsWith('objects/') ? stale : gone).add(name);
+      if (name.startsWith('.') || pack.files.containsKey(name)) continue;
+      (name.startsWith('objects/') ? stale : gone).add(name);
     }
     final int? drop = _packs.length < _revisions ? null : _packs.remove(_packs.keys.first);
     final int revision = ++_next;
@@ -334,10 +337,15 @@ class RemoteSketches implements Sketches {
     (Parcel p) => p.toCave(), () => page.cave(pack, seed, at, doc));
 
   @override
+  SketchJob<Parcel?> survey(Pack pack, Schemas schemas) => terrain.run<Parcel?>(
+    'survey', pack, () => Parcel.files(schemas.files),
+    (Parcel p) => p, () => page.survey(pack, schemas));
+
+  @override
   void prepare() => terrain.prepare();
 
   @override
-  void dispose() {
+  void stop() {
     terrain.stop();
     quick.stop();
   }

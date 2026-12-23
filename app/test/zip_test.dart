@@ -215,7 +215,7 @@ void main() {
   });
 
   test('stops inflating at the declared size', () {
-    final Uint8List bomb = Uint8List(40 << 20);
+    final Uint8List bomb = Uint8List.fromList(Deflate(Uint8List(40 << 20)).getBytes());
     final Stopwatch watch = Stopwatch()..start();
     expect(
       () => unzip(
@@ -224,7 +224,7 @@ void main() {
             'a',
             const <int>[],
             size: 100,
-            packed: Uint8List.fromList(Deflate(bomb).getBytes()),
+            packed: bomb,
           ),
         ]),
       ),

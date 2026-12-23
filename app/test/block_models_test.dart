@@ -119,6 +119,6 @@ Future<void> main() async {
     expect(hit.t, .5);
     expect(hit.color & 255, 70);
     expect(hit.color >> 8 & 255, 150);
-    expect(custom.render('stone').any((p) => p.a > 0), isTrue);
+    expect(custom.render('stone').blank, isFalse);
   });
 }

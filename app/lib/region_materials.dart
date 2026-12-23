@@ -42,16 +42,17 @@ class _Material {
 
   ({int color, int coverage}) _average() {
     int r = 0, g = 0, b = 0, count = 0;
-    if (atlas.blocks.contains(name)) {
-      final im.Image tile = Model.blockSprite(atlas, block, 0);
-      for (final im.Pixel p in tile) {
+    if (atlas.knows(name)) {
+      final Pixels tile = Model.blockSprite(atlas, block, 0);
+      for (int i = 0; i < tile.rgba.length; i++) {
         // Prefer the lit top. Very low models such as lily pads sit
         // entirely below the midpoint, so sample their visible pixels too.
-        if (p.y == tile.height ~/ 2 && p.x == 0 && count != 0) break;
-        if (p.a == 0) continue;
-        r += p.r.toInt();
-        g += p.g.toInt();
-        b += p.b.toInt();
+        if (i == tile.height ~/ 2 * tile.width && count != 0) break;
+        final int p = tile.rgba[i];
+        if (p >>> 24 == 0) continue;
+        r += p & 255;
+        g += p >> 8 & 255;
+        b += p >> 16 & 255;
         count++;
       }
     }

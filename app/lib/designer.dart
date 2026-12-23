@@ -7,7 +7,7 @@ class _DesignerState {
   int? previewSeed;
   int offset = 0;
   String? signature;
-  final icons = <int, Pixels>{};
+  final Map<(List<Model>, int), Pixels> icons = <(List<Model>, int), Pixels>{};
   final saved = <String, Json>{};
   void reset(String file) {
     node = '';
@@ -379,29 +379,28 @@ extension _Designer on _Studio {
     ui.clipped = growth.clipped;
   }
 
-  void variation(Recipe recipe, int number) {
+  Model variation(Recipe recipe, List<Model> grown, int number) {
     final ui = designer;
-    if (ui.exact || models[number].voxels.isNotEmpty) return;
+    if (ui.exact || grown[number].voxels.isNotEmpty) return grown[number];
     final base = ui.previewSeed ?? recipe.seed;
     final growth = Growth(pack, recipe, base, number);
-    models[number] = growth.model(ui.isolated ? ui.node : null);
+    return grown[number] = growth.model(ui.isolated ? ui.node : null);
   }
 
   Widget variations(Recipe recipe) {
     final ui = designer;
     final start = ui.offset;
     final end = math.min(start + 4, models.length);
+    final List<Model> grown = models;
     final thumbnails = <Widget>[];
     for (int i = start; i < end; i++) {
-      final icon = ui.icons.putIfAbsent(i, () {
-        variation(recipe, i);
-        return models[i].render(widget.atlas, pixels: 144);
-      });
+      final (List<Model>, int) key = (grown, i);
       thumbnails.add(
         Expanded(
           child: _Press(
             'Variant $i',
             () => setState(() {
+              variation(recipe, grown, i);
               modelIndex = i;
             }),
             fill: true,
@@ -409,11 +408,14 @@ extension _Designer on _Studio {
             active: modelIndex == i,
             padding: 3,
             child: stack([
-              picture(
-                icon,
+              _Drawn(
+                (key, widget.atlas),
+                ui.icons[key],
+                () => ui.icons[key] = variation(recipe, grown, i)
+                    .render(widget.atlas, pixels: 144),
                 alt: 'Variation $i',
                 height: 78,
-                fillWidth: true,
+                keep: true,
               ),
               Center(child: label('#$i', size: 11, muted: i != modelIndex)),
             ], gap: 1),

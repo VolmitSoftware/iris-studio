@@ -665,6 +665,8 @@ class _Session {
         'jdk.incubator.vector',
         '--enable-native-access=ALL-UNNAMED',
         '-Djava.awt.headless=${window == null}',
+        // This run ends before the optimizing compiler pays off.
+        if (seed == null && export == null) '-XX:TieredStopAtLevel=1',
         if (window != null && textureArchive != null)
           '-Diris.studio.textures=${textureArchive!.absolute.path}',
         if (window != null && Platform.isMacOS) '-Xdock:name=Iris Studio',

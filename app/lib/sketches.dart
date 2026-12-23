@@ -11,7 +11,9 @@ import 'pack.dart';
 import 'pixels.dart';
 import 'preview_inputs.dart';
 import 'region.dart';
+import 'schema.dart' show Schemas;
 import 'sketch.dart';
+import 'sketch_codec.dart' show Parcel;
 import 'terrain_grid.dart';
 import 'turn.dart';
 
@@ -99,9 +101,14 @@ abstract interface class Sketches {
   SketchJob<Pixels> shade(NoiseGrid grid, NoiseLook look);
   SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc);
 
+  /// What surveyPack finds in [pack], or null where the page has to read it.
+  SketchJob<Parcel?> survey(Pack pack, Schemas schemas);
+
   /// A terrain sketch is likely soon.
   void prepare();
-  void dispose();
+
+  /// Drops the packs of earlier jobs and cancels running ones.
+  void stop();
 }
 
 class LocalSketches implements Sketches {
@@ -186,8 +193,12 @@ class LocalSketches implements Sketches {
       });
 
   @override
+  SketchJob<Parcel?> survey(Pack pack, Schemas schemas) =>
+      SketchJob<Parcel?>(Future<Parcel?>.value(), () {});
+
+  @override
   void prepare() {}
 
   @override
-  void dispose() {}
+  void stop() {}
 }

@@ -14,6 +14,8 @@ import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
+import 'package:iris_studio/resources.dart';
+import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketch_server.dart';
 import 'package:iris_studio/sketch_thread.dart';
@@ -102,7 +104,7 @@ void main() {
     final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
     final NoiseRequest request = NoiseRequest(field, size: 48);
     expect((await s.remote.noise(pack, 7, request).result).data, (await local.noise(pack, 7, request).result).data);
-    s.remote.dispose();
+    s.remote.stop();
   });
 
   test('a map leaves the tiles behind it intact', () async {
@@ -119,7 +121,7 @@ void main() {
       expect(a.shares.map((Share e) => (e.subject.path, e.fraction)),
           b.shares.map((Share e) => (e.subject.path, e.fraction)));
     }
-    s.remote.dispose();
+    s.remote.stop();
   });
 
   test('a queued job keeps its pack after the page drops that revision', () async {
@@ -135,7 +137,7 @@ void main() {
     await slow;
     expect((await queued).image.pixels().rgba,
         (await LocalSketches(_atlas).map(pack, 2, request).result).image.pixels().rgba);
-    s.remote.dispose();
+    s.remote.stop();
   });
 
   test('an object replaced while a region runs reaches the next region', () async {
@@ -150,7 +152,7 @@ void main() {
     final RegionSketch undone = await s.remote.region((pack: oak, seed: 1, x: 32, z: 0)).result;
     expect(undone.volume.palette, contains('minecraft:oak_log'));
     expect(s.wire.asked, hasLength(2), reason: 'undo reuses the first copy');
-    s.remote.dispose();
+    s.remote.stop();
   });
 
   test('an object added twice after an undo is not mistaken for the first', () async {
@@ -163,7 +165,28 @@ void main() {
     expect(await palette(bare.write('objects/test.iob', _object('minecraft:oak_log'))), contains('minecraft:oak_log'));
     await palette(bare);
     expect(await palette(bare.write('objects/test.iob', _object('minecraft:birch_log'))), contains('minecraft:birch_log'));
-    s.remote.dispose();
+    s.remote.stop();
+  });
+
+  test('a survey reads a pack for the page and makes way for the next job', () async {
+    final _Sketches s = _Sketches();
+    final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
+    final Pack pack = _forest('minecraft:oak_log');
+    final SketchJob<Parcel?> dropped = s.remote.survey(pack, schemas);
+    final Future<void> cancelled = expectLater(dropped.result, throwsA(isA<SketchCancelled>()));
+    dropped.cancel();
+    await cancelled;
+    final PackInspector inspector = PackInspector(schemas);
+    final NoiseAtlas noise = NoiseAtlas()..names = schemas.values.noiseNames;
+    final SketchJob<Parcel?> survey = s.remote.survey(pack, schemas);
+    await survey.result;
+    await inspector.prepare(pack, survey, noise);
+    expect(noise.stylesIn(pack), (NoiseAtlas()..names = schemas.values.noiseNames).stylesIn(pack));
+    final ResourceIndex index = inspector.index(pack), plain = PackInspector(schemas).index(pack);
+    expect(index.uses.keys, plain.uses.keys);
+    expect(index.exportErrors, plain.exportErrors);
+    expect(index.warnings, plain.warnings);
+    s.remote.stop();
   });
 
   test('object files stay below the limit, oldest first', () {
@@ -192,7 +215,7 @@ void main() {
     final Pack pack = create();
     await expectLater(s.remote.noise(pack, 1, const NoiseRequest('generators/missing.json', size: 16)).result,
         throwsA(isNotNull));
-    s.remote.dispose();
+    s.remote.stop();
   });
 
   test('caves keep their cells, biomes and density', () async {
@@ -209,6 +232,6 @@ void main() {
       expect((a.x, a.y, a.z, a.seed, a.exact), (b.x, b.y, b.z, b.seed, b.exact));
       expect(a.biomes, b.biomes);
     }
-    s.remote.dispose();
+    s.remote.stop();
   });
 }

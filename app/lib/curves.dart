@@ -7,15 +7,15 @@ class _CurveGraph {
   _CurveGraph(this.data, bool dark, {_CurveGraph? bounds, int? active}) {
     const width = 576, height = 180;
     final canvas = opaqueCanvas(width, height, dark ? 0x1e1f22 : 0xf7f8fa);
-    final grid = dark ? im.ColorRgb8(58, 60, 65) : im.ColorRgb8(220, 223, 226);
+    final int grid = dark ? 0x3a3c41 : 0xdcdfe2;
     final stroke = dark
         ? im.ColorRgb8(87, 143, 255)
         : im.ColorRgb8(49, 95, 189);
     for (var x = 0; x < width; x += 48) {
-      im.drawLine(canvas, x1: x, y1: 0, x2: x, y2: height - 1, color: grid);
+      fillOpaque(canvas, x, 0, x, height - 1, grid);
     }
     for (var y = 0; y < height; y += 30) {
-      im.drawLine(canvas, x1: 0, y1: y, x2: width - 1, y2: y, color: grid);
+      fillOpaque(canvas, 0, y, width - 1, y, grid);
     }
     // Draw straight segments through the actual keyframes. Sampling a
     // piecewise linear curve loses narrow peaks and re-sorts it per sample.
@@ -125,7 +125,7 @@ extension _Curves on _Studio {
     int? moving;
     _CurveGraph? bounds;
     late List before;
-    void update(dynamic v) => setState(() {
+    void update(dynamic v) => setPanel(() {
       moving = null;
       bounds = null;
       draft = v;
@@ -189,14 +189,14 @@ extension _Curves on _Studio {
         // Keep imported, closely spaced points reachable at their original precision.
         final next = low > high ? before[0] : t.clamp(low, high);
         if (points[i][0] == next && points[i][1] == v) return;
-        setState(() => points[i] = <dynamic>[next, v]);
+        setPanel(() => points[i] = <dynamic>[next, v]);
       }
 
       void pointAt(double x, double value) {
         final t = double.parse(x.clamp(0.0, 1.0).toStringAsFixed(3));
         final v = double.parse(value.toStringAsFixed(3));
         final existing = points!.indexWhere((p) => (p.first - t).abs() < .01);
-        setState(() {
+        setPanel(() {
           if (existing < 0) {
             points.add(<dynamic>[t, v]);
           } else {
@@ -246,7 +246,7 @@ extension _Curves on _Studio {
                     : (cancelled) {
                         final i = moving;
                         if (i == null) return;
-                        setState(() {
+                        setPanel(() {
                           if (cancelled) points[i] = before;
                           moving = null;
                           bounds = null;
@@ -267,13 +267,13 @@ extension _Curves on _Studio {
             inspectorField(
               'Minimum value',
               draft[minKey] ?? 0,
-              (n) => setState(() => draft[minKey] = n),
+              (n) => setPanel(() => draft[minKey] = n),
               decimal: true,
             ),
             inspectorField(
               'Maximum value',
               draft[maxKey] ?? 1,
-              (n) => setState(() => draft[maxKey] = n),
+              (n) => setPanel(() => draft[maxKey] = n),
               decimal: true,
             ),
             if (invalidRange) hint('The maximum must be at least the minimum.'),
@@ -291,7 +291,7 @@ extension _Curves on _Studio {
                       child: inspectorField(
                         'Position ${i + 1}',
                         p[0],
-                        (v) => setState(() {
+                        (v) => setPanel(() {
                           p[0] = v;
                           points.sort(
                             (a, b) => (a.first as num).compareTo(b.first),
@@ -307,7 +307,7 @@ extension _Curves on _Studio {
                       child: inspectorField(
                         'Value ${i + 1}',
                         p[1],
-                        (v) => setState(() => p[1] = v),
+                        (v) => setPanel(() => p[1] = v),
                         decimal: true,
                         inline: false,
                       ),
@@ -316,7 +316,7 @@ extension _Curves on _Studio {
                       'Remove point ${i + 1}',
                       points.length <= 2
                           ? null
-                          : () => setState(() => points.removeAt(i)),
+                          : () => setPanel(() => points.removeAt(i)),
                       icon: ArcaneIcon.x,
                     ),
                   ],
@@ -354,7 +354,7 @@ extension _Curves on _Studio {
               for (final CurveShape shape in curveShapes)
                 tool(
                   shape.id,
-                  () => setState(() => draft['shape'] = shape.id),
+                  () => setPanel(() => draft['shape'] = shape.id),
                   active: shape.id == '${draft["shape"]}'.toLowerCase(),
                 ),
             ]),
@@ -367,7 +367,7 @@ extension _Curves on _Studio {
               inspectorField(
                 entry.key,
                 draft[entry.key] ?? entry.value,
-                (v) => setState(() => draft[entry.key] = v),
+                (v) => setPanel(() => draft[entry.key] = v),
                 decimal: true,
               ),
           ],

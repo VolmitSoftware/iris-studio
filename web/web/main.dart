@@ -10,6 +10,7 @@ import 'package:iris_studio/direct.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pack_files.dart';
+import 'package:iris_studio/screen_part.dart';
 import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
@@ -22,10 +23,12 @@ import 'app_data.dart';
 import 'archives.dart' as archives;
 import 'channel_turn.dart';
 import 'choice_box.dart';
+import 'folders.dart';
 import 'gpu_host.dart';
 import 'surface.dart';
 import 'region_download.dart';
 import 'region_window.dart';
+import 'screen_part.dart';
 import 'start.dart';
 import 'still.dart';
 import 'storage.dart';
@@ -50,6 +53,7 @@ Future<void> main() async {
         ..registerLayout(editorTabSlot, (tab, render) =>
             browserEditorTab(tab, render(tab.child)))
         ..registerLayout(choiceSlot, browserChoices())
+        ..registerLayout(partSlot, BrowserPart.new)
         ..register(surfaceSlot, BrowserSurface.new)
         ..register(pictureSlot, BrowserPicture.new)
         ..register(stillSlot, BrowserStill.new)
@@ -241,22 +245,38 @@ class Browser extends StudioHost {
   }
 
   @override
-  Future<Pack?> open({bool folder = false}) async {
-    if (!folder) {
-      final selected = await files('zip,.iris');
-      if (selected.isEmpty) return null;
-      final file = selected.single;
-      return Pack.open(await readArchive(await bytes(file)), filename: file.name);
-    }
-    final selected = await files('', folder: true);
+  Future<Pack?> open({
+    bool folder = false,
+    void Function(Pack documents)? early,
+  }) async {
+    final List<web.File> selected = folder
+        ? await files('', folder: true)
+        : await files('zip,.iris');
     if (selected.isEmpty) return null;
-    final input = <String, Uint8List>{};
-    for (final f in selected) {
-      if (f.webkitRelativePath.split('/').contains('.git')) continue;
-      checkPath(f.webkitRelativePath);
-      input[f.webkitRelativePath] = await bytes(f);
+    final String? filename = folder ? null : selected.single.name;
+    void found(Map<String, Uint8List> documents) {
+      try {
+        early?.call(Pack.open(documents, filename: filename));
+      } on FormatException {
+        // The whole pack reports it.
+      }
     }
-    return Pack.open(input);
+
+    if (!folder) {
+      final Uint8List archive = await bytes(selected.single);
+      return Pack.open(
+        await archives.readArchive(archive, found),
+        filename: filename,
+      );
+    }
+    final Map<String, web.File> input = <String, web.File>{};
+    for (final web.File file in selected) {
+      final String path = file.webkitRelativePath;
+      if (path.split('/').contains('.git')) continue;
+      checkPath(path);
+      input[path] = file;
+    }
+    return Pack.open(await readFolder(input, found));
   }
 
   @override

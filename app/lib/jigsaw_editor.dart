@@ -46,18 +46,10 @@ class _JigsawState {
     roof = null;
   }
 
-  Pixels? sample(String object, Atlas atlas) {
-    final bytes = graph!.pack.files['objects/$object.iob'];
-    if (bytes == null) return null;
-    try {
-      return previews.putIfAbsent(
-        bytes,
-        () => FixedObject.read(bytes).model.render(atlas, pixels: 144),
-      );
-    } on FormatException {
-      return null;
-    }
-  }
+  Pixels sample(Uint8List bytes, Atlas atlas) => previews.putIfAbsent(
+    bytes,
+    () => FixedObject.read(bytes).model.render(atlas, pixels: 144),
+  );
 }
 
 extension _JigsawEditor on _Studio {
@@ -96,8 +88,10 @@ extension _JigsawEditor on _Studio {
               }),
               height: 86,
               active: kind == name,
-              leading: picture(
-                artFor(kind),
+              leading: _Drawn(
+                (kind, widget.atlas),
+                ui.templates[kind],
+                () => artFor(kind),
                 width: 118,
                 height: 79,
                 alt: '$kind example',
@@ -738,15 +732,15 @@ extension _JigsawEditor on _Studio {
   }
 
   Widget? jigThumb(JigPiece? piece, {double size = 56}) {
-    final bytes = piece == null
-        ? null
-        : jigUI.sample(piece.object, widget.atlas);
-    if (bytes == null) return null;
-    return picture(
-      bytes,
+    final Uint8List? bytes = pack.files['objects/${piece?.object}.iob'];
+    if (piece == null || bytes == null) return null;
+    return _Drawn(
+      (bytes, widget.atlas),
+      jigUI.previews[bytes],
+      () => jigUI.sample(bytes, widget.atlas),
       width: size,
       height: size,
-      alt: '${piece!.object} model',
+      alt: '${piece.object} model',
     );
   }
 
@@ -824,8 +818,8 @@ extension _JigsawEditor on _Studio {
         hint(
           'Chance decides which entries participate. Weight controls their relative frequency.',
         ),
-        if (current != null && ui.sample(current.object, widget.atlas) != null)
-          Center(child: jigThumb(current, size: 174)!),
+        if (jigThumb(current, size: 174) case final Widget model?)
+          Center(child: model),
       ]),
     );
     final inspector = stack([

@@ -12,34 +12,38 @@ class SettingPath {
   final bool exists;
   final int firstMissing;
   final dynamic value;
-  const SettingPath(
+
+  /// The last step and all steps as [_flat] text, compared on every key press.
+  final String _name, _place;
+  SettingPath._(
     this.steps,
     this.schema,
     this.exists,
     this.firstMissing,
     this.value,
+    this._name,
+    this._place,
   );
+  late final String _doc = schema.doc.toLowerCase();
+  late final String _text = exists && value is! Map && value is! List
+      ? '$value'.toLowerCase()
+      : '';
 
   String get key => '${steps.last}';
   String get label => steps.map((s) => s is int ? '#${s + 1}' : s).join(' › ');
   bool get buildsParents => firstMissing < steps.length - 1;
+  static final RegExp _between = RegExp(r'[\s._/\-›]+');
   static String _flat(String query) =>
-      query.toLowerCase().replaceAll(RegExp(r'[\s._/\-›]+'), '');
+      query.toLowerCase().replaceAll(_between, '');
 
-  int score(String text) {
-    final q = _flat(text);
-    final name = _flat(key);
-    if (name == q) return 0;
-    if (name.startsWith(q)) return 1;
-    if (name.contains(q)) return 2;
-    if (_flat(label).contains(q)) return 3;
-    if (exists &&
-        value is! Map &&
-        value is! List &&
-        '$value'.toLowerCase().contains(text.toLowerCase())) {
-      return 4;
-    }
-    return schema.doc.toLowerCase().contains(text.toLowerCase()) ? 5 : -1;
+  /// [flat] is [text] without what separates words, [text] is in lower case.
+  int _score(String flat, String text) {
+    if (_name == flat) return 0;
+    if (_name.startsWith(flat)) return 1;
+    if (_name.contains(flat)) return 2;
+    if (_place.contains(flat)) return 3;
+    if (_text.contains(text)) return 4;
+    return _doc.contains(text) ? 5 : -1;
   }
 
   static List<SettingPath> search(
@@ -48,9 +52,10 @@ class SettingPath {
     bool setOnly = false,
   }) {
     final buckets = List.generate(6, (i) => <SettingPath>[]);
+    final String flat = _flat(query), text = query.toLowerCase();
     for (final path in all) {
       if (setOnly && !path.exists) continue;
-      final i = query.isEmpty ? 0 : path.score(query);
+      final i = query.isEmpty ? 0 : path._score(flat, text);
       if (i >= 0) buckets[i].add(path);
     }
     return buckets.expand((b) => b).toList();
@@ -66,15 +71,19 @@ class SettingPath {
     List<dynamic> from = const [],
   }) {
     final queue =
-        Queue<({List<dynamic> path, Json raw, dynamic value, int missing})>();
+        Queue<({List<dynamic> path, String place, Json raw, dynamic value, int missing})>();
     final paths = <SettingPath>[];
     final definitions = <String>{};
+    final Map<Object?, String> names = <Object?, String>{};
+    String flat(Object? step) =>
+        names[step] ??= _flat(step is int ? '#${step + 1}' : '$step');
     dynamic start = document;
     for (final step in from) {
       start = start[step];
     }
     queue.add((
       path: from,
+      place: from.map(flat).join(),
       raw: schemas.at(type, document, from),
       value: start,
       missing: -1,
@@ -104,6 +113,7 @@ class SettingPath {
       ];
       for (final step in children) {
         final path = [...node.path, step];
+        final String place = '${node.place}${flat(step)}';
         final child = schemas.property(schema, step);
         final has =
             v is Map && v.containsKey(step) ||
@@ -119,12 +129,14 @@ class SettingPath {
             : schemas.resolve(child);
         if (step is String || has && value is! Map && value is! List) {
           paths.add(
-            SettingPath(
+            SettingPath._(
               path,
               resolved,
               has,
               first < 0 ? path.length : first,
               value,
+              step is int ? '$step' : flat(step),
+              place,
             ),
           );
         }
@@ -132,7 +144,7 @@ class SettingPath {
             value is List ||
             !has &&
                 (resolved['type'] == 'object' || resolved['type'] == 'array')) {
-          queue.add((path: path, raw: child, value: value, missing: first));
+          queue.add((path: path, place: place, raw: child, value: value, missing: first));
         }
       }
     }

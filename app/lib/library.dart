@@ -1,24 +1,53 @@
 part of 'studio.dart';
 
+/// The model a block shows. Equal ones look the same.
+class _BlockFace {
+  final Atlas atlas;
+  final String id;
+  final Map<String, String> states;
+  final bool known;
+  const _BlockFace(this.atlas, this.id, this.states, {required this.known});
+
+  Object get _looks => (atlas, id, '$states', known);
+  @override
+  bool operator ==(Object other) => other is _BlockFace && other._looks == _looks;
+  @override
+  int get hashCode => _looks.hashCode;
+}
+
 extension _Library on _Studio {
   void openProject(bool folder) => run(() async {
     sketches.prepare();
+    SketchJob<Parcel?>? survey;
     // A browser shows its file picker only while the click is handled.
-    final Future<Pack?> chosen = host.open(folder: folder);
+    final Future<Pack?> chosen = host.open(
+      folder: folder,
+      early: (Pack documents) => assets.editor().then<void>((_) {
+        survey = sketches.survey(documents, assets.schemas)..result.ignore();
+      }).ignore(),
+    );
     assets.editor().ignore();
     final Pack? input = await chosen;
-    if (input != null) await openPack(input);
+    if (input != null) await openPack(input, () => survey);
   });
 
-  Future<void> openPack(Pack input) async {
-    await preparePack(input);
+  /// [early] is the survey that a host with the documents already started.
+  Future<void> openPack(Pack input, [SketchJob<Parcel?>? Function()? early]) async {
+    await preparePack(input, early);
     if (mounted) load(input);
   }
 
-  /// Everything [load] needs, so that it does not hold up the page.
-  Future<void> preparePack(Pack input) async {
+  /// Everything [load] needs, so that it does not hold up the page. Sketches
+  /// wait for their noise on their own.
+  Future<void> preparePack(Pack input, [SketchJob<Parcel?>? Function()? early]) async {
+    unawaited(assets.media());
+    final Future<void> shapes = assets.shapes()..ignore();
     await assets.editor();
-    await Future.wait(<Future<void>>[assets.project(input), inspector.prepare(input)]);
+    await inspector.prepare(input, early?.call() ?? sketches.survey(input, assets.schemas), noiseAtlas);
+    await nextTurn();
+    assets.fields(input).ignore();
+    await shapes;
+    await nextTurn();
   }
 
   void selectTemplate(Foundation type) {
@@ -45,7 +74,7 @@ extension _Library on _Studio {
       // Without a short wait the region is painted twice.
       final Future<void> images = assets.media().timeout(const Duration(seconds: 3), onTimeout: () {});
       final Future<void> shapes = assets.shapes()..ignore();
-      final RegionVolume area = RegionVolume.read(await host.sampleRegion(type.name));
+      final RegionVolume area = await host.sampleVolume(type.name);
       if (area.chunks != 32) throw const FormatException('Expected an MCA region');
       await shapes;
       await images;
@@ -451,23 +480,34 @@ extension _Library on _Studio {
   String stateSuffix(Map<String, String> properties) => properties.isEmpty
       ? ''
       : '[${properties.entries.map((p) => "${p.key}=${p.value}").join(",")}]';
-  Widget blockIcon(String key, double size, [Map<String, String>? data]) {
+  Widget blockIcon(String key, double size, [Map<String, String>? data]) =>
+      faceIcon(blockFace(key, data), size);
+
+  _BlockFace blockFace(String key, [Map<String, String>? data]) {
     final model = appearance(key, data);
     final id = normalizeBlock(model.id);
-    if (model.cyclic || !widget.atlas.blocks.contains(id)) {
+    return _BlockFace(widget.atlas, id, model.states, known: !model.cyclic && widget.atlas.knows(id));
+  }
+
+  Widget faceIcon(_BlockFace face, double size) {
+    if (!face.known) {
       return SizedBox(
         width: size,
         height: size,
         child: Center(child: ArcaneIcon.box(size: IconSize.sm)),
       );
     }
-    return picture(
-      widget.atlas.icon(id, model.states),
-      alt: id,
-      width: size,
-      height: size,
-    );
+    return blockPicture(face.id, size, face.states, face.id);
   }
+
+  Widget blockPicture(String id, double size, Map<String, String> states, String alt) => _Drawn(
+    (widget.atlas, id, '$states'),
+    widget.atlas.drawnIcon(id, states),
+    () => widget.atlas.icon(id, states),
+    alt: alt,
+    width: size,
+    height: size,
+  );
 
   void inspectBlock(String key) {
     browse((_) {}, key, inlineStates(key));

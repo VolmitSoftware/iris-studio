@@ -12,12 +12,12 @@ class RepositoryAssets implements AssetSource {
   RepositoryAssets._(this._media);
 
   /// Call from tester.runAsync, because the first run downloads the media.
-  static Future<StudioAssets> open() async {
+  static Future<RepositoryAssets> load() async {
     final MojangMedia media = await repositoryMedia('..');
-    return StudioAssets(RepositoryAssets._(
-      StudioMedia(media.textures, media.models, 'Minecraft $minecraftVersion'),
-    ));
+    return RepositoryAssets._(StudioMedia(media.textures, media.models, 'Minecraft $minecraftVersion'));
   }
+
+  static Future<StudioAssets> open() async => StudioAssets(await load());
 
   @override
   Future<Map<String, Uint8List>> bundle(String name) async => repositoryBundle('..', name);

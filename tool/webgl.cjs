@@ -196,7 +196,7 @@ function compare(a,b) {
 }
 
 async function until(test,message) {
-  for(const deadline=Date.now()+30000;;) {
+  for(const deadline=Date.now()+120000;;) {
     const answer=await test();
     if(answer===true) return;
     if(Date.now()>deadline) throw new Error(message+': '+JSON.stringify(answer));

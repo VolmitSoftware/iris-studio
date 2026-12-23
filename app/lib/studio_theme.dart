@@ -37,10 +37,16 @@ const studioTheme = ArcaneTheme(
   targetSize: 28,
 );
 
+/// One object per brightness. A new theme object rebuilds every widget on
+/// screen, also when its values are the same.
+final ArcaneTheme _light = studioTheme.preferences();
+final ArcaneTheme _dark = studioTheme.preferences(dark: true);
+
 class StudioColors {
   final bool dark;
   const StudioColors(this.dark);
-  Palette get palette => dark ? studioTheme.darkColors : studioTheme.colors;
+  ArcaneTheme get theme => dark ? _dark : _light;
+  Palette get palette => theme.colors;
   Color get editor => Color(palette.background);
   Color get panel => Color(palette.surface);
   Color get navigation => Color(dark ? 0xff1f2024 : 0xffeceef2);

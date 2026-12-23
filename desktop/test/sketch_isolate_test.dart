@@ -1,0 +1,108 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iris_studio/atlas.dart' show Json;
+import 'package:iris_studio/bundle_io.dart';
+import 'package:iris_studio/caves.dart';
+import 'package:iris_studio/host.dart';
+import 'package:iris_studio/live_region.dart';
+import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pixels.dart';
+import 'package:iris_studio/sketch_codec.dart';
+import 'package:iris_studio/sketch_thread.dart';
+import 'package:iris_studio/sketches.dart';
+import 'package:iris_studio_desktop/sketch_isolate.dart';
+
+import '../../app/test/object_fixture.dart';
+import '../../app/test/water_fixture.dart';
+
+void main() {
+  final NoiseAtlas atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final LocalSketches local = LocalSketches(atlas);
+  late RemoteSketches remote;
+  int refused = 0;
+  setUp(() => remote = RemoteSketches(
+    LocalSketches(atlas), () => SketchThread(sketchIsolate, atlas, onRefused: () => refused++)));
+  tearDown(() {
+    remote.stop();
+    expect(refused, 0);
+  });
+
+  test('a region from an isolate matches the one drawn on the page', () async {
+    final Pack pack = mixedWaterPack();
+    final RegionInput input = (pack: pack, seed: 1337, x: 0, z: 0);
+    final RegionSketch a = await remote.region(input).result, b = await local.region(input).result;
+    expect(a.volume.runs, b.volume.runs);
+    expect(a.volume.offsets, b.volume.offsets);
+    expect(a.volume.palette, b.volume.palette);
+    expect(a.pools?.columns, b.pools?.columns);
+  });
+
+  test('maps from an isolate match those drawn on the page', () async {
+    final Pack pack = mixedWaterPack();
+    for (final MapRequest request in const <MapRequest>[
+      MapRequest('RIVER', size: 48, scale: 1),
+      MapRequest('BIOME', size: 32, scale: 8),
+      MapRequest('BIOME', size: 32, scale: 256),
+    ]) {
+      final WorldMap map = await remote.map(pack, 1337, request).result;
+      final WorldMap page = await local.map(pack, 1337, request).result;
+      expect(map.image.pixels().rgba, page.image.pixels().rgba);
+      expect(map.shares.map((Share e) => (e.subject.path, e.fraction)),
+          page.shares.map((Share e) => (e.subject.path, e.fraction)));
+    }
+  });
+
+  test('unsaved edits and colors reach the isolate', () async {
+    final Pack pack = mixedWaterPack();
+    final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
+    final Map<String, Json> overrides = <String, Json>{field: pack.read(field)..['zoom'] = 3.5};
+    const MapRequest height = MapRequest('HEIGHT', size: 64, scale: 8);
+    expect((await remote.map(pack, 7, height, overrides: overrides).result).image.pixels().rgba,
+        (await local.map(pack, 7, height, overrides: overrides).result).image.pixels().rgba);
+    final NoiseRequest request = NoiseRequest(field, size: 48);
+    final SketchJob<NoiseGrid> job = remote.noise(pack, 7, request, override: overrides[field]);
+    final NoiseGrid grid = await job.result;
+    expect(grid.data, (await local.noise(pack, 7, request, override: overrides[field]).result).data);
+    expect(job.inputs, isNotNull);
+    final NoiseLook look = (colours: NoiseColours.values.first, fit: true, relief: true, turn: 1, elevation: 1);
+    final Pixels shade = await remote.shade(grid, look).result;
+    expect(shade.rgba, (await local.shade(grid, look).result).rgba);
+  });
+
+  test('caves from an isolate keep their cells', () async {
+    final Pack pack = create();
+    final Json doc = <String, dynamic>{...caveTemplates['Pillar halls']!, 'biome': 'deep'};
+    const CavePosition at = CavePosition('caves/a.json', x: 3, y: -20, z: 9, offset: 4);
+    final CaveVolume a = await remote.cave(pack, 5, at, doc).result;
+    final CaveVolume b = await local.cave(pack, 5, at, doc).result;
+    expect(a.cells, b.cells);
+    expect(a.labels, b.labels);
+    expect(a.biomes, b.biomes);
+  });
+
+  test('an isolate reports a broken file and goes on', () async {
+    final Pack pack = create();
+    await expectLater(remote.noise(pack, 1, const NoiseRequest('generators/missing.json', size: 16)).result,
+        throwsA(isA<StateError>()));
+    final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
+    expect((await remote.noise(pack, 1, NoiseRequest(field, size: 16)).result).size, 16);
+  });
+
+  test('closing a busy isolate ends its job', () async {
+    final Completer<void> open = Completer<void>();
+    int broken = 0, answers = 0;
+    final SketchPort port = (await sketchIsolate((String op, int id, Parcel parcel) {
+      answers++;
+      if (!open.isCompleted) open.complete();
+    }, () => broken++))!;
+    port.post('start', 0, const Parcel(<String, dynamic>{}));
+    await open.future;
+    port
+      ..post('ping', 1, const Parcel(<String, dynamic>{}))
+      ..close();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect((answers, broken), (1, 0));
+  });
+}

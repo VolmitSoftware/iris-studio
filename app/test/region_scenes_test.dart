@@ -32,6 +32,8 @@ class _Textures extends MapBase<String, Uint8List> {
   @override
   Iterable<String> get keys => _made.keys;
   @override
+  bool get isEmpty => false;
+  @override
   bool containsKey(Object? key) => key.toString().contains('/block/');
   @override
   Uint8List? operator [](Object? key) =>

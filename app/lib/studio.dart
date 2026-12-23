@@ -42,6 +42,7 @@ import 'preview_inputs.dart';
 import 'preview_link.dart';
 import 'preview_map.dart';
 import 'preview_tools.dart';
+import 'screen_part.dart';
 import 'noise.dart';
 import 'image_map.dart';
 import 'caves.dart';
@@ -69,6 +70,7 @@ import 'iris_release.dart';
 import 'iris_values.dart';
 import 'still.dart';
 import 'studio_assets.dart';
+import 'sketch_codec.dart' show Parcel;
 import 'sketches.dart';
 import 'turn.dart';
 import 'placement.dart';
@@ -85,6 +87,7 @@ part 'views.dart';
 part 'field_view.dart';
 part 'region_view.dart';
 part 'gpu_view.dart';
+part 'paint_view.dart';
 part 'still_view.dart';
 part 'loading.dart';
 part 'model_preview.dart';
@@ -123,6 +126,7 @@ part 'designer.dart';
 part 'recipe_controls.dart';
 part 'assistants.dart';
 part 'editor.dart';
+part 'resource_tree.dart';
 part 'choice_picker.dart';
 part 'export_editor.dart';
 part 'shared_editor.dart';
@@ -256,6 +260,8 @@ class _Studio extends State<Studio> {
   String? get file =>
       history != null && pack.files.containsKey(path) ? path : null;
   bool get dark => look == 'Dark' || look == 'Match system' && host.systemDark;
+  // Asking a browser for its size makes it lay the page out.
+  late final bool _mountsLater = host.page != null;
   bool showSide = true,
       mobileMenu = false,
       allKeys = true,
@@ -274,7 +280,8 @@ class _Studio extends State<Studio> {
   Timer? tick;
   int _requestId = 0;
   int _writeRevision = 0;
-  final folders = <String>{'dimensions'};
+  Set<String> folders = const <String>{'dimensions'};
+  final ListTop _treeTop = ListTop();
   late final visits = _Visits();
   final editors = <String, _Location>{};
   // Keep activation order separate so a click never reorders the strip.
@@ -285,6 +292,7 @@ class _Studio extends State<Studio> {
   bool revealBranch = false;
   double branchOffset = 0;
   void Function(int)? moveSearch;
+  _OpenPanelState? _openPanel;
   int searchRows = 0;
   final backStack = <({String path, List<dynamic> trail})>[];
   WorldMap? world;
@@ -344,7 +352,7 @@ class _Studio extends State<Studio> {
     host.onAppearance = null;
     host.cancelPreview();
     host.closeStudio();
-    sketches.dispose();
+    sketches.stop();
     super.dispose();
   }
 
@@ -358,6 +366,7 @@ class _Studio extends State<Studio> {
 
   ServerCopy? serverCopy;
   Pack get pack => history!.current;
+  _Document? _document;
   void Function(String)? choose;
   Future<void> saving = Future.value();
   String? draftFailure;
@@ -491,6 +500,25 @@ class _Studio extends State<Studio> {
         });
   }
 
+  /// A closed pack takes no memory.
+  void _forgetPack() {
+    paletteUI = _PaletteState();
+    currentModel = null;
+    objectUI.clear();
+    comparison = _Comparison();
+    noiseUI = _NoiseState();
+    imageUI = _ImageState();
+    caveUI = _CaveState();
+    jigUI = _JigsawState();
+    waterUI = _WaterState();
+    _document = null;
+    _mapJob?.cancel();
+    _mapJob = null;
+    mapCache.clear();
+    KeptSketches.of(sketches).clear();
+    ImageField.forget();
+  }
+
   void load(Pack input, [String? id, StoredDraft? saved]) {
     wizardUI.releaseTerrain();
     host.agent?.stop();
@@ -509,15 +537,7 @@ class _Studio extends State<Studio> {
     newKey = '';
     draft = null;
     host.closeStudio();
-    paletteUI = _PaletteState();
-    currentModel = null;
-    objectUI.clear();
-    comparison = _Comparison();
-    noiseUI = _NoiseState();
-    imageUI = _ImageState();
-    caveUI = _CaveState();
-    jigUI = _JigsawState();
-    waterUI = _WaterState();
+    _forgetPack();
     designer.reset("");
     journal = RevisionJournal();
     historyWarning = '';
@@ -547,8 +567,6 @@ class _Studio extends State<Studio> {
     mapScale = 4;
     display = 'PICKS';
     measured=null;
-    mapCache.clear();
-    KeptSketches.of(sketches).clear();
     world = null;
     highlighted = regionPreview = null;
     expandedRegions.clear();
@@ -564,9 +582,7 @@ class _Studio extends State<Studio> {
     editors.clear();
     recentEditors.clear();
     expandedSettings.clear();
-    folders
-      ..clear()
-      ..add('dimensions');
+    folders = const <String>{'dimensions'};
     scheduleMicrotask(() {
       if (mounted && history?.current == input && tab == 'Maps') renderMap();
     });
@@ -659,9 +675,8 @@ class _Studio extends State<Studio> {
   });
 
   @override
-  Widget build(BuildContext context) => ArcaneThemeProvider(
-    theme: studioTheme,
-    brightness: dark ? Brightness.dark : Brightness.light,
+  Widget build(BuildContext context) => Theme(
+    data: paint.theme,
     child: SafeArea(
       child: LayoutBuilder(
         builder: (context, bounds) {

@@ -6,6 +6,7 @@ import 'package:image/image.dart' as im;
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/region.dart';
+import 'drawn.dart';
 import 'region_test.dart' show volume;
 import 'package:iris_studio/mojang_io.dart';
 import 'package:test/test.dart';
@@ -22,7 +23,7 @@ Future<void> main() async {
   });
   test('an atlas gets its images later without changing what was drawn before', () {
     final Atlas early = Atlas(shapes, const <String, Uint8List>{}, sourceLabel: 'early');
-    expect(early.render('stone').any((p) => p.a > 0), isFalse);
+    expect(early.render('stone').image.any((p) => p.a > 0), isFalse);
     final Uint8List stone = im.encodePng(im.Image(width: 16, height: 16, numChannels: 4)..clear(im.ColorRgba8(9, 8, 7, 255)));
     final Atlas late = early.withImages(
       <String, Uint8List>{'assets/minecraft/textures/block/stone.png': stone},
@@ -31,12 +32,12 @@ Future<void> main() async {
     expect(late, isNot(same(early)));
     expect(late.sourceLabel, 'late');
     expect(late.blocks, early.blocks);
-    expect(late.render('stone').any((p) => p.a > 0), isTrue);
-    expect(early.render('stone').any((p) => p.a > 0), isFalse);
+    expect(late.render('stone').image.any((p) => p.a > 0), isTrue);
+    expect(early.render('stone').image.any((p) => p.a > 0), isFalse);
   });
   test('missing images leave faces transparent', () {
     final Atlas bare = Atlas(shapes, const {}, sourceLabel: 'test');
-    expect(bare.render('stone').any((p) => p.a > 0), isFalse);
+    expect(bare.render('stone').image.any((p) => p.a > 0), isFalse);
   });
   test('icons are plain blocks until there are images', () {
     final Atlas bare = Atlas(shapes, const <String, Uint8List>{}, sourceLabel: 'test');
@@ -49,19 +50,18 @@ Future<void> main() async {
   test(
     'the Studio fluid renderer tints unmarked faces and preserves transparency',
     () {
-      final water = atlas.render('water');
-      final p = water.getPixel(34, 15);
+      final im.Pixel p = atlas.render('water').image.getPixel(34, 15);
       expect(p.b, greaterThan(p.g));
       expect(p.g, greaterThan(p.r));
       expect(p.a, inExclusiveRange(0, 255));
-      final lava = atlas.render('lava').getPixel(34, 15);
+      final lava = atlas.render('lava').image.getPixel(34, 15);
       expect(lava.r, greaterThan(lava.b));
     },
   );
   test('resolves and renders every bundled default state', () {
     expect(atlas.blocks, hasLength(1307));
     for (final block in atlas.blocks) {
-      expect(atlas.render(block).any((p) => p.a > 0), isTrue, reason: block);
+      expect(atlas.render(block).blank, isFalse, reason: block);
     }
   });
   test(
@@ -80,28 +80,28 @@ Future<void> main() async {
         );
       }
       expect(atlas.properties('oak_stairs')['facing'], contains('west'));
-      expect(atlas.render('white_stained_glass').any((p) => p.a > 0 && p.a < 255), isTrue);
+      expect(atlas.render('white_stained_glass').image.any((p) => p.a > 0 && p.a < 255), isTrue);
       expect(
-        atlas.render('grass_block').getPixel(34, 16).g,
-        greaterThan(atlas.render('grass_block').getPixel(34, 16).r),
+        atlas.render('grass_block').image.getPixel(34, 16).g,
+        greaterThan(atlas.render('grass_block').image.getPixel(34, 16).r),
       );
     },
   );
   test('flowers retain cutouts and fluid fills only the gaps', () {
     for (final id in ['poppy', 'brown_mushroom', 'allium']) {
-      final tile = atlas.render(id);
+      final im.Image tile = atlas.render(id).image;
       expect(tile.where((p) => p.a > 0).length, inExclusiveRange(0, 800));
     }
-    final water = atlas.render('water').getBytes();
+    final Uint8List water = atlas.render('water').bytes;
     for (final id in ['oak_slab', 'oak_fence']) {
-      final dry = atlas.render(id);
-      final wet = atlas.render(id, {'waterlogged': 'true'});
+      final im.Image dry = atlas.render(id).image;
+      final im.Image wet = atlas.render(id, {'waterlogged': 'true'}).image;
       expect(wet.where((p) => p.a == 255).length,
           dry.where((p) => p.a == 255).length);
       expect(wet.where((p) => p.a > 0 && p.a < 255 && p.b > p.r), isNotEmpty);
       expect(wet.getBytes(), isNot(equals(water)));
     }
-    expect(atlas.render('water').getBytes(), water);
+    expect(atlas.render('water').bytes, water);
   });
 
   test('grass spans a step but cut edges and authored dirt stay exposed', () async {

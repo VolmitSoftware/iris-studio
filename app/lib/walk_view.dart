@@ -31,6 +31,7 @@ class _WalkState extends State<_WalkView> {
   final _Parts _parts = _Parts();
   Timer? ticker, settle;
   final time = Stopwatch();
+  final _Glances _glances = _Glances();
   double get height => math.max(1, widget.height - 34);
   bool changed = false;
   int _frameId = 0;
@@ -39,7 +40,12 @@ class _WalkState extends State<_WalkView> {
     super.initState();
     _outside = gpu.changed;
     gpu.changed = _staged;
-    image = _render(moving: true);
+    if (_shared) {
+      image = _unpainted;
+      unawaited(_glances.ask(_glance));
+    } else {
+      image = _render(moving: true);
+    }
     _finish();
   }
 
@@ -57,6 +63,7 @@ class _WalkState extends State<_WalkView> {
   void dispose() {
     ticker?.cancel();
     settle?.cancel();
+    _glances.drop();
     player.keys.clear();
     gpu.changed = _outside;
     super.dispose();
@@ -76,9 +83,22 @@ class _WalkState extends State<_WalkView> {
     return player.render(width, height);
   }
 
+  bool get _shared => player.scene.region.shared;
+
+  Future<void> _glance(bool Function() active) async {
+    final (int width, int height) = _size(true);
+    final Pixels? small = await player.glance(width, height, active);
+    if (small == null || !active()) return;
+    setState(() {
+      _live = null;
+      image = small;
+    });
+  }
+
   void _step() {
     _frameId++;
     if (gpu.show(player.scene, walk: player, moving: true)) return _repaint();
+    if (_shared) return unawaited(_glances.ask(_glance));
     setState(() {
       _live = null;
       image = _render(moving: true);
@@ -114,6 +134,7 @@ class _WalkState extends State<_WalkView> {
     final (int width, int height) = _size(false);
     final Pixels? full = await player.finish(width, height, () => mounted && _frameId == id);
     if (full == null || !mounted || _frameId != id) return;
+    _glances.drop();
     setState(() {
       _live = null;
       image = full;
@@ -178,7 +199,7 @@ class _WalkState extends State<_WalkView> {
 
   @override
   Widget build(BuildContext context) {
-    final (int across, int down) = _live == null ? (image.width, image.height) : _size(false);
+    final (int across, int down) = _live == null && image != _unpainted ? (image.width, image.height) : _size(false);
     final view = TerrainFrame(
       image,
       height,

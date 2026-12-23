@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -19,17 +20,18 @@ class DesktopAssets implements AssetSource {
   final void Function(File archive) archived;
   DesktopAssets(this.textures, this.archived);
 
-  static Future<Uint8List> read(String name) async {
+  /// What [decode] makes of an asset.
+  static Future<T> read<T>(String name, FutureOr<T> Function(Uint8List bytes) decode) async {
     final Uint8List packed = Uint8List.sublistView(await rootBundle.load('packages/iris_studio/assets/$name.gz'));
-    return Isolate.run(() => Uint8List.fromList(gzip.decode(packed)));
+    return Isolate.run(() => decode(Uint8List.fromList(gzip.decode(packed))));
   }
 
-  static Future<Map<String, Uint8List>> open(String name) async => readBundle(await read(name));
+  static Future<Map<String, Uint8List>> open(String name) => read(name, readBundle);
 
-  static Future<StudioMedia> vanilla(Directory cache) async {
-    final MojangMedia media = await openMojangMedia(cache, MediaIndex.read(await open('media')));
+  static Future<StudioMedia> vanilla(Directory cache) => read('media', (Uint8List bytes) async {
+    final MojangMedia media = await openMojangMedia(cache, MediaIndex.read(readBundle(bytes)));
     return StudioMedia(media.textures, media.models, 'Minecraft $minecraftVersion');
-  }
+  });
 
   late final Future<Map<String, Uint8List>> _noise = open('iris/noise');
 

@@ -67,7 +67,7 @@ class FixedObject {
     if (count < 0 || count > (bytes.length - pos) ~/ 8) {
       throw const FormatException('Invalid Iris block count');
     }
-    final model = Model();
+    final List<Voxel> voxels = <Voxel>[];
     const skip = {
       'jigsaw',
       'structure_block',
@@ -77,6 +77,9 @@ class FixedObject {
       'void_air',
       'cave_air',
     };
+    bool drawn(String block) =>
+        !skip.contains(block.split('[').first.replaceFirst('minecraft:', ''));
+    final List<bool> seen = palette.map(drawn).toList();
     for (var i = 0; i < count; i++) {
       final x = int16(), y = int16(), z = int16();
       final index = v2 ? int16() : 0;
@@ -84,21 +87,15 @@ class FixedObject {
         throw const FormatException('Unknown object palette entry');
       }
       final block = v2 ? palette[index] : string();
-      if (skip.contains(
-        block.split('[').first.replaceFirst('minecraft:', ''),
-      )) {
-        continue;
-      }
-      model.voxels.add((x: x, y: y, z: z, block: block));
+      if (v2 ? !seen[index] : !drawn(block)) continue;
+      voxels.add((x: x, y: y, z: z, block: block));
     }
     final tiles = (v2 || pos < bytes.length) ? int32() : 0;
     if (tiles < 0 || tiles > (bytes.length - pos) ~/ 6) {
       throw const FormatException('Invalid tile data count');
     }
-    model.voxels.sort((a, b) {
-      final vertical = a.y.compareTo(b.y);
-      return vertical != 0 ? vertical : (a.x + a.z).compareTo(b.x + b.z);
-    });
+    final Model model = Model()
+      ..voxels.addAll(ranked(ranked(voxels, (Voxel v) => v.x + v.z), (Voxel v) => v.y));
     return FixedObject._(width, height, depth, tiles, model);
   }
 }

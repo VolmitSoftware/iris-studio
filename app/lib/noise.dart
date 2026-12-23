@@ -48,12 +48,15 @@ class NoiseAtlas {
   int get revision => _revision;
   int _revision = 0;
 
-  void add(Map<String, Uint8List> tiles) {
+  /// Whether something was drawn without one of [tiles].
+  bool add(Map<String, Uint8List> tiles) {
+    final bool missed = tiles.keys.any(_requested.contains);
     _tiles.addAll(tiles);
     _requested.removeAll(tiles.keys);
     final int waiting = _flat.length;
     _flat.removeWhere(_tiles.containsKey);
     if (_flat.length < waiting) _revision++;
+    return missed;
   }
 
   /// [style] is drawn flat, without another request, until a view loads its tile.
@@ -70,21 +73,33 @@ class NoiseAtlas {
     return null;
   }
 
+  // The styles found in a document, or in all files of a pack.
   static final Expando<(Set<String>, Set<String>)> _named = Expando<(Set<String>, Set<String>)>();
 
+  /// Not the hidden files: the schemas that Iris keeps in a pack list every style.
+  static bool namesStyles(String path) => path.endsWith('.json') && !path.startsWith('.');
+
   /// Styles named in [pack] and [override], and the two that sketches use without a name.
-  Set<String> stylesIn(Pack pack, [Json? override]) => <String>{
-    IrisGeneratorStyle.style,
-    '${IrisNoiseGenerator.style['style']}',
-    for (final MapEntry<String, Uint8List> file in pack.files.entries)
-      if (file.key.endsWith('.json')) ..._stylesIn(file.value),
-    if (override != null) ..._stylesIn(encodeDocument(override)),
-  };
+  Set<String> stylesIn(Pack pack, [Json? override]) {
+    final Set<String> styles = _stylesOf(pack.files, () => <String>{
+      IrisGeneratorStyle.style,
+      '${IrisNoiseGenerator.style['style']}',
+      for (final MapEntry<String, Uint8List> file in pack.files.entries)
+        if (namesStyles(file.key)) ...stylesOf(file.value),
+    });
+    return override == null ? styles : styles.union(stylesOf(encodeDocument(override)));
+  }
+
+  Set<String> _stylesOf(Object source, Set<String> Function() read) {
+    final (Set<String>, Set<String>)? cached = _named[source];
+    if (cached != null && identical(cached.$1, _known)) return cached.$2;
+    final Set<String> found = read();
+    _named[source] = (_known, found);
+    return found;
+  }
 
   /// A pack keeps the bytes of files that an edit leaves alone.
-  Set<String> _stylesIn(Uint8List text) {
-    final (Set<String>, Set<String>)? cached = _named[text];
-    if (cached != null && identical(cached.$1, _known)) return cached.$2;
+  Set<String> stylesOf(Uint8List text) => _stylesOf(text, () {
     final Set<String> found = <String>{};
     for (int i = 0; i < text.length - 1; i++) {
       if (text[i] != 0x22 || text[i + 1] < 0x41 || text[i + 1] > 0x5a) continue;
@@ -98,9 +113,11 @@ class NoiseAtlas {
       final String name = String.fromCharCodes(text, start, i);
       if (_known.contains(name)) found.add(name);
     }
-    _named[text] = (_known, found);
     return found;
-  }
+  });
+
+  /// Takes the styles that another thread found in [text].
+  void know(Uint8List text, Set<String> styles) => _named[text] = (_known, styles);
 
   Pixels icon(String name) {
     final Uint8List? tile = _tile(name);

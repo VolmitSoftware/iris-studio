@@ -2,15 +2,16 @@ part of 'studio.dart';
 
 extension _PreviewPane on _Studio {
   Widget resourcePreview(double height, {bool small = false}) =>
-      _ResourcePreview(
+      part((
+        pack, path, seed, height, small, previewDetached, grid, widget.atlas, noiseAtlas.revision,
+      ), () => _ResourcePreview(
         this,
         pack,
         path,
         seed,
         height,
         small,
-        key: ValueKey('preview/$path/$small'),
-      );
+      ), key: ValueKey('preview/$path/$small'));
 }
 
 class _ResourcePreview extends StatefulWidget {

@@ -2,8 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as im;
-
+import 'bundle.dart' show Blocks;
 import 'entity_textures.dart';
 import 'pixels.dart';
 import 'preview.dart' show Model;
@@ -22,13 +21,16 @@ class Atlas {
   final Map<String, Uint8List> _images;
   final String sourceLabel;
   final Map<String, Json> _json;
-  final Map<String, im.Image> _textures = <String, im.Image>{};
-  final Map<String, Pixels> _icons = <String, Pixels>{};
+  final Map<String, Pixels> _textures = <String, Pixels>{};
+  final Map<String, Pixels> _sprites = <String, Pixels>{};
   late final List<String> blocks = <String>[
     for (final String name in _shapes.keys)
       if (name.startsWith('studio/blockstates/') && name.endsWith('.json'))
         name.split('/').last.split('.').first,
   ]..sort();
+
+  /// Whether [blocks] has this name.
+  bool knows(String block) => _shapes.containsKey('studio/blockstates/$block.json');
 
   final _BlockModels _library;
   late final bool _hasGeometry = _library.files.isNotEmpty ||
@@ -58,6 +60,14 @@ class Atlas {
     required String sourceLabel,
     Map<String, String> modelFiles = const <String, String>{},
   }) => Atlas._from(this, images, sourceLabel, modelFiles);
+
+  /// The same files with nothing decoded and their bytes where [place] says, to
+  /// send to another thread. It gets the same blocks in the same order each time.
+  Atlas sealed(Uint8List Function(Uint8List block) place) {
+    Map<String, V> move<V>(Map<String, V> files) =>
+        switch (files) { final Blocks<V> blocks => blocks.placed(place), _ => files };
+    return Atlas(move(_shapes), move(_images), sourceLabel: sourceLabel, modelFiles: move(_library.files));
+  }
 
   /// Usable block images from Mojang's client or a resource pack, keyed by
   /// their vanilla path. Old `blocks/` folders and renamed blocks are aliased.
@@ -91,10 +101,6 @@ class Atlas {
     return images;
   }
 
-  // Let convert supply opaque alpha only for images that lack an alpha channel.
-  static im.Image? _decode(Uint8List data) =>
-      im.decodePng(data)?.convert(format: im.Format.uint8, numChannels: 4);
-
   static bool _visible(Uint8List data, {required String? sheet}) {
     final ByteData header = ByteData.sublistView(data);
     final int w = header.getUint32(16), h = header.getUint32(20);
@@ -105,8 +111,7 @@ class Atlas {
       return false;
     }
     try {
-      final im.Image? image = _decode(data);
-      return image != null && image.any((im.Pixel p) => p.y < w && p.a > 0);
+      return Pixels.decode(data).rgba.take(w * w).any((int p) => p >>> 24 > 0);
     } catch (_) {
       return false;
     }
@@ -118,12 +123,11 @@ class Atlas {
         jsonDecode(utf8.decode(_shapes['studio/$path.json']!)) as Json,
   );
 
-  im.Image texture(String id) => _textures.putIfAbsent(id, () {
+  Pixels texture(String id) => _textures.putIfAbsent(id, () {
     final String name = id.split(':').last;
     final Uint8List? image = _images['assets/minecraft/textures/$name.png'];
-    final im.Image? decoded = image == null ? null : _decode(image);
     // A missing image leaves the face transparent instead of failing the preview.
-    return decoded ?? im.Image(width: 16, height: 16, numChannels: 4);
+    return image == null ? Pixels(16, 16) : Pixels.decode(image);
   });
 
   Json _state(String block) => _read('blockstates/$block');
@@ -169,14 +173,12 @@ class Atlas {
     }
   }
 
-  Pixels icon(String block, [Map<String, String> state = const {}]) {
-    final key = '$block$state';
-    if (_icons.length >= 256) _icons.clear();
-    return _icons.putIfAbsent(
-      key,
-      () => Pixels.of(_images.isEmpty ? Model.diagramBlock(block) : render(block, state)),
-    );
-  }
+  Pixels icon(String block, [Map<String, String> state = const {}]) =>
+      _images.isEmpty ? Model.diagramBlock(block) : render(block, state);
+
+  /// The [icon] when nothing is left to draw for it.
+  Pixels? drawnIcon(String block, [Map<String, String> state = const {}]) =>
+      _images.isEmpty ? Model.diagramBlock(block) : _sprites['$block$state'];
 
   // Match the map's default biome colours and MinecraftBlockTints. Fluid
   // models use their own tint even when the model omits the face tint index.
@@ -230,12 +232,20 @@ class Atlas {
 
   /// Orthographic block view. Each face's basis rotates with the model so
   /// partial elements, crossed foliage and directional grain keep their UVs.
-  im.Image render(String block, [Map<String, String> state = const {}, int density = 1]) {
+  /// Icons, thumbnails and maps share the result, so nobody may draw on it.
+  Pixels render(String block, [Map<String, String> state = const {}, int density = 1]) {
     if(density<1 || density>8) throw RangeError.range(density,1,8);
-    return _render(block, state, density);
+    if (density > 1) return _render(block, state, density);
+    final String key = '$block$state';
+    if (_sprites[key] case final Pixels ready?) return ready;
+    // 19 KB each.
+    if (_sprites.length >= 512) _sprites.remove(_sprites.keys.first);
+    return _sprites[key] = _render(block, state, 1);
   }
 
-  im.Image _render(String block, Map<String, String> state, int density, [_IconFrame? frame]) {
+  Pixels _render(String block, Map<String, String> state, int density, [_IconFrame? frame]) {
+    final int edge = 68 * density;
+    if (_images.isEmpty) return Pixels(edge, edge);
     final wet = block != 'water' && block != 'bubble_column' &&
         containsWater(block, state['waterlogged']);
     final authored = _geometry(block, state);
@@ -294,9 +304,8 @@ class Atlas {
     final water = !wet ? null : frame == null
         ? _water.putIfAbsent(density, () => render('water', const {}, density))
         : _render('water', const {}, density, frame);
-    final target = water == null
-        ? im.Image(width: 68*density, height: 68*density, numChannels: 4)
-        : im.Image.from(water);
+    final Pixels target = Pixels(edge, edge);
+    if (water != null) target.rgba.setAll(0, water.rgba);
     surfaces.sort((a, b) => a.depth.compareTo(b.depth));
     // A tilted handle can cross in front of its base. Sorting the centers
     // alone puts the entire handle on one side of that surface.
@@ -309,7 +318,7 @@ class Atlas {
     return target;
   }
 
-  late final _water = <int,im.Image>{};
+  late final _water = <int,Pixels>{};
 
   /// Resolve a voxel face from the same model and private texture cache used
   /// by the sprite renderer. Overlay tints (including grass sides) compose
@@ -319,7 +328,7 @@ class Atlas {
 
   Uint32List _face(String block, Map<String,String> state, String direction, bool fillWater) {
     final pixels=Uint32List(256);
-    if(!blocks.contains(block)) return pixels;
+    if(_images.isEmpty || !knows(block)) return pixels;
     if(fillWater && block!='water' && containsWater(block,state['waterlogged'])) {
       pixels.setAll(0,face('water',const {},direction));
     }
@@ -337,14 +346,14 @@ class Atlas {
         final tile=texture(face['texture']);
         final tint=_tint(block,state,face['tintindex']);
         for(int i=0;i<256;i++){
-          final p=tile.getPixel((i%16)*tile.width~/16,(i~/16)*tile.width~/16);
-          if(p.a==0) continue;
-          final alpha=p.a.toInt(),old=pixels[i];
+          final int p=tile.rgba[(i~/16)*tile.width~/16*tile.width+(i%16)*tile.width~/16];
+          final int alpha=p>>>24,old=pixels[i];
+          if(alpha==0) continue;
           final weight=(old>>>24)*(255-alpha)~/255;
-          int blend(num value,int t,int shift)=>(
+          int blend(int value,int t,int shift)=>(
             value*(t&255)*alpha/255+((old>>shift)&255)*weight)~/(weight+alpha);
-          pixels[i]=((alpha+weight)<<24)|blend(p.r,tint>>16,0)|
-            (blend(p.g,tint>>8,8)<<8)|(blend(p.b,tint,16)<<16);
+          pixels[i]=((alpha+weight)<<24)|blend(p&255,tint>>16,0)|
+            (blend(p>>8&255,tint>>8,8)<<8)|(blend(p>>16&255,tint,16)<<16);
         }
       }
     }
@@ -385,7 +394,7 @@ typedef _IconFrame = ({double u, double v, double scale});
 
 class _Surface {
   final _Point a, b, c;
-  final im.Image texture;
+  final Pixels texture;
   final int tint;
   final bool shade;
   final List<num> uv;
@@ -402,8 +411,9 @@ class _Surface {
   double get depth => (b.depth + c.depth) / 2;
   double get det => (b.u - a.u) * (c.v - a.v) - (c.u - a.u) * (b.v - a.v);
 
-  void draw(im.Image target, im.Image? water, int density, Float32List? depths, _IconFrame? frame) {
-    final light = shade ? const [1.0, .51, .67, .84, .78, .71][side] : 1.0;
+  @pragma('dart2js:index-bounds:trust')
+  void draw(Pixels target, Pixels? water, int density, Float32List? depths, _IconFrame? frame) {
+    final double light = shade ? const <double>[1.0, .51, .67, .84, .78, .71][side] : 1.0;
     final d = det;
     final red = (tint >> 16) / 255,
         green = ((tint >> 8) & 255) / 255,
@@ -412,6 +422,7 @@ class _Surface {
     final du = (frame?.u ?? 34) - 34 / scale - a.u;
     final dv = (frame?.v ?? 34) - 34 / scale - a.v;
     final resolution = scale * density;
+    final double bu = b.u - a.u, bv = b.v - a.v, cu = c.u - a.u, cv = c.v - a.v;
     // Each face covers only part of the sprite, especially on articulated
     // models. Visit its projected rectangle instead of scanning every pixel.
     (int, int) span(double offset, double ab, double ac, int limit) {
@@ -419,37 +430,37 @@ class _Surface {
       final hi = (math.max(0.0, ab) + math.max(0.0, ac) - offset) * resolution;
       return (lo.floor().clamp(0, limit), hi.ceil().clamp(0, limit));
     }
-    final (x0, x1) = span(du, b.u-a.u, c.u-a.u, target.width);
-    final (y0, y1) = span(dv, b.v-a.v, c.v-a.v, target.height);
+    final (x0, x1) = span(du, bu, cu, target.width);
+    final (y0, y1) = span(dv, bv, cv, target.height);
     if (x1 <= x0 || y1 <= y0) return;
     final int width = target.width;
-    final Uint8List pixels = target.toUint8List();
-    final Uint8List? fluid = water?.toUint8List();
-    final Uint32List texels = _Rays._tinted(texture, 0xffffff);
+    final Uint32List pixels = target.rgba;
+    final Uint32List? fluid = water?.rgba;
+    final Uint32List texels = texture.rgba;
     final int columns = texture.width, rows = texture.height;
     final double u0 = uv[0].toDouble(), v0 = uv[1].toDouble();
     final double us = uv[2] - u0, vs = uv[3] - v0;
     for (int py = y0; py < y1; py++) {
+      final double y = (py + 0.5) / resolution + dv;
       for (int px = x0; px < x1; px++) {
-        final x = (px + 0.5)/resolution + du, y = (py + 0.5)/resolution + dv;
-        final u = (x * (c.v - a.v) - y * (c.u - a.u)) / d;
-        final v = (y * (b.u - a.u) - x * (b.v - a.v)) / d;
-        if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+        final double x = (px + 0.5) / resolution + du;
+        final double u = (x * cv - y * cu) / d;
+        if (u < 0 || u >= 1) continue;
+        final double v = (y * bu - x * bv) / d;
+        if (v < 0 || v >= 1) continue;
         final double across = turns == 0 ? u : turns == 1 ? v : turns == 2 ? 1-u : 1-v;
         final double down = turns == 0 ? v : turns == 1 ? 1-u : turns == 2 ? 1-v : u;
         final int texel = texels[
             _texel((v0 + vs * down) * columns / 16, rows - 1) * columns +
             _texel((u0 + us * across) * columns / 16, columns - 1)];
-        final alpha = (texel >>> 24) / 255;
-        if (alpha == 0) continue;
+        final int opacity = texel >>> 24;
+        if (opacity == 0) continue;
+        final int at = py * width + px;
         if (depths != null) {
-          final i = py * width + px;
           final depth = 128 + a.depth + u * (b.depth - a.depth) + v * (c.depth - a.depth);
-          if (depth < depths[i] - .0001) continue;
-          if (alpha == 1) depths[i] = depth;
+          if (depth < depths[at] - .0001) continue;
+          if (opacity == 255) depths[at] = depth;
         }
-        final int at = (py * width + px) * 4;
-        final back = pixels[at + 3] / 255 * (1 - alpha), out = alpha + back;
         double wet = 0;
         if (fluid != null) {
           // The icon ray follows (1,1,1). Only the distance from the first
@@ -458,17 +469,29 @@ class _Surface {
               math.max(a.y + u * (b.y - a.y) + v * (c.y - a.y),
                   a.z + u * (b.z - a.z) + v * (c.z - a.z)));
           if (entry < 7.999) {
-            wet = fluid[at + 3] / 255 * math.min(1.0, (8 - entry) * math.sqrt(3) / 16);
+            wet = (fluid[at] >>> 24) / 255 * math.min(1.0, (8 - entry) * math.sqrt(3) / 16);
           }
         }
-        for (int i = 0; i < 3; i++) {
-          final double color = i == 0 ? red : i == 1 ? green : blue;
-          final int tint = wet == 0 ? 0 : fluid![at + i];
-          final double value =
-              ((texel >> (8 * i)) & 255) * light * color * (1 - wet) + tint * wet;
-          pixels[at + i] = _texel((value * alpha + pixels[at + i] * back) / out, 255);
+        double cr = (texel & 255) * light * red;
+        double cg = (texel >> 8 & 255) * light * green;
+        double cb = (texel >> 16 & 255) * light * blue;
+        if (wet != 0) {
+          final int under = fluid![at];
+          cr = cr * (1 - wet) + (under & 255) * wet;
+          cg = cg * (1 - wet) + (under >> 8 & 255) * wet;
+          cb = cb * (1 - wet) + (under >> 16 & 255) * wet;
         }
-        pixels[at + 3] = _texel(255 * out, 255);
+        if (opacity == 255) {
+          pixels[at] = 0xff000000 | _texel(cb, 255) << 16 | _texel(cg, 255) << 8 | _texel(cr, 255);
+          continue;
+        }
+        final double alpha = opacity / 255;
+        final int behind = pixels[at];
+        final double back = (behind >>> 24) / 255 * (1 - alpha), out = alpha + back;
+        pixels[at] = _texel(255 * out, 255) << 24 |
+            _texel((cb * alpha + (behind >> 16 & 255) * back) / out, 255) << 16 |
+            _texel((cg * alpha + (behind >> 8 & 255) * back) / out, 255) << 8 |
+            _texel((cr * alpha + (behind & 255) * back) / out, 255);
       }
     }
   }

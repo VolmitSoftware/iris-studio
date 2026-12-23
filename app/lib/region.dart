@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as im;
-
 import 'atlas.dart';
 import 'materials.dart' show inlineStates;
 import 'pixels.dart';
@@ -14,6 +12,7 @@ import 'turn.dart';
 part 'orbit.dart';
 part 'orbit_lens.dart';
 part 'orbit_paint.dart';
+part 'paint_job.dart';
 part 'region_materials.dart';
 part 'sprites.dart';
 part 'region_looks.dart';
@@ -28,7 +27,7 @@ part 'overhangs.dart';
 class RegionVolume {
   final int x, z, floor, height, chunks;
   final List<String> palette;
-  final Uint32List _runs, _offsets;
+  Uint32List _runs, _offsets;
   // Objects only allocate occupied columns. Index zero is the empty column.
   final Map<int, int>? _modelColumns;
   final Uint32List? _modelCells;
@@ -613,23 +612,51 @@ class ModelScene {
 
 class RegionRenderer {
   final RegionVolume area;
-  final Atlas _atlas;
-  late final _Materials _materials = _Materials.of(_atlas);
+  final Atlas atlas;
+  RegionPainter? _painter;
+  int _views = 0;
+
+  /// Whether a host paints for the views of this region on other threads.
+  bool get shared => _painter != null;
+
+  /// Other threads keep the volume from the first [hold] to the last [release].
+  void hold() {
+    if (_views++ == 0) _painter = PaintHost.current?.open(this);
+  }
+
+  void release() {
+    if (--_views > 0) return;
+    _painter?.close();
+    _painter = null;
+  }
+
+  /// Whether a walk can start without working out every shape first.
+  bool get solid => _known != null || _painter == null;
+
+  /// Has another thread do that.
+  Future<void> solidify() async => _known = await _painter!.ask(PaintBench._shapes);
+
+  /// Paints in turns that leave room for input, or on other threads.
+  Future<Pixels?> _paint(PaintJob job, LinePaint Function(Pixels frame) begin, bool Function() active) =>
+      _painter?.paint(job, active) ?? job._inTurns(begin, active);
+
+  late final _Materials _materials = _Materials.of(atlas);
   // Six sides per material, resolved on first sight.
   late final List<Uint32List?> _faces = List<Uint32List?>.filled(area.palette.length * 6, null);
-  late final List<VoxelShape?> _shapes = List<VoxelShape?>.generate(area.palette.length, (int i) =>
+  List<VoxelShape?>? _known;
+  List<VoxelShape?> get _shapes => _known ??= List<VoxelShape?>.generate(area.palette.length, (int i) =>
       area.diagnosticColors != null || area._air[i] != 0 ? null : _materials[area.palette[i]].shape);
   late final _Overhangs _overhangs = _Overhangs(area, _shapes);
-  late final Uint32List _fluid = _atlas.face('water', const <String, String>{}, 'up');
+  late final Uint32List _fluid = atlas.face('water', const <String, String>{}, 'up');
   late final _base = Uint32List(area.palette.length);
   late final _coverage=Uint16List(area.palette.length);
   late final _cursor = Uint32List.fromList(area._offsets);
   late final _visible = Uint32List(area.width * area.width);
   late final _levels = Int32List(area.width * area.width);
 
-  RegionRenderer._(this.area, this._atlas);
+  RegionRenderer._(this.area, this.atlas);
 
-  late final _Sprites _sprites = _Sprites.of(_atlas);
+  late final _Sprites _sprites = _Sprites.of(atlas);
 
   /// One past the highest block, and the row where a picture starts.
   late final int _summit = _extent();
@@ -655,6 +682,14 @@ class RegionRenderer {
     final _Material material = _materials[area.palette[id]];
     _coverage[id] = material.coverage;
     return _base[id] = material.color;
+  }
+
+  /// Takes what [PaintBench.colors] found.
+  void learn(List<int> colors) {
+    for (int i = 0; i < colors.length; i += 3) {
+      _base[colors[i]] = colors[i + 1];
+      _coverage[colors[i]] = colors[i + 2];
+    }
   }
 
   /// The color on top of each column, in the cells of [_Peaks]. Zero is unknown.

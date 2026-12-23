@@ -6,17 +6,15 @@ import 'package:image/image.dart' as im;
 import 'atlas.dart';
 import 'iris_values.dart';
 import 'pack.dart';
+import 'png.dart';
 import 'water_config.dart' show flagOr;
 
 String rgbKey(int rgb) =>
     '#${(rgb & 0xffffff).toRadixString(16).toUpperCase().padLeft(6, "0")}';
 
 class PngSource {
-  final int depth, channels;
-  final im.Image pixels;
-  final Uint8List bytes;
-  int get width => pixels.width;
-  int get height => pixels.height;
+  final int width, height, depth, channels;
+  final Uint8List bytes, samples;
   String get layout => switch (channels) {
     1 => 'Grayscale',
     3 => 'RGB',
@@ -28,7 +26,7 @@ class PngSource {
     4 => ['RGB_HEIGHT', 'COLOR_MAP', 'ALPHA_MASK'],
     _ => throw StateError('Unknown PNG layout'),
   };
-  PngSource._(this.bytes, this.pixels, this.depth, this.channels);
+  PngSource._(this.bytes, this.samples, this.width, this.height, this.depth, this.channels);
   factory PngSource(Uint8List bytes) {
     if (bytes.length < 33) {
       throw const FormatException('Incomplete PNG header.');
@@ -59,21 +57,42 @@ class PngSource {
         'Image maps require 8 or 16-bit grayscale or 8-bit RGB or RGBA. Convert indexed images before import.',
       );
     }
-    final pixels = im.decodePng(bytes, frame: 0);
-    if (pixels == null || pixels.width != w || pixels.height != h) {
+    final Uint8List samples = Png.read(bytes)?.samples ?? _samples(bytes, channels * depth ~/ 8);
+    if (samples.length != w * h * channels * depth ~/ 8) {
       throw const FormatException('Cannot decode this PNG.');
     }
-    return PngSource._(bytes, pixels, depth, channels);
+    return PngSource._(bytes, samples, w, h, depth, channels);
+  }
+
+  /// The samples of a file [Png] leaves to the image package.
+  static Uint8List _samples(Uint8List bytes, int step) {
+    final im.Image? image = im.decodePng(bytes, frame: 0);
+    if (image == null) throw const FormatException('Cannot decode this PNG.');
+    final Uint8List result = Uint8List(image.width * image.height * step);
+    int at = 0;
+    for (final im.Pixel p in image) {
+      if (step == 2) result[at] = p.r.toInt() >> 8;
+      result[at + (step == 2 ? 1 : 0)] = p.r.toInt();
+      if (step > 2) {
+        result[at + 1] = p.g.toInt();
+        result[at + 2] = p.b.toInt();
+      }
+      if (step > 3) result[at + 3] = p.a.toInt();
+      at += step;
+    }
+    return result;
   }
 
   int rgb(int x, int y) {
-    final p = pixels.getPixel(x, y);
-    if (channels == 1) return (p.rNormalized * 255).round() * 0x010101;
-    return (p.r.toInt() << 16) | (p.g.toInt() << 8) | p.b.toInt();
+    final int at = (y * width + x) * channels;
+    if (channels == 1) return (_level(at) * 255).round() * 0x010101;
+    return samples[at] << 16 | samples[at + 1] << 8 | samples[at + 2];
   }
 
-  double opacity(int x, int y) =>
-      channels == 4 ? pixels.getPixel(x, y).aNormalized.toDouble() : 1;
+  double opacity(int x, int y) => channels == 4 ? samples[(y * width + x) * 4 + 3] / 255 : 1;
+
+  double _level(int at) =>
+      depth == 8 ? samples[at] / 255 : (samples[at * 2] << 8 | samples[at * 2 + 1]) / 65535;
 
   /// Keep the most frequent colours for large photographs without keeping
   /// an entry per pixel. Any source pixel can also be picked directly.
@@ -81,16 +100,27 @@ class PngSource {
   int omitted = 0;
   Map<int, int> _measure() {
     final histogram = <int, int>{};
+    int last = -1, run = 0;
+    void count() {
+      if (histogram.length >= 8192 && !histogram.containsKey(last)) {
+        omitted += run;
+      } else {
+        histogram[last] = (histogram[last] ?? 0) + run;
+      }
+    }
+
     for (int y = 0; y < height; y++) {
       for (int x = 0; x < width; x++) {
         final key = rgb(x, y);
-        if (histogram.length >= 8192 && !histogram.containsKey(key)) {
-          omitted++;
-          continue;
+        if (key != last && run > 0) {
+          count();
+          run = 0;
         }
-        histogram[key] = (histogram[key] ?? 0) + 1;
+        last = key;
+        run++;
       }
     }
+    count();
     final ordered = histogram.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     return Map.fromEntries(ordered);
@@ -221,8 +251,8 @@ class ImageField {
   final _matches = <int, String?>{};
   static const ambiguous = 'Ambiguous';
   int unknown = 0, conflicts = 0, transparent = 0;
-  bool get categorical => type == 'COLOR_MAP';
-  bool get heights => type.endsWith('_HEIGHT');
+  late final bool categorical = type == 'COLOR_MAP';
+  late final bool heights = type.endsWith('_HEIGHT');
   late final Float32List _values;
   ImageField(this.source, this.doc)
     : type = '${doc['type'] ?? IrisImageMap.type}',
@@ -264,12 +294,33 @@ class ImageField {
   }
   factory ImageField.load(Pack pack, String key) {
     final path = 'image-maps/$key.json';
-    if (!pack.files.containsKey(path)) throw FormatException('Missing $path');
+    final Uint8List? file = pack.files[path];
+    if (file == null) throw FormatException('Missing $path');
     final doc = pack.read(path);
     final raw = pack.files['images/${doc["source"]}.png'];
     if (raw == null) throw FormatException('Missing PNG for $key.');
-    return ImageField(PngSource(raw), doc);
+    final (Uint8List, ImageField)? kept = _recent.remove(path);
+    final ImageField field = kept != null && identical(kept.$1, file) && identical(kept.$2.source.bytes, raw)
+        ? kept.$2
+        : ImageField(PngSource(raw), doc);
+    _recent[path] = (file, field);
+    int pixels = 0;
+    for (final (_, ImageField e) in _recent.values) {
+      pixels += e.source.width * e.source.height;
+    }
+    while (pixels > IrisImageMapCompiler.MAXIMUM_PIXELS) {
+      final PngSource oldest = _recent.remove(_recent.keys.first)!.$2.source;
+      pixels -= oldest.width * oldest.height;
+    }
+    return field;
   }
+
+  /// Each change of a view asks for the same maps again. Together they are no
+  /// larger than the largest map.
+  static final Map<String, (Uint8List, ImageField)> _recent = <String, (Uint8List, ImageField)>{};
+
+  /// The kept maps hold the pack they were read from.
+  static void forget() => _recent.clear();
   String? match(int rgb) {
     if (legend.containsKey(rgb)) return legend[rgb];
     if (tolerance <= 0) return null;
@@ -293,7 +344,8 @@ class ImageField {
   }
 
   void _checkLegend() {
-    int partial = 0;
+    int partial = 0, last = -1;
+    String? hit;
     for (int y = 0; y < source.height; y++) {
       for (int x = 0; x < source.width; x++) {
         final opacity = source.opacity(x, y);
@@ -305,7 +357,8 @@ class ImageField {
             continue;
           }
         }
-        final hit = match(source.rgb(x, y));
+        final rgb = source.rgb(x, y);
+        if (rgb != last) hit = match(last = rgb);
         if (hit == null) {
           unknown++;
         } else if (hit == ambiguous) {
@@ -333,28 +386,33 @@ class ImageField {
         exp = _value(doc['curveExponent'], IrisImageMap.curveExponent);
     final threshold = _value(doc['threshold'], IrisImageMap.threshold),
         falloff = _value(doc['falloff'], IrisImageMap.falloff);
-    for (int j = 0; j < h; j++) {
-      for (int i = 0; i < w; i++) {
-        final a = source.opacity(i, j);
+    final binary = type == 'BINARY_MASK', masked = alpha == 'MASK';
+    double value(double v, double a) {
+      if (invert) v = 1 - v;
+      if (exp != 1) v = math.pow(v, exp).toDouble();
+      if (binary) v = _threshold(v, threshold, falloff);
+      if (masked) v *= a;
+      return v.clamp(0, 1);
+    }
+
+    final Uint8List samples = source.samples;
+    if (source.channels == 1) {
+      final wide = source.depth == 16;
+      final Float32List levels = Float32List(wide ? 65536 : 256);
+      for (int i = 0; i < levels.length; i++) {
+        levels[i] = value(i / (levels.length - 1), 1);
+      }
+      for (int i = 0; i < values.length; i++) {
+        values[i] = levels[wide ? samples[i * 2] << 8 | samples[i * 2 + 1] : samples[i]];
+      }
+    } else {
+      final colour = type == 'RGB_HEIGHT', hides = alpha == 'TRANSPARENT_IS_FALLBACK';
+      for (int i = 0, at = 0; i < values.length; i++, at += source.channels) {
+        final a = source.channels == 4 ? samples[at + 3] / 255 : 1.0;
         if (a < 1) transparent++;
-        if (a == 0 && alpha == 'TRANSPARENT_IS_FALLBACK') {
-          values[j * w + i] = fallback;
-          continue;
-        }
-        double v = switch (type) {
-          'RGB_HEIGHT' => source.rgb(i, j) / 16777215.0,
-          'ALPHA_MASK' => a,
-          'GRAYSCALE_HEIGHT' ||
-          'GRAYSCALE_MASK' ||
-          'BINARY_MASK' ||
-          'COLOR_MAP' ||
-          _ => source.pixels.getPixel(i, j).rNormalized.toDouble(),
-        };
-        if (invert) v = 1 - v;
-        if (exp != 1) v = math.pow(v, exp).toDouble();
-        if (type == 'BINARY_MASK') v = _threshold(v, threshold, falloff);
-        if (alpha == 'MASK') v *= a;
-        values[j * w + i] = v.clamp(0, 1);
+        values[i] = a == 0 && hides
+            ? fallback
+            : value(colour ? (samples[at] << 16 | samples[at + 1] << 8 | samples[at + 2]) / 16777215.0 : a, a);
       }
     }
     final radius = _value(

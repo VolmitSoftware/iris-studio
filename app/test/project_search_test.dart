@@ -154,6 +154,65 @@ void main() {
     expect(found, greaterThan(2000));
   });
 
+  test('a folder lists its folders and then its files', () {
+    final FileTree tree = FileTree(<String>[
+      'biomes/hot/dry/sand.json',
+      'biomes/hot.json',
+      'biomes/hot-dry/b.json',
+      'biomes/hot/a.json',
+      'biomes/Zone.json',
+      'pack.json',
+      'a/b/c/d.json',
+      '.git/config',
+      'biomes/.hidden/a.json',
+      '__MACOSX/biomes/a.json',
+      'biomes/__macosx/a.json',
+      'notes/readme.md',
+      'readme.md',
+      'pack.code-workspace',
+    ]);
+    expect(tree.children, <String, List<String>>{
+      '': <String>['a', 'biomes', 'notes', 'pack.json'],
+      'a': <String>['a/b'],
+      'a/b': <String>['a/b/c'],
+      'a/b/c': <String>['a/b/c/d.json'],
+      'biomes': <String>['biomes/hot', 'biomes/hot-dry', 'biomes/Zone.json', 'biomes/hot.json'],
+      'biomes/hot': <String>['biomes/hot/dry', 'biomes/hot/a.json'],
+      'biomes/hot/dry': <String>['biomes/hot/dry/sand.json'],
+      'biomes/hot-dry': <String>['biomes/hot-dry/b.json'],
+      'notes': <String>['notes/readme.md'],
+    });
+  });
+
+  test('a folder lists its folders and then its files by name', () {
+    final FileTree tree = FileTree(<String>[
+      'b/c/z.json',
+      'b/c-d/z.json',
+      'b/c.json',
+      'b/a.json',
+      'b/B.json',
+      'pack.json',
+      'a/x/y/z.json',
+      '.iris/schema/a.json',
+    ]);
+    final Map<String, List<String>> folders = <String, List<String>>{
+      '': <String>['a', 'b', 'pack.json'],
+      'a': <String>['a/x'],
+      'a/x': <String>['a/x/y'],
+      'a/x/y': <String>['a/x/y/z.json'],
+      'b': <String>['b/c', 'b/c-d', 'b/B.json', 'b/a.json', 'b/c.json'],
+      'b/c': <String>['b/c/z.json'],
+      'b/c-d': <String>['b/c-d/z.json'],
+    };
+    expect(tree.children, folders);
+    expect(tree.change(<String>['b/b.json'], <String>['a/x/y/z.json']).children, <String, List<String>>{
+      '': <String>['b', 'pack.json'],
+      'b': <String>['b/c', 'b/c-d', 'b/B.json', 'b/a.json', 'b/b.json', 'b/c.json'],
+      'b/c': folders['b/c']!,
+      'b/c-d': folders['b/c-d']!,
+    });
+  });
+
   test('files match by name first and by folder last', () {
     final FileTree tree = FileTree(<String>[
       'biomes/oak/forest.json',

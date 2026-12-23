@@ -20,19 +20,22 @@ class _ModelPreview {
         child: Center(child: hint('No visible blocks in this sample.')),
       );
     }
-    return _TerrainView(
-      key: ValueKey(this),
-      model: model,
-      atlas: app.widget.atlas,
-      height: height,
-      initial: initial,
-      caption: name,
-      minimal: true,
-      example: false,
-      savedCamera: camera,
-      saveCamera: (value) => camera = value,
-      capture: (image) => frame = image,
-      save: (bytes) => app.run(() => app.host.save('$name.png', bytes)),
+    return app.scene(
+      _TerrainView(
+        key: ValueKey(this),
+        model: model,
+        atlas: app.widget.atlas,
+        height: height,
+        initial: initial,
+        caption: name,
+        minimal: true,
+        example: false,
+        savedCamera: camera,
+        saveCamera: (value) => camera = value,
+        capture: (image) => frame = image,
+        save: (bytes) => app.run(() => app.host.save('$name.png', bytes)),
+      ),
+      height,
     );
   }
 

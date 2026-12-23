@@ -570,14 +570,8 @@ class ResourceRenderer {
     );
     im.ColorRgb8 color(int rgb) =>
         im.ColorRgb8(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
-    void rect(int x, int y, int w, int h, int rgb) => im.fillRect(
-      canvas,
-      x1: x,
-      y1: y,
-      x2: x + w - 1,
-      y2: y + h - 1,
-      color: color(rgb),
-    );
+    void rect(int x, int y, int w, int h, int rgb) =>
+        fillOpaque(canvas, x, y, x + w - 1, y + h - 1, rgb);
     void text(String s, int x, int y, int rgb) => im.drawString(
       canvas,
       s.length > 18 ? '${s.substring(0, 16)}..' : s,

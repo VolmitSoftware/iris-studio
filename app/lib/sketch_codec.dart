@@ -49,6 +49,16 @@ class Parcel {
     };
   }
 
+  /// A pack archive to inflate: its documents, everything else or both.
+  static Parcel archive(Uint8List bytes, bool? documents) =>
+      Parcel(<String, dynamic>{'documents': documents}, <TypedData>[bytes]);
+  (Uint8List bytes, bool? documents) toArchive() => (arrays.single as Uint8List, meta['documents']);
+
+  /// Lists of texts, with arrays that name a text by its place.
+  static Parcel lists(List<List<Object>> texts, List<TypedData> arrays) =>
+      Parcel(<String, dynamic>{'lists': texts}, arrays);
+  List<T> list<T>(int at) => ((meta['lists'] as List<dynamic>)[at] as List<dynamic>).cast<T>();
+
   static Parcel region(RegionSketch value) {
     final RegionVolume volume = value.volume, cavities = volume.cavities;
     final (Int32List, List<String>)? water = value.pools == null ? null : _pools(value.pools!);

@@ -87,11 +87,13 @@ extension _RecipeControls on _Studio {
             fill: true,
             height: 78,
             padding: 1,
-            child: picture(
-              _CurveGraph(value, dark).pixels,
+            child: _Drawn(
+              (jsonEncode(value), dark),
+              null,
+              () => _CurveGraph(value, dark).pixels,
               alt: '$name graph',
               height: 74,
-              fillWidth: true,
+              keep: true,
             ),
           ),
       ], gap: 1);

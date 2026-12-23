@@ -16,6 +16,7 @@ class ResourceFacts {
   final List<String> observations = <String>[];
   final Set<String> blocks = <String>{};
   final Set<String> unrecognized = <String>{};
+  late final String _strayKeys = unrecognized.map((String s) => s.split('/').last).toSet().join(', ');
   final List<_PlacedBlock> _placed = <_PlacedBlock>[];
   Registries? _checked;
   List<_Finding> _unlisted = const <_Finding>[];
@@ -29,12 +30,12 @@ class ResourceFacts {
   MapBindings? _bindings;
   final Set<(String, int)> _disabled = <(String, int)>{};
 
-  /// Whether a list of findings has to look at this file.
+  /// Whether a list of findings has to look at this file, apart from
+  /// [_unlistedIn].
   bool get _flagged =>
       _height != null ||
       issues.isNotEmpty ||
       observations.isNotEmpty ||
-      _placed.isNotEmpty ||
       unrecognized.isNotEmpty ||
       setup.isNotEmpty ||
       design.isNotEmpty;
@@ -161,95 +162,55 @@ extension on PackInspector {
   void _validate(String path, String type, dynamic doc, ResourceFacts facts) {
     final Json schema = schemas.root(type);
     final List<dynamic> trace = <dynamic>[];
-    String location() => '$path  /  ${trace.join(" › ")}';
-    void scan(dynamic value, Json raw) {
-      if (raw.isEmpty) {
-        if (value is Map) {
-          for (final MapEntry<dynamic, dynamic> entry in value.entries) {
-            trace.add(entry.key);
-            scan(entry.value, const <String, dynamic>{});
-            trace.removeLast();
-          }
-        } else if (value is List) {
-          for (final (int i, item) in value.indexed) {
-            trace.add(i);
-            scan(item, const <String, dynamic>{});
-            trace.removeLast();
-          }
-        }
-        return;
-      }
+    void report(List<String> list, String text) {
+      final String issue = '$path  /  ${trace.join(" › ")} $text';
+      list.add(issue);
+      facts.locations[issue] = (file: path, trail: List.of(trace));
+    }
+
+    void scan(Object? value, Json raw) {
       final Setting node = schemas.resolve(raw, value);
+      final _Form form = _forms[node] ??= _Form(schemas, node);
       // Iris rejects a number between the listed ones, even inside the range.
-      if (node['enum'] case final List<dynamic> numbers when !numbers.contains(value)) {
-        final String issue = '${location()} must be one of ${numbers.join(", ")}';
-        facts.issues.add(issue);
-        facts.locations[issue] = (file: path, trail: List.of(trace));
-        return;
+      if (form.numbers case final List<dynamic> numbers when !numbers.contains(value)) {
+        return report(facts.issues, 'must be one of ${numbers.join(", ")}');
       }
-      if (value is Json) {
-        if (value['block'] case final String block when block.contains(':')) {
-          final Object? data = value['data'];
-          facts._placed.add((block: block, data: data is Json ? data : null, trail: List.of(trace)));
-        }
-        for (final MapEntry<String, dynamic> entry in value.entries) {
-          trace.add(entry.key);
-          final Json child = schemas.property(node, entry.key);
-          if (child.isEmpty &&
-              node['properties'] != null &&
-              entry.key != r'$schema') {
-            facts.unrecognized.add(
-              '${node.definition?.split("-").last}/${entry.key}',
-            );
-          }
-          scan(entry.value, child);
-          trace.removeLast();
-        }
-      } else if (value is List) {
-        final Json item = schemas.property(node, 0);
-        for (final (int i, entry) in value.indexed) {
-          trace.add(i);
-          scan(entry, item);
-          trace.removeLast();
-        }
-      } else if (value is String) {
-        final List<OptionSource> sources = node.options?.sources ?? const <OptionSource>[];
-        void link(String type, {bool optional = false}) {
+      if (value is String) {
+        if (form.blocks) facts.blocks.add(value);
+        for (final (:String type, :bool optional) in form.links) {
           final String? file = targetPath(type, value);
           if (file != null && trace.isNotEmpty) {
             facts.links.add(Link(path, file, type, value, List.of(trace), optional: optional));
           }
         }
-
-        final Iterable<ResourceSource> folders = sources.whereType<ResourceSource>().where(
-          (ResourceSource source) => source.type != 'blocks',
-        );
-        // A dimension decides what the values of an image map refer to.
-        if (folders.length < 2) {
-          if (sources.any((OptionSource source) => source is BlockSource)) {
-            facts.blocks.add(value);
-            link('blocks', optional: true);
-          }
-          for (final ResourceSource source in folders) {
-            link(source.type, optional: sources.length > 1);
-          }
+        if (form.values case final Set<String> values when !values.contains(value)) {
+          report(facts.observations, 'has an unlisted value “$value”');
         }
-        final List<String>? values = switch (node.options) {
-          SettingOptions(open: false, sources: [ValueSource(:final List<String> values)]) => values,
-          SettingOptions(picker: OptionPicker.noise) => schemas.values.noiseNames,
-          _ => null,
-        };
-        if (values != null && !values.contains(value)) {
-          final String issue = '${location()} has an unlisted value “$value”';
-          facts.observations.add(issue);
-          facts.locations[issue] = (file: path, trail: List.of(trace));
+      } else if (value is Map<dynamic, dynamic>) {
+        if (value['block'] case final String block when block.contains(':')) {
+          final Object? data = value['data'];
+          facts._placed.add((block: block, data: data is Json ? data : null, trail: List.of(trace)));
         }
-      } else if (value is num &&
-          (value < (node['minimum'] ?? -double.infinity) ||
-              value > (node['maximum'] ?? double.infinity))) {
-        final String issue = '${location()} is outside the suggested range';
-        facts.observations.add(issue);
-        facts.locations[issue] = (file: path, trail: List.of(trace));
+        value.forEach((dynamic key, dynamic item) {
+          final Json? child = form.child(key as String);
+          if (child == null) {
+            if (form.owner != null && key != r'$schema') facts.unrecognized.add('${form.owner}/$key');
+            return;
+          }
+          trace.add(key);
+          scan(item, child);
+          trace.removeLast();
+        });
+      } else if (value is List<dynamic>) {
+        final Json? child = form.item;
+        if (child == null) return;
+        for (int i = 0; i < value.length; i++) {
+          trace.add(i);
+          scan(value[i], child);
+          trace.removeLast();
+        }
+      } else if (value is num && (value < form.minimum || value > form.maximum)) {
+        report(facts.observations, 'is outside the suggested range');
       }
     }
 
@@ -288,5 +249,79 @@ extension on PackInspector {
     } on FormatException catch (error) {
       facts.issues.add('$path  •  ${error.message}');
     }
+  }
+}
+
+/// What the checks ask of one form of a setting. A pack repeats the same few
+/// thousand forms in a hundred thousand values.
+class _Form {
+  final Schemas _schemas;
+  final Setting _node;
+  final List<dynamic>? numbers;
+  final num minimum, maximum;
+
+  /// The object whose known keys are all listed.
+  final String? owner;
+
+  /// Whether the text can be a block.
+  final bool blocks;
+
+  /// The folders the text can name a file of.
+  final List<({String type, bool optional})> links;
+
+  /// Null when any text will do.
+  final Set<String>? values;
+  final Map<String, Json?> _children = <String, Json?>{};
+  late final Json? item = _child(0);
+
+  factory _Form(Schemas schemas, Setting node) {
+    final SettingOptions? options = node.options;
+    final List<OptionSource> sources = options?.sources ?? const <OptionSource>[];
+    final List<String> folders = <String>[
+      for (final OptionSource source in sources)
+        if (source case ResourceSource(:final String type) when type != 'blocks') type,
+    ];
+    // A dimension decides what the values of an image map refer to.
+    final bool single = folders.length < 2;
+    final bool blocks = single && (options?.blocks ?? false);
+    return _Form._(
+      schemas,
+      node,
+      numbers: node['enum'] as List<dynamic>?,
+      minimum: node['minimum'] as num? ?? -double.infinity,
+      maximum: node['maximum'] as num? ?? double.infinity,
+      owner: node['properties'] == null ? null : '${node.definition?.split("-").last}',
+      blocks: blocks,
+      links: <({String type, bool optional})>[
+        if (blocks) (type: 'blocks', optional: true),
+        if (single)
+          for (final String type in folders) (type: type, optional: sources.length > 1),
+      ],
+      values: switch (options) {
+        SettingOptions(open: false, sources: [ValueSource(:final List<String> values)]) => values.toSet(),
+        SettingOptions(picker: OptionPicker.noise) => schemas.values.noiseNames.toSet(),
+        _ => null,
+      },
+    );
+  }
+
+  _Form._(
+    this._schemas,
+    this._node, {
+    required this.numbers,
+    required this.minimum,
+    required this.maximum,
+    required this.owner,
+    required this.blocks,
+    required this.links,
+    required this.values,
+  });
+
+  /// The setting of [key], or null for an unknown one.
+  Json? child(String key) => _children.putIfAbsent(key, () => _child(key));
+
+  Json? _child(Object key) {
+    final Json child = _schemas.property(_node, key);
+    return child.isEmpty ? null : child;
   }
 }

@@ -62,23 +62,21 @@ const _portalTexture = 'entity/end_portal/end_portal';
 
 /// The client sheet is a single red-channel mask. Layer a few stationary
 /// samples over a dark field so the portal remains visible from either side.
-im.Image _portalSurface(im.Image mask) {
-  final result = im.Image(width: 128, height: 128, numChannels: 4);
-  for (final pixel in result) {
-    final x = pixel.x, y = pixel.y;
-    int sample(int u, int v) => mask
-        .getPixel((u & 127) * mask.width ~/ 128, (v & 127) * mask.height ~/ 128)
-        .r
-        .toInt();
-    final near = sample(x, y);
-    final mid = sample(y + 27, 81 - x);
-    final far = sample(x + 2 * y, 2 * x - y);
-    pixel.setRgba(
-      (4 + near ~/ 3 + mid ~/ 9).clamp(0, 255),
-      (10 + near * 3 ~/ 4 + mid ~/ 3 + far ~/ 7).clamp(0, 255),
-      (17 + near * 2 ~/ 3 + mid ~/ 2 + far ~/ 4).clamp(0, 255),
-      255,
-    );
+Pixels _portalSurface(Pixels mask) {
+  final Pixels result = Pixels(128, 128);
+  int sample(int u, int v) =>
+      mask.rgba[(v & 127) * mask.height ~/ 128 * mask.width + (u & 127) * mask.width ~/ 128] & 255;
+  for (int y = 0; y < 128; y++) {
+    for (int x = 0; x < 128; x++) {
+      final int near = sample(x, y);
+      final int mid = sample(y + 27, 81 - x);
+      final int far = sample(x + 2 * y, 2 * x - y);
+      result.rgba[y * 128 + x] = Pixels.channels(
+        (4 + near ~/ 3 + mid ~/ 9).clamp(0, 255),
+        (10 + near * 3 ~/ 4 + mid ~/ 3 + far ~/ 7).clamp(0, 255),
+        (17 + near * 2 ~/ 3 + mid ~/ 2 + far ~/ 4).clamp(0, 255),
+      );
+    }
   }
   return result;
 }

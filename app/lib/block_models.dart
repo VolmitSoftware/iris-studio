@@ -400,20 +400,21 @@ class _Rays {
     }
   }
 
-  static Uint32List _tinted(im.Image texture, int tint) =>
-      (_tints[texture] ??= <int, Uint32List>{})[tint] ??= () {
-        final int red = tint >> 16, green = (tint >> 8) & 255, blue = tint & 255;
-        final Uint32List result = Uint32List(texture.width * texture.height);
-        int i = 0;
-        for (final im.Pixel p in texture) {
-          result[i++] =
-              (p.a.toInt() << 24) |
-              (p.r * red ~/ 255) |
-              ((p.g * green ~/ 255) << 8) |
-              ((p.b * blue ~/ 255) << 16);
-        }
-        return result;
-      }();
+  static Uint32List _tinted(Pixels texture, int tint) => tint == 0xffffff
+      ? texture.rgba
+      : (_tints[texture] ??= <int, Uint32List>{})[tint] ??= () {
+          final int red = tint >> 16, green = (tint >> 8) & 255, blue = tint & 255;
+          final Uint32List result = Uint32List(texture.rgba.length);
+          for (int i = 0; i < result.length; i++) {
+            final int p = texture.rgba[i];
+            result[i] =
+                (p & 0xff000000) |
+                ((p & 255) * red ~/ 255) |
+                (((p >> 8 & 255) * green ~/ 255) << 8) |
+                (((p >> 16 & 255) * blue ~/ 255) << 16);
+          }
+          return result;
+        }();
 
   /// The first face from [face] up to [end] that the ray meets, or -1.
   @pragma('dart2js:index-bounds:trust')

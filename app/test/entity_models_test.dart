@@ -9,6 +9,7 @@ import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
 
+import 'drawn.dart';
 import 'trace.dart';
 
 void main() {
@@ -103,7 +104,7 @@ void main() {
       for (final dir in ['north', 'east', 'south', 'west'])
         ('blue_wall_banner', {'facing': dir}),
     ]) {
-      final icon = atlas.render(name, state);
+      final im.Image icon = atlas.render(name, state).image;
       expect(
         icon.where(
           (p) => p.a > 0 && (p.x < 1 || p.y < 1 || p.x >= 67 || p.y >= 67),
@@ -144,7 +145,7 @@ void main() {
     expect(trace(rest, .5, .3, 2, 0, 0, -1, 0, 2)!.t, closeTo(6 / 16, 1e-6));
     for (int i = 0; i < 16; i++) {
       framed(
-        atlas.render('dragon_head', {'rotation': '$i', 'powered': 'true'}),
+        atlas.render('dragon_head', {'rotation': '$i', 'powered': 'true'}).image,
       );
     }
     for (final dir in ['north', 'south', 'east', 'west']) {
@@ -159,7 +160,7 @@ void main() {
         _ => 1 - b.x0,
       };
       expect(front, closeTo(22 / 16, 1e-6));
-      framed(atlas.render('dragon_wall_head', state));
+      framed(atlas.render('dragon_wall_head', state).image);
     }
   });
 
@@ -176,10 +177,10 @@ void main() {
         final state = {'facing': dir, 'copper_golem_pose': pose};
         final shape = client.shape(name, state)!;
         expect(shape.overhang!.y0, closeTo(0, 1e-6));
-        framed(client.render(name, state));
+        framed(client.render(name, state).image);
         final wet = {...state, 'waterlogged': 'true'};
         expect(client.shape(name, wet)!.wet, isTrue);
-        final icon = client.render(name, wet);
+        final im.Image icon = client.render(name, wet).image;
         framed(icon);
         expect(icon.any((p) => p.b > p.r && p.a > 0), isTrue);
         expect(icon.any((p) => p.r > p.b && p.a > 0), isTrue);
@@ -218,7 +219,7 @@ void main() {
         'decorated_pot',
       ]) {
         expect(client.shape(block, {})?.hasPlanes, isTrue, reason: block);
-        expect(client.render(block).any((p) => p.a > 0), isTrue, reason: block);
+        expect(client.render(block).blank, isFalse, reason: block);
       }
       expect(
         client.icon('waxed_oxidized_copper_chest').png(),

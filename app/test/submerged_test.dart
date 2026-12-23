@@ -1,11 +1,14 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as im;
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
+
+import 'drawn.dart';
 
 Future<void> main() async {
   final atlas = await repositoryAtlas('..');
@@ -32,11 +35,11 @@ Future<void> main() async {
   });
 
   test('submerged block sprites retain fluid in every cutout', () {
-    final water = atlas.render('water');
+    final im.Image water = atlas.render('water').image;
     for (final id in ['kelp', 'kelp_plant', 'seagrass', 'tall_seagrass[half=lower]',
       'tall_seagrass[half=upper]', 'sea_pickle', 'tube_coral_fan',
       'oak_slab[type=bottom,waterlogged=true]']) {
-      final sprite = Model.blockSprite(atlas, 'minecraft:$id', 1);
+      final im.Image sprite = Model.blockSprite(atlas, 'minecraft:$id', 1).image;
       int tinted = 0, solid = 0;
       for (final p in water) {
         if (p.a == 0) continue;
@@ -53,7 +56,7 @@ Future<void> main() async {
     }
     for (final id in ['sea_pickle[waterlogged=false]', 'lily_pad', 'poppy',
       'oak_slab[type=bottom,waterlogged=false]']) {
-      final sprite = Model.blockSprite(atlas, id, 0);
+      final im.Image sprite = Model.blockSprite(atlas, id, 0).image;
       expect(sprite.where((p) => p.a > 0 && p.a < 255), isEmpty, reason: id);
     }
   });
@@ -73,7 +76,7 @@ Future<void> main() async {
           crop: const RegionCrop(506,250,16,16,32)))!;
     }
     final clear = await view(false), plant = await view(true);
-    final sprite = atlas.render('kelp_plant');
+    final im.Image sprite = atlas.render('kelp_plant').image;
     int changed = 0;
     for (int i=0; i<plant.rgba.length; i++) {
       if (plant.rgba[i] == clear.rgba[i]) continue;

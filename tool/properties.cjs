@@ -134,6 +134,25 @@ async function check() {
     await file('dimensions/hill-country.json');
     await find('fluidHeight');
     assert.equal(await field('fluidHeight').inputValue(), '77');
+    const top = async name => (await field(name).boundingBox()).y;
+    const filterTop = await top('Search pack');
+    await field('Search pack').fill('no such file');
+    await page.getByText('No files match this path.', {exact:true}).waitFor();
+    assert.equal(await top('Search pack'), filterTop, 'a filter without a match keeps its place');
+    await field('Search pack').fill('');
+    // On a narrow page the field has a line of 32 px and sits in its middle.
+    await page.setViewportSize({width:760, height:880});
+    await find('name');
+    await page.waitForFunction(() =>
+      document.querySelector('input[name="name"]')?.getBoundingClientRect().x < 300);
+    const [middle, line] = await field('name').evaluate(input => {
+      const row = [...document.querySelectorAll('div')].filter(e => e.contains(input) &&
+        Math.round(e.getBoundingClientRect().height) === 68).at(-1).getBoundingClientRect();
+      const box = input.getBoundingClientRect();
+      return [box.y + box.height / 2, row.bottom - 16];
+    });
+    await shot('narrow');
+    assert(Math.abs(middle - line) < 1, `field ${middle}, line ${line}`);
     assert.deepEqual(errors, []);
     console.log('Nested search, optional settings, references, weights, renames, colors, snippets and custom JSON passed.');
   } catch (e) {

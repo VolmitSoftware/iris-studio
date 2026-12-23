@@ -350,6 +350,12 @@ class _TerrainState extends State<_TerrainView> {
   String? walkError;
   void enterWalk([double? u, double? v]) {
     final scene = orbit!;
+    if (!scene.region.solid) {
+      unawaited(scene.region.solidify().then((_) {
+        if (mounted && identical(orbit, scene) && walking == null) enterWalk(u, v);
+      }));
+      return;
+    }
     final prior = scene.anchor;
     OrbitAnchor? hit;
     if (u != null && v != null) {
@@ -382,8 +388,10 @@ class _TerrainState extends State<_TerrainView> {
     refreshFrame();
   }
 
-  RegionRenderer? region;
+  RegionRenderer? region, _held;
   late Pixels frame, base;
+  final _Glances _glances = _Glances();
+  List<(double, double)>? _turns;
   Timer? pending, settle, focusTimer;
   TerrainPatch? patch;
   _Aim? _patchView;
@@ -557,6 +565,14 @@ class _TerrainState extends State<_TerrainView> {
     }
   }
 
+  /// Other threads keep the volume while a view shows it.
+  void _hold(RegionRenderer? next) {
+    if (identical(next, _held)) return;
+    next?.hold();
+    _held?.release();
+    _held = next;
+  }
+
   void reset({bool hold = false}) {
     final bool first = region == null;
     _halt();
@@ -574,6 +590,7 @@ class _TerrainState extends State<_TerrainView> {
       walkError = null;
     }
     region = kept.region;
+    _hold(region);
     final next = area.limits;
     final saved =
         widget.savedCamera ??
@@ -735,6 +752,7 @@ class _TerrainState extends State<_TerrainView> {
     settle?.cancel();
     _frameId++;
     _again = false;
+    _glances.drop();
   }
 
   void stop() {
@@ -746,6 +764,7 @@ class _TerrainState extends State<_TerrainView> {
   void dispose() {
     stop();
     gpu.close();
+    _hold(null);
     super.dispose();
   }
 
@@ -781,7 +800,26 @@ class _TerrainState extends State<_TerrainView> {
   }
 
   /// The first picture of a volume.
-  void sketch() => _coarse(orbit!.render(moving: true));
+  void sketch() {
+    if (!region!.shared) return _coarse(orbit!.render(moving: true));
+    _coarse(_unpainted);
+    unawaited(_glances.ask(_glance));
+  }
+
+  Future<void> _glance(bool Function() active) async {
+    final RegionOrbit scene = _aim();
+    final _Aim view = _aimed(scene);
+    final ({double w, double h, double dx, double dy, double ratio})? c = camera;
+    final RegionCrop? crop = c == null || zoom < 3 ? null : scene.movingCrop(c.w, c.h, zoom, c.dx, c.dy);
+    final Pixels? image = await scene.glance(crop, active);
+    if (image == null || !active()) return;
+    if (crop == null) {
+      _coarse(image);
+    } else {
+      _close(view, (bounds: crop, pixels: image));
+    }
+    _repaint();
+  }
 
   void draw(bool dragging) {
     remember();
@@ -792,15 +830,11 @@ class _TerrainState extends State<_TerrainView> {
     }
     final RegionOrbit scene = _aim();
     if (gpu.show(scene, moving: dragging)) return _live(dragging);
+    if (dragging && region!.shared) return unawaited(_glances.ask(_glance));
     if (dragging && zoom >= 3 && camera != null) {
       final c = camera!;
       patch = scene.movingDetail(c.w, c.h, zoom, c.dx, c.dy);
-      if (patch != null) {
-        gpu.camera = null;
-        _patchView = _aimed(scene);
-        _baseStale = true;
-        return;
-      }
+      if (patch case final TerrainPatch near?) return _close(_aimed(scene), near);
     }
     if (dragging) {
       _coarse(scene.render(moving: true));
@@ -812,6 +846,14 @@ class _TerrainState extends State<_TerrainView> {
     focus();
   }
 
+  /// A moving camera close by only draws what the view shows.
+  void _close(_Aim view, TerrainPatch near) {
+    gpu.camera = null;
+    patch = near;
+    _patchView = view;
+    _baseStale = true;
+  }
+
   void _coarse(Pixels image) {
     gpu.camera = null;
     patch = null;
@@ -820,6 +862,7 @@ class _TerrainState extends State<_TerrainView> {
   }
 
   void _present(_Aim view, Pixels full) {
+    _glances.drop();
     gpu.camera = null;
     _kept
       ..view = view
@@ -936,7 +979,9 @@ class _TerrainState extends State<_TerrainView> {
     final RegionOrbit scene = _aim();
     final bool ready = section || _kept.view == _aimed(scene) || gpu.show(scene);
     final bool stale = !ready && (_baseStale || frame.width == region!.area.width);
-    stop();
+    _halt();
+    // From another thread the small frame takes a moment to replace this one.
+    if (!stale || !region!.shared) patch = null;
     setState(() {
       if (ready || stale) draw(stale);
     });
@@ -956,12 +1001,41 @@ class _TerrainState extends State<_TerrainView> {
       pending = null;
       draw(true);
       if (_relabel) clipped == _wasClipped ? _parts.show(axis) : setState(() {});
-      _repaint();
+      if (!_glances.busy) _repaint();
       settle = Timer(Duration(milliseconds: rest), _settle);
     }
 
     if (gpu.camera != null) return step();
     pending ??= Timer(const Duration(milliseconds: 12), step);
+  }
+
+  void _grab(double u, double v, double density) {
+    final RegionOrbit scene = orbit!;
+    if (scene.region.shared) return unawaited(_grabShared(scene, u, v, density));
+    scene.grab(u, v, density);
+    _regrab();
+  }
+
+  /// Turns wait for the block under the pointer, which they go around.
+  Future<void> _grabShared(RegionOrbit scene, double u, double v, double density) async {
+    final List<(double, double)> turns = _turns ??= <(double, double)>[];
+    try {
+      await scene.grabShared(u, v, density);
+    } finally {
+      _turns = null;
+    }
+    if (!mounted || !identical(orbit, scene)) return;
+    for (final (double dx, double dy) in turns) {
+      scene.turn(dx, dy, zoom: zoom);
+    }
+    turns.isEmpty ? _regrab() : _move();
+    turns.clear();
+  }
+
+  void _regrab() {
+    if (!_finishing) return;
+    _frameId++;
+    _again = true;
   }
 
   void _settle() {
@@ -1066,18 +1140,12 @@ class _TerrainState extends State<_TerrainView> {
       orbit: orbit == null || section
           ? null
           : (dx, dy) {
+              if (_turns case final List<(double, double)> early?) return early.add((dx, dy));
               orbit!.turn(dx, dy, zoom: zoom);
               _move();
             },
       viewport: !section ? viewport : null,
-      grab: section || orbit == null
-          ? null
-          : (u, v, density) {
-              orbit!.grab(u, v, density);
-              if (!_finishing) return;
-              _frameId++;
-              _again = true;
-            },
+      grab: section || orbit == null ? null : _grab,
       pick: placing ? (u, v) => enterWalk(u, v) : null,
       patch: patch,
       live: gpu.camera,

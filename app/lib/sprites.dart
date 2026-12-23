@@ -51,7 +51,7 @@ class _Sprites {
 
   Uint32List _draw(String block, int turn, int edge) {
     final int density = (edge ~/ 64).clamp(1, 8);
-    final im.Image sprite = Model.blockSprite(atlas, block, turn, fallback: true, density: density);
+    final Pixels sprite = Model.blockSprite(atlas, block, turn, fallback: true, density: density);
     final Uint32List pixels = Uint32List(edge * edge);
     final int size = sprite.width == 68 * density ? 64 * density : sprite.width;
     final int margin = (sprite.width - size) ~/ 2;
@@ -59,7 +59,7 @@ class _Sprites {
     final bool fluid = edge <= 8 && _waterKind(block) != 0;
     final bool leaves =
         material.endsWith('_leaves') && size > edge && size % edge == 0;
-    final Uint8List texels = sprite.toUint8List();
+    final Uint8List texels = sprite.bytes;
     final int stride = sprite.width;
     for (int i = 0; i < pixels.length; i++) {
       final int x = margin + ((i % edge + .5) * size / edge).floor();

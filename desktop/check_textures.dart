@@ -55,7 +55,7 @@ Future<void> main() async {
     final Map<String, Uint8List> preview = unzip(await source.blocks.readAsBytes());
     check(preview.length == 3, 'Preview archive contents');
     final Atlas atlas = Atlas(shapes, first.media.textures, sourceLabel: first.media.label);
-    check(atlas.texture('minecraft:block/stone').getPixel(0, 0).r == 42, 'Vanilla stone');
+    check(atlas.texture('minecraft:block/stone').rgba[0] & 255 == 42, 'Vanilla stone');
     check(calls == 1, 'Unexpected fetch count');
 
     const statue = 'assets/minecraft/textures/entity/copper_golem/copper_golem.png';
@@ -90,7 +90,7 @@ Future<void> main() async {
     await pack.delete();
     final DesktopTextures cached = await offline.automatic();
     final Atlas custom = Atlas(shapes, cached.media.textures, sourceLabel: cached.media.label);
-    check(custom.texture('minecraft:block/stone').getPixel(0, 0).r == 130, 'Cached resource pack');
+    check(custom.texture('minecraft:block/stone').rgba[0] & 255 == 130, 'Cached resource pack');
     stdout.writeln('Desktop texture checks passed');
   } finally {
     await support.delete(recursive: true);

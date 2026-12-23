@@ -33,13 +33,16 @@ class RegionOrbit {
   void grab(double u, double v, double density) =>
       _OrbitPainter(this, Pixels(1, 1), null, null, (u, v, density)).paint(0, 1);
 
-  TerrainDetail? movingDetail(
-    double w,
-    double h,
-    double zoom,
-    double dx,
-    double dy,
-  ) {
+  /// As [grab], on a thread that knows the region. A camera that moved on
+  /// meanwhile keeps its center.
+  Future<void> grabShared(double u, double v, double density) async {
+    final Object view = _view(null, false);
+    final OrbitAnchor? hit = await region._painter!.ask(PaintBench._grab(OrbitJob(this, 1, 1), u, v, density));
+    if (_view(null, false) == view) anchor = hit;
+  }
+
+  /// The part of the frame a moving camera at a close distance draws alone.
+  RegionCrop? movingCrop(double w, double h, double zoom, double dx, double dy) {
     final RegionCrop? rect = RegionCrop.visible(
       width,
       height,
@@ -58,14 +61,13 @@ class RegionOrbit {
       scale ~/= 2;
     }
     if (rect.width * rect.height * scale * scale > 390000) return null;
-    final RegionCrop crop = RegionCrop(
-      rect.left,
-      rect.top,
-      rect.width,
-      rect.height,
-      scale,
-    );
-    final Pixels frame = Pixels(crop.width * scale, crop.height * scale);
+    return RegionCrop(rect.left, rect.top, rect.width, rect.height, scale);
+  }
+
+  TerrainDetail? movingDetail(double w, double h, double zoom, double dx, double dy) {
+    final RegionCrop? crop = movingCrop(w, h, zoom, dx, dy);
+    if (crop == null) return null;
+    final Pixels frame = Pixels(crop.width * crop.scale, crop.height * crop.scale);
     _OrbitPainter(this, frame, null, crop).paint(0, frame.width);
     return (bounds: crop, pixels: frame);
   }
@@ -106,8 +108,11 @@ class RegionOrbit {
   /// Everything a frame depends on. A cut above the volume changes nothing.
   Object _view(int? cut, bool moving) {
     final SliceBox box = area.local((bounds ?? area.limits).withCut(axis, cut));
+    // The overhangs of a shared region are only known to the threads that paint it.
     final int peak = area.modelSpan == null && pivot == null
         ? region._summit
+        : region.shared
+        ? box.y.$2
         : math.max(region._summit, _overhangs.highest);
     return (
       (yaw, pitch, highlight, anchor, pivot),
@@ -132,6 +137,10 @@ class RegionOrbit {
     return frame;
   }
 
+  /// The small frame of a moving camera, or the part of it in [crop].
+  Future<Pixels?> glance(RegionCrop? crop, bool Function() active) =>
+      crop == null ? _paint(width ~/ 3, height ~/ 3, active) : _part(null, crop, active);
+
   Future<Pixels?> refine(
     int? cut,
     RegionCrop crop,
@@ -141,10 +150,18 @@ class RegionOrbit {
         crop.width * crop.height * crop.scale * crop.scale > 9000000) {
       return null;
     }
-    return _strips(Pixels(crop.width * crop.scale, crop.height * crop.scale), cut, crop, active);
+    return _part(cut, crop, active);
   }
 
-  /// The frame [render] draws, in turns that leave room for input.
+  Future<Pixels?> _part(int? cut, RegionCrop crop, bool Function() active) =>
+      _paint(crop.width * crop.scale, crop.height * crop.scale, active, cut: cut, crop: crop);
+
+  Future<Pixels?> _paint(int w, int h, bool Function() active, {int? cut, RegionCrop? crop}) => region._paint(
+      OrbitJob(this, w, h, cut: cut, crop: crop),
+      (Pixels frame) => _OrbitPainter(this, frame, cut, crop).paint,
+      active);
+
+  /// The frame [render] draws, without holding up input.
   Future<Pixels?> finish(bool Function() active) async {
     await nextTurn();
     if (!active()) return null;
@@ -152,22 +169,8 @@ class RegionOrbit {
     if (_latest case (view: final Object last, frame: final Pixels frame) when last == view) {
       return frame;
     }
-    final Pixels? frame = await _strips(Pixels(width, height), null, null, active);
+    final Pixels? frame = await _paint(width, height, active);
     if (frame != null) _latest = (view: view, frame: frame);
-    return frame;
-  }
-
-  Future<Pixels?> _strips(Pixels frame, int? cut, RegionCrop? crop, bool Function() active) async {
-    final Stopwatch clock = Stopwatch()..start();
-    final _OrbitPainter painter = _OrbitPainter(this, frame, cut, crop);
-    for (int x = 0; x < frame.width; x += 4) {
-      if (clock.elapsedMilliseconds >= 7) {
-        await nextTurn();
-        if (!active()) return null;
-        clock.reset();
-      }
-      painter.paint(x, math.min(x + 4, frame.width));
-    }
     return frame;
   }
 }
