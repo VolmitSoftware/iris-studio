@@ -454,6 +454,7 @@ class ResourceIndex {
     ..._water.errors,
     ..._inletFloors.keys,
     ..._looseWater.keys,
+    ..._blindPassages.keys,
     ..._reach.errors,
   ];
   late final Map<String, Link> _unused = <String, Link>{
@@ -493,6 +494,20 @@ class ResourceIndex {
         for (final WaterProblem issue in looseCaveWater(pack, policy))
           '$path  /  ${issue.trail.join(" › ")}   ${issue.message}': (file: path, trail: issue.trail),
   };
+  /// The caves with passages, that is the tunnels and caverns.
+  late final Set<String> passages = <String>{
+    for (final String path in byType['caves'] ?? const <String>[])
+      if (_facts[path]?.passages ?? false) path,
+  };
+  late final Map<String, SettingLocation> _blindPassages = <String, SettingLocation>{
+    for (final (String path, ResourceFacts facts) in _findings)
+      if (objectOrEmpty(facts._water?['underground'])['passages'] case final String cave when cave.trim().isNotEmpty)
+        if (targetPath('caves', cave) case final String? file when file == null || pack.files.containsKey(file) && !passages.contains(file))
+          '$path  /  hydrology › underground › passages   $cave is not a tunnel or cavern.': (
+            file: path,
+            trail: const <String>['hydrology', 'underground', 'passages'],
+          ),
+  };
   late final Set<String> layoutErrors = <String>{
     for (final (_, ResourceFacts facts) in _findings) ...facts.setup,
     ...heightIssues.keys,
@@ -515,6 +530,7 @@ class ResourceIndex {
         ..._water.locations,
         ..._inletFloors,
         ..._looseWater,
+        ..._blindPassages,
         ..._reach.locations,
         for (final MapEntry<String, Link> entry in _unused.entries)
           entry.key: (file: entry.value.from, trail: entry.value.trail),
@@ -551,7 +567,12 @@ class ResourceIndex {
       for (final String file in byType[type] ?? const <String>[]) {
         for (final Link link in uses[file] ?? const <Link>[]) {
           if (link.type != 'biomes') continue;
-          if (type == 'caves' || link.trail.first == (type == 'regions' ? 'caveBiomes' : 'carving')) add(link.to);
+          final bool below = switch (type) {
+            'regions' => link.trail.first == 'caveBiomes',
+            'dimensions' => link.trail.first == 'carving' || _waterCave(link),
+            _ => true,
+          };
+          if (below) add(link.to);
         }
       }
     }

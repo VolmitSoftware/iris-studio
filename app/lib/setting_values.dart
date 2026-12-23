@@ -112,6 +112,16 @@ class SettingValues {
         known: (String value) => index.pack.files.containsKey(targetPath(type, value)),
       );
 
+  /// The caves that water caves can lead on into.
+  Choices _passages(ResourceIndex index) =>
+      (_resources[index] ??= <String, Choices>{})['passages'] ??= Choices(
+        () => <Choice>[
+          for (final String file in index.passages) Choice(referenceKey('caves', file), '', file),
+        ],
+        source: 'caves',
+        known: (String value) => index.passages.contains(targetPath('caves', value)),
+      );
+
   late final List<String> noiseNames = <String>[for (final NoiseStyle style in noiseStyles) style.id];
 
   late final Choices noise = Choices(
@@ -160,6 +170,7 @@ class SettingValues {
         :final bool tags,
       ) =>
         registry(key, prefixes: prefixes, namespaces: namespaces, shortNames: shortNames, tags: tags),
+      ResourceSource(type: 'caves') when at.trail.last == 'passages' => _passages(index),
       ResourceSource(:final String type) => resource(type, index),
       LocalSource(:final String path) => _local(path, options.open, at, document, index),
       ProviderSource(:final String key) => Choices.values(_provided(key, at, document), open: true),

@@ -25,6 +25,9 @@ class ResourceFacts {
   final List<String> setup = <String>[], design = <String>[];
   Json? waterPolicy;
   Set<String>? fillingFluids;
+
+  /// Whether this is a cave with a tunnel or a cavern.
+  bool passages = false;
   // These are set for a dimension only.
   Json? _height, _water;
   MapBindings? _bindings;
@@ -222,6 +225,9 @@ extension on PackInspector {
         facts.issues.addAll(
           populationErrors(type, doc).map((String s) => '$path   /   $s'),
         );
+      }
+      if (doc is Json && type == 'caves') {
+        facts.passages = doc['tunnel'] != null || doc['cavern'] != null;
       }
       if (doc is Json && const <String>{'dimensions', 'regions', 'biomes'}.contains(type)) {
         if (doc['hydrologyPolicy'] case final Json policy) {

@@ -124,6 +124,25 @@ void main() {
     expect(choices.has('snippet/style/none'), isFalse);
   });
 
+  test('water caves lead on into tunnels and caverns only', () {
+    Pack pack = base.write(base.dimension, <String, dynamic>{
+      'hydrology': <String, dynamic>{
+        'underground': <String, dynamic>{'passages': 'tube'},
+      },
+      'caves': <String>['tube'],
+    });
+    pack = pack
+        .write('caves/holes.json', <String, dynamic>{'noise': <String, dynamic>{}})
+        .write('caves/room.json', <String, dynamic>{'cavern': <String, dynamic>{}})
+        .write('caves/tube.json', <String, dynamic>{'tunnel': <String, dynamic>{}});
+    final Choices passages = at(pack, pack.dimension, <String>['hydrology', 'underground', 'passages'])!;
+    expect(keys(passages), containsAll(<String>['room', 'tube']));
+    expect(passages.has('tube'), isTrue);
+    expect(passages.has('holes'), isFalse);
+    expect(keys(passages), isNot(contains('holes')));
+    expect(at(pack, pack.dimension, <dynamic>['caves', 0])!.has('holes'), isTrue);
+  });
+
   test('object variants of a known file are known', () {
     final String object = inspector.index(base).byType['procedural']!.first;
     final Pack pack = base.write('biomes/starter.json', {

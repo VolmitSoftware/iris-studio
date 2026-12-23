@@ -166,6 +166,7 @@ class _Fields {
     String type, {
     String? title,
     bool optional = true,
+    Choices? choices,
   }) {
     final String value = '${get(key, '')}';
     final String? path = targetPath(type, value);
@@ -176,7 +177,7 @@ class _Fields {
           child: app.choiceRow(
             name(key),
             value,
-            app.widget.schemas.values.resource(type, app.index),
+            choices ?? app.widget.schemas.values.resource(type, app.index),
             (String s) => set(key, s),
             title: title ?? words(key),
             placeholder: 'Choose',

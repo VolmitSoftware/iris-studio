@@ -490,6 +490,7 @@ Future<void> main(List<String> args) async {
         if (path == null) continue;
         if (const {
           'water/grotto',
+          'water/sinking_river',
           'water/sea_inlet',
           'water/cave_pool',
           'water/mouth',

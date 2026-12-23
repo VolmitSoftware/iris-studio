@@ -2,6 +2,7 @@ import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_values.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/resources.dart';
@@ -37,7 +38,8 @@ void main() {
     expect(h['tiers'][0]['waterfallMinDrop'], 4);
     expect(riverTiers[0].containsKey('waterfallMinDrop'), isFalse);
     expect(h['underground']['cavePools']['streamChance'], .65);
-    expect(h['underground']['grottos']['enabled'], true);
+    expect(h['underground']['grottos'], containsPair('arms', greaterThan(IrisGrottos.arms)));
+    expect(h['underground']['sinkingRivers'], containsPair('chance', 1));
     final water = waterSection(pack, h, {}, h['tiers'][0], 72);
     expect(
       water.materials.keys,

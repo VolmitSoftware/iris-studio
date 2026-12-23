@@ -133,8 +133,23 @@ const waterTemplates = <String, Json>{
       'grottos': {
         'enabled': true,
         'spacing': 112,
+        'length': [128, 384],
         'radius': [5, 9],
+        'arms': 3,
+        'linkChance': .85,
         'roughness': .45,
+      },
+    },
+  },
+  'Sinking rivers': {
+    'underground': {
+      'sinkingRivers': {
+        'enabled': true,
+        'chance': 1,
+        'length': [200, 480],
+        'drop': [80, 180],
+        'fallHeight': [4, 24],
+        'hallRadius': [14, 24],
       },
     },
   },

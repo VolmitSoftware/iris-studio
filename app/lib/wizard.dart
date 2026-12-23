@@ -822,7 +822,7 @@ extension _Wizard on _Studio {
       ),
     if (!host.hasEngine &&
         d.waterStyles.any(
-          const {'Tidal caves', 'Underground river', 'River delta'}.contains,
+          const {'Tidal caves', 'Sinking rivers', 'Underground river', 'River delta'}.contains,
         ))
       hint(
         'Open this pack in Studio desktop to inspect deltas, inlets and underground water in Iris.',

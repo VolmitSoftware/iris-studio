@@ -430,7 +430,7 @@ void main() {
         for (final HydrologyFeature feature in HydrologyFeatures.values)
           if (!waterFeatures.containsKey(feature.code)) feature.id,
       ],
-      <String>['mouth', 'dam', 'sea_inlet', 'grotto'],
+      <String>['mouth', 'dam', 'sea_inlet', 'grotto', 'sinking_river'],
     );
     final MapSubject major = waterFeatures[HydrologyFeatures.majorRiver.code]!;
     expect((major.name, major.path), ('Major river', 'water/major_river'));

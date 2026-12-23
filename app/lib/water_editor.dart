@@ -80,7 +80,7 @@ extension _WaterEditor on _Studio {
           final ui = waterUI;
           ui.tab = switch (name) {
             'Lake country' || 'Oases' => 'Ponds',
-            'Underground river' => 'Caves',
+            'Underground river' || 'Sinking rivers' => 'Caves',
             'Tidal caves' => 'Coasts',
             _ => 'Channels',
           };
@@ -972,11 +972,19 @@ extension _WaterEditor on _Studio {
       g.pair('mouthWidth', IrisGrottos.mouthWidth, min: HydrologySettings.MIN_GROTTO_MOUTH, max: HydrologySettings.MAX_GROTTO_MOUTH),
       g.pair('length', IrisGrottos.length, min: HydrologySettings.MIN_GROTTO_LENGTH, max: HydrologySettings.MAX_GROTTO_LENGTH),
       g.number('roughness', IrisGrottos.roughness),
+      g.number('arms', IrisGrottos.arms),
+      g.number('linkChance', IrisGrottos.linkChance),
+      waterPassages(u),
+      g.reference('biome', 'biomes'),
     ], gap: 7);
   }
 
+  Widget waterPassages(_Fields underground) =>
+      underground.reference('passages', 'caves', choices: underground.choicesAt('passages'));
+
   Widget waterCaves(_Fields hydro, Json dimension) {
     final u = hydro.child('underground'),
+        sink = u.child('sinkingRivers', prefix: 'Sinking river'),
         pool = u.child('cavePools', prefix: 'Pool'),
         spring = u.child('caveSprings', prefix: 'Spring');
     final data = objectOrEmpty(hydro.object);
@@ -984,6 +992,20 @@ extension _WaterEditor on _Studio {
     final floor = world.floor, top = world.ceiling - 1;
     final cutoff = (floor + 24).clamp(floor, math.max(top, floor));
     return stack([
+      group('Sinking rivers'),
+      sink.toggle('enabled', IrisSinkingRivers.enabled, 'Sink side rivers'),
+      sink.number('chance', IrisSinkingRivers.chance),
+      sink.pair('length', IrisSinkingRivers.length, min: HydrologySettings.MIN_SINK_LENGTH, max: HydrologySettings.MAX_SINK_LENGTH),
+      sink.pair('drop', IrisSinkingRivers.drop, min: HydrologySettings.MIN_SINK_DROP, max: HydrologySettings.MAX_SINK_DROP),
+      sink.number('lowestY', IrisSinkingRivers.lowestY, title: 'Lowest Y'),
+      sink.pair('radius', IrisSinkingRivers.radius, decimal: true, min: HydrologySettings.MIN_SINK_RADIUS, max: HydrologySettings.MAX_SINK_RADIUS),
+      sink.pair('headroom', IrisSinkingRivers.headroom, min: HydrologySettings.MIN_SINK_HEADROOM, max: HydrologySettings.MAX_SINK_HEADROOM),
+      sink.pair('fallHeight', IrisSinkingRivers.fallHeight, min: HydrologySettings.MIN_SINK_FALL, max: HydrologySettings.MAX_SINK_FALL),
+      sink.pair('hallRadius', IrisSinkingRivers.hallRadius, decimal: true, min: HydrologySettings.MIN_SINK_HALL, max: HydrologySettings.MAX_SINK_HALL),
+      sink.number('roughness', IrisSinkingRivers.roughness),
+      sink.number('linkChance', IrisSinkingRivers.linkChance),
+      waterPassages(u),
+      sink.reference('biome', 'biomes'),
       group('Cave pools'),
       if (!flagOr(dimension['carvingEnabled'], IrisDimension.carvingEnabled))
         hint('Turn on carving in the dimension to generate cave pools.'),

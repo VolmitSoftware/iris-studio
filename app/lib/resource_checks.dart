@@ -106,11 +106,19 @@ bool _sameWater(ResourceFacts? a, ResourceFacts? b) =>
     ? identical(a, b)
     : jsonEncode(a.waterPolicy) == jsonEncode(b.waterPolicy) &&
           '${a.fillingFluids}' == '${b.fillingFluids}' &&
-          jsonEncode(_cavePools(a)) == jsonEncode(_cavePools(b)) &&
+          jsonEncode(_underground(a)) == jsonEncode(_underground(b)) &&
           '${a._disabled}' == '${b._disabled}';
 
-/// Pool policies answer to these where they leave a value out.
-Json _cavePools(ResourceFacts facts) => objectOrEmpty(objectOrEmpty(facts._water?['underground'])['cavePools']);
+/// The cave pools that policies fall back on, and the biomes of the water caves.
+Json _underground(ResourceFacts facts) => objectOrEmpty(facts._water?['underground']);
+
+/// Whether a dimension names a biome for its grottos or sinking rivers.
+bool _waterCave(Link link) => link.trail.first == 'hydrology' && link.trail.last == 'biome';
+
+bool _carved(ResourceFacts facts, Object? caves) => flagOr(
+  objectOrEmpty(_underground(facts)[caves])['enabled'],
+  caves == 'grottos' ? IrisGrottos.enabled : IrisSinkingRivers.enabled,
+);
 
 /// Which water policies the dimensions with hydrology reach, and whether the
 /// fluids they name exist there.
@@ -228,7 +236,9 @@ class _WaterUse {
         final Object? key = link.trail.first;
         final bool follows = switch (link.type) {
           'regions' => key == 'regions' || key == 'focusRegion',
-          'caves' => true,
+          // Water caves take the shape of their passages, not their biomes.
+          'caves' => key != 'hydrology',
+          'biomes' when _waterCave(link) => _carved(facts[path]!, link.trail[2]),
           'biomes' =>
             path.startsWith('caves/') ||
                 const <String>{

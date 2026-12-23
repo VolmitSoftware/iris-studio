@@ -162,6 +162,52 @@ void main() {
     }
   });
 
+  group('water caves', () {
+    final Pack blank = waterDraft().build();
+    final Pack spare = blank
+        .write('biomes/wet.json', <String, dynamic>{
+          ...blank.read(biome),
+          'hydrologyPolicy': <String, dynamic>{
+            'wetness': <String, dynamic>{'min': .7, 'max': .2},
+          },
+        })
+        .write('caves/tube.json', <String, dynamic>{'tunnel': <String, dynamic>{}, 'biome': 'wet'})
+        .write('caves/room.json', <String, dynamic>{'cavern': <String, dynamic>{}})
+        .write('caves/holes.json', <String, dynamic>{'noise': <String, dynamic>{}});
+    ResourceIndex index(Map<String, dynamic> underground, {bool enabled = true}) => inspector.index(
+      spare.write(spare.dimension, <String, dynamic>{
+        ...spare.read(spare.dimension),
+        'hydrology': <String, dynamic>{'enabled': enabled, 'underground': underground},
+      }),
+    );
+
+    test('lead on into a tunnel or a cavern', () {
+      final ResourceIndex wrong = index(<String, dynamic>{'passages': 'holes'});
+      final String issue = wrong.exportErrors.single;
+      expect(issue, contains('holes'));
+      expect(wrong.locations[issue]!.trail, <String>['hydrology', 'underground', 'passages']);
+      expect(index(<String, dynamic>{'passages': 'holes'}, enabled: false).exportErrors, isEmpty);
+      expect(index(<String, dynamic>{'passages': 'nowhere'}).exportErrors.single, contains('needs caves/nowhere.json'));
+      for (final String shape in <String>['', 'tube', 'room']) {
+        expect(index(<String, dynamic>{'passages': shape}).exportErrors, isEmpty, reason: shape);
+      }
+    });
+
+    test('put their biome under ground', () {
+      for (final String kind in <String>['grottos', 'sinkingRivers']) {
+        final ResourceIndex used = index(<String, dynamic>{
+          kind: <String, dynamic>{'biome': 'wet'},
+        });
+        expect(used.caveBiomes, contains('biomes/wet.json'));
+        expect(used.locations[used.exportErrors.single]!.file, 'biomes/wet.json');
+        final ResourceIndex idle = index(<String, dynamic>{
+          kind: <String, dynamic>{'biome': 'wet', 'enabled': false},
+        });
+        expect(idle.exportErrors, isEmpty);
+      }
+    });
+  });
+
   test('water ranges distinguish whole blocks from fractional widths', () {
     final bad = waterProblems(
       {
@@ -177,6 +223,20 @@ void main() {
           'grottos': {
             'radius': [2.5, 3],
             'headroom': [6, 2],
+            'arms': 5,
+            'linkChance': 1,
+          },
+          'sinkingRivers': {
+            'chance': 1.2,
+            'length': [63, 100],
+            'drop': [60, 20],
+            'lowestY': -3000,
+            'radius': [2.5, 3],
+            'headroom': [5.5, 9],
+            'fallHeight': [1, 20],
+            'hallRadius': [6.5, 7.5],
+            'linkChance': -.1,
+            'roughness': 0,
           },
           'seaInlets': {
             'mouthHalfWidth': [3.5, 4],
@@ -196,6 +256,14 @@ void main() {
         'hydrology.ponds.seeded.depth',
         'hydrology.ponds.seeded.channelSpacing',
         'hydrology.underground.grottos.headroom',
+        'hydrology.underground.grottos.arms',
+        'hydrology.underground.sinkingRivers.chance',
+        'hydrology.underground.sinkingRivers.length',
+        'hydrology.underground.sinkingRivers.drop',
+        'hydrology.underground.sinkingRivers.lowestY',
+        'hydrology.underground.sinkingRivers.headroom',
+        'hydrology.underground.sinkingRivers.fallHeight',
+        'hydrology.underground.sinkingRivers.linkChance',
         'hydrologyPolicy.rainfall',
         'hydrologyPolicy.pondDensity',
         'hydrologyPolicy.wetness.max',

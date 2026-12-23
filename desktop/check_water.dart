@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/live_water.dart';
 import 'package:iris_studio/water.dart';
 
@@ -69,7 +70,7 @@ Future<void> main(List<String> args) async {
           '$step  complete=${result.complete}   ${result.shares.map((s) => "${s.subject.name} ${s.fraction.toStringAsFixed(4)}").join(", ")}',
         );
         File('../build/rain-$step.png').writeAsBytesSync(result.image.png());
-        if (result.subjects.length != 12 ||
+        if (result.subjects.length != HydrologyFeatures.values.length ||
             result.shares.isEmpty ||
             !result.complete) {
           throw StateError('Missing water labels or incomplete water plans');
