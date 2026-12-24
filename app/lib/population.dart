@@ -2,6 +2,7 @@ import 'atlas.dart';
 import 'components.dart';
 import 'iris_values.dart';
 import 'pack.dart';
+import 'pack_kinds.dart' show words;
 
 enum PopulationPreset {
   pasture('Grazing sheep', 'sheep', 'NORMAL', 'ANIMAL', 'white_wool', 6, 18, 4),
@@ -77,7 +78,7 @@ class Population {
     },
     if (replaceDrops)
       'loot/$key.json': {
-        'name': '$key drops',
+        'name': '${words(key)} drops',
         'minPicked': 1,
         'maxPicked': 1,
         'maxTries': 4,
@@ -94,15 +95,13 @@ class Population {
   };
 
   String? error(Pack pack) {
-    if (!key.split('/').every(identifier.hasMatch)) {
-      return 'Use lowercase words, digits, hyphens or underscores. Separate folders with /.';
-    }
+    if (!key.split('/').every(identifier.hasMatch)) return 'Choose a name.';
     if (marker && ['cave_floor', 'cave_ceiling'].contains(key)) {
-      return 'This key is reserved for cave markers.';
+      return 'Cave markers have this name. Choose a different one.';
     }
     for (final file in documents.keys) {
       if (pack.files.containsKey(file)) {
-        return '$file already exists. Choose a different key.';
+        return '$file already exists.';
       }
     }
     if (!marker &&

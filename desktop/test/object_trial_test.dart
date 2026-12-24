@@ -1,19 +1,12 @@
 import 'dart:typed_data';
 
-import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
-import 'desktop_widgets.dart';
-import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/studio.dart';
-import 'package:iris_studio/studio_assets.dart';
-import 'package:iris_studio/surface.dart';
-import 'package:iris_studio_desktop/choice_box.dart';
-import 'package:iris_studio_desktop/surface.dart';
 
-import 'repository_assets.dart';
+import 'desk.dart';
+import 'desktop_widgets.dart';
 
 class _Terrain implements RegionWorker {
   int groups = 0, cancelled = 0;
@@ -51,7 +44,7 @@ class _Terrain implements RegionWorker {
   }
 }
 
-class _Host extends StudioHost {
+class _Host extends DeskHost {
   final workers = <_Terrain>[];
   @override
   RegionWorker createBiomeWorker() {
@@ -59,62 +52,32 @@ class _Host extends StudioHost {
     workers.add(worker);
     return worker;
   }
-
-  @override
-  bool get hasEngine => true;
-  @override
-  Future<String?> read(String key) async => null;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Studio with the designer of a tree on screen.
-Future<(_Host, Pack)> _open(WidgetTester tester) async {
-  tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(1600, 950);
-  addTearDown(tester.view.resetDevicePixelRatio);
-  addTearDown(tester.view.resetPhysicalSize);
+/// Studio with the editor of a tree on screen.
+Future<(Desk, _Host)> _open(WidgetTester tester) async {
   final _Host host = _Host();
-  final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
-  final Pack pack =
-      (Creation(Foundation.blank)
-            ..key = 'test'
-            ..name = 'Test'
-            ..trees = true)
-          .build();
-  await tester.pumpWidget(
-    ArcaneApp(
-      slots: nativeSlots()
-        ..register(surfaceSlot, desktopSurface)
-        ..registerLayout(choiceSlot, nativeChoices)
-        ..register(terrainSlot, NativeTerrain.new),
-      child: Studio(assets, host, initialPack: pack),
-    ),
-  );
-  host.onKey!('D', false, false);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 60));
-  return (host, pack);
-}
-
-Future<void> _tap(WidgetTester tester, String name) async {
-  final Finder button = find.text(name, findRichText: true).last;
-  await tester.ensureVisible(button);
-  await tester.tap(button);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
+  final Desk desk = Desk(tester, host: host);
+  final Pack pack = (Creation(Foundation.blank)
+        ..key = 'test'
+        ..name = 'Test'
+        ..trees = true)
+      .build();
+  await desk.start(pack, size: const Size(1600, 950));
+  await desk.design(pack.files.keys.firstWhere((String file) => file.startsWith('procedural/')));
+  return (desk, host);
 }
 
 void main() {
   testWidgets(
     'Placement compares independent complete regions, retains the original, and cancels both',
     (tester) async {
-      final (_Host host, Pack pack) = await _open(tester);
-      Future<void> tap(String name) => _tap(tester, name);
+      final (Desk desk, _Host host) = await _open(tester);
+      Future<void> tap(String name) => desk.press(name);
 
       await tap('Placement');
       await tap('Place object');
-      await tap('regions/starter.json');
+      await tap('Starter');
       final placed = host.workers.last;
       expect(placed.groups, 16);
       await tap('Original');
@@ -134,27 +97,25 @@ void main() {
       await tap('Cancel');
       expect(placed.cancelled, 2);
       expect(original.cancelled, 1);
-      expect(pack.read('regions/starter.json')['objects'], isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(seconds: 1));
+      expect(desk.pack.read('regions/starter.json')['objects'], isNull);
+      await desk.close();
     },
   );
 
   testWidgets('settings with a few values are picked without leaving the placement', (WidgetTester tester) async {
-    final (_Host host, _) = await _open(tester);
-    for (final String name in <String>['Placement', 'Place object', 'regions/starter.json']) {
-      await _tap(tester, name);
+    final (Desk desk, _Host host) = await _open(tester);
+    for (final String name in <String>['Placement', 'Place object', 'Starter']) {
+      await desk.press(name);
     }
     final _Terrain placed = host.workers.last;
     for (final String name in <String>['RANDOM', 'In caves', 'CEILING', 'STILT']) {
-      await _tap(tester, name);
+      await desk.press(name);
     }
     expect((placed.pack.read('regions/starter.json')['objects'] as List<dynamic>).single, allOf(
       containsPair('mirror', 'RANDOM'),
       containsPair('caveAnchorMode', 'CEILING'),
       containsPair('mode', 'STILT'),
     ));
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await desk.close();
   });
 }

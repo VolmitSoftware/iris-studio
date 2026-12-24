@@ -2,83 +2,80 @@ part of 'studio.dart';
 
 extension _Assistants on _Studio {
   Widget assistant(String type) {
-    final keyValid = identifier.hasMatch(newKey);
+    final bool named = newName.trim().isNotEmpty;
     void insert(Pack Function() build, String destination) {
       try {
-        final next = build();
+        final Pack next = build();
         change(() => history!.edit(next));
-        newKey = '';
+        newName = '';
         openResource(destination);
       } catch (e) {
         setState(() => message = e.toString());
       }
     }
 
-    final destinations = [
-      for (final file in pack.files.keys)
-        if (type != 'dimensions' &&
-                file.startsWith('objects/') &&
-                file.endsWith('.iob') ||
-            file.endsWith('.json') &&
-                [
-                  'caves',
-                  'spawners',
-                  'structures',
-                  if (type != 'dimensions') 'procedural',
-                ].contains(file.split('/').first))
-          file,
-    ]..sort();
-    return stack([
-      bar([
+    void biome(Foundation style) {
+      final String key = freeKey('biomes', newName, (String key) => pack.files.containsKey('generators/terrain/$key.json'));
+      final String file = 'biomes/$key.json';
+      insert(() {
+        final Pack next = pack.insertBiome(path, key, style);
+        return next.write(file, <String, dynamic>{...next.read(file), 'name': newName.trim()});
+      }, file);
+    }
+
+    void tree({required bool pine}) {
+      final String key = freeKey('procedural', newName, (_) => false, tree: true);
+      insert(() => pack.insertTree(path, key, pine: pine), 'procedural/trees/$key.json');
+    }
+
+    final String query = placementQuery.trim().toLowerCase();
+    final List<String> destinations = <String>[
+      for (final String type in <String>[
+        'caves', 'spawners', 'structures', //
+        if (type != 'dimensions') ...<String>['objects', 'procedural'],
+      ])
+        for (final String file in index.byType[type] ?? const <String>[])
+          if (called(file).toLowerCase().contains(query) || file.contains(query)) file,
+    ];
+    return stack(<Widget>[
+      bar(<Widget>[
         tool('Create spawn group', () => newPopulation(owner: path)),
-        tool('Entities and loot', () => showView('Entities and loot')),
       ]),
-      if (type == 'regions' || type == 'biomes') ...[
+      if (type == 'regions' || type == 'biomes') ...<Widget>[
         heading(type == 'regions' ? 'Create a land biome' : 'Grow a tree'),
         _FieldFrame(TextInput(
-          name: type == 'regions' ? 'Biome key' : 'Tree key',
-          placeholder: type == 'regions' ? 'Biome key' : 'Tree key',
-          size:ComponentSize.sm,borderless:true,
-          value: newKey,
-          onChanged: (v) => setState(() => newKey = v),
+          name: type == 'regions' ? 'Biome name' : 'Tree name',
+          placeholder: 'Name',
+          size: ComponentSize.sm,
+          borderless: true,
+          value: newName,
+          onChanged: (String text) => setState(() => newName = text),
         )),
         if (type == 'regions')
-          bar([
-            for (final style in Foundation.values)
-              action(
-                style.title,
-                keyValid
-                    ? () => insert(
-                        () => pack.insertBiome(path, newKey, style),
-                        'biomes/$newKey.json',
-                      )
-                    : null,
-              ),
+          bar(<Widget>[
+            for (final Foundation style in Foundation.values) action(style.title, named ? () => biome(style) : null),
           ])
         else
-          bar([
-            for (final pine in [false, true])
-              action(
-                pine ? 'Tall spruce' : 'Branching oak',
-                keyValid
-                    ? () => insert(
-                        () => pack.insertTree(path, newKey, pine: pine),
-                        'procedural/trees/$newKey.json',
-                      )
-                    : null,
-              ),
+          bar(<Widget>[
+            for (final bool pine in <bool>[false, true])
+              action(pine ? 'Tall spruce' : 'Branching oak', named ? () => tree(pine: pine) : null),
           ]),
       ],
-      if (destinations.isNotEmpty) ...[
+      if (destinations.isNotEmpty || query.isNotEmpty) ...<Widget>[
         heading('Add a placement'),
-        searchBox('Search models, caves and spawners',placementQuery,
-          (v) => setState(() => placementQuery = v)),
-        stack([
-          for (final dest
-              in destinations.where((p) => p.contains(placementQuery)).take(8))
-            rowItem(dest, () => insert(() => pack.attach(path, dest), path),
-              text:loadKey(dest),leading:fileIcon(dest),tip:dest,trailing: ArcaneIcon.plus(size:IconSize.xs)),
-        ],gap:0),
+        searchBox('Search models, caves and spawners', placementQuery, (String text) => setState(() => placementQuery = text)),
+        if (destinations.isEmpty) hint('No matches'),
+        stack(<Widget>[
+          for (final String file in destinations.take(8))
+            rowItem(
+              'Place ${called(file)}',
+              () => insert(() => pack.attach(path, file), path),
+              text: nameOf(file).full,
+              leading: fileIcon(file),
+              tip: called(file),
+              trailing: ArcaneIcon.plus(size: IconSize.xs),
+            ),
+        ], gap: 0),
       ],
     ]);
   }

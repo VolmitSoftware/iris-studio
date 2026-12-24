@@ -84,16 +84,6 @@ class Pack {
 
   /// Deflates on the current thread. The UI uses StudioHost.writeArchive.
   Uint8List zip() => writeZip(archive);
-
-  Map<String, int> get counts {
-    final Map<String, int> counts = <String, int>{};
-    for (final String path in files.keys) {
-      final String folder = path.split('/').first;
-      if (!path.contains('/') || folder.startsWith('.')) continue;
-      counts[folder] = (counts[folder] ?? 0) + 1;
-    }
-    return counts;
-  }
 }
 
 /// The undo steps of a draft. The oldest are dropped once there are too many

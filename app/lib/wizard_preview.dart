@@ -92,7 +92,7 @@ class _WizardState {
   List<String> issues = [];
   String description = '', error = '', regionQuery = '';
   Landmark? landmark;
-  bool distribution = false, allFiles = false;
+  bool distribution = false, allNames = false;
   void prepare(_Studio app, Creation draft, bool valid) {
     final key = draft.fingerprint;
     if (!valid) {
@@ -464,22 +464,6 @@ extension _WizardPreview on _Studio {
         hint(
           '$regions ${regions == 1 ? "region" : "regions"}   /   $names ${names == 1 ? "biome" : "biomes"}',
         ),
-      if (step == 0) ...[
-        label('packs/${d.key.isEmpty ? "…" : d.key}/', mono: true, size: 12),
-        for (final f in [
-          'dimensions/${d.key.isEmpty ? "…" : d.key}.json',
-          'regions/starter.json',
-          'biomes/starter.json',
-          'generators/${d.generator}.json',
-        ])
-          Row(
-            spacing: 6,
-            children: [
-              fileIcon(f),
-              Expanded(child: label(f, mono: true, size: 12)),
-            ],
-          ),
-      ],
     ], gap: 7);
   }
 
@@ -490,10 +474,10 @@ extension _WizardPreview on _Studio {
       for (final (i, region) in ['starter', ...d.regions].indexed) ...[
         Row(
           children: [
-            Expanded(child: label(words(region), bold: true)),
+            Expanded(child: label(d.regionName(region), bold: true)),
             if (d.assignments.containsKey(region))
               tool(
-                'Reset $region',
+                'Reset ${d.regionName(region)}',
                 () => setState(() => d.assignments.remove(region)),
                 icon: ArcaneIcon.rotateCcw,
               ),
@@ -502,7 +486,7 @@ extension _WizardPreview on _Studio {
         bar([
           for (final key in land)
             tool(
-              key,
+              d.biomeName(key),
               () {
                 final chosen = d.assigned(region, i, land).toSet();
                 if (chosen.contains(key)) {
@@ -514,7 +498,7 @@ extension _WizardPreview on _Studio {
                 setState(() => d.assignments[region] = chosen);
               },
               active: d.assigned(region, i, land).contains(key),
-              tip: 'Toggle $key in $region',
+              tip: 'Toggle ${d.biomeName(key)} in ${d.regionName(region)}',
             ),
         ]),
       ],

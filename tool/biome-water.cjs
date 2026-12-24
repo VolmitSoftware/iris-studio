@@ -3,6 +3,7 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
+const openDesign = require('./open-design.cjs');
 const {picture,readPicture,changed,restored}=require('./pixels.cjs');
 
 async function check() {
@@ -24,7 +25,7 @@ async function check() {
   const shot = name => page.screenshot({path:'build/biome-water-'+name+'.png'});
   const field = name => picture(page,'Preview of biomes/'+name+'.json field').last();
   const canvas = name => page.locator('[aria-label="Preview of biomes/'+name+'.json"] canvas').first();
-  const toggle = () => page.getByText('Enable hydrology in fen',{exact:true}).click();
+  const toggle = () => page.getByText('Enable hydrology in Fen',{exact:true}).click();
   const file = 'build/biome-water.zip';
   try {
     await open();
@@ -34,15 +35,13 @@ async function check() {
     await click('Blank');
     await click('Review');
     await click('Create project');
-    await click('Geography');
-    await click('regions/starter.json');
+    await openDesign(page,'Regions','Starter','Geography');
     await click('Create biome');
     await toggle();
     await click('Cancel');
     await click('Create biome');
-    await page.getByText(/Hydrology is off/).last().waitFor();
-    await fill('Biome name','Upper Fen');
-    await fill('Biome key','upper');
+    assert.equal(await page.getByRole('switch',{name:'Enable hydrology in Fen',exact:true}).last().isChecked(),false);
+    await fill('Name','Upper Fen');
     await choose('Object','None');
     await choose('Water policy','Wetlands');
     await choose('Fluid profile','water');
@@ -67,7 +66,7 @@ async function check() {
     await shot('boundary');
     const before = await canvas('studio-preview').evaluate(c=>c.toDataURL());
     await click('Align height');
-    await page.getByText(/Terrain Y 145–174.*starter Y 159/).last().waitFor();
+    await page.getByText(/Terrain Y 145–174.*Starter Plains Y 159/).last().waitFor();
     await page.waitForFunction(old=>{
       const c=document.querySelector('[aria-label="Preview of biomes/studio-preview.json"] canvas');
       return c && c.toDataURL()!==old;
@@ -104,13 +103,13 @@ async function check() {
     await page.getByText(/512 × 512.*Offline sketch/).last().waitFor();
     await shot('terrain');
     await click('Create biome');
-    await canvas('upper').waitFor();
+    await canvas('upper-fen').waitFor();
     await click('Undo');
     await click('Redo');
-    await click('biomes/upper.json');
+    await openDesign(page,'Biomes','Upper Fen','Geography');
     await click('Preview Rivers map');
-    await field('upper').waitFor();
-    await restored(field('upper'),wet,'Saved map changed');
+    await field('upper-fen').waitFor();
+    await restored(field('upper-fen'),wet,'Saved map changed');
     await click('Export dimension');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
@@ -119,8 +118,8 @@ async function check() {
     const dim = read('dimensions/fen');
     assert.deepEqual(dim.hydrology,{enabled:true});
     assert.equal(dim.focus,undefined);
-    assert.deepEqual(read('regions/starter').landBiomes,['starter','upper']);
-    const policy = read('biomes/upper').hydrologyPolicy;
+    assert.deepEqual(read('regions/starter').landBiomes,['starter','upper-fen']);
+    const policy = read('biomes/upper-fen').hydrologyPolicy;
     assert.equal(policy.fluid,'water');
     assert.equal(policy.rainfall,1.6);
     assert.equal(policy.decorators[0].palette[0].block,'minecraft:lily_pad');
@@ -129,13 +128,12 @@ async function check() {
     const chooser = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await chooser).setFiles(file);
-    await click('Geography');
-    await click('biomes/upper.json');
+    await openDesign(page,'Biomes','Upper Fen','Geography');
     await click('Preview Rivers map');
-    await field('upper').waitFor();
-    await restored(field('upper'),wet,'Reopened map changed');
+    await field('upper-fen').waitFor();
+    await restored(field('upper-fen'),wet,'Reopened map changed');
     await click('Preview 3D terrain');
-    await canvas('upper').waitFor();
+    await canvas('upper-fen').waitFor();
     await shot('reopened');
     assert.deepEqual(errors,[]);
     console.log('Verified Blank, cancel, biome water, layers, height, Rivers and 3D, undo/redo, ZIP and reopened map.');

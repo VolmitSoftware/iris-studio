@@ -20,7 +20,7 @@ extension _SharedEditor on _Studio {
       inset(
         stack([
           bar([
-            heading(loadKey(path)),
+            heading(nameOf(path).title),
             action(
               'Edit block and states',
               () => pickMaterialBlock(
@@ -37,7 +37,7 @@ extension _SharedEditor on _Studio {
           label(blockWithState(doc), mono: true, wrap: true),
           if (related != path && pack.files.containsKey(related))
             rowItem(
-              'Open $related',
+              'Open ${nameOf(related).full}',
               () => openResource(related, section: 'Design'),
               leading: fileIcon(related),
             ),
@@ -84,14 +84,12 @@ extension _SharedEditor on _Studio {
           rule(),
           group('Used by   ·   ${links.length}'),
           if (links.isEmpty)
-            hint(
-              'Choose this key from the block browser to use it in a material.',
-            ),
+            hint('Not used'),
           for (final Link link in links.take(12)) linkRow(link),
           if (links.length > 12)
             action(
               'All references',
-              () => openResource(path, section: 'References'),
+              () => openResource(path, section: 'Uses'),
             ),
         ]),
       ),
@@ -110,7 +108,6 @@ extension _SharedEditor on _Studio {
           rowItem('Open linked backup', () => f.open('backup'))
         else
           action('Choose backup', editBackup),
-        hint('Iris tries this block if it cannot create the primary block.'),
         if (doc['tileData'] is Json)
           action('Tile data', () => f.open('tileData'))
         else
@@ -148,14 +145,14 @@ extension _SharedEditor on _Studio {
       final prefix = 'Block rule ${i + 1}';
       final rule = f.child('blockReplacers').child(i, prefix: prefix);
       return stack([
-        entry('blockReplacers', i, value is Json ? prefix : '$value'),
+        entry('blockReplacers', i, value is Json ? prefix : sharedName(value)),
         if (value is Json) ...[
           rule.blocks(key: 'find', title: 'Match blocks', required: true),
           if (value['replace'] is String)
             rowItem(
               'Replacement palette',
               () => rule.open('replace'),
-              text: value['replace'],
+              text: sharedName(value['replace']),
             )
           else
             rule
@@ -207,7 +204,7 @@ extension _SharedEditor on _Studio {
             .child('place')
             .child(j, prefix: '${words(target)} ${i + 1} placement ${j + 1}');
         if (rule.object is! Json) {
-          return rowItem('${rule.object}', () => rule.open());
+          return rowItem(sharedName(rule.object), () => rule.open());
         }
         return stack([
           rule.references('place', 'objects', title: 'Objects'),
@@ -223,7 +220,7 @@ extension _SharedEditor on _Studio {
             entry(
               field,
               i,
-              row is Json ? '${words(target)}   /   ${row["biome"]}' : '$row',
+              row is Json ? '${words(target)}   /   ${nameOf('${target}s/${row['biome']}.json').full}' : sharedName(row),
             ),
             if (row is Json) ...[
               f
@@ -252,11 +249,11 @@ extension _SharedEditor on _Studio {
         if (choices.length < 2) {
           setState(
             () =>
-                message = 'Create two $type resources to set up a replacement.',
+                message = 'Create two ${typeTitle(type).toLowerCase()} to set up a replacement.',
           );
           return;
         }
-        pickChoice('Find $type', '', Choices.of(choices), (first) {
+        pickChoice('Find ${type == 'style' ? type : typeNoun(type)}', '', Choices.of(choices), (first) {
           pickChoice(
             'Replace with',
             '',
@@ -293,7 +290,7 @@ extension _SharedEditor on _Studio {
               entry(
                 field,
                 i,
-                '${summary(row["find"])}  →  ${summary(row["replace"])}',
+                '${describe(path, <dynamic>[field, i, 'find'], row['find'])}  →  ${describe(path, <dynamic>[field, i, 'replace'], row['replace'])}',
               ),
               if (type == 'style')
                 section
@@ -312,7 +309,7 @@ extension _SharedEditor on _Studio {
                       optional: false,
                     ),
             ] else
-              rowItem('$row', () => section.open(i)),
+              rowItem(sharedName(row), () => section.open(i)),
       ], gap: 2);
     }
 
@@ -322,9 +319,6 @@ extension _SharedEditor on _Studio {
       inset(
         stack([
           heading('Replacement rules'),
-          hint(
-            'Each rule belongs to this mod resource. The original resource files stay unchanged.',
-          ),
           for (final (field, type) in [
             ('biomeReplacers', 'biomes'),
             ('regionReplacers', 'regions'),
@@ -383,8 +377,8 @@ extension _SharedEditor on _Studio {
                 'biomeInjectors',
                 i,
                 row is Json
-                    ? '${row["region"]}   ←   ${summary(row["inject"])}'
-                    : '$row',
+                    ? '${describe(path, <dynamic>['biomeInjectors', i, 'region'], row['region'])}   ←   ${describe(path, <dynamic>['biomeInjectors', i, 'inject'], row['inject'])}'
+                    : sharedName(row),
               ),
           placements('biome'),
           placements('region'),
@@ -402,9 +396,6 @@ extension _SharedEditor on _Studio {
           'overrideFluidHeight',
           IrisMod.overrideFluidHeight,
           title: 'Sea level',
-        ),
-        hint(
-          'Leave the dimension empty to allow any target. Use −1 to keep the original fluid height.',
         ),
         for (final (field, type) in [
           ('injectRegions', 'regions'),

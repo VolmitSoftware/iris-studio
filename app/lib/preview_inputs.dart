@@ -155,8 +155,6 @@ class PackTrace implements Pack {
   Map<String, Uint8List> get archive => _whole().archive;
   @override
   Uint8List zip() => _whole().zip();
-  @override
-  Map<String, int> get counts => _whole().counts;
 }
 
 class _TracedFiles extends UnmodifiableMapBase<String, Uint8List> implements PackFiles {

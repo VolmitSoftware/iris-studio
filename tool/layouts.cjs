@@ -1,4 +1,4 @@
-// Find the layouts of a pack in Procedural, fill in a walled town and a dungeon in Pack, and look into
+// Find the layouts of a pack in Views, fill in a walled town and a dungeon in Pack, and look into
 // the dungeon that Iris planned.
 // IRIS_LAYOUT names an answer of Iris, as desktop/check_layouts.dart writes it, instead of a small crypt.
 const {chromium} = require('playwright');
@@ -92,7 +92,7 @@ async function check() {
   };
   const open = async path => {
     await click('Search everywhere');
-    await enter('Search files, settings and actions',path);
+    await enter('Search pack, settings and actions',path);
     await click('Design');
   };
   const source = async () => {
@@ -113,7 +113,7 @@ async function check() {
   const drawn = key => page.locator(`img[alt="${key}"]`);
   const button = name => page.getByRole('button',{name,exact:true});
   const pair = async () => {
-    await click('Pair desktop preview');
+    await click('Connect Iris');
     await page.getByLabel('Preview code',{exact:true}).last().fill('IRP1.41739.'+'A'.repeat(43));
     await click('Connect preview');
   };
@@ -200,66 +200,70 @@ async function check() {
     assert.deepEqual((await source()).dungeon,{levels:2,entrance:{way:'SHAFT'},corridor:{width:2,doors:.5},
       chambers:[{shape:'HALL',furniture:[{blocks:[{}],at:'CORNER'}],zone:[0,.5]}],contents:[{area:'END'}]});
 
-    await button('Pair desktop preview').waitFor();
-    assert.equal(await button('Pair desktop preview').count(),1);
+    await button('Connect Iris').waitFor();
+    assert.equal(await button('Connect Iris').count(),1);
     await page.screenshot({path:'build/layout-empty.png'});
 
     await open('structures/village.json');
     await page.getByText('Sketch · 7 objects',{exact:true}).waitFor();
-    const names = ['house','barn','well','cart','apple','tower'];
-    for (const name of names) await drawn('procedural/'+name).waitFor();
+    const names = ['House','Barn','Well','Cart','Apple','Tower'];
+    for (const name of names) await drawn(name).waitFor();
     for (const gone of ['Footprint','Textured model','Start','Final layout','Next','Assemble','Next seed'])
       assert.equal(await page.getByRole('button',{name:gone,exact:true}).count(),0,gone+' is still there');
     assert.equal(await page.locator('input[name="Assembly seed"]').count(),0);
-    for (const kept of ['Structure templates','Pair desktop preview'])
+    for (const kept of ['Structure templates','Connect Iris'])
       assert.equal(await page.getByRole('button',{name:kept,exact:true}).count(),1,kept+' is gone');
     await shots('layout-sketch',1500);
-    const sound = await drawn('procedural/house').getAttribute('src');
+    const sound = await drawn('House').getAttribute('src');
     await page.getByRole('slider',{name:'Decay',exact:true}).press('End');
-    await page.waitForFunction(old=>document.querySelector('img[alt="procedural/house"]').src!==old,sound);
+    await page.waitForFunction(old=>document.querySelector('img[alt="House"]').src!==old,sound);
     await page.waitForTimeout(600);
     await shots('layout-sketch-decayed',1500);
-    await click('Open procedural/barn');
+    await click('Open Barn');
     await page.getByText('Hierarchy',{exact:true}).waitFor();
-    await page.getByText('procedural/barn.json',{exact:true}).first().waitFor();
+    await button('Switch to Building part Barn').waitFor();
 
     await click('Used by (1)');
-    await page.getByRole('option',{name:'structures/village.json'}).click();
+    await page.getByRole('option',{name:'Village',exact:true}).click();
     await page.getByText('Sketch · 7 objects',{exact:true}).waitFor();
 
     // A new structure begins with something that Iris can plan.
-    for (const [kind,layout] of [['Town',{town:{buildings:[{place:['procedural/barn']}]}}],['Site',{site:{center:[{place:['procedural/barn']}]}}],
-      ['Compound',{compound:{main:[{place:['procedural/barn']}]}}],['Dungeon',{dungeon:{}}]]) {
-      await click('New resource');
-      await click('structures');
+    for (const [kind,layout] of [['Town',{town:{buildings:[{place:['procedural/barn']}]}}],['Structure',{site:{center:[{place:['procedural/barn']}]}}],
+      ['Castle',{compound:{main:[{place:['procedural/barn']}]}}],['Dungeon',{dungeon:{}}]]) {
+      await click('Pack');
+      if (await button('Back to Pack').count()) await click('Back to Pack');
+      await click('New');
       await click(kind);
       assert.equal(await button('Required fields only').count(),0);
-      await page.getByLabel('Resource key',{exact:true}).last().fill('new/'+kind.toLowerCase());
-      await click('Create structure');
-      await button('Pair desktop preview').waitFor();
+      await page.getByLabel('Name',{exact:true}).last().fill('New '+kind.toLowerCase());
+      await click('Create');
+      await click('Design');
+      await button('Connect Iris').waitFor();
       assert.deepEqual(await source(),layout);
     }
 
-    // Procedural shows every layout by what it is, and changes none.
+    // The view shows every layout by what it is, and changes none.
     await click('Views');
-    await click('Procedural');
+    await click('Structures');
     await button('Edit in Pack').waitFor();
-    const search = page.locator('input[name="Search Procedural"],input[aria-label="Search Procedural"]').last();
+    const search = page.locator('input[name="Search structures"]').last();
     await search.fill('crypts');
-    await click('structures/crypt.json');
+    await click('Crypt');
     await search.fill('');
-    for (const gone of ['Structure templates','Structure','Placement','Compound'])
+    for (const gone of ['Structure templates','Compound'])
       assert.equal(await button(gone).count(),0,gone+' is in the view');
-    assert.equal(await button('structures/new').count(),1);
-    await click('structures/new');
-    assert.equal(await button('structures/new/town.json').count(),0);
-    await click('structures/new');
-    await button('structures/new/town.json').waitFor();
+    await button('New town').waitFor();
+    await click('Towns');
+    assert.equal(await button('New town').count(),0);
+    await click('Towns');
+    await button('New town').waitFor();
 
     // Iris plans what is on the screen, and again after a change. The last plan stays until then.
     let go;
     answer = {wait:new Promise(done=>{go=done;})};
     await pair();
+    await click('Views');
+    await click('Structures');
     await page.getByText('Sampling with Iris on desktop',{exact:true}).first().waitFor();
     assert.equal(await page.locator('canvas').count(),0);
     await page.screenshot({path:'build/layout-planning.png'});
@@ -273,7 +277,7 @@ async function check() {
     await page.getByText('Sampling with Iris on desktop',{exact:true}).first().waitFor();
     assert.equal(await page.locator('canvas').count(),1);
     await click('Cancel');
-    await button('Pair desktop preview').or(button('Assemble')).last().waitFor();
+    await button('Connect Iris').or(button('Assemble')).last().waitFor();
     assert.equal(await page.locator('canvas').count(),0);
     await page.waitForTimeout(900);
     assert.equal(asked.length,2,'A cancelled plan was asked for again');
@@ -284,9 +288,9 @@ async function check() {
     await page.waitForTimeout(900);
     assert.equal(asked.length,3,'A failed plan was asked for again');
     answer = {};
-    await click('structures/town.json');
+    await click('Town');
     await button('Footprint').waitFor();
-    await click('structures/crypt.json');
+    await click('Crypt');
     await button('Level 2').waitFor();
     await shots('layout-view',1500);
     await click('Edit in Pack');

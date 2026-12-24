@@ -36,10 +36,9 @@ String describe(ResourceIndex index) => jsonEncode(<String, Object?>{
     for (final MapEntry<String, List<String>> e in index.byType.entries)
       <Object>[e.key, e.value],
   ],
-  'children': <String, Object>{
-    for (final String path in index.children.keys.toList()..sort())
-      path: index.children[path]!,
-  },
+  'names': <String>[
+    for (final String path in index.visibleFiles) '${index.names.kindOf(path).name} ${index.names.of(path).full}',
+  ],
   'uses': _links(index.uses),
   'usedBy': _links(index.usedBy),
   'blocks': <String, Object>{
@@ -321,7 +320,7 @@ void main() {
       'name': 'Other',
     });
     final ResourceIndex after = inspector.index(next);
-    expect(after.tree, same(before.tree));
+    expect(after.paths, same(before.paths));
     expect(after.reachable, same(before.reachable));
     expect(after.uses[biome], same(before.uses[biome]));
     expect(inspector.index(next), same(after));
@@ -389,7 +388,7 @@ void main() {
         for (final String query in const <String>['name', 'e', '#1', 'style zoom', '1']) {
           List<String> settings(ProjectSearch search) => <String>[
             for (final SettingMatch match in search.find(pack, pack.files.keys, query).take(400))
-              '${match.rank} ${match.file} ${match.hit.steps} ${match.hit.label} ${match.hit.value}',
+              '${match.rank} ${match.file} ${match.hit.steps} ${match.hit.value}',
           ];
           expect(settings(shared.search), settings(plain.search), reason: query);
         }

@@ -5,6 +5,7 @@ import 'iris_data.dart';
 import 'iris_options.dart';
 import 'iris_values.dart';
 import 'pack.dart';
+import 'pack_kinds.dart' show keyTitle;
 import 'recipes.dart' show Recipe;
 import 'resources.dart';
 import 'schema.dart';
@@ -111,9 +112,7 @@ class SettingValues {
   Choices resource(String type, ResourceIndex index, {bool lists = true}) {
     bool fits(String file) => lists || !holdsEntries(index.pack.files[file]!);
     return (_resources[index] ??= <(String, bool), Choices>{})[(type, lists)] ??= Choices(
-      () => <Choice>[
-        for (final String file in index.targets(type)) if (fits(file)) Choice(referenceKey(type, file), '', file),
-      ],
+      () => index.choicesOf(index.targets(type).where(fits), type: type),
       source: type,
       known: (String value) => switch (targetPath(type, value)) {
         final String file => index.pack.files.containsKey(file) && fits(file),
@@ -131,9 +130,7 @@ class SettingValues {
 
   /// The caves that water caves can lead on into.
   Choices _passages(ResourceIndex index) => _tunnels[index] ??= Choices(
-    () => <Choice>[
-      for (final String file in index.passages) Choice(referenceKey('caves', file), '', file),
-    ],
+    () => index.choicesOf(index.passages),
     source: 'caves',
     known: (String value) => index.passages.contains(targetPath('caves', value)),
   );
@@ -150,7 +147,7 @@ class SettingValues {
   Choices masks(MapBindings maps) => Choices.of(<Choice>[
     for (final Json map in maps.items)
       if (map['application'] == 'MASK' && map['key'] is String)
-        Choice(map['key'] as String, 'image-maps/${map['map']}.json'),
+        Choice(map['key'] as String, keyTitle('image-maps/${map['map']}.json')),
   ]);
 
   /// The values the setting at a location can take. Null for free text and

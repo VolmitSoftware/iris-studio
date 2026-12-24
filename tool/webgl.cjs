@@ -3,6 +3,7 @@ const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const assert=require('node:assert/strict');
+const openDesign=require('./open-design.cjs');
 
 const home=pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href;
 
@@ -257,11 +258,12 @@ async function main() {
     await gpu.page.keyboard.up('w');
     await Promise.all([gpu,software].map(async v=>{
       await v.project('Window');
-      await v.press('Objects');
-      await v.press('Import .iob');
-      await v.page.getByLabel('Resource key',{exact:true}).fill('steps');
+      await v.press('Pack');
+      await v.press('New');
+      await v.press('Object');
+      await v.page.getByLabel('Name',{exact:true}).fill('Steps');
       const picker=v.page.waitForEvent('filechooser');
-      await v.page.getByRole('button',{name:'Import .iob',exact:true}).last().click();
+      await v.page.getByRole('button',{name:'Import object',exact:true}).last().click();
       await (await picker).setFiles({name:'steps.iob',mimeType:'application/octet-stream',buffer:steps()});
       await v.page.locator('[aria-label="Object preview"] canvas').first().waitFor();
     }));
@@ -276,7 +278,7 @@ async function main() {
     await software.close();
     log('looks');
 
-    await gpu.press('Palettes');
+    await openDesign(gpu.page,'Biomes','Starter Plains','Materials');
     const palette='[aria-label="Palette cross-section"]';
     known=(await gpu.paints()).gpu;
     await gpu.page.locator(palette+' canvas').first().waitFor();

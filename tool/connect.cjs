@@ -18,10 +18,10 @@ async function refused(page) {
 }
 
 async function sameVersion(browser,width) {
-  const visit=await open(browser,width,{hold:true});
-  const {server,page,button,click,fits}=visit;
+  const tab=await open(browser,width,{hold:true});
+  const {server,page,button,click,visit,fits}=tab;
   await rename(page,'Local Highlands');
-  await click('Server snapshot');
+  await visit('Server changes');
   await button('Review Apply').waitFor();
   assert.equal(await page.getByText(/Studio \d/).count(),0);
   // The project is open and edited while the ids of the server are still on their way.
@@ -35,15 +35,15 @@ async function sameVersion(browser,width) {
   await click('Review Apply');
   await page.getByText('Replace these files on the server',{exact:true}).first().waitFor();
   await fits();
-  await close(visit);
+  await close(tab);
 }
 
 async function otherVersion(browser,width) {
   for(const [version,shown] of [['4.3.9','4.3.9'],[undefined,'unknown']]) {
-    const visit=await open(browser,width,{version});
-    const {page,button,click,fits}=visit;
+    const tab=await open(browser,width,{version});
+    const {page,button,click,visit,fits}=tab;
     await rename(page,'Local Highlands');
-    await click('Server snapshot');
+    await visit('Server changes');
     await page.getByText(`Iris ${shown}   /   Studio ${studio}`,{exact:true}).waitFor();
     await page.getByText('Apply needs the same version of Iris and Studio.',{exact:true}).waitFor();
     await refused(page);
@@ -52,22 +52,24 @@ async function otherVersion(browser,width) {
     await click('Check for updates');
     await page.getByText('Your draft includes the latest server changes.').waitFor();
     await refused(page);
+    await visit('Connection');
     await click('Disconnect');
     await page.getByText('Disconnected. Your local draft is still open.',{exact:true}).waitFor();
-    await close(visit);
+    await close(tab);
   }
 }
 
 async function withoutCatalog(browser,width) {
-  const visit=await open(browser,width,{catalog:503});
-  const {server,page,button,click}=visit;
-  await click('Server snapshot');
+  const tab=await open(browser,width,{catalog:503});
+  const {server,page,button,click,visit}=tab;
+  await visit('Server changes');
   await click('Check for updates');
   await page.getByText('Your draft includes the latest server changes.').waitFor();
   assert.equal(server.catalogs(),2);
   assert.equal(await page.getByText(/catalog|busy|unavailable/i).count(),0);
+  await visit('Connection');
   await button('Disconnect').waitFor();
-  await close(visit);
+  await close(tab);
 }
 
 // The panel closes over the pack list and leaves the pointer on one of its rows.
@@ -75,25 +77,25 @@ async function quietImport(browser) {
   const folders=['blocks','caves','entities','expressions','generators','loot','markers','mods','procedural','spawners',
     'structures','villagers','jigsaw-pieces','jigsaw-pools','snippet/biome-palette','snippet/loot','snippet/noise','snippet/style'];
   const files=Object.fromEntries(folders.map(folder=>[`demo/${folder}/a.json`,{}]));
-  const visit=await open(browser,1000,{files});
-  const {server,page,button,click}=visit;
+  const tab=await open(browser,1000,{files});
+  const {server,page,button,click,visit}=tab;
   await click('Pack');
-  await click('Server snapshot');
+  await visit('Server changes');
   server.state.files={...files,'demo/regions/plains.json':{name:'Incoming',landBiomes:['meadow']}};
   await click('Check for updates');
   await button('Import selected (1)').waitFor();
   await press(page,'Import selected (1)');
   await button('Import selected (1)').waitFor({state:'detached'});
   await quiet(page);
-  await close(visit);
+  await close(tab);
 }
 
 // The readout under the pointer, the position and the draft state all change their width.
 async function steadyFooter(browser,width) {
-  const visit=await open(browser,width,{});
-  const {page,button,click}=visit;
+  const tab=await open(browser,width,{});
+  const {page,button,click}=tab;
   const field=page.getByLabel('Biomes map field',{exact:true});
-  const names=['Server snapshot','Export dimension','Shortcuts'];
+  const names=['Export dimension','Shortcuts'];
   const spots=()=>Promise.all(names.map(async name=>Math.round((await button(name).boundingBox()).x)));
   await field.waitFor();
   await page.mouse.move(1,1);
@@ -109,7 +111,7 @@ async function steadyFooter(browser,width) {
   await field.press('ArrowLeft');
   await rename(page,'Local Highlands');
   assert.deepEqual(await spots(),before,`Footer buttons moved at ${width}px`);
-  await close(visit);
+  await close(tab);
 }
 
 async function main() {

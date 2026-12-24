@@ -2,12 +2,10 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'file_tree.dart';
 import 'pack.dart';
 import 'sketch_codec.dart' show Parcel;
 
 final RegExp _separator = RegExp(r'[\s._/\-›:#]+');
-final RegExp _extension = RegExp(r'\.[^.]+$');
 
 typedef SettingMatch = ({String file, SettingHit hit, int rank});
 
@@ -17,7 +15,6 @@ typedef SettingMatch = ({String file, SettingHit hit, int rank});
 class ProjectSearch {
   final _Texts _keys = _Texts(), _values = _Texts();
   final Expando<_Rows> _rows = Expando<_Rows>();
-  final Expando<_Paths> _paths = Expando<_Paths>();
   _Table? _table;
 
   static String normalize(String text) {
@@ -28,8 +25,10 @@ class ProjectSearch {
     return trimmed.toLowerCase().replaceAll(_separator, '');
   }
 
-  static int rank(String field, String query) => _rank(normalize(field), query);
-  static int _rank(String key, String query) {
+  static int rank(String field, String query) => compare(normalize(field), query);
+
+  /// How well normalized texts match: 0 equal, 1 at the start, 2 anywhere, -1 not at all.
+  static int compare(String key, String query) {
     if (key == query) return 0;
     if (key.startsWith(query)) return 1;
     return key.contains(query) ? 2 : -1;
@@ -93,22 +92,6 @@ class ProjectSearch {
     return _rows[bytes] = _Rows.read(document, _keys, _values);
   }
 
-  /// The visible files whose name or path matches a normalized query, as
-  /// positions in the tree. The list at 3 holds matches in the folder only.
-  List<List<int>> files(FileTree tree, String query) {
-    final _Paths paths = _paths[tree] ??= _Paths(tree.visible);
-    final List<List<int>> ranked = List<List<int>>.generate(4, (_) => <int>[]);
-    for (int i = 0; i < paths.names.length; i++) {
-      final int score = _rank(paths.names[i], query);
-      if (score >= 0) {
-        ranked[score].add(i);
-      } else if (paths.full[i].contains(query)) {
-        ranked[3].add(i);
-      }
-    }
-    return ranked;
-  }
-
   /// The settings that match, best first and in file order within a rank.
   SettingHits find(Pack source, Iterable<String> files, String text) {
     final String query = normalize(text);
@@ -120,18 +103,6 @@ class ProjectSearch {
     }
     return SettingHits._(this, table, query);
   }
-}
-
-class _Paths {
-  final List<String> names, full;
-  _Paths(List<String> paths)
-    : full = paths.map(ProjectSearch.normalize).toList(),
-      names = <String>[
-        for (final String path in paths)
-          ProjectSearch.normalize(
-            path.substring(path.lastIndexOf('/') + 1).replaceFirst(_extension, ''),
-          ),
-      ];
 }
 
 /// The different texts of a pack, by the order they were first seen.
@@ -366,8 +337,6 @@ class SettingHit {
   List<dynamic> get steps => <dynamic>[
     for (final int key in _path) _search._keys.steps[key],
   ];
-  String get label =>
-      _path.map((int key) => _search._keys.labels[key]).join(' › ');
   String get value {
     final int value = _rows.values[_row];
     return value < 0 ? '' : _search._values.labels[value];

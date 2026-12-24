@@ -24,12 +24,18 @@ extension _Resume on _Studio {
 
   String workspaceState() {
     rememberEditor();
+    final _WaterState waterUI = packPictures.water;
     return jsonEncode({
       'id': draftId,
       'tab': tab,
+      'packTab': side == Side.pack ? tab : packTab,
       'view': view,
-      'file': path,
-      'lastToolFile': lastToolFile,
+      'layer': layer,
+      'shown': shown,
+      'regionCaves': regionCaves,
+      'irisPage': irisPage,
+      'file': packFile,
+      'part': designPart,
       'recentEditors': recentEditors.toList(),
       'pane': pane,
       'crumbs': crumbs,
@@ -48,13 +54,12 @@ extension _Resume on _Studio {
       'chunkZ': cz,
       'region': explorer?.terrainSlice,
       'caves': explorer?.caveSlice,
-      'caveRegion': caveUI.region,
       'cameras': {
         for (final file in editors.keys) file: ?resourceCameras[file],
       },
       'scale': mapScale,
       'seed': seed,
-      'side': showSide,
+      'sidebar': showSide,
       'sideWidth': sideWidth,
       'waterTab': waterUI.tab,
       'tier': waterUI.tier,
@@ -124,6 +129,8 @@ extension _Resume on _Studio {
     });
   }
 
+  static const Set<String> _packTabs = <String>{'Resources', 'Overview', 'History', 'Export'};
+
   void restoreWorkspace(Json state, StoredDraft stored) {
     final Pack source = stored.pack;
     try {
@@ -145,12 +152,8 @@ extension _Resume on _Studio {
           }
         }
       }
-      final selected = state['file'];
-      if (source.files.containsKey(selected)) path = selected;
-      final toolFile = state['lastToolFile'];
-      if (toolFile is String && source.files.containsKey(toolFile)) {
-        lastToolFile = toolFile;
-      }
+      if (state['file'] case final String file when source.files.containsKey(file)) packFile = file;
+      if (state['part'] case final String part) designPart = part;
       final recent = state['recentEditors'];
       final order = recent is List
           ? recent.whereType<String>().where(editors.containsKey).toSet()
@@ -159,10 +162,10 @@ extension _Resume on _Studio {
         ..clear()
         ..addAll(editors.keys.where((name) => !order.contains(name)))
         ..addAll(order);
-      if (state['tab'] == 'Resources' && editors.containsKey(path)) {
+      if (state['packTab'] == 'Resources' && editors.containsKey(packFile)) {
         recentEditors
-          ..remove(path)
-          ..add(path);
+          ..remove(packFile)
+          ..add(packFile);
       }
       trimEditors();
       mapX = state['x'];
@@ -176,7 +179,6 @@ extension _Resume on _Studio {
           ..terrainSlice = terrain
           ..caveSlice = caves;
       }
-      caveUI.region = state['caveRegion'] != false;
       if (state['cameras'] case final Json cameras) {
         for (final file in editors.keys) {
           if (SliceCamera.read(cameras[file]) case final camera?) {
@@ -186,10 +188,11 @@ extension _Resume on _Studio {
       }
       mapScale = (state['scale'] as num).toDouble();
       seed = state['seed'];
-      showSide = state['side'];
+      showSide = state['sidebar'] != false;
       if (state['sideWidth'] case final num width) {
         sideWidth = width.toDouble().clamp(200.0, 4096.0);
       }
+      final _WaterState waterUI = packPictures.water;
       waterUI.tab = state['waterTab'];
       waterUI.view = state['waterView'];
       if (state['waterArea'] case [int x, int z, num span]
@@ -200,37 +203,40 @@ extension _Resume on _Studio {
         waterUI.cameras['3D'] = camera;
       }
       waterUI.tier = state['tier'];
-      final savedView = state['view'];
-      if (_views.any((v) => v.name == savedView)) view = savedView;
-      switch (state['tab']) {
-        case 'Tool' when _toolTypes.containsKey(view):
-          tab = 'Tool';
-          pane = 'Design';
-          if (toolFiles.isNotEmpty && !toolFiles.contains(path)) {
-            path = toolFiles.first;
+      regionCaves = state['regionCaves'] != false;
+      if (state['shown'] case final Json files) {
+        for (final StudioView item in studioViews) {
+          if (files[item.name] case final String file when source.files.containsKey(file) && item.shows(file)) {
+            shown[item.name] = file;
           }
-        case 'References':
-          tab = 'References';
-        case 'Resources':
-          if (editors.containsKey(path)) {
-            returnToEditor(path);
-          } else {
-            openResource(
-              path,
-              trail: List<dynamic>.of(state['crumbs']),
-              section: state['pane'],
-              remember: false,
-            );
-          }
-        case 'Overview' || 'History' || 'Export':
-          tab = state['tab'];
-        default:
-          if (!_tiles.containsKey(view) &&
-              view != '3D world' &&
-              view != 'Iris checks' &&
-              view != 'Pregeneration') {
-            view = 'Biomes';
-          }
+        }
+      }
+      if (state['irisPage'] case final String page when irisPages.any((IrisPage item) => item.name == page)) {
+        irisPage = page;
+      }
+      if (state['layer'] case final String id when layerNamed(id) != null) layer = id;
+      final Object? saved = state['tab'];
+      final StudioView? last = viewNamed('${state['view']}');
+      if (state['packTab'] case final String tab when _packTabs.contains(tab)) packTab = tab;
+      if (last != null) view = last.name;
+      if (packTab == 'Resources' && editors.containsKey(packFile)) {
+        returnToEditor(packFile);
+      } else if (packTab == 'Resources' && source.files.containsKey(packFile)) {
+        openResource(
+          packFile,
+          trail: List<dynamic>.of(state['crumbs']),
+          section: state['pane'],
+          remember: false,
+        );
+      }
+      if (_packTabs.contains(saved)) {
+        tab = packTab;
+      } else if (saved == 'Iris') {
+        tab = 'Iris';
+      } else if (last == null || last.types.isEmpty) {
+        tab = 'Maps';
+      } else {
+        showView(last.name);
       }
     } catch (_) {
       load(source, draftId, stored);

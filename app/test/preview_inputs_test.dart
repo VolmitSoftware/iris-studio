@@ -132,7 +132,6 @@ void main() {
         (Pack p) => p.files.keys.toList(),
         (Pack p) => p.write('a.json', <String, Object>{}),
         (Pack p) => p.remove('objects/tree.iob'),
-        (Pack p) => p.counts,
         (Pack p) => p.edit(<String, Uint8List?>{'a.json': null}),
         (Pack p) => p.zip(),
       ]) {

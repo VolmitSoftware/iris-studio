@@ -428,7 +428,7 @@ module.exports = {
     await s.quiet();
     await s.still('wizard2/structures', [
       [{x: 250, y: 137, width: 445, height: 42}, 'Kits'], ['Generated buildings, ruins and dungeons', 'Regional structures'], ['Browse landmarks', 'Landmarks'],
-      ['Import a fixed model (.iob)', 'Own model'], ['Spacing in chunks', 'Distance'], ['Distribution', 'Map of the places'],
+      ['Import a fixed model', 'Own model'], ['Spacing in chunks', 'Distance'], ['Distribution', 'Map of the places'],
     ]);
     await bottom(s);
     await s.move(idle);
@@ -455,10 +455,10 @@ module.exports = {
     await design(s, 'Rolling hills', 'Structures', {seed: 19, alone: true});
     const file = join(mkdtempSync(join(tmpdir(), 'film-')), 'tower.iob');
     writeFileSync(file, gunzipSync(Buffer.from(tower, 'base64')));
-    await s.choose('Import a fixed model (.iob)', file);
+    await s.choose('Import a fixed model', file);
     await s.quiet();
     await s.still('wizard2/import', [
-      ['Replace landmark.iob', 'Another file'], ['Remove model', 'Take it out'], ['Build a jigsaw structure', 'Rare instead of often'],
+      ['Replace the fixed model', 'Another file'], ['Remove model', 'Take it out'], ['Build a jigsaw structure', 'Rare instead of often'],
     ]);
   },
   'wizard2/landmark-pictures': async s => {

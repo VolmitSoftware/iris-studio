@@ -94,7 +94,6 @@ Future<void> main() async {
     final input=Pack(pack.key,{...pack.files,for(final name in hidden) name:encodeDocument({})});
     final index=PackInspector(schemas).index(input);
     expect(index.visibleFiles,unorderedEquals(pack.files.keys));
-    expect(index.children[''],isNot(contains('.iris')));
     expect(Pack.unzip(input.zip()).files.keys,containsAll(hidden));
   });
   test('palette sketches include interior layers and their bottom faces', () {

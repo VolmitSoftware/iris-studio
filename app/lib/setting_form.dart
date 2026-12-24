@@ -241,7 +241,7 @@ class _FormRow {
       return link(
         'Choose $name',
         () => app.chooseProperty(c.now, key, form),
-        blocks ? text.replaceFirst('minecraft:', '') : text,
+        blocks ? text.replaceFirst('minecraft:', '') : choices == null ? text : app.choiceName(choices!, text),
         muted: unset,
         unknown: !unset && choices != null && !choices!.has('$value'),
         leading: blocks && text.contains(':') ? app.faceIcon(app.blockFace(text), 22) : null,
@@ -334,7 +334,7 @@ class _FormRow {
     final List<Widget> buttons = <Widget>[
       if (number) button('Value of $name', edit, ArcaneIcon.pencil),
       if (file != null && app.pack.files.containsKey(file))
-        button('Open $value', () => app.openResource(file), ArcaneIcon.externalLink),
+        button('Open ${app.called(file)}', () => app.openResource(file), ArcaneIcon.externalLink),
       if (nested && list != null && items.length < (list!['maxItems'] as num? ?? double.infinity))
         button('Add to $name', append, ArcaneIcon.plus),
       if (key is int && open && (c.value as List<dynamic>).length < (c.schema['maxItems'] as num? ?? double.infinity))

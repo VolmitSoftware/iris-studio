@@ -2,6 +2,7 @@
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
+const openDesign = require('./open-design.cjs');
 const marked = require('./marked.cjs');
 const {picture,readPicture,changed,restored}=require('./pixels.cjs');
 const {resolve} = require('node:path');
@@ -46,9 +47,9 @@ async function check() {
     await toggle('Climate zones');
     await fill('Density (0–1)',1);
     await click('Fit current region');
-    await choose('Water policy for starter','No local sources');
+    await choose('Water policy for Starter','No local sources');
     await wait(/No planned water here/);
-    await choose('Water policy for starter','Wetlands');
+    await choose('Water policy for Starter','Wetlands');
     await wait(/Pond.*%/);
     for (const name of ['Mountain stream','River delta','Winding river','Oases','Lake country','Underground river','Tidal caves','Sinking rivers']) await toggle(name);
     await choose('Channel fluid','lava');
@@ -91,6 +92,7 @@ async function check() {
     await click('Open ZIP');
     await (await chooser).setFiles(file);
     await click('Rivers');
+    await click('Reset zoom');
     await wait(/coverage/);
     await page.getByRole('button',{name:'Show water features',exact:true}).first().waitFor();
     await shot('rivers');
@@ -98,7 +100,7 @@ async function check() {
     await wait(/r\.0\.0.*Approximate terrain/);
     await shot('opened');
     await click('Rivers in this region');
-    await click('Edit hydrology');
+    await click('Edit in Pack');
     await click('Channels');
     await click('stream');
     await page.locator('input[name="Tier minCatchment"]').first().waitFor();
@@ -113,7 +115,7 @@ async function check() {
     await shot('reopened');
     await click('major');
     assert.equal(await page.locator('input[name="Tier minCatchment"]').first().inputValue(),'320000');
-    await click('biomes/starter.json');
+    await openDesign(page,'Biomes','Starter Plains','Water');
     const wetMax = page.locator('input[name="Wetness max"]').first();
     await wetMax.fill('0.25');
     await wetMax.press('Enter');

@@ -49,7 +49,7 @@ async function main() {
     await click('Review First coast');
     await page.getByText(/Moon coast.*Cloud Forest/).first().waitFor();
     await page.screenshot({path:'build/revisions.png'});
-    await click('Restore this file');
+    await click('Restore Moon coast');
     await click('Undo');
     await reopen();
     await click('Next revision');

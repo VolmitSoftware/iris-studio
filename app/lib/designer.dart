@@ -9,7 +9,6 @@ class _DesignerState {
   int offset = 0;
   String? signature;
   final Map<(List<Model>, int), Pixels> icons = <(List<Model>, int), Pixels>{};
-  final saved = <String, Json>{};
   void reset(String file) {
     node = '';
     resource = file;
@@ -56,7 +55,6 @@ extension _Designer on _Studio {
   };
 
   void insertPart(RecipePart? parent) {
-    final Map<String, Json> saved = designer.saved;
     final List<PartSlot> slots = _slots(parent);
     final String? snippets = widget.schemas
         .forms(widget.schemas.at('procedural', null, <dynamic>['parts', 0]))
@@ -114,15 +112,15 @@ extension _Designer on _Studio {
               text: 'Snippet',
               leading: partIcon(partFile)(size: IconSize.sm),
             ),
-          if (saved.isNotEmpty) ...[
+          if (savedParts.isNotEmpty) ...[
             group('Saved parts'),
-            for (final name in saved.keys)
+            for (final name in savedParts.keys)
               Row(
                 children: [
                   Expanded(
                     child: rowItem(
                       'Insert $name',
-                      () => graftRecipe(parent, saved[name]!),
+                      () => graftRecipe(parent, savedParts[name]!),
                       text: name,
                       leading: art('objects'),
                     ),
@@ -130,8 +128,8 @@ extension _Designer on _Studio {
                   tool(
                     'Forget $name',
                     () => run(() async {
-                      saved.remove(name);
-                      await host.write('part-library', jsonEncode(saved));
+                      savedParts.remove(name);
+                      await host.write('part-library', jsonEncode(savedParts));
                     }),
                     icon: ArcaneIcon.x,
                   ),
@@ -183,19 +181,19 @@ extension _Designer on _Studio {
             value: text,
             onChanged: (String v) => setState(() => text = v),
           ),
-          if (designer.saved.containsKey(name)) hint('Choose a new name.'),
+          if (savedParts.containsKey(name)) hint('Choose a new name.'),
           bar([
             action(
               'Save to library',
-              busy || name.isEmpty || designer.saved.containsKey(name)
+              busy || name.isEmpty || savedParts.containsKey(name)
                   ? null
                   : () => run(() async {
                       final entry = recipe.template(selected);
                       await host.write(
                         'part-library',
-                        jsonEncode({...designer.saved, name: entry}),
+                        jsonEncode({...savedParts, name: entry}),
                       );
-                      designer.saved[name] = entry;
+                      savedParts[name] = entry;
                       closePanel();
                     }),
               primary: true,
@@ -406,208 +404,9 @@ extension _Designer on _Studio {
     ], gap: 0);
   }
 
-  void prepareRecipe(Recipe recipe, RecipePart? selected) {
-    final ui = designer;
-    final base = ui.previewSeed ?? recipe.seed;
-    final source = ui.isolated ? selected?.key : null;
-    final signature = '$path:$base:$source:${ui.decay}';
-    if (galleryPath == path && ui.signature == signature && models.isNotEmpty) {
-      return;
-    }
-    final count = recipe.variants;
-    galleryPath = path;
-    ui.signature = signature;
-    ui.exact = ui.clipped = false;
-    ui.icons.clear();
-    modelIndex = modelIndex.clamp(0, count - 1);
-    ui.offset = (modelIndex ~/ 4) * 4;
-    models = List.generate(count, (_) => Model());
-    if (recipe.issues.isNotEmpty) return;
-    final growth = Growth(pack, recipe, base, modelIndex, decay: ui.decay);
-    models[modelIndex] = growth.model(source);
-    ui.clipped = growth.clipped;
-  }
-
-  Model variation(Recipe recipe, List<Model> grown, int number) {
-    final ui = designer;
-    if (ui.exact || grown[number].voxels.isNotEmpty) return grown[number];
-    final base = ui.previewSeed ?? recipe.seed;
-    final growth = Growth(pack, recipe, base, number, decay: ui.decay);
-    return grown[number] = growth.model(ui.isolated ? ui.node : null);
-  }
-
-  Widget variations(Recipe recipe) {
-    final ui = designer;
-    final start = ui.offset;
-    final end = math.min(start + 4, models.length);
-    final List<Model> grown = models;
-    final thumbnails = <Widget>[];
-    for (int i = start; i < end; i++) {
-      final (List<Model>, int) key = (grown, i);
-      thumbnails.add(
-        _thumbnail(
-          'Variant $i',
-          '#$i',
-          _Drawn(
-            (key, widget.atlas),
-            ui.icons[key],
-            () => ui.icons[key] = variation(recipe, grown, i)
-                .render(widget.atlas, pixels: 144),
-            alt: 'Variation $i',
-            height: 78,
-            keep: true,
-          ),
-          () => setState(() {
-            variation(recipe, grown, i);
-            modelIndex = i;
-          }),
-          active: modelIndex == i,
-        ),
-      );
-    }
-    return stack([
-      Row(
-        children: [
-          Expanded(
-            child: label(
-              '${ui.exact ? "Iris" : "Sketch"} · ${counted(models.length, 'variant')}',
-              size: 12,
-              bold: true,
-            ),
-          ),
-          tool(
-            'Previous variants',
-            start == 0 ? null : () => setState(() => ui.offset = start - 4),
-            icon: ArcaneIcon.chevronLeft,
-          ),
-          tool(
-            'Next variants',
-            end == models.length ? null : () => setState(() => ui.offset = end),
-            icon: ArcaneIcon.chevronRight,
-          ),
-        ],
-      ),
-      Row(spacing: 3, children: thumbnails),
-    ], gap: 2);
-  }
-
-  /// How worn the preview is. Without a [choice] the file says it, as [usual].
-  Widget decaySlider(double usual, double? choice, void Function(double?) choose) {
-    final double shown = (choice ?? usual).clamp(0, 1).toDouble();
-    return Row(
-      spacing: 10,
-      children: <Widget>[
-        label('Decay', size: 12, muted: choice == null),
-        Expanded(
-          child: Slider(
-            label: 'Decay',
-            value: shown,
-            min: 0,
-            max: 1,
-            onChanged: (double next) => setState(() => choose((next * 100).round() / 100)),
-          ),
-        ),
-        SizedBox(width: 34, child: label('${(shown * 100).round()}%', size: 12, mono: true, muted: choice == null)),
-        tool(
-          'Reset decay',
-          choice == null ? null : () => setState(() => choose(null)),
-          icon: ArcaneIcon.x,
-          padding: 4,
-        ),
-      ],
-    );
-  }
-
-  Widget recipeScene(Recipe recipe, RecipePart? selected, double h) {
-    final ui = designer;
-    final ready = recipe.issues.isEmpty && models.isNotEmpty;
-    return inset(
-      stack([
-        previewToolbar([
-          if (canSampleTools)
-            action(
-              'Generate variants',
-              generating || !ready
-                  ? null
-                  : () {
-                      if (ui.isolated) {
-                        setState(() => ui.isolated = false);
-                      }
-                      generateModels(previewSeed: ui.previewSeed, decay: ui.decay);
-                    },
-              primary: true,
-            ),
-          tool('New template', createRecipe),
-          tool(
-            'Vary seed',
-            () => recipeEdit((r) {
-              ui.previewSeed = null;
-              r.doc['seed'] = math.Random().nextInt(2147483647);
-            }),
-          ),
-          ?usedBy(index.structuresWith(path)),
-          if (tab == 'Tool') editInPack(),
-        ]),
-        if (viewError.isNotEmpty) hint(viewError),
-        for (final error in recipe.issues.take(8)) hint(error),
-        if (ready) ...[
-          objectViewport(
-            models[modelIndex],
-            math.max(205, h - 318),
-            'Procedural preview',
-            path,
-            variant: modelIndex,
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: label(
-                  '${counted(models[modelIndex].voxels.length, 'block')} · #$modelIndex',
-                  size: 12,
-                  muted: true,
-                ),
-              ),
-              if (selected != null)
-                Expanded(
-                  child: label(selected.key, mono: true, size: 11, muted: true),
-                ),
-            ],
-          ),
-          decaySlider(
-            recipeValue(
-              objectOrEmpty(recipe.doc['wear'])['decay'], 0,
-              fallback: ProceduralWear.decay, params: recipe.usualParams,
-            ),
-            ui.decay,
-            (double? next) => ui.decay = next,
-          ),
-          variations(recipe),
-          if (ui.clipped) hint('Only part of this large recipe is drawn.'),
-        ],
-      ], gap: 6),
-      x: 10,
-      y: 8,
-    );
-  }
-
-  Widget recipeDesigner(double w, double h, Json doc) {
-    final ui = designer;
-    if (ui.resource != path) {
-      ui.reset(path);
-      modelIndex = 0;
-      objectUI.material = '';
-      galleryPath = '';
-    }
-    final recipe = Recipe(doc);
-    final selected =
-        recipe.nodes.where((p) => p.key == ui.node).firstOrNull ??
-        recipe.nodes.firstOrNull;
-    ui.node = selected?.key ?? '';
-    try {
-      prepareRecipe(recipe, selected);
-    } catch (error) {
-      recipe.issues.add('Could not sketch this recipe. $error');
-    }
+  Widget recipeDesign(double w, double h) {
+    final _DesignerState ui = designer;
+    final (Recipe recipe, RecipePart? selected) = openRecipe();
     final tree = recipeHierarchy(recipe, selected, w < 890 ? null : h);
     final bool narrow = w < 890;
     final detail = stack([
@@ -637,7 +436,16 @@ extension _Designer on _Studio {
               : partInspector(recipe, selected),
       },
     ], gap: 7);
-    final scene = recipeScene(recipe, selected, h);
+    final Widget scene = recipeScene(recipe, selected, h, tools: <Widget>[
+      tool('New template', createRecipe),
+      tool(
+        'Vary seed',
+        () => recipeEdit((Recipe recipe) {
+          ui.previewSeed = null;
+          recipe.doc['seed'] = math.Random().nextInt(2147483647);
+        }),
+      ),
+    ]);
     if (narrow) {
       return splitView(w, h, scene, stack([tree, detail]), width: 360);
     }

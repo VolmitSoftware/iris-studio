@@ -1,8 +1,24 @@
 import 'dart:collection';
 
 import 'atlas.dart';
+import 'pack_kinds.dart' show words;
 import 'schema.dart';
 import 'setting_options.dart';
+
+/// The setting at [steps] in words, such as "Layers 1 › Palette 2 › Block".
+String settingTitle(Iterable<Object?> steps) {
+  final List<String> parts = <String>[];
+  for (final Object? step in steps) {
+    if (step is! int) {
+      parts.add(words('$step'));
+    } else if (parts.isEmpty) {
+      parts.add('Item ${step + 1}');
+    } else {
+      parts.last = '${parts.last} ${step + 1}';
+    }
+  }
+  return parts.join(' › ');
+}
 
 /// The place of a setting as a person reads it, where lists start at one.
 String trailLabel(Iterable<Object?> steps) =>

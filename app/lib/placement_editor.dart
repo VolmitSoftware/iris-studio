@@ -17,8 +17,8 @@ extension _PlacementEditor on _Studio {
       own,
       noun,
       i,
-      text: keys.isEmpty ? '$noun ${i + 1}' : '${keys.first.split('/').last}${keys.length > 1 ? ' +${keys.length - 1}' : ''}',
-      leading: first == null ? null : fileIcon(first),
+      text: first == null ? '$noun ${i + 1}' : '${nameOf(first).full}${keys.length > 1 ? ' +${keys.length - 1}' : ''}',
+      leading: first == null ? null : filePicture(first, 26),
       facts: <String>[_percent(numberOr(row['chance'], IrisObjectPlacement.chance).toDouble())],
       settings: () => <Widget>[
         own.references('place', 'objects', title: 'Objects'),

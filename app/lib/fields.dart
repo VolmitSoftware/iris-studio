@@ -186,7 +186,7 @@ class _Fields {
         ),
         if (path != null && app.pack.files.containsKey(path))
           tool(
-            'Open $value',
+            'Open ${app.called(path)}',
             () => app.openResource(path),
             icon: ArcaneIcon.externalLink,
           ),
@@ -199,7 +199,8 @@ class _Fields {
   Widget style(String key, Json fallback, {String? title}) {
     final raw = get(key);
     if (raw is String) {
-      return app.rowItem(raw, () => app.openResource('$raw.json'), text: raw);
+      final String file = '$raw.json';
+      return app.rowItem('Open ${app.called(file)}', () => app.openResource(file), text: app.nameOf(file).full);
     }
     final linked = child(key);
     final id = '${linked.get('style', raw == null ? fallback['style'] : IrisGeneratorStyle.style)}';
@@ -420,7 +421,7 @@ extension _FieldGroups on _Fields {
                             (Json owner, String id) => owner[key][i] = id,
                           ),
                         ),
-                  text: '$v',
+                  text: app.choiceName(choices, '$v'),
                   trailing: v is String && !choices.has(v)
                       ? app.unknownMark()
                       : null,
@@ -430,7 +431,7 @@ extension _FieldGroups on _Fields {
                   targetPath(type, v) != null &&
                   app.pack.files.containsKey(targetPath(type, v)))
                 tool(
-                  'Open $v',
+                  'Open ${app.called(targetPath(type, v)!)}',
                   () => app.openResource(targetPath(type, v)!),
                   icon: ArcaneIcon.externalLink,
                 ),

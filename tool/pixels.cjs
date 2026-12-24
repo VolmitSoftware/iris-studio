@@ -9,9 +9,9 @@ const readPicture = locator => locator.evaluate(async node=>{
   copy.width=node.naturalWidth || node.width;
   copy.height=node.naturalHeight || node.height;
   copy.getContext('2d').drawImage(node,0,0);
-  const box=node.getBoundingClientRect(), pixels=copy.toDataURL();
+  const box=node.getBoundingClientRect(), pixels=copy.toDataURL(), width=copy.width;
   copy.width=copy.height=0;
-  return {pixels,place:[box.left,box.top,box.width,box.height].map(Math.round).join()};
+  return {pixels,width,place:[box.left,box.top,box.width,box.height].map(Math.round).join()};
 });
 
 async function until(locator,test,message) {

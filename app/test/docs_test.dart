@@ -37,7 +37,7 @@ void main() {
 
     test('explains every view', () {
       final Json views = (ReferenceData.read('..').settings['pages'] as Json)['']['views'] as Json;
-      final List<String> shown = studioViews(studioSource('..'));
+      final Set<String> shown = studioViews();
       expect(shown, isNotEmpty);
       final List<String> problems = <String>[
         for (final String view in shown)

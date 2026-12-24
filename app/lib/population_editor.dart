@@ -3,13 +3,17 @@ part of 'studio.dart';
 extension _PopulationEditor on _Studio {
   void newPopulation({String? owner}) {
     final plan = Population(owner ?? pack.dimension);
+    String title = '';
     PopulationPreset? selected = PopulationPreset.pasture;
     final owners = [
       for (final kind in ['dimensions', 'regions', 'biomes'])
         ...index.targets(kind),
     ];
     void show() => panel('Create spawn group', (w, h) {
-      final issue = plan.error(pack);
+      if (title.trim().isNotEmpty) {
+        plan.key = freeKey('spawners', title, (String key) => (plan..key = key).documents.keys.any(pack.files.containsKey));
+      }
+      final issue = title.trim().isEmpty ? '' : plan.error(pack);
       Widget option(
         String title,
         String current,
@@ -33,10 +37,9 @@ extension _PopulationEditor on _Studio {
               ),
           ]),
           TextInput(
-            label: 'Spawn key',
-            value: plan.key,
-            placeholder: 'forest/rangers',
-            onChanged: (s) => setState(() => plan.key = s),
+            label: 'Name',
+            value: title,
+            onChanged: (s) => setState(() => title = s),
           ),
           TextInput(
             label: 'Name tag',
@@ -71,12 +74,10 @@ extension _PopulationEditor on _Studio {
             },
           ),
           if (!plan.marker)
-            option(
-              'Spawn in',
-              plan.owner,
-              Choices.values(owners),
-              (s) => plan.owner = s,
-            ),
+            fileRow('Spawn in', plan.owner, owners, (s) {
+              plan.owner = s;
+              show();
+            }),
           bar([
             _switch(
               label: 'Initial population',
@@ -101,18 +102,11 @@ extension _PopulationEditor on _Studio {
               choicesOf('loot', <dynamic>['loot', 0, 'type']),
               (s) => plan.item = s,
             ),
-          if (plan.marker)
-            hint(
-              'After creation, tag a block on an object placement to activate the marker.',
-            ),
-          if (!plan.initial)
-            hourStrip(plan.start, plan.end)
-          else
-            hint('Initial population runs once when the chunk is ready.'),
+          if (!plan.initial) hourStrip(plan.start, plan.end),
           hint(
             'Up to ${plan.amount} per group   ·   ${counted(plan.documents.length, 'new file')}',
           ),
-          if (plan.key.isNotEmpty && issue != null)
+          if (issue != null && issue.isNotEmpty)
             Text(issue, color: TextColor.error),
           bar([
             action(
@@ -123,9 +117,9 @@ extension _PopulationEditor on _Studio {
                         final next = plan.build(pack);
                         closePanel();
                         change(() => history!.edit(next));
-                        showView('Entities and loot');
-                        selectToolFile(
+                        openResource(
                           '${plan.marker ? "markers" : "spawners"}/${plan.key}.json',
+                          section: 'Design',
                         );
                       } catch (e) {
                         setState(() => message = e.toString());
@@ -174,14 +168,6 @@ extension _PopulationEditor on _Studio {
     ),
   ], gap: 3);
 
-  void populationFile(String file) {
-    if (tab == 'Tool' && toolFiles.contains(file)) {
-      selectToolFile(file);
-    } else {
-      openResource(file, section: 'Design');
-    }
-  }
-
   Widget populationDesigner(double w, double h, Json doc) {
     final fields = _Fields(this, doc);
     final incoming = index.usedBy[path] ?? [];
@@ -198,11 +184,10 @@ extension _PopulationEditor on _Studio {
       inset(
         stack([
           bar([
-            heading(words(loadKey(path).split('/').last)),
+            heading(nameOf(path).title),
             action('Create spawn group', () => newPopulation()),
             action('New resource', () => newResource()),
           ]),
-          hint(path),
           scene,
           rule(),
           for (final (title, files) in [
@@ -212,11 +197,11 @@ extension _PopulationEditor on _Studio {
             if (files.isNotEmpty) group(title),
             for (final file in files)
               rowItem(
-                'Follow $file',
+                'Open ${called(file)}',
                 pack.files.containsKey(file)
-                    ? () => populationFile(file)
+                    ? () => openResource(file, section: 'Design')
                     : null,
-                text: file,
+                text: called(file),
                 leading: fileIcon(file),
                 trailing: pack.files.containsKey(file)
                     ? ArcaneIcon.chevronRight(size: IconSize.sm)
@@ -224,7 +209,7 @@ extension _PopulationEditor on _Studio {
               ),
           ],
           if (!index.reachable.contains(path))
-            hint('This file has no link from a dimension.'),
+            hint('Not used'),
           if (fileType == 'spawners')
             bar([
               action(
@@ -301,9 +286,7 @@ extension _PopulationEditor on _Studio {
         else if (start is num && end is num)
           hourStrip(start, end),
         pool('spawns', 'Ongoing spawns'),
-        hint('Lower rarity makes an entry more likely among eligible spawns.'),
         pool('initialSpawns', 'Initial population'),
-        hint('Initial spawns ignore time, light, weather and rate limits.'),
         for (final issue in populationErrors('spawners', f.doc))
           Text(issue, color: TextColor.error),
       ]),
@@ -470,7 +453,6 @@ extension _PopulationEditor on _Studio {
                 title: 'Drop tables',
                 single: 'loot table',
               ),
-        hint('Assigned loot replaces this creature’s vanilla drops.'),
       ]),
       stack([
         heading('Creature'),
@@ -565,9 +547,6 @@ extension _PopulationEditor on _Studio {
             }),
           ),
         ]),
-        hint(
-          'Each attempt picks an entry and rolls its rarity. Use the pencil for enchantments and item details.',
-        ),
         if (rows is List)
           for (final (i, row) in rows.indexed)
             if (row is Json) item(i) else rowItem('$row', () => f.open('loot')),
@@ -581,9 +560,6 @@ extension _PopulationEditor on _Studio {
         f.number('minPicked', IrisLootTable.minPicked, title: 'Minimum picks'),
         f.number('maxPicked', IrisLootTable.maxPicked, title: 'Maximum picks'),
         f.number('maxTries', IrisLootTable.maxTries, title: 'Attempts'),
-        hint(
-          'Failed rarity rolls use attempts. Leave more attempts than picks.',
-        ),
       ]),
     );
   }
@@ -591,6 +567,7 @@ extension _PopulationEditor on _Studio {
   (Widget, Widget) markerEditor(_Fields f) {
     void bind() {
       final entries = <String, ({String owner, int i})>{};
+      final List<Choice> choices = <Choice>[];
       for (final type in ['biomes', 'regions']) {
         for (final path in index.targets(type)) {
           try {
@@ -598,10 +575,8 @@ extension _PopulationEditor on _Studio {
             if (objects is List) {
               for (final (i, value) in objects.indexed) {
                 if (value is Json) {
-                  entries['$path   #${i + 1}   ${summary(value["place"])}'] = (
-                    owner: path,
-                    i: i,
-                  );
+                  entries['$path $i'] = (owner: path, i: i);
+                  choices.add(Choice('$path $i', describe(path, <dynamic>['objects', i, 'place'], value['place']), path, '${called(path)}   #${i + 1}'));
                 }
               }
             }
@@ -620,7 +595,7 @@ extension _PopulationEditor on _Studio {
       pickChoice(
         'Object placement',
         '',
-        Choices.values(entries.keys),
+        Choices.of(choices),
         (s) {
           final dest = entries[s]!;
           final placement = pack.read(dest.owner)['objects'][dest.i];
@@ -667,14 +642,11 @@ extension _PopulationEditor on _Studio {
             'Blocks in this placement',
             (w, h) => scroll(
               stack([
-                label(s, wrap: true, bold: true),
+                label('${called(dest.owner)}   #${dest.i + 1}', wrap: true, bold: true),
                 bar([
                   for (final e in previews.entries)
                     objectThumb(e.value, e.key, width: 110, height: 110),
                 ]),
-                hint(
-                  'Select a block from the fixed models. Counts include all matching blocks before placement.',
-                ),
                 ListView.builder(
                   itemCount: rows.length,
                   itemExtent: 42,
@@ -710,18 +682,12 @@ extension _PopulationEditor on _Studio {
       stack([
         f.references('spawners', 'spawners', single: 'spawner'),
         bar([action('Tag placement block', bind, primary: true)]),
-        hint(
-          'Choose an object placement and a block type to tag. Each placement receives at most one matching marker for this entry.',
-        ),
       ]),
       stack([
         heading('Marker'),
         f.toggle('emptyAbove', IrisMarker.emptyAbove),
         f.toggle('removeOnChange', IrisMarker.removeOnChange),
         f.number('exhaustionChance', IrisMarker.exhaustionChance, min: 0, max: 1),
-        hint(
-          'Zero keeps the marker after firing. One removes it on the first use.',
-        ),
       ]),
     );
   }

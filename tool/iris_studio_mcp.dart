@@ -111,7 +111,7 @@ final tools = [
   ),
   tool(
     'open',
-    'Navigate Studio. Choose a workspace view or use path with Settings, Design, Preview, Source, File or References.',
+    'Navigate Studio. Choose a view from iris_views, or use path with Settings, Design, Preview, Source, File or Uses.',
     {...path, 'view': string},
     [],
     true,

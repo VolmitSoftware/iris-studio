@@ -4,6 +4,7 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const assert=require('node:assert/strict');
 const {picture,readPicture,until,changed}=require('./pixels.cjs');
+const openDesign=require('./open-design.cjs');
 
 const home=pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href;
 const file='build/workers.zip';
@@ -28,6 +29,8 @@ function browser({refuse,late,crash,silent}) {
   });
   let started=0;
   const doomed=new Set();
+  // The small sketch before a map has a worker of its own.
+  const whole=message=>message.op==='map' && !JSON.parse(message.meta).overrides;
   window.Worker=class extends Native {
     constructor(url) {
       if(refuse) throw new Error('Workers are blocked');
@@ -40,8 +43,8 @@ function browser({refuse,late,crash,silent}) {
     postMessage(message,transfer) {
       trace.push({to:this.number,op:message.op,id:message.id});
       super.postMessage(message,transfer);
-      if(message.op==='map') window.mapping?.();
-      if(message.op==='map' && (doomed.has(this.number) || doomed.size<(crash||0))) {
+      if(whole(message)) window.mapping?.();
+      if(whole(message) && (doomed.has(this.number) || doomed.size<(crash||0))) {
         doomed.add(this.number);
         super.postMessage(null);
       }
@@ -70,6 +73,7 @@ async function main() {
         return trace.filter(e=>e.op==='start' && !archives.includes(e.to)).length;
       };
       page.map=name=>picture(page,name+' map field').first();
+      page.whole=name=>until(page.map(name),now=>now.width>320,name+' stayed a small sketch');
       await page.goto(home);
       await page.getByRole('button',{name:'Open ZIP',exact:true}).first().waitFor();
       return page;
@@ -139,15 +143,14 @@ async function main() {
     assert((await page.trace()).every(e=>e.op!=='map'));
     await choice.setFiles(file);
     await page.map('Biomes').waitFor();
-    assert.equal(await page.starts(),1);
+    assert.equal(await page.starts(),2);
     assert.equal(await page.map('Biomes').evaluate(n=>n.localName),'canvas');
     await page.getByRole('img',{name:'Biomes map field',exact:true}).first().waitFor();
     await page.press('Rivers');
     await page.map('Rivers').waitFor();
     const rivers=await readPicture(page.map('Rivers'));
     await page.press('Height');
-    await page.map('Height').waitFor();
-    const height=await readPicture(page.map('Height'));
+    const height=await page.whole('Height');
     await close(page,'ready before the first map');
     const same=async (page,name,old)=>{
       await page.press(name);
@@ -182,7 +185,7 @@ async function main() {
     page=await open({crash:1});
     await same(page,'Rivers',rivers);
     await same(page,'Height',height);
-    assert.equal(await page.starts(),2);
+    assert.equal(await page.starts(),3);
     await close(page,'crash');
 
     page=await visit({crash:2});
@@ -197,24 +200,24 @@ async function main() {
     const files=page.waitForEvent('filechooser');
     await page.press('Open ZIP');
     await (await files).setFiles(file);
-    await page.waitForFunction(()=>window.trace.some(e=>e.op==='map'));
-    assert.equal(await page.map('Biomes').count(),0);
+    await page.map('Biomes').waitFor();
+    assert.equal((await readPicture(page.map('Biomes'))).width,320);
     for(let i=0;i<9;i++) {
       await page.clock.runFor(5000);
       await page.waitForTimeout(50);
     }
-    await page.map('Biomes').waitFor();
+    await page.whole('Biomes');
     await same(page,'Rivers',rivers);
     await close(page,'silent');
 
     page=await open({},true);
     await same(page,'Rivers',rivers);
-    assert.equal(page.workers().length,1);
+    assert.equal(page.workers().length,2);
     await page.clock.runFor(125000);
     await page.waitForTimeout(100);
     assert.equal(page.workers().length,0,'The worker outlived two idle minutes');
     await same(page,'Height',height);
-    assert.equal(page.workers().length,1);
+    assert.equal(page.workers().length,2);
     await close(page,'idle');
 
     page=await open();
@@ -229,8 +232,9 @@ async function main() {
     page=await open();
     const refused=await open({refuse:true});
     for(const p of [page,refused]) {
-      await p.press('Noise');
+      await openDesign(p,'Terrain shapes','Plain');
       await p.press('Dunes');
+      await p.press('Views');
     }
     await refused.press('Rivers');
     const dunes=await until(refused.map('Rivers'),now=>now.pixels!==rivers.pixels,'Dunes changed nothing');
@@ -254,7 +258,7 @@ async function main() {
 
     page=await open();
     await page.press('Height');
-    await page.map('Height').waitFor();
+    await page.whole('Height');
     const held=()=>page.evaluate(()=>window.held());
     const surface=page.getByRole('img',{name:'Height map',exact:true}).first();
     const before=await held();
@@ -268,14 +272,9 @@ async function main() {
     assert.deepEqual(await held(),before,'Maps left something behind');
     await page.press('3D world');
     await page.getByRole('img',{name:/^Iris region/}).first().waitFor();
-    await page.press('Noise');
+    await page.press('Iris');
     await page.map('Height').waitFor({state:'detached'});
-    await picture(page,'Noise samples field').first().waitFor();
-    const noise=await held();
-    assert.equal(noise.loose,0,'A closed view kept its canvases');
-    await page.press('Pack references');
-    await picture(page,'Noise samples field').first().waitFor({state:'detached'});
-    assert.equal((await held()).loose,0,'The noise view kept its canvas');
+    assert.equal((await held()).loose,0,'A closed view kept its canvases');
     await close(page,'steady page');
     console.log('Verified sketches: '+verified.join(', ')+'.');
   } finally {

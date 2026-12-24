@@ -29,11 +29,11 @@ async function check(){
     await fill('Maximum island Y','173');
     await shot('geography');
     await click('Regions');
-    await fill('Region identifier','west');
+    await fill('Region name','West');
     await click('Add region');
     await shot('regions');
     await click('Biomes');
-    await fill('Biome identifier','orchard');
+    await fill('Biome name','Orchard');
     await click('Fantasy');
     await click('Add biome');
     await shot('biomes');
@@ -63,8 +63,8 @@ async function check(){
     await click('Model');
     await shot('kit');
     await click('Review');
-    await click('Review files');
-    await p.getByText('structures/settlement.json',{exact:true}).first().waitFor();
+    await click('Show names');
+    await p.getByText(/Settlement/).first().waitFor();
     await shot('review');
     await p.setViewportSize({width:390,height:844});
     // Wait for Arcane's responsive layout to replace the desktop sidebar.

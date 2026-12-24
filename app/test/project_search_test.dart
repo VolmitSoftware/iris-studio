@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
-import 'package:iris_studio/file_tree.dart';
+import 'package:iris_studio/pack_paths.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/project_search.dart';
@@ -38,7 +38,7 @@ void main() {
       expect(hits, hasLength(2));
       expect(hits.first.file, file);
       expect(hits.first.hit.steps, ['layers', 0, 'palette', 0, 'block']);
-      expect(hits.last.hit.label, 'layers › #1 › palette › #2 › block');
+      expect(hits.last.hit.steps, ['layers', 0, 'palette', 1, 'block']);
       expect(
         search.find(source, [file], 'palette #2 block').single.hit,
         hits.last.hit,
@@ -66,8 +66,8 @@ void main() {
       final next = source.write(file, {'newSetting': 'hello'});
       expect(search.find(next, next.files.keys, 'customKey'), isEmpty);
       expect(
-        search.find(next, next.files.keys, 'hello').single.hit.label,
-        'newSetting',
+        search.find(next, next.files.keys, 'hello').single.hit.steps,
+        ['newSetting'],
       );
       expect(
         search.find(source, source.files.keys, 'customKey').single.hit,
@@ -105,7 +105,7 @@ void main() {
               ..key = 'valley'
               ..name = 'Valley')
             .build();
-    final List<String> files = FileTree(world.files.keys).visible;
+    final List<String> files = PackPaths(world.files.keys).visible;
     final List<(String, List<dynamic>, String)> settings = <(String, List<dynamic>, String)>[];
     void visit(String file, dynamic node, List<dynamic> steps) {
       if (steps.isNotEmpty) {
@@ -154,90 +154,17 @@ void main() {
     expect(found, greaterThan(2000));
   });
 
-  test('a folder lists its folders and then its files', () {
-    final FileTree tree = FileTree(<String>[
-      'biomes/hot/dry/sand.json',
-      'biomes/hot.json',
-      'biomes/hot-dry/b.json',
-      'biomes/hot/a.json',
-      'biomes/Zone.json',
-      'pack.json',
-      'a/b/c/d.json',
-      '.git/config',
-      'biomes/.hidden/a.json',
-      '__MACOSX/biomes/a.json',
-      'biomes/__macosx/a.json',
-      'notes/readme.md',
-      'readme.md',
-      'pack.code-workspace',
+  test('tool files are hidden, and a change keeps the order', () {
+    final PackPaths paths = PackPaths(<String>[
+      'biomes/hot/dry/sand.json', 'biomes/Zone.json', 'pack.json', '.git/config', 'biomes/__MACOSX/a.md',
+      'notes/readme.md', 'readme.md', 'pack.code-workspace',
     ]);
-    expect(tree.children, <String, List<String>>{
-      '': <String>['a', 'biomes', 'notes', 'pack.json'],
-      'a': <String>['a/b'],
-      'a/b': <String>['a/b/c'],
-      'a/b/c': <String>['a/b/c/d.json'],
-      'biomes': <String>['biomes/hot', 'biomes/hot-dry', 'biomes/Zone.json', 'biomes/hot.json'],
-      'biomes/hot': <String>['biomes/hot/dry', 'biomes/hot/a.json'],
-      'biomes/hot/dry': <String>['biomes/hot/dry/sand.json'],
-      'biomes/hot-dry': <String>['biomes/hot-dry/b.json'],
-      'notes': <String>['notes/readme.md'],
+    expect(paths.visible, <String>['biomes/Zone.json', 'biomes/hot/dry/sand.json', 'notes/readme.md', 'pack.json']);
+    final PackPaths next = paths.change(<String>['biomes/b.json', 'regions/a.json'], <String>['biomes/Zone.json']);
+    expect(next.visible, <String>['biomes/b.json', 'biomes/hot/dry/sand.json', 'notes/readme.md', 'pack.json', 'regions/a.json']);
+    expect(next.byType, <String, List<String>>{
+      'biomes': <String>['biomes/b.json', 'biomes/hot/dry/sand.json'],
+      'regions': <String>['regions/a.json'],
     });
-  });
-
-  test('a folder lists its folders and then its files by name', () {
-    final FileTree tree = FileTree(<String>[
-      'b/c/z.json',
-      'b/c-d/z.json',
-      'b/c.json',
-      'b/a.json',
-      'b/B.json',
-      'pack.json',
-      'a/x/y/z.json',
-      '.iris/schema/a.json',
-    ]);
-    final Map<String, List<String>> folders = <String, List<String>>{
-      '': <String>['a', 'b', 'pack.json'],
-      'a': <String>['a/x'],
-      'a/x': <String>['a/x/y'],
-      'a/x/y': <String>['a/x/y/z.json'],
-      'b': <String>['b/c', 'b/c-d', 'b/B.json', 'b/a.json', 'b/c.json'],
-      'b/c': <String>['b/c/z.json'],
-      'b/c-d': <String>['b/c-d/z.json'],
-    };
-    expect(tree.children, folders);
-    expect(tree.change(<String>['b/b.json'], <String>['a/x/y/z.json']).children, <String, List<String>>{
-      '': <String>['b', 'pack.json'],
-      'b': <String>['b/c', 'b/c-d', 'b/B.json', 'b/a.json', 'b/b.json', 'b/c.json'],
-      'b/c': folders['b/c']!,
-      'b/c-d': folders['b/c-d']!,
-    });
-  });
-
-  test('files match by name first and by folder last', () {
-    final FileTree tree = FileTree(<String>[
-      'biomes/oak/forest.json',
-      'biomes/forest.json',
-      'biomes/old-forest.json',
-      'regions/forest-edge.json',
-      'biomes/Hill.json',
-    ]);
-    List<List<String>> named(String query) => <List<String>>[
-      for (final List<int> rank in search.files(tree, ProjectSearch.normalize(query)))
-        <String>[for (final int i in rank) tree.visible[i]],
-    ];
-    expect(named('forest'), <List<String>>[
-      <String>['biomes/forest.json', 'biomes/oak/forest.json'],
-      <String>['regions/forest-edge.json'],
-      <String>['biomes/old-forest.json'],
-      <String>[],
-    ]);
-    expect(named('biomes oak')[3], <String>['biomes/oak/forest.json']);
-    for (final String query in <String>['', 'b', 'bi', 'bio', 'HILL', 'hills', 'for', 'fo']) {
-      expect(
-        tree.matching(query),
-        tree.visible.where((String p) => p.toLowerCase().contains(query.toLowerCase())),
-      );
-    }
-    expect(tree.matching(''), tree.visible);
   });
 }

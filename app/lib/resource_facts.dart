@@ -29,8 +29,18 @@ class ResourceFacts {
   /// Whether this is a cave with a tunnel or a cavern.
   bool passages = false;
 
-  /// Whether this is a structure that Iris plans, and not one made of jigsaw pieces.
-  bool layout = false;
+  /// What Iris plans when this is a structure that it plans, such as a town. Structures made
+  /// of jigsaw pieces have no plan.
+  String? plan;
+
+  /// The name for people. Few types have one.
+  String? name;
+
+  /// Whether this is a recipe that Iris treats as a tree.
+  bool tree = false;
+
+  /// The objects and recipes that this places as trees.
+  final Set<String> grown = <String>{};
   // These are set for a dimension only.
   Json? _height, _water;
   MapBindings? _bindings;
@@ -193,6 +203,11 @@ extension on PackInspector {
           report(facts.observations, 'has an unlisted value “$value”');
         }
       } else if (value is Map<dynamic, dynamic>) {
+        if (value case {'trees': [_, ...], 'place': final List<dynamic> keys}) {
+          for (final String key in keys.whereType<String>()) {
+            if (targetPath('objects', key) case final String file) facts.grown.add(file);
+          }
+        }
         if (value['block'] case final String block when block.contains(':')) {
           final Object? data = value['data'];
           facts._placed.add((block: block, data: data is Json ? data : null, trail: List.of(trace)));
@@ -232,7 +247,13 @@ extension on PackInspector {
       if (doc is Json && type == 'caves') {
         facts.passages = doc['tunnel'] != null || doc['cavern'] != null;
       }
-      if (doc is Json && type == 'structures') facts.layout = doc['layout'] is Json;
+      if (doc case {'layout': final Json layout} when type == 'structures') {
+        facts.plan = layout.keys.where(PackKind.plans.containsKey).firstOrNull ?? '';
+      }
+      if (doc case {'rootRole': final String _} when type == 'procedural') facts.tree = true;
+      if (doc is Json) {
+        if (doc[nameSettings[type]] case final String name when name.trim().isNotEmpty) facts.name = name.trim();
+      }
       if (doc is Json && const <String>{'dimensions', 'regions', 'biomes'}.contains(type)) {
         if (doc['hydrologyPolicy'] case final Json policy) {
           facts.waterPolicy = policy;

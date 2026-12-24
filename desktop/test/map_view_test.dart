@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
@@ -19,8 +21,19 @@ import 'package:iris_studio_desktop/surface.dart';
 
 import 'repository_assets.dart';
 
+/// A map that was asked for.
+class _Asked {
+  final MapRequest request;
+  final bool small;
+  final Completer<void> gate = Completer<void>();
+  bool cancelled = false;
+  _Asked(this.request, this.small);
+}
+
 class _Counted extends LocalSketches {
-  _Counted(super.atlas);
+  final bool held;
+  final List<_Asked> asked = <_Asked>[];
+  _Counted(super.atlas, {this.held = false});
   int regions = 0, maps = 0, plain = 0;
   @override
   SketchJob<RegionSketch> region(RegionInput input) {
@@ -32,14 +45,21 @@ class _Counted extends LocalSketches {
   SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request,
       {CaveWater? pools, Map<String, Json>? overrides}) {
     overrides == null ? maps++ : plain++;
-    return super.map(pack, seed, request, pools: pools, overrides: overrides);
+    final _Asked one = _Asked(request, overrides != null);
+    asked.add(one);
+    final SketchJob<WorldMap> job = super.map(pack, seed, request, pools: pools, overrides: overrides);
+    if (!held) return job;
+    return SketchJob<WorldMap>(one.gate.future.then((_) => job.result), () => one.cancelled = true);
   }
 }
 
 class _Host extends StudioHost {
+  final bool held;
   late final _Counted sketches;
+  int shown = 0;
+  _Host({this.held = false});
   @override
-  Sketches createSketches(NoiseAtlas atlas) => sketches = _Counted(atlas);
+  Sketches createSketches(NoiseAtlas atlas) => sketches = _Counted(atlas, held: held);
   @override
   Future<String?> read(String key) async => null;
   @override
@@ -54,17 +74,20 @@ Finder _text(Pattern pattern) =>
 Finder _labelled(String label) =>
     find.byWidgetPredicate((Widget w) => w is Semantics && w.properties.label == label);
 
-Future<_Host> _open(WidgetTester tester) async {
+Future<_Host> _open(WidgetTester tester, {bool held = false}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1500, 1000);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
+  final _Host host = _Host(held: held);
   final slots = nativeSlots()
     ..register(surfaceSlot, desktopSurface)
-    ..register(pictureSlot, nativePicture)
+    ..register(pictureSlot, (Picture picture) {
+      if (picture.label.endsWith(' map field')) host.shown = picture.image.width;
+      return nativePicture(picture);
+    })
     ..register(terrainSlot, NativeTerrain.new);
   final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
-  final _Host host = _Host();
   final Pack pack =
       (Creation(Foundation.overworld)
             ..key = 'test'
@@ -113,6 +136,49 @@ void main() {
     debugOnRebuildDirtyWidget = null;
     expect(seen, hasLength(6));
     expect(rebuilt, lessThan(40));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a small sketch comes first and never replaces the map', (tester) async {
+    final _Host host = await _open(tester, held: true);
+    await tester.pump();
+    List<(String, int, bool)> asked() =>
+        <(String, int, bool)>[for (final _Asked it in host.sketches.asked) (it.request.layer, it.request.size, it.small)];
+    expect(asked(), <(String, int, bool)>[('BIOME', 320, true), ('BIOME', 448, false)]);
+    final List<_Asked> biomes = <_Asked>[...host.sketches.asked];
+    expect(biomes[0].request.scale * 320, closeTo(biomes[1].request.scale * 448, .001));
+    biomes[0].gate.complete();
+    await _wait(tester, () => host.shown == 320);
+    biomes[1].gate.complete();
+    await _wait(tester, () => host.shown == 448);
+    expect(biomes[1].cancelled, isFalse);
+
+    host.sketches.asked.clear();
+    host.onKey!('3', false, false);
+    await tester.pump();
+    expect(asked(), <(String, int, bool)>[('HEIGHT', 320, true), ('HEIGHT', 448, false)]);
+    host.shown = 0;
+    final List<_Asked> height = <_Asked>[...host.sketches.asked];
+    height[1].gate.complete();
+    await _wait(tester, () => host.shown == 448);
+    expect(height[0].cancelled, isTrue);
+    height[0].gate.complete();
+    for (int i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(host.shown, 448);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a map nobody looks at is not drawn to its end', (tester) async {
+    final _Host host = await _open(tester, held: true);
+    await tester.pump();
+    host.onKey!('O', false, false);
+    await tester.pump();
+    expect(host.sketches.asked, hasLength(2));
+    expect(host.sketches.asked.every((_Asked it) => it.cancelled), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -185,13 +251,18 @@ void main() {
 
   testWidgets('region assignments are drawn after the page, not in it', (tester) async {
     final _Host host = await _open(tester);
-    host.onKey!('9', false, false);
+    host.onKey!('E', true, false);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(_labelled('Design'));
+    await tester.pump(const Duration(milliseconds: 400));
+    final int before = host.sketches.plain;
+    await tester.tap(_labelled('Geography').first);
     await tester.pump();
     final Finder sketch = _labelled('Region assignments field');
     expect(sketch, findsNothing);
     expect(_text('Drawing sketch…'), findsOneWidget);
     await _wait(tester, () => sketch.evaluate().isNotEmpty);
-    expect(host.sketches.plain, 1);
+    expect(host.sketches.plain, before + 1);
     expect(_text('Drawing sketch…'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -207,9 +278,9 @@ void main() {
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump(const Duration(milliseconds: 600));
-    host.onKey!('F1', false, false);
+    host.onKey!('C', false, false);
     await tester.pump();
-    await tester.tap(_text('Cave design'));
+    await tester.tap(_labelled('Halls'));
     await tester.pump();
     final Finder terrain = find.byType(NativeTerrain);
     bool full() {

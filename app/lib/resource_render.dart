@@ -67,6 +67,9 @@ class ResourceRenderer {
   final NoiseAtlas noise;
   final int seed, turn;
   final bool alternate, small;
+
+  /// How wide a map or a relief is, for one that is smaller than [small] makes it.
+  final int? side;
   final bool interactiveObjects;
   final ({int x,int z,double span})? area;
   final NoiseGrid? cachedNoise;
@@ -84,6 +87,7 @@ class ResourceRenderer {
     this.alternate = false,
     this.interactiveObjects = false,
     this.small = false,
+    this.side,
     this.area,
     this.cachedNoise,
     this.exactNoise = false,
@@ -114,7 +118,7 @@ class ResourceRenderer {
       case 'regions':
         final regional = type == 'regions';
         final field=area??(x:0,z:0,span:3072.0);
-        final size = small ? 160 : 512;
+        final size = side ?? (small ? 160 : 512);
         final map = sketch(
           pack,
           MapRequest(
@@ -224,7 +228,7 @@ class ResourceRenderer {
         };
         final field=area??(x:0,z:0,span:512.0);
         final grid = cachedNoise ?? NoiseSketch(pack, noise, seed).sample(
-          NoiseRequest(path, size: small ? 224 : 512,x:field.x,z:field.z,span:field.span),
+          NoiseRequest(path, size: side ?? (small ? 224 : 512),x:field.x,z:field.z,span:field.span),
           override: source,
         );
         if (grid.invalid == grid.data.length) {
@@ -337,13 +341,13 @@ class ResourceRenderer {
       field,
       bindings,
       selection,
-      size: small ? 160 : 512,
+      size: side ?? (small ? 160 : 512),
     );
     final source = field.source;
     final caption =
         '${source.width} × ${source.height}   ·   ${field.type.toLowerCase().replaceAll("_", " ")}';
     if (field.heights && !alternate) {
-      final n = small ? 224 : 512;
+      final n = side ?? (small ? 224 : 512);
       final heights = Float32List(n * n);
       for (int i = 0; i < heights.length; i++) {
         final p = preview.worldAt((i % n + .5) / n, (i ~/ n + .5) / n);

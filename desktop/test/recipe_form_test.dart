@@ -13,7 +13,7 @@ extension on Desk {
     Json recipe, {
     Size size = const Size(1500, 1000),
     Map<String, Object> others = const <String, Object>{},
-  }) => open(_file, recipe, tool: 'D', others: others, size: size);
+  }) => open(_file, recipe, others: others, size: size);
 
   /// The recipe as an exact preview would get it.
   Future<Json> get recipe async {
@@ -203,19 +203,19 @@ void main() {
     });
     await desk.press('Add child');
     await desk.press('Add snippet');
-    await desk.press('$folder/crown');
+    await desk.press('Crown');
     expect(desk.text('1  crown'), findsWidgets);
     await desk.press('Choose Children 1');
-    await desk.press('$folder/roots');
+    await desk.press('Roots');
     await desk.press('Duplicate part');
     final Json recipe = await desk.recipe;
     expect((recipe['parts'] as List<dynamic>).single, <String, dynamic>{
       'stem': <String, dynamic>{'length': 4},
       'children': <String>['$folder/roots', '$folder/roots'],
     });
-    await desk.press('Open $folder/roots');
+    await desk.press('Open Shared procedural part Roots');
     expect(tester.takeException(), isNull);
-    expect(desk.text('$folder/roots.json'), findsWidgets);
+    expect(desk.text('Roots'), findsWidgets);
     await desk.close();
   });
 

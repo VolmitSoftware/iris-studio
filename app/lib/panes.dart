@@ -3,7 +3,7 @@ part of 'studio.dart';
 // File previews are keyed by pack path. These views have no backing file.
 const _liveWindow = 'Live region',
     _caveWindow = 'Region caves',
-    _worldWindow = '3D world';
+    _worldWindow = regionView;
 
 /// Keep detached tools in this editor's widget tree. The host supplies a
 /// second view, sharing the same draft, history and texture cache.
@@ -86,10 +86,13 @@ extension _Panes on _Studio {
   );
 
   String get previewKey {
-    if (tab == 'Tool' && view == 'Hydrology') return 'Hydrology/$path';
+    if (tab != 'Tool' && pane == 'Design' && shownPart == 'Water') return waterWindow(path);
     final key=modelKey;
-    if (key!=null && (modelWindows.containsKey(key) || view=='Palettes' ||
-        (fileType=='structures' ? jigTextured : jigUI.model))) {
+    if (key!=null && (modelWindows.containsKey(key) || switch (fileType) {
+      'structures' => jigTextured,
+      'jigsaw-pieces' => jigUI.model,
+      _ => true,
+    })) {
       return key;
     }
     return path;
@@ -106,6 +109,13 @@ extension _Panes on _Studio {
     if (mounted) setState(() {});
   }
 
+  /// Windows are kept by file, by the water of a file or by the view of the world.
+  String _windowTitle(String key) {
+    final String file = key.startsWith(waterWindow('')) ? key.substring(waterWindow('').length) : key;
+    if (!pack.files.containsKey(file)) return key;
+    return file == key ? nameOf(file).full : 'Water · ${nameOf(file).full}';
+  }
+
   Widget detachTool(String name, {String? region}) => !host.canDetachRegion
       ? const SizedBox.shrink()
       : tool(
@@ -113,7 +123,7 @@ extension _Panes on _Studio {
     () async {
       final file = region ?? previewKey;
       final target = path;
-      final water = region==null && view=='Hydrology' && file!=target ? waterUI : null;
+      final water = file == waterWindow(target) ? waterUI : null;
       final monitor = region==null && file==modelKey ? toolModel : null;
       final project = draftId;
       if (windows.containsKey(file) ||
@@ -134,7 +144,7 @@ extension _Panes on _Studio {
         }
       };
       try {
-        if (await window.open(file, 760, (winHeight - 118).clamp(420, 760))) {
+        if (await window.open(_windowTitle(file), 760, (winHeight - 118).clamp(420, 760))) {
           if (!mounted ||
               history == null ||
               project != draftId ||
@@ -151,14 +161,10 @@ extension _Panes on _Studio {
                     ? noiseUI
                     : (_NoiseState()..seed = seed..selectFile(file));
               }
-              if (region == _caveWindow) caveUI.region = false;
               if (tab == 'Resources' && path == file && pane == 'Preview') {
-                pane = file.endsWith('.json') ? 'Settings' : 'File';
+                pane = file.endsWith('.json') ? 'Settings' : canDesign(file) ? 'Design' : 'File';
               }
             });
-            if (region == _worldWindow && view == '3D world') {
-              switchWorkspace(false);
-            }
           }
           return;
         }

@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'atlas.dart';
-import 'file_tree.dart';
-import 'navigation.dart' show trailLabel;
+import 'navigation.dart' show settingTitle;
 import 'pack.dart';
+import 'pack_keys.dart';
+import 'pack_paths.dart';
 import 'resources.dart';
 import 'schema.dart';
 
@@ -14,7 +15,7 @@ class TemplateField {
   final Json schema;
   TemplateField(this.trail, this.value, this.schema);
   String get id => jsonEncode(trail);
-  String get label => trailLabel(trail);
+  String get label => settingTitle(trail);
 
   Object parse(String input) {
     if (value is String) return input;
@@ -42,7 +43,6 @@ class StudioTemplate {
   Pack get source => index.pack;
   String get type => Schemas.forPath(root);
   bool get project => type == 'dimensions';
-  String get key => root.substring(type.length + 1, root.lastIndexOf('.'));
 
   StudioTemplate._(this.name, this.root, this.index, this.parameters);
 
@@ -68,7 +68,7 @@ class StudioTemplate {
         final field = TemplateField(trail, v, schema);
         if (trail.length > 1) {
           nested.add(field);
-        } else if (field.label == 'name') {
+        } else if (field.trail.single == 'name') {
           result.insert(0, field);
         } else {
           result.add(field);
@@ -188,24 +188,19 @@ class StudioTemplate {
     );
   }
 
-  Map<String, String> destinations(Pack? into, String newKey) {
-    if (!newKey.split('/').every(identifier.hasMatch) ||
-        project && !identifier.hasMatch(newKey)) {
-      throw const FormatException(
-        'Use lowercase letters, digits, underscores or hyphens for the key.',
-      );
-    }
+  /// The files of a copy called [newName], by the files they are copied from.
+  Map<String, String> destinations(Pack? into, String newName) {
+    final String dest = freeFile(
+      PackPaths(project ? const <String>[] : into!.files.keys),
+      type,
+      newName,
+      tree: root.startsWith('$type/trees/'),
+    );
     final occupied = <String>{
-      if (!project)
-        for (final path in into!.files.keys) path.toLowerCase(),
-      if (project)
-        for (final path in source.files.keys)
-          if (path != root) path.toLowerCase(),
+      dest.toLowerCase(),
+      for (final path in project ? source.files.keys : into!.files.keys)
+        if (!project || path != root) path.toLowerCase(),
     };
-    final dest = '$type/$newKey.${extensionFor(type)}';
-    if (!occupied.add(dest.toLowerCase())) {
-      throw FormatException('$dest already exists. Choose another key.');
-    }
     final result = {root: dest};
     final reserved = source.files.keys.map((p) => p.toLowerCase()).toSet();
     for (final path in source.files.keys) {
@@ -225,12 +220,13 @@ class StudioTemplate {
     return result;
   }
 
-  Pack instantiate(Pack? into, String newKey, Map<String, String> inputs) {
-    final paths = destinations(into, newKey);
+  Pack instantiate(Pack? into, String newName, Map<String, String> inputs) {
+    final paths = destinations(into, newName);
     final Map<String, Uint8List> outputs = <String, Uint8List>{};
     for (final e in paths.entries) {
       Json? doc;
       if (e.key == root) {
+        if (nameSettings[type] case final String setting) doc = source.read(root)..[setting] = newName.trim();
         for (final field in parameters) {
           final input = inputs[field.id];
           if (input == null || input == field.value.toString()) continue;
@@ -251,6 +247,6 @@ class StudioTemplate {
           ? source.files[e.key]!
           : encodeDocument(doc);
     }
-    return project ? Pack(newKey, outputs) : into!.edit(outputs);
+    return project ? Pack(loadKey(paths[root]!), outputs) : into!.edit(outputs);
   }
 }

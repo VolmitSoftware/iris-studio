@@ -99,7 +99,7 @@ extension _Wizard on _Studio {
     final _WizardState ui = wizardUI;
     ui.prepare(this, d, landErrors.isEmpty);
     landErrors.addAll(ui.issues);
-    final List<String> errors = <String>[?d.nameIssue, ?d.keyIssue, ...landErrors];
+    final List<String> errors = <String>[?(d.nameIssue ?? d.keyIssue), ...landErrors];
     final bool ready = errors.isEmpty;
     if (step > 0 || d.nameIssue == null) ui.named = true;
     final review = step == _steps.length - 1;
@@ -126,15 +126,9 @@ extension _Wizard on _Studio {
             placeholder: 'River Valley',
             error: ui.named ? d.nameIssue : null,
             onChanged: (v) => setState(() {
-              if (d.key.isEmpty || d.key == slug(d.name)) d.key = slug(v);
               d.name = v;
+              d.key = stemOf(freeFile(PackPaths(const <String>[]), 'dimensions', v));
             }),
-          ),
-          TextInput(
-            label: 'Identifier',
-            value: d.key,
-            error: ui.named || d.key.isNotEmpty ? d.keyIssue : null,
-            onChanged: (v) => setState(() => d.key = v),
           ),
           TextInput(
             label: 'Author',
@@ -265,18 +259,16 @@ extension _Wizard on _Studio {
             'Starter draws from your custom biomes. Set their distribution in Biomes.',
           ),
           TextInput(
-            label: 'Region identifier',
+            label: 'Region name',
             value: region,
             onChanged: (v) => setState(() => region = v),
           ),
           bar([
             action(
               'Add region',
-              identifier.hasMatch(region) &&
-                      region != 'starter' &&
-                      !d.regions.contains(region)
+              !<String>['', 'starter', ...d.regions].contains(slug(region))
                   ? () => setState(() {
-                      d.regions.add(region);
+                      d.addRegion(region);
                       region = '';
                     })
                   : null,
@@ -304,7 +296,7 @@ extension _Wizard on _Studio {
           if (d.habitats.isNotEmpty) habitatBiomes(d),
           group('Custom biomes'),
           TextInput(
-            label: 'Biome identifier',
+            label: 'Biome name',
             value: biome,
             onChanged: (v) => setState(() => biome = v),
           ),
@@ -319,17 +311,15 @@ extension _Wizard on _Studio {
           bar([
             action(
               'Add biome',
-              identifier.hasMatch(biome) &&
-                      biome != 'starter' &&
-                      !d.biomes.containsKey(biome)
+              !<String>['', 'starter', ...d.biomes.keys].contains(slug(biome))
                   ? () => setState(() {
-                      d.biomes[biome] = biomePreset;
+                      d.addBiome(biome, biomePreset);
                       biome = '';
                     })
                   : null,
             ),
             for (final key in d.biomes.keys)
-              action('Remove $key', () => setState(() => d.removeBiome(key))),
+              action('Remove ${d.biomeName(key)}', () => setState(() => d.removeBiome(key))),
           ]),
           if (d.biomes.isNotEmpty) wizardAssignments(d),
         ],
@@ -455,9 +445,7 @@ extension _Wizard on _Studio {
                 active: d.caves && d.caveTemplate == name,
               ),
           ]),
-          hint(
-            'Choose a cave to enable it. Edit its geometry in Cave explorer after creating the project.',
-          ),
+          hint('Choose a cave to enable it.'),
           if (d.caves && d.habitats.isNotEmpty) ...[
             if (d.regionalRooms.isNotEmpty) roomPicker(d),
             group('Regional cave biomes'),
@@ -588,8 +576,8 @@ extension _Wizard on _Studio {
           group('Custom model'),
           action(
             d.model == null
-                ? 'Import a fixed model (.iob)'
-                : 'Replace landmark.iob',
+                ? 'Import a fixed model'
+                : 'Replace the fixed model',
             () => run(() async {
               final bytes = await host.pick('iob');
               if (bytes != null) {
@@ -650,7 +638,7 @@ extension _Wizard on _Studio {
                             p.startsWith('entities/') &&
                             p != 'entities/stalker.json',
                       )
-                      .map((p) => words(loadKey(p).split('/').last))
+                      .map(keyTitle)
                       .join('  ·  '),
                 ),
             ],
@@ -667,22 +655,21 @@ extension _Wizard on _Studio {
             hint(
               'Resource references checked. Create the project to save your draft locally.',
             ),
-            for (final MapEntry<String, int> e in ui.pack!.counts.entries)
+            for (final (PackKind kind, List<String> names) in contents(ui.pack!)) ...[
               Row(
                 children: [
-                  Expanded(child: label(words(e.key))),
-                  label('${e.value}', mono: true),
+                  Expanded(child: label(kind.title)),
+                  label('${names.length}'),
                 ],
               ),
+              if (ui.allNames) hint(names.join(', ')),
+            ],
             bar([
               action(
-                ui.allFiles ? 'Hide files' : 'Review files',
-                () => setState(() => ui.allFiles = !ui.allFiles),
+                ui.allNames ? 'Hide names' : 'Show names',
+                () => setState(() => ui.allNames = !ui.allNames),
               ),
             ]),
-            if (ui.allFiles)
-              for (final file in ui.pack!.files.keys)
-                label(file, mono: true, size: 12, wrap: true),
           ],
         ],
       },
@@ -792,9 +779,6 @@ extension _Wizard on _Studio {
     );
   }
 
-  String slug(String text) =>
-      text.toLowerCase().trim().replaceAll(RegExp('[^a-z0-9_]+'), '-');
-
   List<Widget> wizardWater(Creation d) => [
     _switch(
       label: 'Climate zones',
@@ -850,7 +834,7 @@ extension _Wizard on _Studio {
     stack([
       for (final id in ['starter', ...d.biomes.keys])
         enumRow(
-          'Water policy for $id',
+          'Water policy for ${d.biomeName(id)}',
           d.biomePolicies[id] ?? 'Inherit region',
           ['Inherit region', ...waterPolicies.keys],
           (v) => setState(() {
@@ -860,7 +844,7 @@ extension _Wizard on _Studio {
               d.biomePolicies[id] = v;
             }
           }),
-          title: id,
+          title: d.biomeName(id),
         ),
     ], gap: 2),
   ];
@@ -918,7 +902,7 @@ extension _Wizard on _Studio {
       children: [
         Expanded(
           child: enumRow(
-            'Climate for $key',
+            'Climate for ${d.regionName(key)}',
             selected,
             ['Default', ...climates.keys],
             (choice) => setState(() {
@@ -928,7 +912,7 @@ extension _Wizard on _Studio {
                 d.regionClimates[key] = choice;
               }
             }),
-            title: key,
+            title: d.regionName(key),
           ),
         ),
         Tooltip(
@@ -939,7 +923,7 @@ extension _Wizard on _Studio {
           const SizedBox(width: 28)
         else
           tool(
-            'Remove $key',
+            'Remove ${d.regionName(key)}',
             () => setState(() => d.removeRegion(key)),
             icon: ArcaneIcon.x,
           ),

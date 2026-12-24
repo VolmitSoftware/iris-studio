@@ -466,9 +466,12 @@ extension _Library on _Studio {
     return id.contains(':') || packBlock(id) ? id : 'minecraft:$id';
   }
 
-  /// The full name tells a block of Minecraft from the one that replaces it.
-  String blockName(String id) =>
-      packBlock(normalizeBlock(id)) ? id : normalizeBlock(id);
+  /// The namespace tells a block of Minecraft from the one that replaces it.
+  String blockName(String value) {
+    final String id = value.split('[').first;
+    if (packBlock(id)) return nameOf('blocks/$id.json').full;
+    return packBlock(normalizeBlock(id)) ? id : normalizeBlock(id);
+  }
 
   /// The wizard only takes blocks that every server has.
   Choices get blockCatalog => draft != null
@@ -557,8 +560,8 @@ extension _Library on _Studio {
             child: stack([
               label(words(blockName(selectedBlock)), bold: true, wrap: true),
               label(
-                '$selectedBlock${stateSuffix(state)}',
-                mono: true,
+                '${packBlock(selectedBlock) ? 'Pack block' : selectedBlock}${stateSuffix(state)}',
+                mono: !packBlock(selectedBlock),
                 muted: true,
                 size: 11,
                 wrap: true,
@@ -580,7 +583,7 @@ extension _Library on _Studio {
         ]),
       if (model.cyclic)
         hint(
-          'Circular block reference. Choose a base block in Blocks and mods.',
+          'Circular block reference. Choose another base block.',
         )
       else if (packBlock(selectedBlock))
         label('Inherits ${model.key}', wrap: true, muted: true),

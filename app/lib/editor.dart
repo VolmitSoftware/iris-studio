@@ -27,13 +27,14 @@ extension _Editor on _Studio {
     String file, {
     List<dynamic> trail = const [],
     String section = 'Settings',
+    String part = '',
     bool remember = true,
   }) {
     if (!pack.files.containsKey(file)) {
-      setState(() => message = 'Missing $file');
+      setState(() => message = 'Missing ${called(file)}');
       return;
     }
-    rememberEditor();
+    leaveScreen();
     var safeTrail = trail;
     if (trail.isNotEmpty && file.endsWith('.json')) {
       try {
@@ -45,28 +46,24 @@ extension _Editor on _Studio {
         safeTrail = [];
       }
     }
-    if (generating) setState(cancelGeneration);
     setState(() {
       if (remember && tab == 'Resources' && path != file && path.isNotEmpty) {
         backStack.add((path: path, trail: List.of(crumbs)));
       }
+      // Every side has its own path.
+      tab = 'Resources';
       path = file;
       revealBranch = safeTrail.isNotEmpty;
       branchOffset = 0;
       pane = section;
+      if (part.isNotEmpty) designPart = part;
       allKeys = true;
       referenceQuery = '';
       mobileMenu = false;
-      tab = 'Resources';
       crumbs
         ..clear()
         ..addAll(safeTrail);
-      final List<String> dirs = file.split('/')..removeLast();
-      final List<String> above = <String>[
-        for (int depth = 1; depth <= dirs.length; depth++) dirs.take(depth).join('/'),
-      ];
-      if (!folders.containsAll(above)) folders = <String>{...folders, ...above};
-      filter = selectedKey = placementQuery = newKey = query = message =
+      filter = selectedKey = placementQuery = newName = query = message =
           drawer = '';
       dialog = null;
       rememberEditor();
@@ -89,22 +86,31 @@ extension _Editor on _Studio {
     });
   }
 
-  Widget linkRow(Link link) => _Press(
-    'Edit ${link.from} ${trailLabel(link.trail)}',
+  /// A setting that refers to something, called by the file it is in. It opens there.
+  Widget linkRow(Link link) => _linkRow(
+    'Edit ${called(link.from)} ${settingTitle(link.trail)}',
+    link.from,
+    link,
     () => locate(link.from, link.trail),
+  );
+
+  Widget _linkRow(String name, String file, Link link, void Function()? open, {bool missing = false}) => _Press(
+    name,
+    open,
     fill: true,
-    height: 42,
-    padding: 8,
+    height: _entryRow - 2,
+    padding: 6,
     child: Row(
-      spacing: 8,
-      children: [
-        fileIcon(link.from),
+      spacing: 9,
+      children: <Widget>[
+        filePicture(file, 32),
         Expanded(
-          child: stack([
-            label(link.from),
-            label(trailLabel(link.trail), size: 11, muted: true),
-          ], gap: 2),
+          child: stack(<Widget>[
+            nameLabel(file, color: missing ? paint.problem : null),
+            label(settingTitle(link.trail), size: 11, muted: true),
+          ], gap: 1),
         ),
+        if (missing) label('Missing', size: 12, color: paint.problem),
       ],
     ),
   );
@@ -131,16 +137,16 @@ extension _Editor on _Studio {
 
   Widget workspace(double w, double h) {
     return switch (tab) {
-      'Maps' => worldView(w, h),
+      'Maps' => viewContent(w, h),
       'Resources' when editors.length > 1 && h > 335 => stack([
         editorTabs(w),
         rule(),
         resource(w, h - _editorRow),
       ], gap: 0),
       'Resources' => resource(w, h),
-      'References' => references(w, h, global: true),
       'History' => versions(w, h),
-      'Tool' => specialist(w, h),
+      'Tool' => viewContent(w, h),
+      'Iris' => irisContent(w, h),
       _ => overview(w, h, export: tab == 'Export'),
     };
   }
@@ -158,12 +164,10 @@ extension _Editor on _Studio {
     final compact = w < (preview ? 709 : 615);
     final sections = [
       if (isJson) 'Settings',
-      if (preview && !previewDetached) 'Preview',
-      if (isJson && widget.schemas.types.contains(fileType))
-        'Design',
-      if (!isJson) 'File',
+      if (preview && !windows.containsKey(path)) 'Preview',
+      if (canDesign(path) && (isJson || !path.endsWith('.json'))) 'Design' else if (!isJson) 'File',
       if (path.endsWith('.json')) 'Source',
-      'References',
+      'Uses',
     ];
     final current = pane == 'Selection' && sections.contains('Source')
         ? 'Source'
@@ -244,24 +248,20 @@ extension _Editor on _Studio {
         if (current == 'Preview') {
           return resourcePreview(height);
         }
-        if (current == 'References') return references(w, height);
-        if (current == 'Design' && doc is Json) return design(w, height, pack.read(path));
+        if (current == 'Uses') return uses(height);
+        if (current == 'Design') return design(w, height);
         if (isJson) return settingsArea(properties(w, height, doc, preview:preview && !previewDetached));
-        if (isModel) return fixedView(w, height);
-        if (fileType == 'images' && path.endsWith('.png')) {
-          return imageEditor(w, height, null);
-        }
         return scroll(
           inset(
             stack([
-              heading(path),
+              heading(nameOf(path).full),
               hint(counted(bytes.length, 'byte')),
               if (parseError != null)
                 Text('Cannot read JSON. $parseError', color: TextColor.error),
               if (path.endsWith('.png'))
                 picture(
                   PngImage(bytes),
-                  alt: path,
+                  alt: nameOf(path).full,
                   height: math.min(height * .6, 560.0),
                   fillWidth: true,
                 ),
@@ -313,7 +313,7 @@ extension _Editor on _Studio {
     required bool compact,
     required bool settings,
   }) => part((
-    path, compact ? '' : sections.join(), current, settings, previewDetached, w < 540, w < 640,
+    path, nameOf(path), compact ? '' : sections.join(), current, settings, previewDetached, w < 640,
   ), () => Container(
     height: _editorHeader,
     color: paint.panel,
@@ -323,30 +323,28 @@ extension _Editor on _Studio {
       children: [
         tool('Back', up, icon: ArcaneIcon.arrowLeft),
         fileIcon(path),
-        Expanded(
-          child: Tooltip(
-            message: path,
-            child: label(w < 540 ? path.split('/').last : path, bold: true),
-          ),
-        ),
+        Expanded(child: Tooltip(message: called(path), child: nameLabel(path, bold: true))),
         if (!compact)
           for (final String name in sections) _sectionTool(name, current, _editorHeader, null),
+        ?showInViews(path, compact: w < 540),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (previewDetached)
-              tool('Dock Preview', () => dock(path), icon: ArcaneIcon.panelRight),
+              tool('Dock Preview', () => dock(previewKey), icon: ArcaneIcon.panelRight)
+            else if (current == 'Design' && w >= 640)
+              detachTool('Preview'),
             if (settings)
               tool('Find nested settings', searchNested, icon: ArcaneIcon.search),
             if (w >= 640)
               tool(
                 'Duplicate resource',
-                () => manageResource(true),
+                () => duplicateResource(path),
                 icon: ArcaneIcon.copy,
               ),
             tool(
               'Manage resource',
-              () => manageResource(false),
+              manageResource,
               icon: ArcaneIcon.ellipsis,
             ),
           ],
@@ -355,430 +353,60 @@ extension _Editor on _Studio {
     ),
   ));
 
-  Json starterResource(String type, String id) {
-    final current = widget.schemas;
-    final base = current.initial(
-      current.root(type),
-      reference: index.firstKey,
-    ) as Json;
-    final title = words(id.split('/').last);
-    if (base.containsKey('name')) base['name'] = title;
-    final preset =
-        (Creation(Foundation.overworld)
-              ..name = 'Starter'
-              ..key = 'sample'
-              ..caves = true
-              ..trees = true
-              ..spawns = true)
-            .build();
-    switch (type) {
-      case 'dimensions':
-        return {
-          'version': IrisDimension.version,
-          'fluidHeight': IrisDimension.fluidHeight,
-          'mode': IrisDimension.mode,
-          'dimensionHeight': IrisDimension.dimensionHeight,
-          'logicalHeight': 384,
-          'name': title,
-          'regions': [index.firstKey('regions') ?? 'starter'],
-        };
-      case 'regions':
-        return {
-          'name': title,
-          'landBiomes': [index.firstKey('biomes') ?? 'starter'],
-        };
-      case 'biomes':
-        final biome = preset.read('biomes/starter.json');
-        return {
-          'name': title,
-          'derivative': biome['derivative'],
-          'vanillaDerivative': biome['vanillaDerivative'],
-          'layers': biome['layers'],
-          'generators': [
-            {
-              'generator': index.firstKey('generators') ?? 'terrain',
-              'min': 3,
-              'max': 32,
-            },
-          ],
-        };
-      case 'generators':
-        return preset.read('generators/terrain.json');
-      case 'caves':
-        return preset.read('caves/halls.json');
-      case 'procedural':
-        return preset.read('procedural/trees/canopy.json');
-      case 'blocks':
-        return {'block': 'minecraft:stone'};
-      case 'entities':
-        return {'type': 'minecraft:zombie', 'surface': 'LAND'};
-      case 'loot':
-        return {...preset.read('loot/drops.json'), 'name': title};
-      case 'expressions':
-        return {'expression': '0'};
-      case 'image-maps':
-        return {'source': index.firstKey('images') ?? ''};
-      case 'spawners':
-        return {'group': 'NORMAL', 'maxEntitiesPerChunk': 3};
-      default:
-        return base;
-    }
-  }
-
-  void newResource({
-    String? type,
-    Json? initial,
-    bool recipes = true,
-    String suggestedKey = '',
-    void Function(Pack next, String key)? linked,
-  }) {
-    var folder = type ?? resourceType;
-    var name = suggestedKey;
-    bool defaults = true;
-    String? kind;
-    final types = [
-      ...widget.schemas.types,
-      'objects',
-      'images',
-      ...(widget.schemas.snippets.keys.toList()..sort()),
+  /// What refers to the open file and what it refers to, with the settings that do.
+  Widget uses(double h) => part((index, path, referenceQuery, h), () {
+    final List<String> words = referenceQuery.toLowerCase().split(RegExp(r'\s+'))..remove('');
+    List<Link> matching(List<Link>? links, String Function(Link link) file) => <Link>[
+      for (final Link link in links ?? const <Link>[])
+        if ('${file(link)} ${called(file(link))} ${settingTitle(link.trail)}'.toLowerCase() case final String text
+            when words.every(text.contains))
+          link,
     ];
-    panel('New resource', (w, h) {
-      final ext = extensionFor(folder);
-      final dest = '$folder/$name.$ext';
-      final valid =
-          name.split('/').every(identifier.hasMatch) &&
-          (folder != 'dimensions' || identifier.hasMatch(name)) &&
-          !pack.files.containsKey(dest);
-      // Starter resources refer to the first available dependency. When a
-      // whole branch is missing, create its defaults in this same revision.
-      final dependencies = <String, String>{};
-      if (defaults && initial == null) {
-        var owner = folder;
-        for (final (parent, child, key) in [
-          ('dimensions', 'regions', 'starter'),
-          ('regions', 'biomes', 'starter'),
-          ('biomes', 'generators', 'terrain'),
-        ]) {
-          if (parent == owner && index.firstKey(child) == null) {
-            dependencies[child] = key;
-            owner = child;
-          }
-        }
-      }
-      void add(Object data) {
-        var next = pack.write(dest, data);
-        for (final entry in dependencies.entries) {
-          next = next.write(
-            '${entry.key}/${entry.value}.json',
-            starterResource(entry.key, entry.value),
-          );
-        }
-        closePanel();
-        if (linked != null) {
-          linked(next, referenceKey(type!, dest));
-        } else {
-          change(() => history!.edit(next));
-          if (tab == 'Tool' && toolFiles.contains(dest)) {
-            if (view=='Cave explorer') caveUI.region=false;
-            selectToolFile(dest);
-          } else {
-            openResource(dest, section: kind == null ? 'Settings' : 'Design');
-          }
-        }
-      }
-
-      return scroll(
-        stack([
-          if (type == null || type == 'objects' && recipes) ...[
-            heading('Resource type'),
-            bar([
-              for (final t
-                  in type == 'objects'
-                      ? ['objects', 'procedural']
-                      : types.where((e) => !e.startsWith('snippet/')))
-                _Press(
-                  t,
-                  () => setState(() {
-                    folder = t;
-                    resourceType = t;
-                    kind = null;
-                  }),
-                  active: folder == t,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [fileIcon(t), label(t)],
-                  ),
-                ),
-            ]),
-            if (type == null)
-              bar([
-                action(
-                  folder.startsWith('snippet/')
-                      ? folder
-                      : 'Choose snippet type',
-                  () {
-                    final all = widget.schemas.snippets.keys.toList()..sort();
-                    pickChoice(
-                      'Snippet type',
-                      folder.startsWith('snippet/') ? folder : '',
-                      Choices.values(all),
-                      (key) => newResource(type: key),
-                    );
-                  },
-                ),
-              ]),
-          ] else
-            heading(words(resourceName(folder))),
-          TextInput(
-            label: 'Resource key',
-            value: name,
-            placeholder: 'forest/canopy',
-            size: ComponentSize.sm,
-            onChanged: (s) => setState(() => name = s),
-          ),
-          label(dest, mono: true, size: 12, muted: true),
-          for (final entry in dependencies.entries)
-            hint('Also creates ${entry.key}/${entry.value}.json'),
-          if (!valid && name.isNotEmpty)
-            hint(
-              pack.files.containsKey(dest) ? 'A file already uses this key.' : 'Use lowercase letters, digits, underscores, hyphens and / between folders.',
-            ),
-          if (folder == 'structures' && initial == null)
-            sourceTabs(kind, (String? next) => setState(() => kind = next)),
-          if (ext == 'json' && kind == null)
-            bar([
-              tool(
-                initial == null
-                    ? 'Starter settings'
-                    : folder == 'procedural'
-                    ? 'Template settings'
-                    : 'Copy current settings',
-                () => setState(() => defaults = true),
-                active: defaults,
-              ),
-              tool(
-                'Required fields only',
-                () => setState(() => defaults = false),
-                active: !defaults,
-              ),
-            ]),
-          bar([
-            action(
-              ext == 'json' ? 'Create ${resourceName(folder)}' : importName(folder),
-              !valid || busy
-                  ? null
-                  : () {
-                      if (ext == 'json') {
-                        final doc = kind != null
-                            ? layoutStructure(kind!)
-                            : defaults
-                            ? initial ?? starterResource(folder, name)
-                            : widget.schemas.initial(
-                                widget.schemas.root(folder),
-                                reference: index.firstKey,
-                              )!;
-                        if (!defaults && folder == 'procedural') {
-                          (doc as Json)['parts'] = <dynamic>[];
-                        }
-                        add(doc);
-                      } else {
-                        run(() async {
-                          final data = await host.pick(ext);
-                          if (data != null) {
-                            if (ext == 'iob') objectUI.fixed(data);
-                            add(data);
-                          }
-                        });
-                      }
-                    },
-              primary: true,
-            ),
-            action(
-              'My templates',
-              () => templateLibrary(type: type, linked: linked),
-            ),
-            action('Cancel', closePanel, quiet: true),
-          ]),
-        ]),
-        h,
-      );
-    });
-  }
-
-  void manageResource(bool copy) {
-    final source = path, type = fileType;
-    final original = loadKey(path).replaceFirst(RegExp('^snippet/[^/]+/'), '');
-    var key = copy ? '$original-copy' : original;
-    bool deleting = false;
-    final links = index.usedBy[source] ?? [];
-    final fileName = path.split('/').last;
-    final prefix = path.contains('/') ? '$type/' : '';
-    final suffix = fileName.lastIndexOf('.') > 0
-        ? fileName.substring(fileName.lastIndexOf('.'))
-        : '';
-    panel(copy ? 'Duplicate resource' : 'Manage resource', (w, h) {
-      final dest = '$prefix$key$suffix';
-      final canMove =
-          key.split('/').every(identifier.hasMatch) &&
-          (prefix.isNotEmpty || !key.contains('/')) &&
-          (type != 'dimensions' || identifier.hasMatch(key)) &&
-          !pack.files.containsKey(dest);
-      return scroll(
-        stack([
-          label(source, bold: true, wrap: true),
-          if (!deleting) ...[
-            TextInput(
-              label: 'New key',
-              value: key,
-              onChanged: (s) => setState(() => key = s),
-            ),
-            label(dest, mono: true, size: 12),
-            if (links.isNotEmpty && !copy)
-              hint('Rename updates ${counted(links.length, 'reference')} in this draft.'),
-            bar([
-              action(
-                copy ? 'Duplicate' : 'Rename',
-                canMove
-                    ? () {
-                        try {
-                          final next = index.rename(
-                            source,
-                            dest,
-                            duplicate: copy,
-                          );
-                          closePanel();
-                          change(() => history!.edit(next));
-                          openResource(dest, remember: copy);
-                        } catch (e) {
-                          setState(() => message = e.toString());
-                        }
-                      }
-                    : null,
-                primary: true,
-              ),
-              if (!copy) action('Duplicate', () => manageResource(true)),
-              if (!copy &&
-                  (widget.schemas.root(type).isNotEmpty ||
-                      type == 'images' ||
-                      type == 'objects'))
-                action('Save as template', () => saveTemplate(source)),
-              if (!copy)
-                action(
-                  'Save file',
-                  () => run(() async {
-                    await host.save(path.split('/').last, pack.files[path]!);
-                  }),
-                ),
-              if (!copy && source != pack.dimension)
-                action('Delete', () => setState(() => deleting = true)),
-            ]),
-            if (!copy &&
-                source.startsWith('dimensions/') &&
-                source != pack.dimension)
-              bar([
-                action('Use for preview', () {
-                  closePanel();
-                  change(() => history!.edit(Pack(original, pack.files)));
-                  showView('Biomes');
-                }),
-              ]),
-          ] else ...[
-            heading('Delete from the draft?'),
-            if (links.isNotEmpty)
-              hint('This will leave ${counted(links.length, 'broken reference')}.'),
-            bar([
-              action('Delete resource', () {
-                closePanel();
-                change(() => history!.edit(pack.remove(source)));
-                openResource(pack.dimension, remember: false);
-              }),
-              action('Cancel', closePanel),
-            ]),
-          ],
-          if (links.isNotEmpty) group('Used by'),
-          for (final Link link in links) linkRow(link),
-        ]),
-        h,
-      );
-    });
-  }
-
-  Widget references(double w, double h, {bool global = false}) =>
-      part((index, path, referenceQuery, global, h), () => _references(h, global));
-
-  Widget _references(double h, bool global) {
-    final outgoing = index.uses[path] ?? [],
-        incoming = index.usedBy[path] ?? [];
-    final q = referenceQuery.toLowerCase();
-    final links =
-        (global
-                ? index.uses.values.expand((v) => v)
-                : [...outgoing, ...incoming])
-            .where(
-              (e) =>
-                  q.isEmpty ||
-                  e.from.toLowerCase().contains(q) ||
-                  e.to.toLowerCase().contains(q) ||
-                  e.key.toLowerCase().contains(q),
-            )
-            .toList();
-    return inset(
-      stack([
-        heading(global ? 'Pack references' : 'References for $path'),
-        searchBox(
-          'Filter references',
-          referenceQuery,
-          (s) => setState(() => referenceQuery = s),
-        ),
-        hint(
-          global
-              ? '${counted(links.length, 'link')} in this pack'
-              : '${incoming.length} incoming  ·  ${outgoing.length} outgoing',
-        ),
-        if (links.isEmpty)
-          hint('No links match. Choose another file or clear the search.')
-        else
-          ListView.builder(
-            key: ValueKey('links-$path-$q'),
-            itemExtent: 57,
-            itemCount: links.length,
-            height: math.max(28, h - 132),
-            itemBuilder: (_, i) {
-              final link = links[i];
-              final exists = pack.files.containsKey(link.to);
-              return part((link, exists), () => Row(
-                spacing: 6,
-                children: [
-                  Expanded(
-                    child: _Press(
-                      'Edit ${link.from} ${trailLabel(link.trail)}',
-                      () => locate(link.from, link.trail),
-                      fill: true,
-                      height: 50,
-                      child: stack([
-                        label(link.from),
-                        label(trailLabel(link.trail), size: 11, muted: true),
-                      ], gap: 2),
-                    ),
-                  ),
-                  ArcaneIcon.arrowRight(size: IconSize.sm),
-                  Expanded(
-                    child: rowItem(
-                      link.to,
-                      exists ? () => openResource(link.to) : null,
-                      color: exists ? paint.link : paint.problem,
-                      leading: fileIcon(link.to),
-                    ),
-                  ),
-                ],
-              ));
-            },
-          ),
-      ], gap: 8),
-      x: 12,
-      y: 10,
+    final List<Link> incoming = matching(index.usedBy[path], (Link link) => link.from);
+    final List<Link> outgoing = matching(index.uses[path], (Link link) => link.to);
+    Widget title(String name, int count) => Container(
+      height: _entryRow,
+      alignment: Alignment.bottomLeft,
+      padding: const EdgeInsets.fromLTRB(6, 0, 0, 7),
+      child: label('$name   $count', bold: true),
     );
+    return stack(<Widget>[
+      inset(
+        searchBox('Filter uses', referenceQuery, (String text) => setState(() => referenceQuery = text)),
+        x: 10,
+        y: 6,
+      ),
+      ListView.builder(
+        key: ValueKey<(String, String)>((path, referenceQuery)),
+        itemExtent: _entryRow,
+        itemCount: incoming.length + outgoing.length + 2,
+        height: math.max(_entryRow, h - 44),
+        itemBuilder: (_, int i) {
+          if (i == 0) return inset(title('Used by', incoming.length), x: 10, y: 0);
+          if (i <= incoming.length) return inset(linkRow(incoming[i - 1]), x: 10, y: 1);
+          if (i == incoming.length + 1) return inset(title('Uses', outgoing.length), x: 10, y: 0);
+          return inset(_use(outgoing[i - incoming.length - 2]), x: 10, y: 1);
+        },
+      ),
+    ], gap: 0);
+  });
+
+  Widget _use(Link link) {
+    final bool exists = pack.files.containsKey(link.to);
+    return Row(spacing: 4, children: <Widget>[
+      Expanded(
+        child: _linkRow(
+          'Open ${called(link.to)}',
+          link.to,
+          link,
+          exists ? () => openResource(link.to) : null,
+          missing: !exists,
+        ),
+      ),
+      if (!exists && index.broken.containsValue(link))
+        tool('Repair', () => repairReference(link), tip: 'Repair ${called(link.to)}'),
+      tool('Edit ${settingTitle(link.trail)}', () => locate(path, link.trail), icon: ArcaneIcon.slidersHorizontal),
+    ]);
   }
 
   void saveZip() => run(() async {
@@ -827,28 +455,12 @@ extension _Editor on _Studio {
               ),
           ] else ...[
             bar([
-              action('New resource', () => newResource()),
-              action('Geography', () => showView('Geography')),
+              action('New resource', newThing),
+              action('Geography', () => openResource(pack.dimension, section: 'Design', part: 'Geography')),
               action('My templates', () => templateLibrary()),
-              action('Pack references', () => navigateReferences()),
               action('History', () => navigate('History')),
               action('Export dimension', () => navigate('Export dimension')),
             ]),
-            rule(),
-            group('Resources'),
-            for (final entry in index.byType.entries)
-              rowItem(
-                entry.key,
-                () {
-                  setState(() {
-                    browserQuery = '${entry.key}/';
-                    showSide = true;
-                    mobileMenu = narrow;
-                  });
-                },
-                leading: fileIcon(entry.key),
-                trailing: label('${entry.value.length}', muted: true),
-              ),
           ],
           rule(),
           heading('Project health'),
@@ -872,7 +484,6 @@ extension _Editor on _Studio {
                 'Review issues',
                 () => reviewHealth('Project issues', errors),
               ),
-              action('Inspect references', navigateReferences),
             ]),
           ],
           if (notes.isNotEmpty)
@@ -889,7 +500,7 @@ extension _Editor on _Studio {
             ),
           if (index.unrecognized.isNotEmpty)
             rowItem(
-              'Files with unlisted keys (${index.unrecognized.length})',
+              'Unlisted keys (${index.unrecognized.length})',
               () => reviewHealth('Unlisted keys', [
                 for (final e in index.unrecognized.entries)
                   '${e.key}   ${e.value.map((s) => s.split("/").last).toSet().join(", ")}',
@@ -897,14 +508,11 @@ extension _Editor on _Studio {
               leading: art('file'),
             ),
           if (unused.isNotEmpty)
-            rowItem('Outside the dimension graph (${unused.length})', () {
-              pickChoice(
-                'Outside the dimension graph',
-                '',
-                Choices.of([for (final p in unused) Choice(p, '', p)]),
-                openResource,
-              );
-            }, leading: ArcaneIcon.folderClosed(size: IconSize.sm)),
+            rowItem(
+              'Unused (${unused.length})',
+              () => pickChoice('Unused', '', fileChoices(unused, detail: (String file) => nameOf(file).what), openResource),
+              leading: ArcaneIcon.folderClosed(size: IconSize.sm),
+            ),
           hint(
             '${counted(index.reachable.length, 'linked file')}. Minecraft ${assets.server?.minecraft ?? minecraftVersion} reference catalog. Verify generation against the Iris and Minecraft versions you plan to use.',
           ),
@@ -915,35 +523,5 @@ extension _Editor on _Studio {
       h,
       id: tab,
     );
-  }
-
-  void navigateReferences() => showView('Pack references');
-
-  Iterable<String> compare(dynamic a, dynamic b, String trail) sync* {
-    if (a is Map && b is Map) {
-      for (final key in {...a.keys, ...b.keys}) {
-        final field = '$trail / $key';
-        if (!a.containsKey(key)) {
-          yield '$field   Added   ${summary(b[key])}';
-        } else if (!b.containsKey(key)) {
-          yield '$field   Removed   ${summary(a[key])}';
-        } else {
-          yield* compare(a[key], b[key], field);
-        }
-      }
-    } else if (a is List && b is List) {
-      for (int i = 0; i < math.max(a.length, b.length); i++) {
-        final field = '$trail / ${i + 1}';
-        if (i >= a.length) {
-          yield '$field   Added   ${summary(b[i])}';
-        } else if (i >= b.length) {
-          yield '$field   Removed   ${summary(a[i])}';
-        } else {
-          yield* compare(a[i], b[i], field);
-        }
-      }
-    } else if (a != b) {
-      yield '$trail   ${summary(a)}  →  ${summary(b)}';
-    }
   }
 }

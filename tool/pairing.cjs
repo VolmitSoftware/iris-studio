@@ -32,6 +32,10 @@ async function main() {
   });
   const button = name => page.getByRole('button',{name,exact:true}).last();
   const click = name => button(name).click();
+  const visit = async name => {
+    await click('Iris');
+    await click(name);
+  };
   // A full pack is read, compared and drawn again after each server step.
   page.setDefaultTimeout(30000);
   let bearer;
@@ -46,9 +50,8 @@ async function main() {
     await click('Open .pair file');
     await (await chooser).setFiles(file);
     await click('Open server draft');
-    await click('Server snapshot');
+    await visit('Monitor');
     assert(!existsSync(file));
-    await click('Server diagnostics');
     if(process.env.IRIS_PREGEN_CHECK) {
       await page.getByText(/(Running|Paused).*%/).first().waitFor();
       const status=()=>page.waitForResponse(r=>r.url()===directUrl+'/iris/v1/status' && r.status()===200);
@@ -67,15 +70,15 @@ async function main() {
       await click('Resume');
       await page.getByText(/^Running.*%/).first().waitFor();
       await click('Cancel pregeneration');
-      await page.getByText('No active pregeneration job.',{exact:true}).waitFor();
+      await page.getByText('No job',{exact:true}).waitFor();
       await page.screenshot({path:'build/pair-pregen-cancelled.png'});
       assert.deepEqual(errors,[]);
       console.log('Paused, resumed and cancelled the running pregeneration job.');
       return;
     }
-    await page.getByText('No active pregeneration job.',{exact:true}).waitFor();
+    await page.getByText('No job',{exact:true}).waitFor();
     await page.screenshot({path:'build/pair-diagnostics.png'});
-    await click('Back');
+    await click('Server changes');
     await click('Check for updates');
     await page.getByText('Your draft includes the latest server changes.').waitFor();
     const replay=await fetch(directUrl+'/iris/v1/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tokenId,secret})});
@@ -89,7 +92,7 @@ async function main() {
     await input.fill(localName);
     await input.press('Enter');
     await page.getByText('Draft saved',{exact:true}).first().waitFor();
-    await click('Server snapshot');
+    await visit('Server changes');
     const writable=process.env.IRIS_APPLY_FIXTURE;
     if (writable) {
       assert.equal(key,'blank');
@@ -118,8 +121,8 @@ async function main() {
       assert.deepEqual(readFileSync(resolve(root,'../.backups',backup,'dimensions/blank.json')),before);
       assert.equal(JSON.parse(readFileSync(dimension)).name,localName);
       assert.equal((await send(snapshot.revision,invalid)).status,409);
-      await click('Server snapshot');
-      await page.getByText(/0 local file changes/).first().waitFor();
+      await visit('Server changes');
+      await page.getByText(/0 local changes/).first().waitFor();
       await click('Check for updates');
       await page.getByText('Your draft includes the latest server changes.').waitFor();
       console.log('Verified stale revision, validation refusal, reviewed Apply, backup and activation.');
@@ -144,7 +147,7 @@ async function main() {
       await click('Check for updates');
       await page.getByText(/Conflict .*Update/).first().waitFor();
       await page.getByText(/Local Highlands.*Incoming Highlands/).first().waitFor();
-      await click('Compare regions/starter.json');
+      await page.getByRole('button',{name:/^Compare Region /}).first().click();
       await page.setViewportSize({width:390,height:844});
       await page.waitForFunction(()=>document.body.scrollWidth<=innerWidth);
       await page.screenshot({path:'build/pair-phone.png'});
@@ -152,8 +155,8 @@ async function main() {
       await click('Import selected (1)');
       await click('Undo');
       await click('Redo');
-      await click('Server snapshot');
     }
+    await visit('Connection');
     await click('Disconnect');
     await click('Export dimension');
     const download=page.waitForEvent('download');
@@ -172,7 +175,8 @@ async function main() {
     await page.getByText(/^Draft saved$/).first().waitFor();
     await page.keyboard.press('ControlOrMeta+E');
     assert.equal(await input.inputValue(),localName);
-    assert.equal(await button('Server snapshot').count(),0);
+    await visit('Server changes');
+    await page.getByText('No server connected.',{exact:true}).waitFor();
     console.log('Single-use pairing, snapshot refresh, local save and clean ZIP passed.');
     assert.deepEqual(errors,[]);
   } catch(e) {

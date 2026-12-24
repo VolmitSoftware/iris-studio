@@ -1,94 +1,84 @@
 import 'dart:async';
 
-import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
-import 'desktop_widgets.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
-import 'package:iris_studio/studio.dart';
-import 'package:iris_studio/studio_assets.dart';
-import 'package:iris_studio/surface.dart';
 import 'package:iris_studio_desktop/surface.dart';
 
-import 'repository_assets.dart';
+import 'desk.dart';
+import 'desktop_widgets.dart';
 
-class _Host extends StudioHost {
-  final requests = <Completer<List<Model>>>[];
-  @override
-  bool get hasEngine => true;
-  @override
-  Future<String?> read(String key) async => null;
+class _Host extends DeskHost {
+  final List<Completer<List<Model>>> requests = <Completer<List<Model>>>[];
   @override
   Future<List<Model>> models(Pack pack, String key, {Report? report}) {
-    final request = Completer<List<Model>>();
+    final Completer<List<Model>> request = Completer<List<Model>>();
     requests.add(request);
     return request.future;
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-void main() {
-  testWidgets(
-    'comparison renders automatically and ignores a superseded engine result',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1440, 900);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      final host = _Host();
-      final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
-      final pack =
-          (Creation(Foundation.overworld)
-                ..key = 'test'
-                ..name = 'Test'
-                ..trees = true)
-              .build();
-      final slots = nativeSlots()
-        ..register(surfaceSlot, desktopSurface)
-        ..register(terrainSlot, NativeTerrain.new);
-      await tester.pumpWidget(
-        ArcaneApp(
-          slots: slots,
-          child: Studio(assets, host, initialPack: pack),
-        ),
-      );
-      Future<void> view(String key) async {
-        host.onKey!(key, false, false);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 20));
-      }
+List<Model> _block(String block) => <Model>[Model()..voxels.add((x: 0, y: 0, z: 0, block: block))];
 
-      await view('F2');
-      expect(host.requests, hasLength(1));
-      expect(find.byType(NativeTerrain), findsNWidgets(2));
-      await view('F5');
-      await view('F2');
-      expect(host.requests, hasLength(2));
-      List<Model> sample(String block) => [
-        Model()..voxels.add((x: 0, y: 0, z: 0, block: block)),
-      ];
-      host.requests.last.complete(sample('minecraft:gold_block'));
-      await tester.pump();
-      host.requests.first.complete(sample('minecraft:iron_block'));
-      await tester.pump();
-      expect(
-        find.text('minecraft:gold_block', findRichText: true),
-        findsOneWidget,
-      );
-      expect(
-        find.text('minecraft:iron_block', findRichText: true),
-        findsNothing,
-      );
-      expect(host.requests, hasLength(2));
-      tester.view.physicalSize = const Size(1760, 990);
-      await view('D');
-      expect(find.text('Hierarchy', findRichText: true), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(seconds: 1));
-    },
-  );
+void main() {
+  testWidgets('a comparison that was left asks again', (WidgetTester tester) async {
+    final _Host host = _Host();
+    final Desk desk = Desk(tester, host: host);
+    await desk.start((Creation(Foundation.overworld)
+          ..key = 'test'
+          ..name = 'Test'
+          ..trees = true)
+        .build());
+    host.agent.draft!.reveal('', 'Objects');
+    await desk.settle();
+    await desk.press('Compare');
+    final int asked = host.requests.length;
+    host.agent.draft!.reveal('', 'Image maps');
+    await desk.settle();
+    host.agent.draft!.reveal('', 'Objects');
+    await desk.settle();
+    expect(host.requests, hasLength(asked + 1));
+    host.requests.last.complete(_block('minecraft:gold_block'));
+    await desk.settle();
+    expect(desk.text('minecraft:gold_block'), findsOneWidget);
+    await desk.close();
+  });
+
+  testWidgets('a comparison renders by itself and ignores a superseded engine result', (WidgetTester tester) async {
+    final _Host host = _Host();
+    final Desk desk = Desk(tester, host: host);
+    final Pack pack = (Creation(Foundation.overworld)
+          ..key = 'test'
+          ..name = 'Test'
+          ..trees = true)
+        .build();
+    await desk.start(pack, size: const Size(1440, 900));
+    host.agent.draft!.reveal('', 'Objects');
+    await desk.settle();
+    expect(find.byType(NativeTerrain), findsOneWidget);
+    host.requests.clear();
+
+    await desk.press('Compare');
+    expect(host.requests, hasLength(1));
+    expect(find.byType(NativeTerrain), findsNWidgets(2));
+    await desk.press('Compare');
+    expect(find.byType(NativeTerrain), findsOneWidget);
+    host.requests.removeRange(1, host.requests.length);
+    await desk.press('Compare');
+    expect(host.requests, hasLength(2));
+    host.requests.last.complete(_block('minecraft:gold_block'));
+    await desk.settle();
+    host.requests.first.complete(_block('minecraft:iron_block'));
+    await desk.settle();
+    expect(desk.text('minecraft:gold_block'), findsOneWidget);
+    expect(desk.text('minecraft:iron_block'), findsNothing);
+    expect(host.requests, hasLength(2));
+
+    await desk.press('Open Left model');
+    expect(desk.has('Hierarchy'), isTrue);
+    expect(desk.has('Compare'), isFalse);
+    await desk.close();
+  });
 }

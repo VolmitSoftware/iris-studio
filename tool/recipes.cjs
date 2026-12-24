@@ -44,7 +44,7 @@ async function check() {
   };
   const open = async path => {
     await click('Search everywhere');
-    await enter('Search files, settings and actions',path);
+    await enter('Search pack, settings and actions',path);
     await click('Design');
   };
   const source = async () => {
@@ -92,7 +92,7 @@ async function check() {
     await click('Apply Width');
     await click('Add root');
     await click('Add snippet');
-    await click('snippet/procedural-part/yard');
+    await click('Yard');
     await click('Themes');
     await click('Add theme');
     await page.getByLabel('Name',{exact:true}).last().fill('oak');
@@ -149,11 +149,13 @@ async function check() {
     const snag = await source();
     assert.deepEqual([snag.joined,snag.parts[0].joined,snag.parts[0].children[0].joined],[true,false,true]);
 
-    await click('New resource');
-    await click('procedural');
-    await page.getByLabel('Resource key',{exact:true}).last().fill('bare');
+    await click('Pack');
+    await click('New');
+    await click('Recipe');
+    await page.getByLabel('Name',{exact:true}).last().fill('Bare');
+    await click('Choose start');
     await click('Required fields only');
-    await click('Create procedural object');
+    await click('Create');
     await click('Design');
     await click('Add root');
     await click('Add blob');

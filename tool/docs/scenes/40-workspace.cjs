@@ -3,7 +3,7 @@ const meadows = 'biomes/temperate/meadows.json', starter = 'biomes/starter.json'
 const form = {x: 268, y: 80, width: 722, height: 420};
 const key = app => app.getByRole('textbox', {name: 'Resource key', exact: true});
 const blockField = app => app.getByText('Find a block', {exact: true}).locator('xpath=following::input[1]');
-const searchField = app => app.locator('input[name="Search files, settings and actions"]');
+const searchField = app => app.locator('input[name="Search pack, settings and actions"]');
 const newKey = app => app.getByRole('textbox', {name: 'New key', exact: true});
 const panel = {x: 300, y: 60, width: 682, height: 440}; // where dialogs open
 const rows = {x: 268, y: 330, width: 722, height: 380}; // the lower half of a settings list

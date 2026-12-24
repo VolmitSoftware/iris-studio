@@ -125,7 +125,7 @@ void main() {
   test('the names that Studio gives to kinds of files are used as they are', () {
     final List<Control> found = scanControls(<String, String>{
       'a.dart': '''
-        void create(String type) => action('New \${resourceName(type)}', go);
+        void create(String type) => action('New \${typeNoun(type)}', go);
         void add(String type) => tool(importName(type), go);
         void f() { create('jigsaw-pools'); create(kind); add('images'); add('caves'); }
       ''',
@@ -133,7 +133,7 @@ void main() {
     });
     expect(
       <String>{for (final Control control in found) '${control.file} ${control.name}'},
-      <String>{'a.dart New jigsaw pool', 'a.dart New \u2026', 'a.dart Import PNG', 'b.dart Import PNG', 'b.dart Import .iob'},
+      <String>{'a.dart New pool', 'a.dart New \u2026', 'a.dart Import image', 'b.dart Import image', 'b.dart Import object'},
     );
   });
 

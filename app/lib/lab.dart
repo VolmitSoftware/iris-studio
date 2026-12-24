@@ -45,8 +45,11 @@ class _Drawn extends StatefulWidget {
 
   /// Shows the old picture until the new one is drawn.
   final bool keep;
+
+  /// Stands in for a picture that is not there.
+  final Widget? blank;
   const _Drawn(this.subject, this.ready, this.draw,
-      {required this.alt, required this.height, this.width, this.keep = false});
+      {required this.alt, required this.height, this.width, this.keep = false, this.blank});
   @override
   State<_Drawn> createState() => _DrawnState();
 }
@@ -90,7 +93,7 @@ class _DrawnState extends State<_Drawn> {
 
   @override
   Widget build(BuildContext context) => _image == null
-      ? SizedBox(
+      ? widget.blank ?? SizedBox(
           width: widget.width,
           height: widget.height,
           child: _unreadable ? const Center(child: Text('Unreadable')) : null,
@@ -128,11 +131,9 @@ Widget _thumbnail(
 class _ObjectState {
   final _objects = <Uint8List, FixedObject>{};
   final Map<(Uint8List, Atlas), Pixels> _icons = <(Uint8List, Atlas), Pixels>{};
-  String comparison = '', material = '', materialQuery = '';
-  int page = 0;
+  String material = '', materialQuery = '';
   void clear() {
-    comparison = material = materialQuery = '';
-    page = 0;
+    material = materialQuery = '';
     _objects.clear();
     _icons.clear();
   }
@@ -229,7 +230,7 @@ extension _Lab on _Studio {
     final key =
         referenceKey('objects', selected) + (single ? '#$modelIndex' : '');
     final choices = [...?index.byType['biomes'], ...?index.byType['regions']];
-    selectAsset('Place $key in a biome or region', choices, '', (owner) {
+    selectAsset('Place ${nameOf(selected).title}${single ? ' #$modelIndex' : ''}', choices, '', (owner) {
       final model = models.isEmpty ? null : models[modelIndex];
       panel('Object placement', (w, h) => _ObjectTrial(
         this, owner, key, model, w, h, key: ValueKey((owner, key)),
@@ -251,7 +252,7 @@ extension _Lab on _Studio {
         if (links.length > 8)
           tool(
             'All references',
-            () => openResource(path, section: 'References'),
+            () => openResource(path, section: 'Uses'),
           ),
       ],
     ], gap: 3);
@@ -277,14 +278,14 @@ extension _Lab on _Studio {
             objectUI.material = objectUI.material == e.key ? '' : e.key;
           }),
           leading: blockIcon(e.key, 30),
-          text: normalizeBlock(e.key),
+          text: blockName(e.key),
           active: objectUI.material == e.key,
           height: 34,
           tip: e.key,
           trailing: label('${e.value}', size: 11, muted: true),
         ),
       if (matches.length > 40)
-        hint('Showing 40 of ${matches.length}. Filter by block or state.'),
+        hint('Showing 40 of ${matches.length}'),
       if (objectUI.material.isNotEmpty) ...[
         label(objectUI.material, mono: true, wrap: true, size: 11),
         bar([
@@ -300,118 +301,37 @@ extension _Lab on _Studio {
     ], gap: 2);
   }
 
-  Widget fixedStrip(double w) {
-    final list = toolFiles
-        .where(
-          (p) =>
-              p.endsWith('.iob') &&
-              p.toLowerCase().contains(query.toLowerCase()),
-        )
-        .toList();
-    if (list.length <= 1) return const SizedBox.shrink();
-    final perPage = (w / 126).floor().clamp(2, 6);
-    final pages = (list.length / perPage).ceil();
-    final current = objectUI.page.clamp(0, pages - 1);
-    return stack([
-      bar([
-        heading('Models'),
-        tool(
-          'Previous models',
-          current == 0
-              ? null
-              : () => setState(() => objectUI.page = current - 1),
-          icon: ArcaneIcon.chevronLeft,
-        ),
-        hint('${current + 1} / $pages'),
-        tool(
-          'Next models',
-          current + 1 >= pages
-              ? null
-              : () => setState(() => objectUI.page = current + 1),
-          icon: ArcaneIcon.chevronRight,
-        ),
-      ]),
-      bar([
-        for (final file in list.skip(current * perPage).take(perPage))
-          SizedBox(
-            width: 110,
-            child: _Press(
-              'View $file',
-              () => selectToolFile(file),
-              tip: file,
-              height: 111,
-              active: file == path,
-              fill: true,
-              child: stack([
-                objectThumb(pack.files[file]!, file, height: 80),
-                label(loadKey(file).split('/').last, size: 11),
-              ], gap: 2),
-            ),
-          ),
-      ]),
-    ], gap: 5);
-  }
-
   Widget objectThumb(Uint8List bytes, String alt, {double? width, required double height}) {
     final (Uint8List, Atlas) key = (bytes, widget.atlas);
     return _Drawn(key, objectUI._icons[key], () => objectUI.icon(bytes, widget.atlas),
         alt: alt, width: width, height: height);
   }
 
-  Widget fixedView(double w, double h) {
-    try {
-      showFixedModel(path);
-    } on FormatException catch (error) {
-      return inset(
-        stack([
-          heading('Cannot preview $path'),
-          hint(error.message),
-          bar([action('Replace object', replaceObject)]),
-        ]),
-      );
+  Widget objectDesign(double w, double h) {
+    final String? problem = readObject();
+    if (problem != null) {
+      return inset(stack(<Widget>[
+        heading('Cannot preview ${nameOf(path).title}'),
+        hint(problem),
+        bar(<Widget>[action('Replace object', replaceObject)]),
+      ]));
     }
-    final fixed = objectUI.fixed(pack.files[path]!);
-    final model = models.first;
-    final scene = inset(
-      stack([
-        previewToolbar([
-          if (canSampleTools)
-            action(
-              'Render model',
-              generating ? null : generateModels,
-              primary: true,
-            ),
+    return splitView(
+      w,
+      h,
+      objectScene(h),
+      stack(<Widget>[
+        ...objectFacts(),
+        bar(<Widget>[
+          tool(importName('objects'), () => newResource(type: 'objects')),
+          tool('Replace object', replaceObject),
+          saveObject(),
         ]),
-        objectViewport(model, math.max(174, h - (tab == 'Tool' ? 226 : 66)),
-            'Object preview', path, highlight: objectUI.material.isEmpty ? null : objectUI.material),
-        if (viewError.isNotEmpty) hint(viewError),
-        if (tab == 'Tool') fixedStrip(w > 650 ? w - 336 : w - 28),
-      ], gap: 6),
+        objectPlacements(),
+        rule(),
+        materialCounts(models.first),
+      ], gap: 7),
     );
-    final info = stack([
-      heading(loadKey(path)),
-      label(
-        '${fixed.width} × ${fixed.height} × ${fixed.depth} blocks',
-        muted: true,
-      ),
-      hint(
-        '${counted(model.voxels.length, 'visible block')} · ${counted(fixed.tiles, 'tile record')}',
-      ),
-      bar([
-        tool('Import .iob', () => newResource(type: 'objects')),
-        tool('Replace object', replaceObject),
-        tool(
-          'Save file',
-          () => run(() async {
-            await host.save(path.split('/').last, pack.files[path]!);
-          }),
-        ),
-      ]),
-      objectPlacements(),
-      rule(),
-      materialCounts(model),
-    ], gap: 7);
-    return splitView(w, h, scene, info);
   }
 
   void replaceObject() => run(() async {

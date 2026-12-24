@@ -23,6 +23,21 @@ void main() {
     return pack.read(pack.dimension);
   }
 
+  test('regions and biomes keep the names that people give them', () {
+    final Creation design = start(Foundation.blank)
+      ..addRegion(' Old West ')
+      ..addBiome('Red Dune', Foundation.desert);
+    final Pack pack = design.build();
+    expect(pack.read('regions/old-west.json')['name'], 'Old West');
+    expect(pack.read('biomes/red-dune.json')['name'], 'Red Dune');
+    expect(pack.read('regions/old-west.json')['landBiomes'], contains('red-dune'));
+    design
+      ..removeRegion('old-west')
+      ..removeBiome('red-dune');
+    expect(design.regionNames, isEmpty);
+    expect(design.biomeNames, isEmpty);
+  });
+
   Json heights(Pack pack, String biome) => pack.read('biomes/$biome.json')['generators'].single as Json;
 
   group('an unnamed design', () {

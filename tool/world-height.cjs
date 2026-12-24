@@ -43,7 +43,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as z:
     await (await picker).setFiles({name:'lake.zip',mimeType:'application/zip',buffer});
     await click('Export dimension');
     assert.equal(await button('Save ZIP').count(),0);
-    await page.getByText(/logicalHeight must be between 0 and 80/).last().click();
+    await page.getByText(/Must be between 0 and 80/i).last().click();
     const slider = page.getByRole('slider',{name:'Sea level Y'}).last();
     assert.equal(await slider.getAttribute('min'),'16');
     assert.equal(await slider.getAttribute('max'),'95');

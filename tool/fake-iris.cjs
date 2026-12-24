@@ -107,6 +107,15 @@ async function open(browser,width,state) {
   });
   const button=name=>page.getByRole('button',{name,exact:true}).last();
   const click=name=>button(name).click();
+  // On a phone the sides are behind the menu.
+  const side=async name=>{
+    if(!await button(name).isVisible()) await click('Toggle sidebar');
+    await click(name);
+  };
+  const visit=async name=>{
+    await side('Iris');
+    await click(name);
+  };
   const fits=async()=>assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),`Wider than ${width}px`);
   await page.goto(site);
   await button('Connect to server').waitFor();
@@ -116,8 +125,8 @@ async function open(browser,width,state) {
   await page.locator('input[type="password"]').fill(server.code());
   await fits();
   await click('Open server draft');
-  await button('Server snapshot').waitFor();
-  return {server,context,page,button,click,fits,problems,logs,outside};
+  await button('Shortcuts').waitFor();
+  return {server,context,page,button,click,side,visit,fits,problems,logs,outside};
 }
 
 // Neither the code nor the bearer may leave the two places that need them.

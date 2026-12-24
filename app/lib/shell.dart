@@ -35,14 +35,9 @@ extension _Shell on _Studio {
   Widget shell(double w, double h) {
     final project = history != null && draft == null && choose == null;
     if (project) visits.record(this);
+    if (project && !inRegion && dialog == null) restRegion();
     final contentH = math.max(1.0, h - 64);
-    final side =
-        project &&
-            !narrow &&
-            showSide &&
-            (tab != 'Maps' || !_tiles.containsKey(view))
-        ? panelWidth
-        : 0.0;
+    final side = project && !narrow && showSide ? panelWidth : 0.0;
     if (history != null) live?.follow(pack, seed, cx, cz, link: previewLink);
     if (history != null && (windows.containsKey(_worldWindow) || windows.containsKey(_caveWindow))) {
       explorer?.follow(pack,seed,cx,cz,link:previewLink);
@@ -144,7 +139,7 @@ extension _Shell on _Studio {
                   children: [
                     Expanded(
                       child: inset(
-                        label(message, wrap: true, selectable: true),
+                        label(readable(message), wrap: true, selectable: true),
                         x: 8,
                       ),
                     ),
@@ -271,7 +266,7 @@ extension _Shell on _Studio {
           rule(),
           if (message.isNotEmpty)
             Row(children: [
-              Expanded(child: SizedBox(height: 42, child: scroll(label(message, wrap: true), 42))),
+              Expanded(child: SizedBox(height: 42, child: scroll(label(readable(message), wrap: true), 42))),
               if (message == AssetsUnavailable.text) ?reloadTool(),
             ]),
           inset(
@@ -301,27 +296,7 @@ extension _Shell on _Studio {
                         : null,
                   ),
               ], gap: 0),
-              'Shortcuts' => scroll(
-                stack([
-                  for (final entry in _views)
-                    rowItem(
-                      entry.name,
-                      () {
-                        closePanel();
-                        showView(entry.name);
-                      },
-                      leading: art(entry.icon),
-                      trailing: keycap(entry.key),
-                    ),
-                  hint(
-                    'R refreshes the map. G toggles the grid. S toggles shading. B toggles borders and W toggles water.',
-                  ),
-                  hint(
-                    'Use Ctrl or Command with K to search the project, Z to undo, Shift Z to redo, S to open Export, E for world settings and F to find nested settings. Escape closes a panel.',
-                  ),
-                ], gap: 1),
-                available,
-              ),
+              'Shortcuts' => scroll(_shortcutList(), available),
               _ => dialog!(inner, available),
             },
             x: 8,
@@ -333,8 +308,48 @@ extension _Shell on _Studio {
     );
   }
 
+  Widget _shortcutList() {
+    Widget row(String name, Widget icon, String key, void Function() open) => rowItem(name, () {
+      closePanel();
+      open();
+    }, leading: icon, trailing: keycap(key));
+    Widget use(String name, String keys) => SizedBox(
+      height: 26,
+      child: inset(Row(children: <Widget>[
+        Expanded(child: label(name)),
+        label(keys, muted: true, size: 12),
+      ]), x: 8, y: 0),
+    );
+    return stack(<Widget>[
+      group('Views'),
+      for (final StudioView item in studioViews) row(item.name, art(item.icon), item.key, () => showView(item.name)),
+      group('Map layers'),
+      for (final MapLayer item in studioLayers) row(item.name, art(item.icon), item.key, () => showLayer(item.id)),
+      group('Iris'),
+      for (final IrisPage page in irisPages)
+        if (page.key.isNotEmpty) row(page.name, art(page.icon), page.key, () => showIris(page.name)),
+      group('Map'),
+      use('Refresh', 'R'),
+      use('Grid', 'G'),
+      use('Shading', 'S'),
+      use('Borders', 'B'),
+      use('Water', 'W'),
+      use('Move', 'Arrow keys'),
+      group('Studio'),
+      use('Edit in Pack', 'E'),
+      use('Show in Views', 'V'),
+      use('Back and forward', 'Mouse buttons 4 and 5'),
+      use('Search everywhere', 'Ctrl or Command K'),
+      use('Search settings', 'Ctrl or Command F'),
+      use('Undo', 'Ctrl or Command Z'),
+      use('Redo', 'Ctrl or Command Shift Z'),
+      use('World settings', 'Ctrl or Command E'),
+      use('Export dimension', 'Ctrl or Command S'),
+      use('Close', 'Escape'),
+    ], gap: 0);
+  }
+
   Widget toolbar(double w, bool project) {
-    final isMap = project && tab == 'Maps';
     final name = choose != null
         ? 'Blocks'
         : draft != null
@@ -342,13 +357,13 @@ extension _Shell on _Studio {
         : !project
         ? 'Iris Studio'
         : pack.key;
-    final map = isMap && _tiles.containsKey(view);
+    final bool map = project && onMap;
     return part((
       w,
       host.titleInset,
       name,
       project ? (tab, issues, history!.canUndo, history!.canRedo) : null,
-      map ? (view, grid, shading, borders, water) : null,
+      map ? (layer, grid, shading, borders, water) : null,
     ), () => _toolbar(w, project, name, map));
   }
 
@@ -441,9 +456,7 @@ extension _Shell on _Studio {
       generating ? (activity, watch.elapsed.inSeconds, fraction) : null,
       project
           ? (
-              previewLink != null || previewShare != null,
-              session != null,
-              tab == 'Maps' ? (hover, mapX, mapZ) : null,
+              onMap ? (hover, mapX, mapZ) : null,
               draftFailure != null,
               dirty,
               switch (host.agent) { final port? => (port.active, port.status), null => null },
@@ -472,7 +485,7 @@ extension _Shell on _Studio {
                 ),
               ),
               if (project && !generating && !busy) ...[
-                if (hover.isNotEmpty && tab == 'Maps' && w > 560)
+                if (hover.isNotEmpty && onMap && w > 560)
                   Expanded(flex: 2, child: _ReadoutLabel(readout, (text) => label(text, size: 11))),
                 if (draftFailure == null && w > 760)
                   label(
@@ -480,7 +493,7 @@ extension _Shell on _Studio {
                     muted: true,
                     size: 11,
                   ),
-                if (tab == 'Maps' && w > 540)
+                if (onMap && w > 540)
                   label('X $mapX   Z $mapZ', size: 11, mono: true),
               ],
             ]),
@@ -502,9 +515,6 @@ extension _Shell on _Studio {
         ] else if (project) ...[
           if (draftFailure != null)
             tool('Unsaved', () => recoverDraft(leaving: false), height: 22),
-          if (previewLink != null || previewShare != null)
-            tool('End preview link', disconnectPreview, height: 22),
-          if (session != null) tool('Server snapshot', serverPanel, height: 22),
         ] else if (w > 540)
           label(
             host.hasEngine ? 'Local Iris engine' : 'Offline authoring',
@@ -544,10 +554,6 @@ extension _Shell on _Studio {
       searchProject();
       return;
     }
-    if (name == 'Server snapshot') {
-      serverPanel();
-      return;
-    }
     if (name == 'Views') {
       showView(view);
       return;
@@ -568,6 +574,7 @@ extension _Shell on _Studio {
       returnToProjects();
       return;
     }
+    leaveScreen();
     setState(() {
       mobileMenu = false;
       message = '';
@@ -589,8 +596,10 @@ extension _Shell on _Studio {
         setState(() => mobileMenu = false);
       } else if (crumbs.isNotEmpty && tab == 'Resources') {
         up();
-      } else if (highlighted != null && tab == 'Maps' && !generating) {
+      } else if (highlighted != null && onMap && !generating) {
         highlight(null);
+      } else if (spot != null && side == Side.views) {
+        clearSpot();
       } else if (generating) {
         setState(cancelGeneration);
       } else {
@@ -644,12 +653,20 @@ extension _Shell on _Studio {
       navigate('Shortcuts');
       return true;
     }
-    final chosen = _views.where((v) => v.key == key).firstOrNull;
-    if (chosen != null) {
+    if (crossOver(key)) return true;
+    if (studioViews.where((StudioView view) => view.key == key).firstOrNull case final StudioView chosen?) {
       showView(chosen.name);
       return true;
     }
-    if (tab == 'Maps') {
+    if (studioLayers.where((MapLayer layer) => layer.key == key).firstOrNull case final MapLayer chosen?) {
+      showLayer(chosen.id);
+      return true;
+    }
+    if (irisPages.where((IrisPage page) => page.key == key).firstOrNull case final IrisPage chosen?) {
+      showIris(chosen.name);
+      return true;
+    }
+    if (onMap) {
       final double step = shift ? 128 : 32;
       final (double, double)? arrow = switch (key) {
         'ARROWLEFT' => (step, 0),

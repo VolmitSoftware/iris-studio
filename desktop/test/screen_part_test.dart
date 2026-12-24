@@ -151,7 +151,7 @@ void main() {
     host.onKey!('K', true, false);
     await tester.settle();
     final Finder search = find.descendant(
-      of: find.bySemanticsLabel(RegExp('^Search files, settings and actions')),
+      of: find.bySemanticsLabel(RegExp('^Search pack, settings and actions')),
       matching: find.byType(EditableText),
     );
     final Set<Element> typed = await tester.built(() => tester.enterText(search.first, 'regions'));

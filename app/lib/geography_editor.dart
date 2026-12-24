@@ -62,85 +62,52 @@ class _GeographyState {
 }
 
 extension _GeographyEditor on _Studio {
-  void geographyFile(String file) {
-    if (tab == 'Tool' && view == 'Geography' && toolFiles.contains(file)) {
-      selectToolFile(file);
-    } else {
-      openResource(file, section: 'Design');
-    }
-  }
+  void geographyFile(String file) => openResource(file, section: 'Design', part: 'Geography');
 
   void createRegion(String file) {
-    String name = '', key = '', weather = 'Temperate';
-    String biome = pack.firstLandBiome(file) ?? '';
-    void show() => panel(
-      'Create region',
-      (w, h) => scroll(
-        stack([
+    String name = '', weather = 'Temperate';
+    String biome = 'biomes/${pack.firstLandBiome(file) ?? ''}.json';
+    if (!pack.files.containsKey(biome)) biome = '';
+    void show() => panel('Create region', (double w, double h) {
+      void create() {
+        if (name.trim().length < 2 || biome.isEmpty) return;
+        final String key = freeKey('regions', name, (_) => false);
+        try {
+          final Pack next = pack.addRegion(file, key, name, weather, loadKey(biome));
+          closePanel();
+          change(() => history!.edit(next));
+          geographyFile('regions/$key.json');
+        } catch (e) {
+          setState(() => message = e.toString());
+        }
+      }
+
+      return scroll(
+        stack(<Widget>[
           TextInput(
-            label: 'Region name',
+            label: 'Name',
             value: name,
-            onChanged: (s) => setState(() {
-              if (key == slug(name)) key = slug(s);
-              name = s;
-            }),
+            autofocus: true,
+            onChanged: (String s) => setState(() => name = s),
+            onSubmitted: (_) => create(),
           ),
-          TextInput(
-            label: 'Region key',
-            value: key,
-            onChanged: (s) => setState(() => key = s),
-          ),
-          enumRow(
-            'First land biome',
-            biome,
-            index.targets('biomes').map(loadKey),
-            (s) {
-              biome = s;
-              show();
-            },
-          ),
+          fileRow('First land biome', biome, index.targets('biomes'), (String s) {
+            biome = s;
+            show();
+          }),
           group('Rainfall and ponds'),
-          bar([
-            for (final s in climates.keys)
+          bar(<Widget>[
+            for (final String s in climates.keys)
               tool(s, () => setState(() => weather = s), active: weather == s),
           ]),
-          hint(
-            'This adds the region to $file. The starting biome stays shared with any other regions that use it.',
-          ),
-          if (pack.files.containsKey('regions/$key.json'))
-            hint('This region key is already taken.'),
-          bar([
-            action(
-              'Add region',
-              identifier.hasMatch(key) &&
-                      name.trim().length >= 2 &&
-                      biome.isNotEmpty &&
-                      !pack.files.containsKey('regions/$key.json')
-                  ? () {
-                      try {
-                        final next = pack.addRegion(
-                          file,
-                          key,
-                          name,
-                          weather,
-                          biome,
-                        );
-                        closePanel();
-                        change(() => history!.edit(next));
-                        geographyFile('regions/$key.json');
-                      } catch (e) {
-                        setState(() => message = e.toString());
-                      }
-                    }
-                  : null,
-              primary: true,
-            ),
+          bar(<Widget>[
+            action('Create region', name.trim().length < 2 || biome.isEmpty ? null : create, primary: true),
             action('Cancel', closePanel),
           ]),
         ]),
         h,
-      ),
-    );
+      );
+    }, height: 330);
     show();
   }
 
@@ -163,7 +130,7 @@ extension _GeographyEditor on _Studio {
         void Function(String) change,
       ) => choiceButton(
         title,
-        value,
+        choices.find(value)?.name ?? value,
         () => setState(() {
           choosing = title;
           picker = choiceList(
@@ -191,12 +158,16 @@ extension _GeographyEditor on _Studio {
       final hydro = objectOrEmpty(dimension['hydrology']);
       final sea = WorldHeight.read(dimension, pack).sea;
       final neighbor = plan.neighbor(pack);
+      final String? neighborName = neighbor == null ? null : nameOf('biomes/${neighbor.biome}.json').title;
       String band(int min, int max) =>
           min == max ? 'Y ${sea + min}' : 'Y ${sea + min}–${sea + max}';
       final enabled = flagOr(hydro['enabled'], IrisHydrology.enabled);
       final fluids = activeFluids(hydro);
       final shared = index.sharedFluids(plan.region);
       if (shared != null) fluids.retainAll(shared);
+      if (plan.name.trim().isNotEmpty) {
+        plan.id = freeKey('biomes', plan.name, (String key) => (plan..id = key).files.any(pack.files.containsKey));
+      }
       final issue = plan.error(pack);
       final key = (
         pack,
@@ -266,26 +237,18 @@ extension _GeographyEditor on _Studio {
           'In region',
           () => setState(() => inRegion = true),
           active: inRegion,
-          tip: 'Mix the new biome with the other biomes in ${plan.region}',
+          tip: 'Mix the new biome with the other biomes in ${nameOf(plan.region).title}',
         ),
       ], gap: 2);
       final policy = plan.policy;
       final form = stack([
         if (!wide) presets,
         TextInput(
-          label: 'Biome name',
+          label: 'Name',
           value: plan.name,
-          onChanged: (s) => setState(() {
-            if (plan.id == slug(plan.name)) plan.id = slug(s);
-            plan.name = s;
-          }),
+          onChanged: (s) => setState(() => plan.name = s),
         ),
-        TextInput(
-          label: 'Biome key',
-          value: plan.id,
-          onChanged: (s) => setState(() => plan.id = s),
-        ),
-        choose('Land region', plan.region, index.targets('regions'), (s) {
+        pick('Land region', plan.region, fileChoices(index.targets('regions')), (s) {
           plan.region = s;
           if (geographyDimension(pack, s) != owner) {
             plan.enableHydrology = false;
@@ -315,8 +278,7 @@ extension _GeographyEditor on _Studio {
                 plan.heightShift == neighbor.shift
                     ? null
                     : () => setState(() => plan.heightShift = neighbor.shift),
-                tip:
-                    'Match the middle of the terrain range to ${neighbor.biome} and keep this shape',
+                tip: 'Match the middle of the terrain range to ${neighborName!}',
               ),
             if (plan.heightShift != 0)
               tool(
@@ -330,7 +292,7 @@ extension _GeographyEditor on _Studio {
           [
             'Terrain ${band(plan.low, plan.high)}',
             if (neighbor != null)
-              '${neighbor.biome} ${band(neighbor.low, neighbor.high)}',
+              '${neighborName!} ${band(neighbor.low, neighbor.high)}',
           ].join('   ·   '),
         ),
         choose(
@@ -361,7 +323,7 @@ extension _GeographyEditor on _Studio {
         rule(),
         if (!enabled)
           _switch(
-            label: 'Enable hydrology in ${loadKey(owner)}',
+            label: 'Enable hydrology in ${nameOf(owner).title}',
             value: plan.enableHydrology,
             onChanged: (value) => setState(() => plan.enableHydrology = value),
           ),
@@ -379,18 +341,12 @@ extension _GeographyEditor on _Studio {
           'None',
           ...waterPlants.keys,
         ], (s) => plan.waterPlant = s),
-        if (!enabled && !plan.enableHydrology)
-          hint(
-            'Hydrology is off. This biome’s water settings will be saved for later.',
-          )
-        else
-          hint(
-            'Rainfall ×${policy['rainfall']}   ·   Pond density ×${policy['pondDensity']}',
-          ),
+        if (enabled || plan.enableHydrology)
+          hint('Rainfall ×${policy['rainfall']}   ·   Pond density ×${policy['pondDensity']}'),
         if ((enabled || plan.enableHydrology) && hydro['density'] == 0)
-          hint('Water density is zero in $owner.'),
-        if (plan.cave != 'None') hint('Enables carving in $owner.'),
-        if (issue != null && plan.id.isNotEmpty)
+          hint('Water density is zero in ${nameOf(owner).title}.'),
+        if (plan.cave != 'None') hint('Enables carving in ${nameOf(owner).title}.'),
+        if (issue != null && plan.name.isNotEmpty)
           Text(issue, color: TextColor.error),
       ], gap: 4);
       Widget body(double height) {
@@ -483,7 +439,7 @@ extension _GeographyEditor on _Studio {
                 action('Cancel', closePanel),
                 Expanded(
                   child: label(
-                    '${counted(plan.files.length, 'new file')}   ·   ${plan.region}',
+                    '${counted(plan.files.length, 'new file')}   ·   ${nameOf(plan.region).title}',
                     size: 12,
                     muted: true,
                   ),
@@ -515,7 +471,7 @@ extension _GeographyEditor on _Studio {
       ),
       hint('Sea Y ${world.sea}   ·   Logical height ${world.logical}'),
       if (file != null && pack.files.containsKey(file))
-        rowItem('Linked height range', () => openResource(file), text: file),
+        rowItem('Linked height range', () => openResource(file), text: nameOf(file).full),
       if (world.issue case final issue?) hint(issue),
     ], gap: 4);
   }
@@ -578,14 +534,10 @@ extension _GeographyEditor on _Studio {
       );
       return scroll(
         stack([
-          label(file, mono: true, size: 12, muted: true),
+          label(nameOf(file).full, size: 12, muted: true),
           if (linked) ...[
-            label(
-              '${doc["dimensionHeight"]}',
-              mono: true,
-              wrap: true,
-              size: 12,
-            ),
+            if (snippetFile('snippet/range', '${doc["dimensionHeight"]}') case final String range)
+              label(nameOf(range).full, wrap: true, size: 12),
             _switch(
               label: 'Use a local height range',
               value: override,
@@ -594,10 +546,6 @@ extension _GeographyEditor on _Studio {
                 if (!v) resize(original.floor, original.ceiling);
               },
             ),
-            if (override)
-              hint(
-                'Changing the limits here leaves the shared snippet untouched.',
-              ),
           ],
           if (override) ...[
             bar([
@@ -622,7 +570,7 @@ extension _GeographyEditor on _Studio {
               mono: true,
               size: 12,
             ),
-            hint('The ceiling is exclusive. Use steps of ${IrisDimensionType.HEIGHT_STEP} blocks.'),
+            hint('Steps of ${IrisDimensionType.HEIGHT_STEP} blocks'),
             rule(),
             inspectorField(
               'Sea level',
@@ -642,8 +590,8 @@ extension _GeographyEditor on _Studio {
             if (outside) ...[
               hint(
                 canSetSea
-                    ? 'Choose a sea level from Y ${value.minSea} to ${value.maxSea}.'
-                    : 'This world is outside Y ${IrisDimension.fluidHeightRange.min} to ${IrisDimension.fluidHeightRange.max}. Keep the existing sea level or adjust the limits.',
+                    ? 'Sea level Y ${value.minSea} to ${value.maxSea}'
+                    : 'Outside Y ${IrisDimension.fluidHeightRange.min} to ${IrisDimension.fluidHeightRange.max}',
               ),
               if (canSetSea)
                 bar([
@@ -677,9 +625,7 @@ extension _GeographyEditor on _Studio {
               width: 110,
               live: true,
             ),
-            hint(
-              'Logical height counts blocks from the floor. It can range from 0 to $span.',
-            ),
+            hint('0 to $span blocks above the floor'),
           ],
           if (issue != null) Text(issue, color: TextColor.error),
           bar([
@@ -702,388 +648,5 @@ extension _GeographyEditor on _Studio {
         h,
       );
     });
-  }
-
-  Widget geographyDesigner(double w, double h, Json doc) {
-    final f = _Fields(this, doc);
-    final dimension = fileType == 'dimensions', biome = fileType == 'biomes';
-    geography.update(this, path);
-    final WorldMap? map = geography.map;
-    final wide = w >= 680;
-    final height = wide ? math.max(150.0,h - 98) : math.max(150.0,h*.5);
-    final title = dimension
-        ? 'Region assignments'
-        : 'Biome assignments';
-    return splitView(
-      w,
-      h,
-      biome ? _ResourcePreview(this, pack, path, seed,
-          tab == 'Tool' ? h - _editorRow : h, false, embedded: true,
-          key: ValueKey(path)) : inset(
-        stack([
-          Row(children:[
-            Expanded(child:label('${doc["name"] ?? loadKey(path)}',bold:true)),
-            if (dimension)
-              tool('Create region', () => createRegion(path))
-            else if (!biome)
-              tool('Create biome', () => planBiome(path)),
-            if (!biome)
-              tool(
-                'View map',
-                () => showView(dimension ? 'Regions' : 'Biomes'),
-                icon:ArcaneIcon.externalLink,
-              ),
-            tool('Fit sketch',()=>setState((){
-              geography.fit++;
-              geography.area=(x:0,z:0,span:3072.0);
-            }),icon:ArcaneIcon.maximize),
-            tool('Save as template', () => saveTemplate(path),icon:ArcaneIcon.save),
-          ]),
-          rule(),
-          if (!dimension && !biome)
-            bar([
-              for (final (key, title) in [
-                ('BIOME_LAND', 'Land'),
-                ('BIOME_SEA', 'Sea'),
-                ('CAVE_LAND', 'Cave'),
-              ])
-                tool(
-                  title,
-                  () => setState(() => geography.layer = key),
-                  active: geography.layer == key,
-                ),
-          ]),
-          if (geography.error.isNotEmpty) hint(geography.error),
-          if (map != null)
-            LayoutBuilder(builder:(_,bounds)=>_FieldView(map.image,title,bounds.maxWidth,height,
-              (x:map.request.x,z:map.request.z,span:map.request.scale*map.request.size),
-              (area)=>setState(()=>geography.area=area),
-              key:ValueKey((path,geography.fit)),overscan:1.28))
-          else if (geography.error.isEmpty)
-            _RegionLoader('Drawing sketch…',height),
-          hint(
-            '$title   ·   Estimate   ·   Seed $seed',
-          ),
-        ],gap:7),
-      ),
-      stack([
-        heading(words(fileType)),
-        f.text('name'),
-          if (map != null)
-            bar([
-              for (final share in map.shares.take(12))
-                _Press(
-                  'Locate ${share.subject.path}',
-                  () => geographyFile(share.subject.path),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        color: Color(0xff000000 | share.subject.color),
-                      ),
-                      label(
-                        '${share.subject.name}  ${(share.fraction * 100).toStringAsFixed(1)}%',
-                        size: 12,
-                      ),
-                    ],
-                  ),
-                ),
-            ]),
-          if (biome) vegetationEditor(f),
-          bar([
-            if (dimension || biome)
-              tool('Edit material layers', () {
-                final file = path;
-                showView('Palettes');
-                selectToolFile(file);
-              }),
-            tool(biome && index.caveBiomes.contains(path) ? 'Edit cave water' : 'Edit hydrology', () => editWaterAt(path)),
-          ]),
-          rule(),
-        if (dimension) ...[
-          assignmentList(f, 'regions', 'Regions'),
-          group('World settings'),
-          buildLimits(f),
-          f.options('environment', IrisDimension.environment),
-          f.toggle('decorate', IrisDimension.decorate),
-          f.toggle('carvingEnabled', IrisDimension.carvingEnabled),
-          group('Geography'),
-          f.number('landChance', IrisDimension.landChance),
-          f.number('continentZoom', IrisDimension.continentZoom),
-          f.number('regionZoom', IrisDimension.regionZoom),
-          f.number('biomeZoom', IrisDimension.biomeZoom),
-          f.number('landZoom', IrisDimension.landZoom),
-          f.number('seaZoom', IrisDimension.seaZoom),
-          f.style('regionStyle', IrisDimension.regionStyle),
-          f.style('continentalStyle', IrisDimension.continentalStyle),
-          f.style('caveBiomeStyle', IrisDimension.caveBiomeStyle, title: 'Cave biomes'),
-        ] else ...[
-          f.number('rarity', biome ? IrisBiome.rarity : IrisRegion.rarity),
-          if (!biome) ...[
-            for (final (key, title) in [
-              ('landBiomes', 'Land'),
-              ('seaBiomes', 'Sea'),
-              ('shoreBiomes', 'Shore'),
-              ('caveBiomes', 'Caves'),
-            ])
-              assignmentList(f, key, title),
-            group('Biome scale'),
-            f.number('landBiomeZoom', IrisRegion.landBiomeZoom),
-            f.number('seaBiomeZoom', IrisRegion.seaBiomeZoom),
-            f.number('shoreBiomeZoom', IrisRegion.shoreBiomeZoom),
-            f.number('caveBiomeZoom', IrisRegion.caveBiomeZoom),
-            f.number('shoreMinimumWidth', IrisRegion.shoreMinimumWidth, title: 'Shore width'),
-          ] else ...[
-            f.options('derivative', IrisBiome.derivative, title: 'Biome'),
-            f.options(
-              'vanillaDerivative',
-              '${f.get('derivative', IrisBiome.derivative)}',
-              title: 'Vanilla biome',
-            ),
-            terrainEditor(f),
-            f.references('caves', 'caves', single: 'cave'),
-            assignmentList(f, 'children', index.caveBiomes.contains(path) ? 'Rooms' : 'Children'),
-            if (f.get('children') case <dynamic>[_, ...]) ...[
-              f.number('childShrinkFactor', IrisBiome.childShrinkFactor, title: 'Shrink'),
-              f.style('childStyle', IrisBiome.childStyle, title: 'Child'),
-            ],
-          ],
-          climateEditor(f),
-        ],
-        rule(),
-        assistant(fileType),
-      ], gap: 7),
-      width: (w*.32).clamp(350.0,470.0),
-      id: 'geography-$path',
-    );
-  }
-
-  Widget assignmentList(_Fields f, String field, String title) {
-    final kind = field == 'regions' ? 'regions' : 'biomes';
-    final name = kind == 'regions' ? 'region' : 'biome';
-    final rows = f.get(field);
-    final required = field == 'regions' || field == 'landBiomes';
-    final weighted = rows is List && rows.any((v) => v is Json);
-    Widget row(int i, dynamic entry) {
-      final key = entry is Json ? entry[name] : entry;
-      final file = '$kind/$key.json';
-      final int even = kind == 'regions' ? IrisRegionEntry.weight : IrisBiomeEntry.weight;
-      final weight = entry is Json ? entry['weight'] ?? even : even;
-      return Row(
-        spacing: 3,
-        children: [
-          Expanded(
-            child: rowItem(
-              'Design $field $key',
-              () => geographyFile(file),
-              text: '$key',
-              leading: fileIcon(file),
-            ),
-          ),
-          SizedBox(
-            width: 68,
-            child: inspectorField(
-              '$field ${i + 1} weight',
-              weight,
-              (v) => f.update((d) {
-                final list = d[field], old = list[i];
-                list[i] = <String, dynamic>{
-                  if (old is Json) ...old else name: old,
-                  'weight': v,
-                };
-              }),
-              title: '×',
-              width: 10,
-              min: Weighted.MIN_WEIGHT,
-              max: Weighted.MAX_WEIGHT,
-            ),
-          ),
-          if (entry is Json)
-            tool(
-              'Use rarity for $field ${i + 1}',
-              () => f.update((d) => d[field][i] = key),
-              icon: ArcaneIcon.undo2,
-            ),
-          if (i > 0)
-            tool(
-              'Move up $field ${i + 1}',
-              () => f.update((d) {
-                final list = d[field] as List;
-                list.insert(i - 1, list.removeAt(i));
-              }),
-              icon: ArcaneIcon.chevronsUp,
-            ),
-          if (!required || rows.length > 1)
-            tool(
-              'Remove $field ${i + 1}',
-              () => f.removeAt(field, i),
-              icon: ArcaneIcon.x,
-            ),
-        ],
-      );
-    }
-
-    return stack([
-      Row(
-        children: [
-          Expanded(child: group(title)),
-          tool(
-            'Add $field',
-            () => f.addReference(field, kind, title: title),
-            icon: ArcaneIcon.plus,
-          ),
-          if (rows is List && rows.isNotEmpty)
-            tool(
-              'Edit $field list',
-              () => f.open(field),
-              icon: ArcaneIcon.pencil,
-            ),
-        ],
-      ),
-      if (rows is List)
-        for (final (i, item) in rows.indexed) row(i, item),
-      if (rows is List && rows.isNotEmpty)
-        hint(
-          weighted ? 'Weights apply to the entire list.' : 'Using rarity. Set a weight to switch the list to weighted selection.',
-        ),
-      if (rows is! List || rows.isEmpty)
-        bar([
-          action(
-            'Choose $title',
-            () => f.addReference(field, kind, title: title),
-          ),
-        ]),
-    ], gap: 3);
-  }
-
-  Widget climateEditor(_Fields f) {
-    final policy = f.child('hydrologyPolicy');
-    return stack([
-      group('Local climate'),
-      if (f.get('hydrologyPolicy') is String)
-        rowItem('Linked policy', () => f.open('hydrologyPolicy'))
-      else ...[
-        bar([
-          for (final name in climates.keys)
-            tool(
-              name,
-              () => policy.update((d) => d.addAll(climatePolicy(name))),
-              active:
-                  policy.get('rainfall') == climates[name]!.$1 &&
-                  policy.get('pondDensity') == climates[name]!.$2,
-            ),
-        ]),
-        policy.number('rainfall', 1),
-        policy.number('pondDensity', 1),
-        hint(
-          'Rainfall and pond settings take effect when hydrology is enabled in the dimension.',
-        ),
-      ],
-    ], gap: 5);
-  }
-
-  Widget terrainEditor(_Fields f) {
-    final rows = f.get('generators');
-    return stack([
-      group('Terrain offsets'),
-      if (rows is List)
-        for (final (i, entry) in rows.indexed)
-          if (entry is Json) ...[
-            f
-                .child('generators')
-                .child(i, prefix: 'Terrain ${i + 1}')
-                .reference('generator', 'generators', optional: false),
-            for (final (String key, num fallback) in const [
-              ('min', IrisBiomeGeneratorLink.min),
-              ('max', IrisBiomeGeneratorLink.max),
-            ])
-              f
-                  .child('generators')
-                  .child(i, prefix: 'Terrain ${i + 1}')
-                  .number(key, fallback),
-            if (pack.files.containsKey('generators/${entry["generator"]}.json'))
-              bar([
-                action('Edit noise ${i + 1}', () {
-                  showView('Noise');
-                  selectToolFile('generators/${entry["generator"]}.json');
-                }),
-              ]),
-          ] else
-            rowItem('$entry', () => f.open('generators')),
-      bar([
-        action(
-          'Add generator',
-          () => f.addReference(
-            'generators',
-            'generators',
-            unique: false,
-            wrap: (key) => {'generator': key, 'min': 2, 'max': 8},
-          ),
-        ),
-      ]),
-    ], gap: 4);
-  }
-
-  Widget vegetationEditor(_Fields f) {
-    final rows = f.get('decorators');
-    final links = index.uses[path] ?? [];
-    final bool cave = index.caveBiomes.contains(path);
-    return stack([
-      group('Vegetation and objects'),
-      ...placementRows(f, cave: cave),
-      for (final file
-          in links
-              .where((Link link) => !link.trail.contains('place'))
-              .map((e) => e.to)
-              .toSet()
-              .where(
-                (p) => p.startsWith('procedural/') || p.startsWith('objects/'),
-              ))
-        rowItem(
-          'Design $file',
-          () => geographyFile(file),
-          leading: fileIcon(file),
-          text: loadKey(file),
-          trailing: ArcaneIcon.externalLink(size: IconSize.xs),
-        ),
-      bar([
-        if (cave)
-          action(
-            'Add cave growth',
-            () => pickChoice(
-              'Cave growth',
-              '',
-              Choices.of([
-                for (final MapEntry<String, Json> e in caveGrowth.entries)
-                  Choice(e.key, words('${e.value['partOf'] ?? IrisDecorator.partOf}'.toLowerCase())),
-              ]),
-              (String s) => addDecorator(f, caveGrowth[s]!),
-              art: (Choice choice) {
-                final Json first = (caveGrowth[choice.key]!['palette'] as List<Json>).first;
-                return blockIcon(first['block'], 32, blockStates(first['block'], first['data']));
-              },
-            ),
-          )
-        else
-          action(
-            'Add ground cover',
-            () => pickChoice(
-              'Ground cover',
-              '',
-              Choices.of([
-                for (final e in groundCover.entries)
-                  Choice(e.key, e.value.$2.join(' · ')),
-              ]),
-              (s) => addDecorator(f, coverRecipe(s)),
-            ),
-          ),
-        if (rows is List && rows.isNotEmpty)
-          tool('All decorators', () => f.open('decorators')),
-      ]),
-      ...decoratorRows(f, 'Cover', cave: cave),
-    ], gap: 5);
   }
 }

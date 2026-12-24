@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
 import 'desktop_widgets.dart';
-import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
@@ -12,12 +11,12 @@ import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
-import 'package:iris_studio_desktop/choice_box.dart';
 import 'package:iris_studio_desktop/surface.dart';
 
+import 'desk.dart';
 import 'repository_assets.dart';
 
-class _WaterHost extends StudioHost implements MapWorker {
+class _WaterHost extends DeskHost implements MapWorker {
   final requests =
       <({int seed, MapRequest grid, Completer<WorldMap> response})>[];
   int disposed = 0;
@@ -52,10 +51,6 @@ class _WaterHost extends StudioHost implements MapWorker {
   }
 
   @override
-  bool get hasEngine => true;
-  @override
-  Future<String?> read(String key) async => null;
-  @override
   MapWorker createMapWorker() => this;
   @override
   void cancelLiveRegion() => cancel();
@@ -75,56 +70,28 @@ class _WaterHost extends StudioHost implements MapWorker {
     requests.add((seed: seed, grid: request, response: response));
     return response.future;
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
   testWidgets(
     'Biome picker keeps the native region alive and only commits water on create',
     (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1290, 805);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      final host = _WaterHost();
-      final pack =
-          (Creation(Foundation.blank)
-                ..key = 'fen'
-                ..name = 'Fen')
-              .build();
-      final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
-      final slots = nativeSlots()
-        ..register(surfaceSlot, desktopSurface)
-        ..registerLayout(choiceSlot, nativeChoices)
-        ..register(terrainSlot, NativeTerrain.new);
-      await tester.pumpWidget(
-        ArcaneApp(
-          slots: slots,
-          child: Studio(assets, host, initialPack: pack),
-        ),
-      );
-      Future<void> tap(String name) async {
-        final button = find.text(name, findRichText: true).last;
-        await tester.ensureVisible(button);
-        await tester.tap(button);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 450));
-        await tester.pump();
-      }
-
-      host.onKey!('9', false, false);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      await tap('regions/starter');
+      final _WaterHost host = _WaterHost();
+      final Desk desk = Desk(tester, host: host);
+      final Pack pack = (Creation(Foundation.blank)
+            ..key = 'fen'
+            ..name = 'Fen')
+          .build();
+      await desk.start(pack, size: const Size(1290, 805));
+      Future<void> tap(String name) => desk.press(name);
+      await desk.design('regions/starter.json', 'Geography');
       await tap('Create biome');
       final groups = host.groups;
       expect(groups, greaterThanOrEqualTo(16));
       await tap('Water policy');
       expect(host.groups, groups);
       await tap('Wetlands');
-      await tap('Enable hydrology in fen');
+      await tap('Enable hydrology in Fen');
       final sample = host.terrainSource!;
       expect(sample.read(sample.dimension)['hydrology']['enabled'], true);
       expect(
@@ -143,8 +110,7 @@ void main() {
       await tap('Headwaters');
       await tap('Cancel');
       expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(seconds: 1));
+      await desk.close();
     },
   );
 
@@ -276,28 +242,14 @@ void main() {
   testWidgets(
     'Rivers streams a native MCA, hides empty provisional plans and isolates the editor',
     (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1460, 940);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      final host = _WaterHost();
-      final pack =
-          (Creation(Foundation.overworld)
-                ..key = 'water'
-                ..name = 'Water'
-                ..rivers = true)
-              .build();
-      final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
-      final slots = nativeSlots()
-        ..register(surfaceSlot, desktopSurface)
-        ..registerLayout(choiceSlot, nativeChoices)
-        ..register(terrainSlot, NativeTerrain.new);
-      await tester.pumpWidget(
-        ArcaneApp(
-          slots: slots,
-          child: Studio(assets, host, initialPack: pack),
-        ),
-      );
+      final _WaterHost host = _WaterHost();
+      final Desk desk = Desk(tester, host: host);
+      final Pack pack = (Creation(Foundation.overworld)
+            ..key = 'water'
+            ..name = 'Water'
+            ..rivers = true)
+          .build();
+      await desk.start(pack, size: const Size(1460, 940));
       Future<void> view(String key) async {
         host.onKey!(key, false, false);
         await tester.pump();
@@ -305,6 +257,8 @@ void main() {
       }
 
       await view('4');
+      host.requests.clear();
+      await desk.press('Reset zoom');
       final first = host.requests.single;
       expect(first.seed, 1337);
       final r = first.grid;
@@ -347,12 +301,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(host.groups, 16);
       await view('4');
-      // The surface plan is still current. Finishing the last tile should
-      // refresh the visible map once, without another navigation.
-      expect(host.requests, hasLength(4));
+      // The region stops with its view, so its last tile does not reach the map.
       host.lastTile!.complete();
       await tester.pump();
       await tester.pump();
+      expect(host.requests, hasLength(4));
+      await view('5');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(host.groups, 32);
+      // A finished region adds its pools to the plan.
+      await view('4');
       expect(host.requests, hasLength(5));
       expect(host.requests.last.grid.matches(r), isTrue);
       final pools = ByteData(labels.lengthInBytes)..setInt16(0, 10);
@@ -367,7 +325,7 @@ void main() {
       expect(find.text('Cave pool', findRichText: true), findsOneWidget);
       await view('4');
       expect(host.requests, hasLength(5));
-      await view('H');
+      await desk.design('dimensions/water.json', 'Water');
       expect(find.byType(NativeTerrain), findsOneWidget);
       await tester.tap(find.text('Map', findRichText: true).first);
       await tester.pump();
@@ -382,7 +340,7 @@ void main() {
       host.requests.last.response.complete(result(false));
       await tester.pump();
       expect(host.requests, hasLength(6));
-      expect(host.groups, 32);
+      expect(host.groups, 48);
       expect(find.byType(NativeTerrain), findsOneWidget);
       expect(
         find.textContaining('Region 0, 0', findRichText: true),
@@ -392,7 +350,7 @@ void main() {
         await tester.tap(find.text(mode, findRichText: true).first);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        expect(host.groups, 32);
+        expect(host.groups, 48);
         expect(host.disposed, beforeTerrain);
         expect(find.byType(NativeTerrain), findsOneWidget);
         expect(
@@ -410,8 +368,7 @@ void main() {
         ('RIVER', 256, 256, 1),
       );
       await view('F5');
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(seconds: 1));
+      await desk.close();
       expect(host.disposed, greaterThan(beforeTerrain));
     },
   );

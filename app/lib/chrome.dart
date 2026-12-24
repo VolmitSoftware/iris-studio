@@ -9,6 +9,7 @@ Widget label(
   Color? color,
   bool wrap = false,
   bool selectable = false,
+  int lines = 1,
 }) => Text(
   value,
   style: TextStyle(
@@ -21,8 +22,8 @@ Widget label(
   family: mono ? FontFamily.mono : FontFamily.sans,
   muted: muted,
   selectable: selectable,
-  maxLines: wrap ? null : 1,
-  softWrap: wrap,
+  maxLines: wrap ? null : lines,
+  softWrap: wrap || lines > 1,
   overflow: wrap ? null : TextOverflow.ellipsis,
 );
 Widget heading(String s) => label(s, size: 14, bold: true, wrap: true);
@@ -236,55 +237,50 @@ Widget searchBox(
   bool autofocus = false,
   void Function(String)? onSubmitted,
 }) => _FieldFrame(
-  Row(
-    spacing: 6,
-    children: [
-      ArcaneIcon.search(size: IconSize.sm),
-      Expanded(
-        child: TextInput(
-          key: ValueKey(name),
-          placeholder: name,
-          name: name,
-          autofocus: autofocus,
-          value: text,
-          type: TextInputType.search,
-          size: ComponentSize.sm,
-          fullWidth: true,
-          borderless: true,
-          onChanged: change,
-          onSubmitted: onSubmitted,
+  SizedBox(
+    height: 20,
+    child: Row(
+      spacing: 6,
+      children: [
+        ArcaneIcon.search(size: IconSize.sm),
+        Expanded(
+          child: TextInput(
+            key: ValueKey(name),
+            placeholder: name,
+            name: name,
+            autofocus: autofocus,
+            value: text,
+            type: TextInputType.search,
+            size: ComponentSize.sm,
+            fullWidth: true,
+            borderless: true,
+            onChanged: change,
+            onSubmitted: onSubmitted,
+          ),
         ),
-      ),
-      if (text.isNotEmpty)
-        tool(
-          'Clear $name',
-          () => change(''),
-          icon: ArcaneIcon.x,
-          height: 20,
-          padding: 2,
-        ),
-    ],
+        if (text.isNotEmpty)
+          tool(
+            'Clear $name',
+            () => change(''),
+            icon: ArcaneIcon.x,
+            height: 20,
+            padding: 2,
+          ),
+      ],
+    ),
   ),
 );
 
-/// What one file of [folder] holds, such as "image map".
-String resourceName(String folder) {
-  final String name = words(folder.split('/').last).toLowerCase();
-  return switch (folder) {
-    'entities' => 'entity',
-    'loot' => 'loot table',
-    'procedural' => 'procedural object',
-    _ => folder.startsWith('snippet/') || !name.endsWith('s') ? name : name.substring(0, name.length - 1),
-  };
-}
+String importName(String type) => 'Import ${typeNoun(type)}';
 
-String importName(String folder) => folder == 'images' ? 'Import PNG' : 'Import .${extensionFor(folder)}';
-
-String summary(dynamic value) {
+/// [value] in a few words. [named] says how the text at a place inside it is called.
+String summary(dynamic value, {String? Function(List<Object> at, String text)? named, List<Object> at = const <Object>[]}) {
   if (value is List) {
     if (value.isEmpty) return 'Empty list';
     if (value.length <= 3 && value.every((e) => e is num || e is String)) {
-      return value.join('  ·  ');
+      return <String>[
+        for (int i = 0; i < value.length; i++) summary(value[i], named: named, at: <Object>[...at, i]),
+      ].join('  ·  ');
     }
     return '${value.length} ${value.length == 1 ? "entry" : "entries"}';
   }
@@ -305,7 +301,7 @@ String summary(dynamic value) {
       'id',
       'shape',
     ]) {
-      if (value[key] != null) return summary(value[key]);
+      if (value[key] != null) return summary(value[key], named: named, at: <Object>[...at, key]);
     }
     if (value['min'] != null && value['max'] != null) {
       return '${value["min"]} to ${value["max"]}';
@@ -314,10 +310,29 @@ String summary(dynamic value) {
         ? 'Defaults'
         : value.keys.take(3).map((k) => words('$k')).join(', ');
   }
-  return '$value';
+  return value is String ? named?.call(at, value) ?? value : '$value';
 }
 
 final _icons = <String, PngImage>{};
+
+/// Icons without a drawing, and whether they are green as what grows is.
+const Map<String, (ArcaneGlyph Function({IconSize size}), bool)> _glyphs = <String, (ArcaneGlyph Function({IconSize size}), bool)>{
+  'biomes': (ArcaneIcon.trees, true),
+  'tree': (ArcaneIcon.treePine, true),
+  'plant': (ArcaneIcon.sprout, true),
+  'castle': (ArcaneIcon.castle, false),
+  'dungeon': (ArcaneIcon.doorOpen, false),
+  'town': (ArcaneIcon.house, false),
+  'structure': (ArcaneIcon.building2, false),
+  'part': (ArcaneIcon.puzzle, false),
+  'creature': (ArcaneIcon.pawPrint, false),
+  'spawn': (ArcaneIcon.egg, false),
+  'loot': (ArcaneIcon.archive, false),
+  'marker': (ArcaneIcon.mapPin, false),
+  'shared': (ArcaneIcon.slidersHorizontal, false),
+  'block': (ArcaneIcon.box, false),
+  'mod': (ArcaneIcon.plug, false),
+};
 
 extension _Chrome on _Studio {
   /// See [ScreenPart]. Colors need no input of their own.
@@ -341,9 +356,12 @@ extension _Chrome on _Studio {
   ], gap: 0);
   StudioColors get paint => StudioColors(dark);
   Widget art(String name, {double size = 16}) {
-    if (name == 'biomes') {
-      return Icon.catalogue(ArcaneIcon.trees, size: size <= 16 ? IconSize.sm : IconSize.md,
-          tint: Color(dark ? 0xff82bd83 : 0xff306f40));
+    if (_glyphs[name] case (final ArcaneGlyph Function({IconSize size}) glyph, final bool green)) {
+      return Icon.catalogue(
+        glyph,
+        size: size <= 16 ? IconSize.sm : IconSize.md,
+        tint: green ? Color(dark ? 0xff82bd83 : 0xff306f40) : null,
+      );
     }
     final id = '$name${dark ? "_dark" : ""}';
     final data = studioIcons[id];
@@ -356,20 +374,6 @@ extension _Chrome on _Studio {
     );
   }
 
-  Widget fileIcon(String name) => art(switch (name.split('/').skipWhile((String part) => part == 'snippet').firstOrNull) {
-    'dimensions' => 'world-3d',
-    'regions' => 'regions',
-    'biomes' => history != null && index.caveBiomes.contains(name) ? 'caves' : 'biomes',
-    'generators' => 'noise',
-    'expressions' => 'noise',
-    'caves' || 'cave-profile' || 'cave-field-module' => 'caves',
-    'objects' => 'objects',
-    'procedural' || 'procedural-objects' => 'procedural',
-    'images' || 'image-maps' => 'image-maps',
-    'blocks' => 'palettes',
-    'jigsaw-pieces' || 'jigsaw-pools' || 'structures' => 'objects',
-    _ => 'file',
-  });
   Widget rule() => Container(height: 1, color: paint.divider);
   Widget divider() => Container(
     width: 1,

@@ -23,6 +23,13 @@ allowed = <(String, Set<String>, String)>[
     'a request to the preview',
   ),
   (
+    'app/world_spot',
+    <String>{
+      'mapTileTypes without BIOME_LAND BIOME_SEA REGION_PREVIEW HEIGHT RIVER OBJECT_LOAD DECORATOR_LOAD LAYER_LOAD',
+    },
+    'what a clicked place is made of',
+  ),
+  (
     'desktop/mcp_workspace',
     <String>{'x', 'y', 'z', 'seed', 'scale', 'pitch', 'layer'},
     'a request to a tool',
@@ -31,7 +38,7 @@ allowed = <(String, Set<String>, String)>[
   ('app/fields', <String>{'fallback'}, 'an empty text field'),
   (
     'app/image_editor',
-    <String>{'source', 'fallbackTarget'},
+    <String>{'fallbackTarget'},
     'the text of an empty field',
   ),
   ('app/population_editor', <String>{'type'}, 'the text of an empty field'),
@@ -40,7 +47,6 @@ allowed = <(String, Set<String>, String)>[
   ('app/schema', <String>{'minLength'}, 'a keyword of JSON Schema'),
   ('app/resource_render', <String>{'type'}, 'the text of an empty field'),
   ('app/jigsaw', <String>{'key'}, 'a step of a replay'),
-  ('app/jigsaw_editor', <String>{'pool'}, 'a step of a replay'),
   // Iris has null here and exports no meaning for it.
   ('app/caves', <String>{'seed'}, 'null in Iris'),
   // The name that the renderer registers for the default block.
@@ -55,7 +61,7 @@ allowed = <(String, Set<String>, String)>[
     'a palette without a usable block',
   ),
   (
-    'app/water_editor',
+    'app/water_settings',
     <String>{'radius', 'depth', 'length'},
     'Iris exports no limits for a pair',
   ),
@@ -79,11 +85,6 @@ allowed = <(String, Set<String>, String)>[
   ),
   ('app/water_config', <String>{'IrisDecorationPart without NONE CEILING WALL'}, 'the parts that touch water'),
   (
-    'app/views',
-    <String>{'IrisImageMapApplication, mapTileTypes without TERRAIN_HEIGHT SURFACE_BLOCK MASK CUSTOM'},
-    'the maps with a display choice',
-  ),
-  (
     'app/resource_facts',
     <String>{'resourceTypes without blocks expressions image-maps images markers matter mods'},
     'the files that a world cannot do without',
@@ -93,11 +94,11 @@ allowed = <(String, Set<String>, String)>[
 /// The keys and values that are not of a pack: the file, the names and what they belong to. A * stands for all.
 const List<(String, Set<String>, String)> strangers = <(String, Set<String>, String)>[
   ('app/schema', <String>{'*'}, 'the words of a JSON schema'),
+  ('app/structure_layouts', <String>{'properties'}, 'the words of a JSON schema'),
   ('app/setting_options', <String>{'*'}, 'the words of a JSON schema'),
   ('app/fields', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/inspector', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/templates', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
-  ('app/layout_editor', <String>{'properties'}, 'the words of a JSON schema'),
   ('app/navigation', <String>{'properties', 'items'}, 'the words of a JSON schema'),
   ('app/recipes', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/property', <String>{'properties', 'sources', 'values', 'required', 'default', 'enum', 'minimum', 'maximum', 'minItems', 'maxItems'}, 'the words of a JSON schema'),
@@ -122,7 +123,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/host', <String>{'*'}, 'an answer of Iris'),
   ('app/iris_data', <String>{'*'}, 'an answer of Iris'),
   ('app/jigsaw', <String>{'model', 'models', 'drawn', 'land', 'floors', 'voxels', 'minX', 'minZ', 'maxX', 'maxZ', 'north', 'replay', 'transforms', 'action', 'bounds', 'socket', 'outcome', 'omitted', 'diagnostics', 'message', 'target'}, 'a step of a replay'),
-  ('app/jigsaw_editor', <String>{'target'}, 'a step of a replay'),
+  ('app/structure_picture', <String>{'target'}, 'a step of a replay'),
   ('app/live_region', <String>{'bounds', 'limits', 'pivot'}, 'what the renderer draws'),
   ('app/agent_panel', <String>{'*'}, 'a request to a tool'),
   ('app/preview_inputs', <String>{'*'}, 'a request to a tool'),
@@ -151,6 +152,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/templates', <String>{'format', 'root', 'pack', 'parameters'}, 'the header of a template'),
   ('app/template_editor', <String>{'collection', 'root', 'favorite', 'preview'}, 'the header of a template'),
   ('app/expression', <String>{'n', 'u', 'm', 'k'}, 'the letters of a number'),
+  ('app/chrome', <String>{'tree', 'plant', 'castle', 'creature', 'spawn', 'shared', 'mod'}, 'the icon of a kind'),
   ('app/creation', <String>{'starter'}, 'a name in a new pack'),
   ('app/jigsaw_kits', <String>{'start', 'hall', 'fork'}, 'a name in a new pack'),
   ('web/choice_box', <String>{'*'}, 'the page'),

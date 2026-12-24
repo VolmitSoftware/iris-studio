@@ -32,16 +32,16 @@ Pixels _histogram(PickChart chart) => _chartCache[chart] ??= () {
 }();
 
 extension _Picks on _Studio {
-  bool get pickView => view == 'Biomes' || view == 'Regions';
-  double inspectorWidth(double width) {
-    final free = width - (showSide && !narrow ? panelWidth : 0);
-    if (!legend || free < 610 || narrow) return 0;
-    return paneWidth('Legend',pickView ? math.min(330, free * .42) : 250,240,free-350);
-  }
+  bool get pickView => layer == 'BIOME' || layer == 'REGION';
+  /// The legend beside a map of [width].
+  double inspectorWidth(double width) => !legend || width < 610 || narrow
+      ? 0
+      : paneWidth('Legend', pickView ? math.min(330, width * .42) : 250, 240, width - 350);
 
   void highlight(String? next) {
-    if (world == null || generating && (view != 'Rivers' || world!.complete)) return;
+    if (world == null || generating && (!rivers || world!.complete)) return;
     highlighted = highlighted == next ? null : next;
+    if (!rivers) picked = highlighted != null && pack.files.containsKey(highlighted) ? highlighted! : '';
     renderMap();
   }
 
@@ -61,7 +61,7 @@ extension _Picks on _Studio {
       regionPreview ?? '',
       Choices.of([
         Choice('', '', pack.dimension, 'Whole dimension'),
-        for (final file in regions) Choice(loadKey(file), file, file),
+        ...index.choicesOf(regions),
       ]),
       (value) {
         regionPreview = value.isEmpty ? null : value;
@@ -79,7 +79,7 @@ extension _Picks on _Studio {
         Expanded(
           child: _Press(
             mode == 'PICKS'
-                ? (regionPreview == null ? view : 'Biomes')
+                ? (regionPreview == null ? mapLayer.name : 'Biomes')
                 : words(mode.toLowerCase()),
             () {
               display = mode;
@@ -95,26 +95,9 @@ extension _Picks on _Studio {
   );
 
   Widget _pickChart(PickChart chart, String regionKey) {
-    final category = regionKey.isEmpty ? 'regions' : 'biomes';
-    final owner = regionKey.isEmpty
-        ? pack.dimension
-        : 'regions/$regionKey.json';
-    final field = regionKey.isEmpty
-        ? 'regions'
-        : '${chart.title.split(" ").first.toLowerCase()}Biomes';
+    final String category = regionKey.isEmpty ? 'regions' : 'biomes';
     return stack([
-      Row(
-        children: [
-          Expanded(child: label(chart.title, bold: true, size: 12)),
-          if (pack.files.containsKey(owner))
-            tool(
-              'Edit $field',
-              () => openResource(owner, trail: [field]),
-              icon: ArcaneIcon.pencil,
-              height: 24,
-            ),
-        ],
-      ),
+      label(chart.title, bold: true, size: 12),
       Tooltip(
         message:
             '${counted(chart.samples, 'sample')}. The width of each band comes from the configured weight. Bar height shows how often the noise falls there.',
@@ -134,9 +117,9 @@ extension _Picks on _Studio {
       ),
       for (final row in chart.bands)
         _Press(
-          'Edit $category/${row.key}',
-          () => openResource('$category/${row.key}.json'),
-          tip: '${row.name}  /  ${row.key}',
+          _fileName('$category/${row.key}.json', row.name),
+          () => pick('$category/${row.key}.json'),
+          active: picked == '$category/${row.key}.json',
           height: 24,
           padding: 0,
           fill: true,
@@ -144,7 +127,7 @@ extension _Picks on _Studio {
             children: [
               swatch(row.color, 10),
               const SizedBox(width: 5),
-              Expanded(child: label(row.name, size: 12)),
+              Expanded(child: label(_fileName('$category/${row.key}.json', row.name), size: 12)),
               SizedBox(width: 57, child: label(_percent(row.weight), size: 11)),
               SizedBox(
                 width: 54,
@@ -159,97 +142,35 @@ extension _Picks on _Studio {
   Widget _picks(WorldMap map, double height) {
     final sections = map.picks;
     final samples = sections.fold(0, (n, section) => n + section.samples);
-    // Insets, toolbar, caption gap and the 12 px label at 1.25 line height.
-    const base = 12.0 + 24 + 4 + 15;
-    final headerH = base + (map.exact ? 36 : 0);
+    const double headerH = 36;
     return stack([
       Container(
         height: headerH,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: stack([
-          Row(
-            children: [
-              Expanded(
-                child: label(regionPreview ?? view, size: 15, bold: true),
-              ),
-              if (view == 'Regions')
-                tool('Preview region', chooseRegion, height: 24, padding: 4),
-              tool(
-                'Hide legend',
-                () => setState(() => legend = false),
-                icon: ArcaneIcon.x,
-                height: 24,
-              ),
-            ],
-          ),
-          label(
-            map.exact
-                ? 'Noise by rarity or list weight'
-                : 'Offline assignment sketch',
-            muted: true,
-            size: 12,
-          ),
-          if (map.exact) _displays(),
-        ], gap: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: _displays(),
       ),
       rule(),
       scroll(
         stack([
-          if (sections.isEmpty) ...[
-            inset(
-              stack([
-                label(
-                  map.exact ? 'No measured picks' : 'Edit assignments',
-                  bold: true,
-                ),
-                rowItem(
-                  'Dimension regions',
-                  () => openResource(pack.dimension, trail: ['regions']),
-                  leading: art('regions'),
-                ),
-                for (final file in index.targets('regions'))
-                  rowItem(
-                    loadKey(file),
-                    () => openResource(file),
-                    leading: art('biomes'),
-                  ),
-              ], gap: 0),
-            ),
-          ],
           for (final (i, section) in sections.indexed) ...[
             if (section.key.isNotEmpty)
-              Row(
-                children: [
-                  Expanded(
-                    child: rowItem(
-                      section.name,
-                      () => setState(() {
-                        expandedRegions[section.key] =
-                            !(expandedRegions[section.key] ?? i == 0);
-                      }),
-                      leading: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 6,
-                        children: [
-                          ((expandedRegions[section.key] ?? i == 0)
-                              ? ArcaneIcon.chevronDown
-                              : ArcaneIcon.chevronRight)(size: IconSize.xs),
-                          swatch(section.color),
-                        ],
-                      ),
-                      height: 32,
-                      trailing: label(
-                        _percent(section.samples / math.max(1, samples)),
-                        size: 11,
-                      ),
-                    ),
-                  ),
-                  tool(
-                    'Open regions/${section.key}.json',
-                    () => openResource('regions/${section.key}.json'),
-                    icon: ArcaneIcon.externalLink,
-                  ),
-                ],
+              rowItem(
+                _fileName('regions/${section.key}.json', section.name),
+                () => setState(() {
+                  expandedRegions[section.key] = !(expandedRegions[section.key] ?? i == 0);
+                }),
+                leading: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    ((expandedRegions[section.key] ?? i == 0)
+                        ? ArcaneIcon.chevronDown
+                        : ArcaneIcon.chevronRight)(size: IconSize.xs),
+                    swatch(section.color),
+                  ],
+                ),
+                height: 32,
+                trailing: label(_percent(section.samples / math.max(1, samples)), size: 11),
               ),
             if (section.key.isEmpty || (expandedRegions[section.key] ?? i == 0))
               for (final chart in section.charts)
@@ -258,8 +179,26 @@ extension _Picks on _Studio {
           ],
         ], gap: 0),
         height - headerH - 1,
-        id: 'picks-$view-$regionPreview',
+        id: 'picks-$layer-$regionPreview',
       ),
+    ], gap: 0);
+  }
+
+  /// Also for a file that the pack only names.
+  String _fileName(String file, String other) => file.endsWith('.json') ? nameOf(file).full : other;
+
+  /// What the map calls a color.
+  String subjectName(MapSubject subject) => _fileName(subject.path, subject.name);
+
+  /// The clicked place above the legend.
+  Widget mapSide(WorldMap map, double width, double height) {
+    final _Spot? at = spot;
+    if (at == null) return mapInspector(map, height);
+    final double place = math.min(300, (height * .42).floorToDouble());
+    return stack(<Widget>[
+      Container(color: paint.panel, height: place, child: spotPanel(at, width, place)),
+      rule(),
+      mapInspector(map, height - place - 1),
     ], gap: 0);
   }
 
@@ -329,7 +268,7 @@ extension _Picks on _Studio {
       rule(),
     ],gap:3),y:6);
     final summarySpace=math.min(headerHeight,math.max(0.0,height-110));
-    if (view == 'Rivers') {
+    if (rivers) {
       final (rx, rz) = map.regionAt(measured?.box);
       final byBlock = showSurfaceMaterials(map, riverMaterialOverride);
       final fractions = {
@@ -379,17 +318,11 @@ extension _Picks on _Studio {
                 hint('Partial coverage. Refresh to continue planning.'),
               if (map.request.scale > 16)
                 hint('Zoom to 16 blocks per pixel or closer to see water.'),
-              if (!map.exact) hint('Approximate water sketch.'),
               rule(),
               bar([
                 tool('View in 3D', () => inspectRiverRegion(map, measured?.box),
                     icon: ArcaneIcon.box,
                     tip: 'Open r.$rx.$rz at the selection or map center'),
-                action('Edit hydrology', () {
-                  closePanel();
-                  editWaterAt(pack.dimension);
-                }),
-                tool('Refresh water', () => renderMap(force: true), icon: ArcaneIcon.rotateCw),
               ]),
             ], gap: 4),
           ),
@@ -397,14 +330,10 @@ extension _Picks on _Studio {
         ),
       );
     }
-    final summaryHeight = !pickView || selection || height < 312
+    final summaryHeight = map.picks.isEmpty || selection || height < 312
         ? 0.0
         : paneWidth('Map picks',(height*.53).roundToDouble(),138,height-144);
     final bottom = height - summaryHeight - summarySpace;
-    final seen = <String>{}, duplicates = <String>{};
-    for (final row in shares) {
-      if (!seen.add(row.subject.name)) duplicates.add(row.subject.name);
-    }
     return Container(
       color: paint.panel,
       height: height,
@@ -419,12 +348,18 @@ extension _Picks on _Studio {
             Expanded(child: group('${shares.length} in ${selection ? "selection" : "view"}')),
             if (highlighted != null)
               tool('Clear highlight', () => highlight(null)),
-            if (summaryHeight == 0)
+            if (layer == 'REGION')
               tool(
-                'Hide legend',
-                () => setState(() => legend = false),
-                icon: ArcaneIcon.x,
+                regionPreview == null ? 'Whole dimension' : nameOf('regions/$regionPreview.json').title,
+                chooseRegion,
+                active: regionPreview != null,
+                tip: 'Preview a region',
               ),
+            tool(
+              'Hide legend',
+              () => setState(() => legend = false),
+              icon: ArcaneIcon.x,
+            ),
           ],
         ),
         if (shares.isEmpty)
@@ -435,37 +370,16 @@ extension _Picks on _Studio {
             height: math.max(24.0, bottom - 61),
             itemExtent: 26,
             itemCount: shares.length,
-            key: ValueKey('legend-$view-$regionPreview'),
+            key: ValueKey('legend-$layer-$regionPreview'),
             itemBuilder: (_, i) {
               final entry = shares[i].subject;
-              return Row(
-                children: [
-                  Expanded(
-                    child: rowItem(
-                      entry.name,
-                      () => highlight(entry.path),
-                      active: highlighted == entry.path,
-                      leading: swatch(entry.color),
-                      height: 26,
-                      text: duplicates.contains(entry.name)
-                          ? '${entry.name} (${loadKey(entry.path)})'
-                          : null,
-                      trailing: label(
-                        _percent(shares[i].fraction),
-                        size: 11,
-                        muted: true,
-                      ),
-                      tip: entry.path,
-                    ),
-                  ),
-                  if (pack.files.containsKey(entry.path))
-                    tool(
-                      'Edit ${entry.path}',
-                      () => openResource(entry.path),
-                      icon: ArcaneIcon.pencil,
-                      height: 24,
-                    ),
-                ],
+              return rowItem(
+                subjectName(entry),
+                () => highlight(entry.path),
+                active: highlighted == entry.path,
+                leading: swatch(entry.color),
+                height: 26,
+                trailing: label(_percent(shares[i].fraction), size: 11, muted: true),
               );
             },
           ),

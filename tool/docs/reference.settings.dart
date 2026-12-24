@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
-import 'package:iris_studio/file_groups.dart' show words;
+import 'package:iris_studio/pack_kinds.dart' show words;
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart' show curveShapes;
 import 'package:iris_studio/iris_release.dart' show minecraftVersion;
@@ -156,7 +156,7 @@ class SettingsReference {
       schemas,
       (jsonDecode(utf8.decode(schemas.files['schemas.json']!)) as Json)['definitions'] as Json,
       data.settings,
-      toolTypes(source),
+      toolTypes(),
       <String, String>{
         for (final RegExpMatch caption in RegExp(r"key == '(\w+)' \? '([^']+)'").allMatches(source['setting_form.dart']!))
           caption[1]!: caption[2]!,
@@ -641,7 +641,8 @@ class SettingsReference {
         if (tool.value.contains(type)) '[${tool.key}]($_home/${viewPages[tool.key]})',
     ];
     const String form = '[Settings]($_home/41-edit-settings)';
-    return views.isEmpty ? 'Studio edits it in the $form tab.' : 'Studio edits it in ${views.length > 1 ? '${views.take(views.length - 1).join(', ')} and ' : ''}${views.last}. Every setting is also in the $form tab.';
+    if (views.isEmpty) return 'Studio edits it in the $form tab.';
+    return 'Studio shows it in ${views.length > 1 ? '${views.take(views.length - 1).join(', ')} and ' : ''}${views.last} and edits it in the $form tab.';
   }
 
   /// The setting that a control changes, as a link. When the pages [from] have several

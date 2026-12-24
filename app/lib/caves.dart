@@ -353,9 +353,10 @@ class CaveVolume {
     String channel = 'Geometry',
     int turn = 0,
     CaveVolume? other,
+    int cell = 8,
   }) {
     if (axis == CavePlane.cutaway) return _cut(slice, channel, turn, other);
-    const int cell = 8, side = n * cell;
+    final int side = n * cell;
     final canvas = Pixels(side, side);
     final Uint32List rgba = canvas.rgba;
     for (int v = 0; v < n; v++) {

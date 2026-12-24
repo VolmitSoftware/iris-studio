@@ -99,6 +99,22 @@ void main() {
       expect(rows.match('json'), isEmpty);
     });
 
+    test('finds a value by its name, by its key and by words of both', () {
+      final Choices rows = Choices.of([
+        const Choice('hot/beach', '', 'biomes/hot/beach.json', 'Beach · Hot'),
+        const Choice('cold/beach', '', 'biomes/cold/beach.json', 'Beach · Cold'),
+        const Choice('x9', '', 'biomes/x9.json', 'Long beach: end'),
+      ]);
+      expect(rows.items.first.name, 'Beach · Hot');
+      expect(keys(rows.match('beach')), ['hot/beach', 'cold/beach', 'x9']);
+      expect(keys(rows.match('cold/beach')), ['cold/beach']);
+      expect(keys(rows.match('Beach · Cold')), ['cold/beach']);
+      expect(keys(rows.match('cold beach')), ['cold/beach']);
+      expect(keys(rows.match('x9')), ['x9']);
+      expect(keys(rows.match('beach: e')), ['x9']);
+      expect(rows.match('json'), isEmpty);
+    });
+
     test('keeps the list order inside a rank', () {
       final Choices rows = Choices.values(['trees/oak', 'oak', 'bush/oak']);
       expect(keys(rows.match('oa')), ['trees/oak', 'oak', 'bush/oak']);

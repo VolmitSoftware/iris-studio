@@ -306,7 +306,7 @@ extension _Properties on _Studio {
         _ => existing,
       };
       pickChoice(
-        folder == null ? caption : 'Choose $folder',
+        folder == null ? caption : 'Choose ${typeNoun(folder)}',
         value == null || value is Map || value is List ? '' : _choiceKey(schema, value),
         choices,
         (String s) => take(
@@ -330,7 +330,7 @@ extension _Properties on _Studio {
           c.put(key, pack.read(file), enter: true);
           return;
         } on FormatException catch (e) {
-          setState(() => message = 'Could not read $file. ${e.message}');
+          setState(() => message = 'Could not read ${called(file)}. ${e.message}');
           return;
         }
       }
@@ -506,7 +506,7 @@ extension _Properties on _Studio {
     final q = filter.toLowerCase();
     bool matches(dynamic key) =>
         q.isEmpty ||
-        '$key ${words('$key')} ${summary(c.get(key))} ${c.selected(key).doc}'
+        '$key ${words('$key')} ${summary(c.get(key))} ${describe(path, [...c.trail, key], c.get(key))} ${c.selected(key).doc}'
             .toLowerCase()
             .contains(q);
     final visible = keys.where(matches).toList();
@@ -598,8 +598,8 @@ extension _Properties on _Studio {
     }
 
     final String place = crumbs.isEmpty
-        ? words(fileType)
-        : trailLabel(crumbs);
+        ? nameOf(path).what
+        : settingTitle(crumbs);
     final bool inside = crumbs.isNotEmpty;
     Widget crumbBar() => Row(
       children: [
@@ -788,7 +788,10 @@ extension _Properties on _Studio {
     final has = c.has(key);
     final Setting schema = c.selected(key);
     final value = c.get(key);
-    final summaryText = summary(value);
+    final String? dest = _linkedFile(schema, value);
+    final String summaryText = dest != null && value is String && index.linkAt(path, [...c.trail, key]) == null
+        ? nameOf(dest).full
+        : describe(path, [...c.trail, key], value);
     final title = key is int ? 'Item ${key + 1}' : '$key';
     final titleKey = key is int ? '#${key + 1}' : '$key';
     final Choices? options = c.options(key, schema);
@@ -802,7 +805,6 @@ extension _Properties on _Studio {
         : value is Map && value['block'] is String
         ? value['block'] as String
         : null;
-    final String? dest = _linkedFile(schema, value);
     final bool unknown = options != null && value != null && value != '' && !options.has(_choiceKey(schema, value));
     final String fallback = _defaultText(schema);
     final multi = c.forms(key).length > 1;
@@ -943,7 +945,7 @@ extension _Properties on _Studio {
                 child: label(
                   summaryText.isEmpty ? 'Choose…' : summaryText,
                   size: 12,
-                  mono: !isComplex,
+                  mono: !isComplex && dest == null,
                   color: unknown ? paint.problem : paint.link,
                 ),
               ),
@@ -994,7 +996,7 @@ extension _Properties on _Studio {
       children: [
         if (linked)
           tool(
-            'Open $dest',
+            'Open ${called(dest)}',
             () => openResource(dest),
             icon: ArcaneIcon.externalLink,
           ),
@@ -1111,8 +1113,7 @@ extension _Properties on _Studio {
     return stack([
       heading(key is int ? 'Item ${key + 1}' : '$key'),
         label(
-          settingPointer([...c.trail, key]),
-          mono: true,
+          settingTitle([...c.trail, key]),
           size: 12,
           selectable: true,
           wrap: true,
@@ -1213,11 +1214,15 @@ extension _Properties on _Studio {
         ),
         label(block, mono: true, size: 11, wrap: true),
       ],
-      if (target != null) ...[
-        label('Source   $target', wrap: true, size: 12),
-        if (dest != null && pack.files.containsKey(dest))
-          bar([action('Open resource', () => openResource(dest))]),
-      ],
+      if (dest != null)
+        rowItem(
+          'Open ${called(dest)}',
+          pack.files.containsKey(dest) ? () => openResource(dest) : null,
+          text: nameOf(dest).full,
+          leading: filePicture(dest, 28),
+          height: 40,
+          trailing: pack.files.containsKey(dest) ? ArcaneIcon.externalLink(size: IconSize.xs) : unknownMark(),
+        ),
       bar([
         if (snippet != null && value is Json)
           action('Extract snippet', () {
@@ -1249,9 +1254,9 @@ extension _Properties on _Studio {
               'Select variant',
               value,
               Choices.of([
-                Choice(root, 'Choose from all generated variants'),
+                Choice(root, '', dest, 'All variants'),
                 for (var i = 0; i < variants; i++)
-                  Choice('$root#$i', 'Only variant $i'),
+                  Choice('$root#$i', '', null, 'Variant $i'),
               ], open: true),
               (s) => c.put(key, s),
             );
@@ -1314,7 +1319,7 @@ extension _Properties on _Studio {
     return scroll(
       inset(
         stack([
-          heading(path),
+          heading(nameOf(path).full),
           if (value is bool)
             _switch(
               label: 'Value',

@@ -5,6 +5,7 @@ const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
 const marked = require('./marked.cjs');
+const openEntry = require('./pack-list.cjs');
 const {picture,readPicture,until}=require('./pixels.cjs');
 
 async function main() {
@@ -42,31 +43,31 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     await (await picker).setFiles({name:'coast.zip',mimeType:'application/zip',buffer});
     await click('Export dimension');
     assert.equal(await button('Save ZIP').count(),0);
-    await page.getByText(/terrainSamplingStep must be one of/).last().click();
+    await page.getByText('Must be one of 1, 2, 4, 8',{exact:true}).last().click();
     await marked(page,'terrainSamplingStep');
     assert.equal(await slider.count(),0);
     await click('Set terrainSamplingStep to 4');
     assert.equal(await button('Guided').count(),0);
     assert.equal(await button('Advanced').count(),0);
-    await page.getByText('/terrainSamplingStep',{exact:true}).waitFor();
+    await page.getByText('Terrain sampling step',{exact:true}).waitFor();
     await shot('advanced');
-    const find = async (text,kind)=>{
+    const find = async (text,kind,shown=text)=>{
       await click('Search everywhere');
-      const search = field('Search files, settings and actions');
+      const search = field('Search pack, settings and actions');
       await search.waitFor();
       await click(kind);
       await search.fill(text);
-      await page.getByText(text,{exact:true}).last().waitFor();
+      await page.getByText(shown,{exact:true}).last().waitFor();
       await search.press('Enter');
       await search.waitFor({state:'hidden'});
     };
     await page.setViewportSize({width:1360,height:480});
-    await find('caveBiomeZoom','Settings');
+    await find('caveBiomeZoom','Settings','Cave biome zoom');
     await marked(page,'caveBiomeZoom');
-    await find('biomes/dunes.json','Files');
-    await click('Switch to regions/first.json');
+    await find('Dunes','Names');
+    await click('Switch to Region First');
     await marked(page,'caveBiomeZoom');
-    await click('Switch to dimensions/coast.json');
+    await click('Switch to Dimension Coast');
     await page.setViewportSize({width:1360,height:906});
     await filter('continentZoom');
     assert.equal(await slider.getAttribute('max'),'512');
@@ -91,8 +92,8 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     await click('Redo');
     await filter('landChance');
     assert.equal(await field('landChance').inputValue(),'0.83');
-    await field('Search pack').fill('generators/sand.json');
-    await click('generators/sand.json');
+    await openEntry(page,'Terrain shapes','Sand');
+    await click('Settings');
     await click('composite');
     await click('#1');
     await click('style');
@@ -101,7 +102,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     await compare('Noise');
     await shot('noise');
     await click('Apply value');
-    await page.getByText('/composite/0/style/zoom',{exact:true}).waitFor();
+    await page.getByText('Composite 1 › Style › Zoom',{exact:true}).waitFor();
     await click('Root');
     await click('Design');
     await field('Layer offsetX').waitFor();
@@ -117,7 +118,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     await shot('mobile');
     await click('Apply value');
     await click('Details zoom');
-    await page.getByText('/zoom',{exact:true}).waitFor();
+    await page.getByText('Zoom',{exact:true}).waitFor();
     await click('Close');
     await page.setViewportSize({width:1360,height:906});
     await click('Export dimension');

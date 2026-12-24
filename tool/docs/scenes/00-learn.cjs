@@ -453,7 +453,7 @@ module.exports = {
       [{x: 720, y: 702, width: 560, height: 26}, bar[2], bar[3], [1204, 1232], [1242, 1270]],
     ]);
     await tap(s, 'Search everywhere');
-    await s.app.getByPlaceholder('Search files, settings and actions').fill('meadow');
+    await s.app.getByPlaceholder('Search pack, settings and actions').fill('meadow');
     await s.wait(1);
     await s.still('learn/panel');
     await s.press('Escape');

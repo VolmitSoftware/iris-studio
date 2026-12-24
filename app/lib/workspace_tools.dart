@@ -10,8 +10,10 @@ typedef _Location = ({
 typedef _Visit = ({
   String tab,
   String view,
+  String layer,
   String file,
   String pane,
+  String part,
   String trail,
   String filter,
   String selected,
@@ -32,9 +34,15 @@ class _Visits {
     final tool = app.tab == 'Tool';
     final next = (
       tab: app.tab,
-      view: tool || app.tab == 'Maps' ? app.view : '',
-      file: resource || tool ? app.path : '',
+      view: switch (app.side) {
+        Side.views => app.view,
+        Side.iris => app.irisPage,
+        Side.pack => '',
+      },
+      layer: app.onMap ? app.layer : '',
+      file: resource || tool && !app.inRegion ? app.path : '',
       pane: resource ? app.pane : '',
+      part: resource ? app.shownPart : '',
       trail: resource ? jsonEncode(app.crumbs) : '',
       filter: resource ? app.filter : '',
       selected: resource ? app.selectedKey : '',
@@ -43,6 +51,7 @@ class _Visits {
       final old = entries[cursor];
       if (old.tab == next.tab &&
           old.view == next.view &&
+          old.layer == next.layer &&
           old.file == next.file &&
           old.pane == next.pane &&
           old.trail == next.trail) {
@@ -76,6 +85,7 @@ class _Visits {
           next.file,
           trail: jsonDecode(next.trail),
           section: next.pane,
+          part: next.part,
           remember: false,
         );
         app.setState(() {
@@ -83,13 +93,16 @@ class _Visits {
           app.selectedKey = next.selected;
           app.revealBranch = true;
         });
-      } else if (next.tab == 'Maps' || next.tab == 'Tool') {
+      } else if (next.tab == 'Iris') {
+        app.showIris(next.view);
+      } else if (next.layer.isNotEmpty) {
+        app.showLayer(next.layer);
+      } else if (next.tab == 'Maps') {
         app.showView(next.view);
-        if (next.tab == 'Tool' && app.toolFiles.contains(next.file)) {
-          app.selectToolFile(next.file);
-        }
-      } else if (next.tab == 'References') {
-        app.showView('Pack references');
+      } else if (next.tab == 'Tool') {
+        app.shown[next.view] = next.file;
+        if (next.view == cavesView) app.regionCaves = next.file.isEmpty;
+        app.showView(next.view);
       } else {
         app.navigate(next.tab);
       }
@@ -100,25 +113,15 @@ class _Visits {
 }
 
 class _SearchResult {
-  final String _title, _detail;
-  final SettingHit? setting;
-  String get title => setting?.label ?? _title;
-  String get detail {
-    final value = setting?.value;
-    if (value == null || value.isEmpty) return _detail;
-    final short = value.length > 160 ? '${value.substring(0, 160)}…' : value;
-    return '$_detail   ·   $short';
-  }
-
+  final String title, detail;
   final Widget Function() icon;
   final void Function() open;
   const _SearchResult(
-    this._title,
-    this._detail,
+    this.title,
+    this.detail,
     this.icon,
-    this.open, {
-    this.setting,
-  });
+    this.open,
+  );
 }
 
 /// Results in the order of their score. Most are never looked at, so each is
@@ -174,7 +177,7 @@ class _FileTabState extends State<_FileTab> {
             children: [
               Expanded(
                 child: _Press(
-                  'Switch to $file',
+                  'Switch to ${app.called(file)}',
                   () => app.returnToEditor(file),
                   flat: true,
                   fill: true,
@@ -184,18 +187,13 @@ class _FileTabState extends State<_FileTab> {
                     spacing: 7,
                     children: [
                       app.fileIcon(file),
-                      Expanded(
-                        child: label(
-                          file.split('/').last,
-                          muted: !active && !hovered,
-                        ),
-                      ),
+                      Expanded(child: app.nameLabel(file, muted: !active && !hovered)),
                     ],
                   ),
                 ),
               ),
               tool(
-                'Close $file',
+                'Close ${app.called(file)}',
                 close,
                 icon: ArcaneIcon.x,
                 padding: 4,
@@ -249,7 +247,6 @@ class _FileTabState extends State<_FileTab> {
 
 extension _WorkspaceTools on _Studio {
   void rememberEditor() {
-    if (tab == 'Tool') lastToolFile = file;
     if (tab != 'Resources' || file == null) return;
     editors[path] = (
       trail: List.of(crumbs),
@@ -327,7 +324,7 @@ extension _WorkspaceTools on _Studio {
     final start = (files.indexOf(path) - slots + 1).clamp(0, files.length);
     final visible = files.skip(start).take(slots);
     final tabWidth = (width - 34) / visible.length;
-    return part((width, path, files.join('\n')), () => Container(
+    return part((width, path, index.names, files.join('\n')), () => Container(
       color: paint.panel,
       height: _editorHeader,
       child: Row(
@@ -337,7 +334,7 @@ extension _WorkspaceTools on _Studio {
               this,
               file,
               file == path,
-              math.min((82 + file.split('/').last.length * 7.3).clamp(122.0, 216.0), tabWidth),
+              math.min((82 + nameOf(file).full.length * 7.3).clamp(122.0, 240.0), tabWidth),
               key: ValueKey(file),
             ),
           const Spacer(),
@@ -346,9 +343,8 @@ extension _WorkspaceTools on _Studio {
             () => pickChoice(
               'Open editors',
               path,
-              Choices.of([
-                for (final file in files)
-                  Choice(file, editors[file]!.pane, file),
+              Choices.of(<Choice>[
+                for (final String file in files) Choice(file, nameOf(file).what, file, nameOf(file).full),
               ]),
               returnToEditor,
             ),
@@ -366,8 +362,7 @@ extension _WorkspaceTools on _Studio {
         path.endsWith('.json') &&
         file != null &&
         widget.schemas.root(fileType).isNotEmpty;
-    final FileTree tree = index.tree;
-    final List<String> files = tree.visible;
+    final List<String> files = index.visibleFiles;
     final ProjectSearch search = inspector.search;
     var term = '', scope = 'All', selected = 0;
     _SearchResults results = _SearchResults();
@@ -381,23 +376,26 @@ extension _WorkspaceTools on _Studio {
       result.open();
     }
 
-    // The name of such a file says where it stands, not what it is.
-    final Set<String> layouts = index.layouts.toSet();
-    _SearchResult fileResult(String name) => _SearchResult(
-      layouts.contains(name) ? name.split('/').reversed.take(2).toList().reversed.join('/') : name.split('/').last,
-      name,
-      () => fileIcon(name),
-      () => returnToEditor(name),
+    _SearchResult fileResult(String file) => _SearchResult(
+      nameOf(file).full,
+      nameOf(file).what,
+      () => fileIcon(file),
+      () => returnToEditor(file),
     );
 
-    _SearchResult settingResult(SettingMatch match) =>
-        _SearchResult(
-          '',
-          match.file,
-          () => fileIcon(match.file),
-          () => locate(match.file, match.hit.steps),
-          setting: match.hit,
-        );
+    _SearchResult settingResult(SettingMatch match) {
+      final List<dynamic> steps = match.hit.steps;
+      final String value = match.hit.value.isEmpty ? '' : describe(match.file, steps, match.hit.value);
+      return _SearchResult(
+        settingTitle(steps),
+        <String>[
+          called(match.file),
+          if (value.isNotEmpty) value.length > 160 ? '${value.substring(0, 160)}…' : value,
+        ].join('   ·   '),
+        () => fileIcon(match.file),
+        () => locate(match.file, steps),
+      );
+    }
 
     List<List<_SearchResult>> actions(String query) {
       final List<List<_SearchResult>> ranked = List.generate(3, (_) => <_SearchResult>[]);
@@ -411,13 +409,14 @@ extension _WorkspaceTools on _Studio {
         if (score >= 0) ranked[score].add(_SearchResult(name, group, icon, run));
       }
 
-      for (final _View item in _views) {
-        add(
-          item.name,
-          '${item.group}   /   ${item.key}',
-          () => art(item.icon),
-          () => showView(item.name),
-        );
+      for (final StudioView item in studioViews) {
+        add(item.name, 'Views   /   ${item.key}', () => art(item.icon), () => showView(item.name));
+      }
+      for (final MapLayer item in studioLayers) {
+        add(layerTitle(item), 'Views   /   ${item.key}', () => art(item.icon), () => showLayer(item.id));
+      }
+      for (final IrisPage page in irisPages) {
+        add(page.name, page.key.isEmpty ? 'Iris' : 'Iris   /   ${page.key}', () => _pageIcon(page.name), () => showIris(page.name));
       }
       for (final String name in <String>[
         'Overview',
@@ -431,7 +430,7 @@ extension _WorkspaceTools on _Studio {
       }
       add(
         'World settings',
-        source.dimension,
+        nameOf(source.dimension).title,
         () => art('world-3d'),
         () => openResource(source.dimension),
       );
@@ -448,9 +447,9 @@ extension _WorkspaceTools on _Studio {
       selected = 0;
       final query = ProjectSearch.normalize(term);
       bool include(String group) => scope == 'All' || scope == group;
-      final List<List<int>> named = include('Files') && query.isNotEmpty
-          ? search.files(tree, query)
-          : const <List<int>>[];
+      final List<List<String>> named = include('Names') && query.isNotEmpty
+          ? index.names.search(term)
+          : const <List<String>>[];
       final List<List<_SearchResult>> commands = include('Actions')
           ? actions(query)
           : const <List<_SearchResult>>[];
@@ -459,7 +458,7 @@ extension _WorkspaceTools on _Studio {
           : null;
       results = _SearchResults();
       for (int rank = 0; rank < 2 + SettingHits.ranks; rank++) {
-        if (include('Files') && query.isEmpty && (rank == 0 || rank == 4)) {
+        if (include('Names') && query.isEmpty && (rank == 0 || rank == 4)) {
           final List<String> listed = rank == 0
               ? recentEditors
                     .where(source.files.containsKey)
@@ -470,8 +469,8 @@ extension _WorkspaceTools on _Studio {
           results.add(listed.length, (int i) => fileResult(listed[i]));
         }
         if (rank < named.length) {
-          final List<int> found = named[rank];
-          results.add(found.length, (int i) => fileResult(files[found[i]]));
+          final List<String> found = named[rank];
+          results.add(found.length, (int i) => fileResult(found[i]));
         }
         if (rank < commands.length) {
           final List<_SearchResult> found = commands[rank];
@@ -500,7 +499,7 @@ extension _WorkspaceTools on _Studio {
       };
       return stack([
         searchBox(
-          'Search files, settings and actions',
+          'Search pack, settings and actions',
           term,
           (value) => setPanel(() {
             term = value;
@@ -510,7 +509,7 @@ extension _WorkspaceTools on _Studio {
           onSubmitted: (_) => open(selected),
         ),
         bar([
-          for (final name in ['All', 'Files', 'Settings', 'Actions'])
+          for (final name in ['All', 'Names', 'Settings', 'Actions'])
             tool(
               name,
               () => setPanel(() {
@@ -530,15 +529,15 @@ extension _WorkspaceTools on _Studio {
                 searchNested(initial: term);
               },
               icon: w < 420 ? ArcaneIcon.plus : null,
-              tip: 'Search optional settings in $path',
+              tip: 'Optional settings of ${called(path)}',
             ),
         ], gap: 1),
         rule(),
         if (results.length == 0)
           hint(
             term.trim().isEmpty
-                ? 'Enter a key, setting path or value in this project.'
-                : 'No matches. Try a file name, setting key or value.',
+                ? 'No open editors.'
+                : 'No matches.',
           )
         else
           ListView.builder(

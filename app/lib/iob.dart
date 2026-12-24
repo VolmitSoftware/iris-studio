@@ -100,6 +100,21 @@ class FixedObject {
   }
 }
 
+/// The block states of an object without its blocks. An object in the old format has none.
+List<String> objectBlocks(Uint8List bytes) {
+  final ByteData data = ByteData.sublistView(bytes);
+  if (bytes.length < 28 || data.getUint16(12) != 12 || String.fromCharCodes(bytes, 14, 21) != 'Iris V2') return const <String>[];
+  final List<String> blocks = <String>[];
+  int at = 28;
+  for (int left = data.getInt16(26); left > 0 && at + 2 <= bytes.length; left--) {
+    final int end = at + 2 + data.getUint16(at);
+    if (end > bytes.length) break;
+    blocks.add(String.fromCharCodes(bytes, at + 2, end));
+    at = end;
+  }
+  return blocks;
+}
+
 /// Writes newly constructed template geometry. Imported objects always retain
 /// their original bytes, including any block entities this writer cannot emit.
 Uint8List encodeFixedObject(

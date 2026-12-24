@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'pack.dart';
+import 'pack_keys.dart';
+import 'pack_kinds.dart' show words;
 import 'caves.dart';
 import 'iris_values.dart';
 import 'jigsaw_kits.dart';
@@ -64,6 +66,9 @@ class Creation {
   Map<String, String> surfaceState = {}, rockState = {};
   final biomes = <String, Foundation>{};
   final regions = <String>[];
+
+  /// The names that people gave to [regions] and to [biomes], by key.
+  final Map<String, String> regionNames = <String, String>{}, biomeNames = <String, String>{};
   Uint8List? model;
   bool jigsaw = false;
   String? kit;
@@ -98,14 +103,29 @@ class Creation {
           ? 'Glacial shelf'
           : 'Sandstone');
   final regionClimates = <String, String>{};
+  String regionName(String key) => regionNames[key] ?? words(key);
+  String biomeName(String key) => biomeNames[key] ?? words(key);
+
+  void addRegion(String name) {
+    regions.add(slug(name));
+    regionNames[slug(name)] = name.trim();
+  }
+
+  void addBiome(String name, Foundation kind) {
+    biomes[slug(name)] = kind;
+    biomeNames[slug(name)] = name.trim();
+  }
+
   void removeRegion(String id) {
     regions.remove(id);
+    regionNames.remove(id);
     assignments.remove(id);
     regionClimates.remove(id);
   }
 
   void removeBiome(String id) {
     biomes.remove(id);
+    biomeNames.remove(id);
     biomePolicies.remove(id);
     for (final choices in assignments.values) {
       choices.remove(id);
@@ -232,7 +252,7 @@ class Creation {
     if (biomes.keys.any((id) => id == 'starter' || !identifier.hasMatch(id)) ||
         regions.toSet().length != regions.length ||
         regions.any((id) => id == 'starter' || !identifier.hasMatch(id)))
-      'Choose distinct, valid region and biome keys.',
+      'Choose distinct names for regions and biomes.',
     ?WorldHeight(floor, ceiling, ceiling - floor, sea).boundsIssue,
     if (sea < floor || sea >= ceiling) 'Sea level must be inside the world.',
     if (heights case (final int low, final int high) when low > high || low + sea < floor || high + sea >= ceiling)
@@ -310,6 +330,7 @@ class Creation {
     surfaceState.toString(),
     rockState.toString(),
     regions.toString(),
+    regionNames.toString(),
     habitats.join(","),
     decorateHabitats,
     regionalSpawns,
@@ -317,6 +338,7 @@ class Creation {
     regionalStructures,
     excludedRooms.join(','),
     biomes.toString(),
+    biomeNames.toString(),
     assignments.toString(),
     rainfall,
     regionClimates.toString(),
@@ -488,7 +510,7 @@ class Creation {
     }
     for (final (i, region) in regionKeys.indexed) {
       add('regions/$region', {
-        'name': region == 'starter' ? 'Starter' : region,
+        'name': regionName(region),
         'landBiomes': assigned(region, i, land),
         'seaBiomes': [coast ? 'coast/sea' : 'starter'],
         'shoreBiomes': [coast ? 'coast/shore' : 'starter'],
@@ -507,7 +529,7 @@ class Creation {
       final primary = entry.key == 'starter', kind = entry.value;
       final (int low, int high) = primary ? heights : _heightsOf(kind);
       add('biomes/${entry.key}', {
-        'name': primary ? (starter ? 'Starter Plains' : base.title) : entry.key,
+        'name': primary ? (starter ? 'Starter Plains' : base.title) : biomeName(entry.key),
         ...kind.biomeFeatures,
         if (rivers && biomePolicies[entry.key] != null)
           'hydrologyPolicy': waterPolicies[biomePolicies[entry.key]],

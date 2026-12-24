@@ -1,6 +1,8 @@
 part of 'studio.dart';
 
 class _Comparison {
+  /// Whether a second model stands beside the open one.
+  bool on = false;
   String left = '', right = '';
   final index = [0, 0];
   final samples = <String, Model>{};
@@ -49,8 +51,8 @@ extension _Compare on _Studio {
     bool current() =>
         mounted &&
         tab == 'Tool' &&
-        view == 'Compare objects' &&
         comparison == c &&
+        c.on &&
         c.requested == pair &&
         history?.current == source;
     // Paint the sketch first. Only procedural models need the engine.
@@ -75,13 +77,22 @@ extension _Compare on _Studio {
     });
   }
 
-  Widget objectCompare(double w, double h) {
+  Widget compareSwitch() => tool(
+    'Compare',
+    () => setState(() => comparison
+      ..on = !comparison.on
+      ..requested = null),
+    active: comparison.on,
+  );
+
+  Widget objectCompare(double w, double space) {
+    final double h = space - _editorRow;
     final c = comparison;
     if (c.source != pack) {
       c.invalidate();
       c.source = pack;
     }
-    final candidates = toolFiles;
+    final List<String> candidates = <String>[...?index.byType['objects'], ...?index.byType['procedural']];
     if (c.left != path) {
       c.left = path;
       c.index[0] = 0;
@@ -122,7 +133,7 @@ extension _Compare on _Studio {
       final right = c.right;
       c.right = c.left;
       c.left = right;
-      selectToolFile(right);
+      showFile(right);
     }
 
     Widget side(int i, String file, double width) {
@@ -140,7 +151,7 @@ extension _Compare on _Studio {
                 () => selectAsset('$name model', candidates, file, (f) {
                   if (file == f) return;
                   if (i == 0) {
-                    selectToolFile(f);
+                    showFile(f);
                   } else {
                     if (generating) cancelGeneration();
                     setState(() {
@@ -150,9 +161,8 @@ extension _Compare on _Studio {
                     });
                   }
                 }),
-                text: loadKey(file),
+                text: nameOf(file).full,
                 leading: width > 218 ? fileIcon(file) : null,
-                tip: file,
                 trailing: ArcaneIcon.chevronDown(size: IconSize.xs),
               ),
             ),
@@ -231,7 +241,7 @@ extension _Compare on _Studio {
           ],
         );
       } on FormatException catch (error) {
-        body = Center(child: inset(hint(error.message)));
+        body = Center(child: inset(hint(readable(error.message))));
         footer = hint('Unavailable');
       }
       return SizedBox(
@@ -272,7 +282,7 @@ extension _Compare on _Studio {
           a.value.first + a.value.last,
         ),
       );
-    final column = (w * .115).clamp(56.0, 108.0);
+    final column = (w * .115).clamp(64.0, 108.0);
     Widget cell(String text, {bool title = false, bool muted = false}) =>
         Container(
           width: column,
@@ -281,6 +291,12 @@ extension _Compare on _Studio {
           child: label(text, size: 12, bold: title, mono: !title, muted: muted),
         );
     return stack([
+      Container(
+        height: _editorHeader,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(children: <Widget>[compareSwitch()]),
+      ),
+      rule(),
       previews,
       rowDivider('Comparison previews', top, minHeight, maxHeight),
       Container(

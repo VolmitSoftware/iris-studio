@@ -4,6 +4,7 @@ const { pathToFileURL } = require('node:url');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const openEntry = require('./pack-list.cjs');
 
 async function check() {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER });
@@ -22,10 +23,6 @@ async function check() {
     await field(name).fill(value);
     await field(name).press('Enter');
   };
-  const file = async path => {
-    await field('Search pack').fill(path);
-    await click(path);
-  };
   const find = query => field('Find a setting').fill(query);
   const shot = async name => {
     if (process.env.IRIS_CAPTURES) await page.screenshot({path:'build/property-' + name + '.png'});
@@ -38,8 +35,7 @@ async function check() {
     await fill('Dimension name','Hill Country');
     await click('Review');
     await click('Create project');
-    await click('Pack');
-    await file('dimensions/hill-country.json');
+    await openEntry(page,'Dimension');
     await click('Search nested');
     await field('Search keys, paths and values').fill('hydrology climate enabled');
     await shot('nested');
@@ -68,9 +64,9 @@ async function check() {
     await click('Add item');
     await click('Reference');
     await click('Create region');
-    await fill('Resource key','coast');
-    await click('Create region');
-    await click('Open regions/coast.json');
+    await fill('Name','Coast');
+    await click('Create');
+    await click('Open Region Coast');
     await find('color');
     await click('Add color');
     await fill('Hex color','#0D84AE');
@@ -82,32 +78,32 @@ async function check() {
     await click('Weighted entry');
     await click('Edit biome');
     await click('Create biome');
-    await fill('Resource key','coastal/hill');
-    await click('Create biome');
+    await fill('Name','Hill');
+    await click('Create');
     if (await button('Add weight').count()) await click('Add weight');
     await enter('weight','3');
-    await click('Open biomes/coastal/hill.json');
+    await click('Open Biome Hill');
     await click('Manage resource');
-    await fill('New key','coastal/cliff');
+    await fill('Name','Cliff');
     await click('Rename');
-    await click('References');
-    await shot('references');
+    await click('Uses');
+    await shot('uses');
     await click('Settings');
     await click('layers');
     await click('Format #1');
     await click('Snippet');
-    await click('Create biome palette');
-    await fill('Resource key','custom');
-    await click('Create biome palette');
+    await click('Create shared biome palette');
+    await fill('Name','Custom');
+    await click('Create');
     await click('Inline copy');
     await click('palette');
     await click('Edit #1');
     await page.getByText('minecraft:grass_block', {exact:true}).first().waitFor();
     await click('Undo');
     await click('layers');
-    await click('Open snippet/biome-palette/custom.json');
+    await click('Open Shared biome palette Custom');
     await shot('snippet');
-    await file('dimensions/hill-country.json');
+    await openEntry(page,'Dimension');
     await click('Add property');
     await field('Search choices').fill('customRules');
     await click('Use customRules');
@@ -142,14 +138,13 @@ async function check() {
     await (await archive).saveAs('build/properties.zip');
     await page.reload();
     await page.getByText('hill-country', {exact:true}).first().click();
-    await click('Pack');
-    await file('dimensions/hill-country.json');
+    await openEntry(page,'Dimension');
     await find('fluidHeight');
     assert.equal(await field('fluidHeight').inputValue(), '77');
     const top = async name => (await field(name).boundingBox()).y;
     const filterTop = await top('Search pack');
-    await field('Search pack').fill('no such file');
-    await page.getByText('No files match this path.', {exact:true}).waitFor();
+    await field('Search pack').fill('no such thing');
+    await page.getByText('No matches.', {exact:true}).waitFor();
     assert.equal(await top('Search pack'), filterTop, 'a filter without a match keeps its place');
     await field('Search pack').fill('');
     // On a narrow page the field has a line of 32 px and sits in its middle.
@@ -166,7 +161,7 @@ async function check() {
     await shot('narrow');
     assert(Math.abs(middle - line) < 1, `field ${middle}, line ${line}`);
     assert.deepEqual(errors, []);
-    console.log('Nested search, optional settings, references, weights, renames, colors, snippets and custom JSON passed.');
+    console.log('Nested search, optional settings, uses, weights, renames, colors, snippets and custom JSON passed.');
   } catch (e) {
     console.log('Last actions', trace.slice(-7), errors);
     await page.screenshot({path:'build/property-failed.png'});

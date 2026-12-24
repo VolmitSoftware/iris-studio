@@ -18,9 +18,9 @@ extension _EntryRows on _Studio {
                 child: row is Json
                     ? entry(owner.child(field).child(i, prefix: '$noun ${i + 1}'), row, i)
                     : rowItem(
-                        '$row',
+                        'Open ${called('$row.json')}',
                         () => pack.files.containsKey('$row.json') ? openResource('$row.json') : owner.child(field).open(i),
-                        text: '$row'.split('/').last,
+                        text: nameOf('$row.json').full,
                         leading: fileIcon('$row.json'),
                         trailing: ArcaneIcon.externalLink(size: IconSize.xs),
                         height: 32,

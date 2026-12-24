@@ -25,11 +25,20 @@ async function main() {
     const data=r.postDataJSON();
     if(data.map) maps.push(data);
   });
-  const idle=()=>page.getByRole('button',{name:'End preview link',exact:true}).first().waitFor({timeout:98000});
+  // A picture that is still being drawn can be cancelled.
+  const idle=async()=>{
+    await page.waitForTimeout(100);
+    await page.getByRole('button',{name:'Cancel',exact:true}).first().waitFor({state:'detached',timeout:98000});
+  };
   page.on('pageerror',e=>errors.push(e.name));
   await page.route('**/*',r=> r.request().url().startsWith('file:') || r.request().url()===url ?
     r.continue() : r.abort());
   const click = name=>page.getByRole('button',{name,exact:true}).last().click();
+  // The sides of the sidebar.
+  const visit = async name=>{
+    await click('Iris');
+    await click(name);
+  };
   const wait = re=>page.getByText(re).first().waitFor({timeout:98000});
   const orbit = async canvas=>{
     await canvas.scrollIntoViewIfNeeded();
@@ -46,19 +55,19 @@ async function main() {
     const pick=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await pick).setFiles(process.env.IRIS_PREVIEW_PACK);
-    const fromMap=process.env.IRIS_PAIR_FROM_MAP==='1';
-    await click(fromMap?'Position':'Iris checks');
-    await click('Pair desktop preview');
+    const forMap=process.env.IRIS_PAIR_FOR_MAP==='1';
+    await visit(forMap?'Connection':'Iris checks');
     await page.getByLabel('Preview code',{exact:true}).last().fill(code);
     await click('Connect preview');
-    if(fromMap) {
+    await wait(/Iris on Studio desktop|Cannot reach|projects differ|Preview unavailable/);
+    await page.getByText('Iris on Studio desktop',{exact:true}).first().waitFor();
+    if(forMap) {
+      await click('Views');
       await idle();
-      await wait(/Iris · Desktop/);
+      await wait(/^Iris$/);
       assert.equal(maps.at(-1).seed,1337);
-      await click('Iris checks');
+      await visit('Iris checks');
     }
-    await wait(/Desktop connected|Cannot reach|projects differ|Preview unavailable/);
-    await page.getByText('Desktop connected',{exact:true}).first().waitFor();
     assert.equal((await request()).status,401);
     await click('Generate chunk');
     await wait(/Chunk 0, 0.*Seed 1337/);
@@ -94,7 +103,7 @@ async function main() {
       page.getByText(result).first().waitFor({timeout:305000}),
       page.getByText(/FormatException|Unexpected region|transfer was interrupted|could not generate/i)
         .first().waitFor({timeout:305000}).then(async()=>{
-          throw Error((await page.locator('body').innerText()).split('Desktop connected').at(-1).slice(0,340));
+          throw Error((await page.locator('body').innerText()).split('Iris checks').at(-1).slice(0,340));
         }),
     ]);
     const ruler=page.getByRole('slider',{name:'Region slice',exact:true});
@@ -113,10 +122,10 @@ async function main() {
     await click('Show region');
     await wait(result);
     await page.screenshot({path:'build/paired-volume.png'});
+    await click('Views');
     await click('Biomes');
     await idle();
-    await wait(/Noise by rarity or list weight/);
-    await wait(/Iris · Desktop/);
+    await wait(/^Iris$/);
     assert.equal(maps.at(-1).seed,-246);
     assert.equal(maps.at(-1).map.size,640);
     await click('Both');
@@ -124,17 +133,16 @@ async function main() {
     assert.equal(maps.at(-1).map.display,'BOTH');
     await click('Regions');
     await idle();
-    await wait(/Region noise in view/);
-    const edit=page.getByRole('button',{name:/^Edit regions\/.+\.json$/}).first();
-    const file=(await edit.getAttribute('aria-label')).slice(5);
-    const row=edit.locator('xpath=preceding::*[@role="button" or self::button][1]');
+    const row=page.getByRole('button',{name:'Hide legend',exact:true}).last().locator('xpath=following::button[1]');
+    const region=await row.getAttribute('aria-label');
     await row.click();
     await idle();
-    assert.equal(maps.at(-1).map.highlight,file);
+    const file=maps.at(-1).map.highlight;
+    assert.match(file,/^regions\/.+\.json$/);
     await click('Clear highlight');
     await idle();
-    await click('Preview region');
-    await click(file.slice(8,-5));
+    await click('Whole dimension');
+    await click(region);
     await idle();
     assert.equal(maps.at(-1).map.region,file.slice(8,-5));
     await click('Position');
@@ -153,22 +161,25 @@ async function main() {
     assert.equal(png.readUInt32BE(16),640);
     await page.keyboard.press('Escape');
     await click('Height');
-    await click('Land biomes');
+    await click('Land');
     await click('Rivers');
     await idle();
     await wait(/Water features/i);
     assert.equal(maps.at(-1).map.layer,'RIVER');
-    await click('Edit hydrology');
+    await click('Pack');
+    await click('Water');
     await click('Sample water');
     await idle();
     await page.getByRole('button',{name:'Save water image',exact:true}).last().waitFor();
     assert.equal(maps.at(-1).map.size,384);
     await click('Rivers map');
     await idle();
+    await visit('Connection');
     await click('End preview link');
-    await wait(/Assignment sketch.*offline/);
-    await click('Iris checks');
-    await page.getByRole('button',{name:'Pair desktop preview',exact:true}).last().waitFor();
+    await click('Views');
+    await wait(/^Sketch$/);
+    await visit('Iris checks');
+    await page.getByLabel('Preview code',{exact:true}).last().waitFor();
     assert.deepEqual(errors,[]);
     console.log('Verified project matching, origin refusal, one-use preview pairing, chunks, full region cancellation and regeneration, rotation, slicing, PNG, map labels, picks, region selection, layer changes, water and offline fallback.');
   } catch(e) {

@@ -3,6 +3,8 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {execFileSync}=require('node:child_process');
 const assert=require('node:assert/strict');
+const openDesign=require('./open-design.cjs');
+const openEntry=require('./pack-list.cjs');
 
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -12,7 +14,6 @@ async function main(){
   page.setDefaultTimeout(6500);
   const click=name=>page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const fill=(name,v)=>page.getByLabel(name,{exact:true}).last().fill(v);
-  const key=async(name,v)=>assert.equal(await page.getByLabel(name,{exact:true}).last().inputValue(),v);
   const submit=async(name,v)=>{
     const input=page.locator('input[name="'+name+'"]').first();
     await input.fill(v);
@@ -26,6 +27,7 @@ async function main(){
     await click('Standard Overworld');
     await click('Review');
     await click('Create project');
+    await openEntry(page,'Dimension');
     // A second copy would drop what was typed into the first.
     await page.evaluate(()=>{
       window.mounted=0;
@@ -35,22 +37,17 @@ async function main(){
         }
       }).observe(document.body,{childList:true,subtree:true});
     });
-    await click('Geography');
+    await click('Design');
     await submit('regionZoom','1.4');
     await page.getByRole('button',{name:/^Locate /}).first().waitFor();
     assert.equal(await page.evaluate(()=>window.mounted),1,'Geography builds its fields more than once');
     await click('Create region');
-    await fill('Region name','Northern range');
-    await key('Region key','northern-range');
-    await fill('Region key','north');
-    await fill('Region name','Northern reaches');
-    await key('Region key','north');
+    await fill('Name','Northern reaches');
     await click('Polar');
-    await click('Add region');
+    await click('Create region');
     await click('Create biome');
     await click('Tundra');
-    await fill('Biome name','Frost pines');
-    await fill('Biome key','pines');
+    await fill('Name','Frost pines');
     await click('Choose Underground');
     await click('Crystal vaults');
     await page.getByText(/512 × 512.*Offline sketch/).first().waitFor();
@@ -61,7 +58,7 @@ async function main(){
     await click('Mushrooms');
     await submit('Cover 1 chance','0.03');
     await page.getByText(/512 × 512.*Offline sketch/).first().waitFor();
-    const pane = page.getByRole('img',{name:'Preview of biomes/pines.json'});
+    const pane = page.getByRole('img',{name:'Preview of biomes/frost-pines.json'});
     const ruler = page.getByRole('slider',{name:'Region slice'});
     const pixels = () => pane.locator('canvas').first().evaluate(c=>c.toDataURL());
     const frame = await pixels();
@@ -78,18 +75,16 @@ async function main(){
     assert.equal(await ruler.getAttribute('aria-valuenow'),'318');
     await click('Fit preview');
     await page.screenshot({path:'build/biome-landscape.png'});
-    await click('regions/north.json');
+    await openDesign(page,'Regions','Northern reaches','Geography');
     await submit('landBiomes 2 weight','4');
     await page.screenshot({path:'build/region-landscape.png'});
     await click('Create biome');
     await click('Meadow');
-    await fill('Biome name','Amber meadow');
-    await key('Biome key','amber-meadow');
-    await fill('Biome key','amber');
+    await fill('Name','Amber meadow');
     await click('Create biome');
-    await click('regions/north.json');
+    await openDesign(page,'Regions','Northern reaches','Geography');
     await click('Move up landBiomes 3');
-    await click('dimensions/amber-hills.json');
+    await openDesign(page,'Dimension','Dimension','Geography');
     await submit('regions 7 weight','2');
     await page.screenshot({path:'build/dimension-landscape.png'});
     await click('Edit build limits');
@@ -106,9 +101,12 @@ async function main(){
     await fill('Sea level','70');
     await click('Apply limits');
     await page.getByRole('button',{name:'Apply limits',exact:true}).waitFor({state:'detached'});
-    await click('Regions');
-    await click('Preview region');
+    await click('Views');
+    await page.getByRole('button',{name:'Regions',exact:true}).first().click();
     await click('Whole dimension');
+    await page.getByRole('option',{name:'Northern reaches',exact:true}).click();
+    await page.getByRole('button',{name:'Northern reaches',exact:true}).first().click();
+    await page.getByRole('option',{name:'Whole dimension',exact:true}).click();
     await click('Export dimension');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
@@ -118,14 +116,14 @@ async function main(){
     assert.equal(dim.regionZoom,1.4);
     assert.equal(dim.focus,undefined);
     assert.equal(dim.fluidHeight,70);
-    assert.deepEqual(dim.regions,['starter','wild/orchards','wild/redwoods','wild/marsh','wild/summits','wild/rainforest',{region:'north',weight:2}]);
-    assert.deepEqual(read('regions/north').landBiomes,['starter','amber',{biome:'pines',weight:4}]);
-    assert.equal(read('regions/north').hydrologyPolicy.rainfall,.4);
-    const pines=read('biomes/pines');
+    assert.deepEqual(dim.regions,['starter','wild/orchards','wild/redwoods','wild/marsh','wild/summits','wild/rainforest',{region:'northern-reaches',weight:2}]);
+    assert.deepEqual(read('regions/northern-reaches').landBiomes,['starter','amber-meadow',{biome:'frost-pines',weight:4}]);
+    assert.equal(read('regions/northern-reaches').hydrologyPolicy.rainfall,.4);
+    const pines=read('biomes/frost-pines');
     assert.equal(pines.generators[0].max,108);
     assert.equal(pines.decorators[0].chance,.03);
-    assert.deepEqual(pines.objects[0].place,['procedural/biomes/pines']);
-    assert.deepEqual(pines.caves,['biomes/pines']);
+    assert.deepEqual(pines.objects[0].place,['procedural/biomes/frost-pines']);
+    assert.deepEqual(pines.caves,['biomes/frost-pines']);
     assert.deepEqual(errors,[]);
     console.log('Verified linked region and biomes, terrain, climate, vegetation, caves and weighted assignments.');
   }catch(e){

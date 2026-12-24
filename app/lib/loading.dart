@@ -53,11 +53,8 @@ extension _Loading on _Studio {
     setState(() {
       if (images) {
         thumbnails.clear();
-        objectUI._icons.clear();
-        jigUI
-          ..previews.clear()
-          ..templates.clear();
-        designer.icons.clear();
+        packPictures.useNewBlocks();
+        viewPictures.useNewBlocks();
         wizardUI.visual = null;
       }
       if (!fields || history == null) return;
@@ -66,7 +63,7 @@ extension _Loading on _Studio {
         region?.follow(pack, seed, cx, cz, link: previewLink, force: true);
       }
     });
-    if (fields && history != null && draft == null && tab == 'Maps' && _tiles.containsKey(view)) {
+    if (fields && history != null && draft == null && onMap) {
       renderMap(force: true);
     }
   }

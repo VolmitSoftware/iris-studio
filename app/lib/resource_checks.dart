@@ -8,9 +8,9 @@ class _ImageLinks {
   final Map<String, Set<(String, String)>> water =
       <String, Set<(String, String)>>{};
 
-  _ImageLinks(Pack pack, FileTree tree, Map<String, ResourceFacts> facts) {
+  _ImageLinks(Pack pack, PackPaths paths, Map<String, ResourceFacts> facts) {
     final Set<String> linked = <String>{};
-    for (final String path in tree.byType['dimensions'] ?? const <String>[]) {
+    for (final String path in paths.byType['dimensions'] ?? const <String>[]) {
       if (facts[path]?._bindings case final MapBindings bindings) {
         try {
           _bind(pack, path, bindings, linked);
@@ -74,7 +74,7 @@ class _Reach {
   final List<String> errors = <String>[];
   final Map<String, SettingLocation> locations = <String, SettingLocation>{};
 
-  _Reach(Pack pack, FileTree tree, Map<String, List<Link>> uses) {
+  _Reach(Pack pack, PackPaths paths, Map<String, List<Link>> uses) {
     final Set<String> visiting = <String>{};
     void visit(String path) {
       if (!files.add(path)) return;
@@ -97,7 +97,7 @@ class _Reach {
       visiting.remove(path);
     }
 
-    (tree.byType['dimensions'] ?? const <String>[]).forEach(visit);
+    (paths.byType['dimensions'] ?? const <String>[]).forEach(visit);
   }
 }
 
@@ -130,12 +130,12 @@ class _WaterUse {
 
   _WaterUse(
     Pack pack,
-    FileTree tree,
+    PackPaths paths,
     Map<String, ResourceFacts> facts,
     Map<String, List<Link>> uses,
     _ImageLinks images,
   ) {
-    for (final String path in tree.byType['dimensions'] ?? const <String>[]) {
+    for (final String path in paths.byType['dimensions'] ?? const <String>[]) {
       if (facts[path]?.fillingFluids case final Set<String> names) {
         _fluids[path] = names;
       }

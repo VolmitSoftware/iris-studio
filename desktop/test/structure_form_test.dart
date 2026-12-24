@@ -20,7 +20,7 @@ const Map<String, Json> _pack = <String, Json>{
 
 extension on Desk {
   Future<void> openStructure(Json structure, {Size size = const Size(1500, 1800)}) =>
-      open(_file, structure, tool: 'J', others: _pack, size: size);
+      open(_file, structure, others: _pack, size: size);
 
   /// The structure as Iris would get it.
   Future<Json> get structure async {
@@ -148,10 +148,31 @@ void main() {
     };
     for (final bool engine in <bool>[false, true]) {
       final Desk desk = Desk(tester, engine: engine);
+      desk.host.assembly = <String, dynamic>{
+        ...desk.host.assembly,
+        'replay': const <String, dynamic>{
+          'steps': <Json>[
+            <String, dynamic>{
+              'action': 'PLACE',
+              'key': 'procedural/house',
+              'reason': 'Planned by the layout',
+              'bounds': <String, dynamic>{'minX': 0, 'minY': 0, 'minZ': 0, 'maxX': 6, 'maxY': 5, 'maxZ': 6},
+            },
+          ],
+          'outcome': 'COMPLETE',
+          'omitted': 0,
+        },
+        'transforms': const <Json>[
+          <String, dynamic>{'x': 0, 'y': 0, 'z': 0, 'north': 'NORTH_NEGATIVE_Z', 'object': 'procedural/house', 'model': 0},
+        ],
+        'models': const <Json>[
+          <String, dynamic>{'palette': <String>['minecraft:stone'], 'voxels': <int>[0, 0, 0, 0]},
+        ],
+      };
       await desk.openStructure(<String, dynamic>{'layout': layout});
       expect(desk.text('Footprint'), engine ? findsOneWidget : findsNothing);
       expect(desk.text('1 / 1'), engine ? findsOneWidget : findsNothing);
-      expect(desk.text('PLACE   procedural/house'), engine ? findsOneWidget : findsNothing);
+      expect(desk.text('PLACE   House'), engine ? findsOneWidget : findsNothing);
       expect(desk.text('Sketch · 2 objects'), engine ? findsNothing : findsOneWidget);
       expect(desk.text('Decay'), findsWidgets);
       expect(desk.text('Assemble'), engine ? findsOneWidget : findsNothing);
@@ -159,9 +180,9 @@ void main() {
       expect(desk.named('Next seed'), engine ? findsWidgets : findsNothing);
       expect(desk.text('Structure templates'), findsOneWidget);
       if (!engine) {
-        expect(desk.text('barn'), findsOneWidget);
+        expect(desk.text('Barn'), findsOneWidget);
         expect(desk.text('Missing'), findsOneWidget);
-        await desk.press('Open procedural/house');
+        await desk.press('Open House');
       } else {
         await desk.press('Open step resource');
       }
@@ -173,7 +194,7 @@ void main() {
   testWidgets('without Iris a layout that names nothing stays empty', (WidgetTester tester) async {
     final Desk desk = Desk(tester, engine: false);
     await desk.openStructure(<String, dynamic>{'layout': <String, dynamic>{'dungeon': <String, dynamic>{'levels': 2}}});
-    expect(desk.text('No objects'), findsOneWidget);
+    expect(desk.text('Connect Iris'), findsOneWidget);
     expect(desk.text('Footprint'), findsNothing);
     expect(find.byWidgetPredicate((Widget widget) => '${widget.runtimeType}' == 'Slider'), findsNothing);
     await desk.close();

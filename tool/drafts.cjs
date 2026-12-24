@@ -122,7 +122,7 @@ open('text.zip','w').write('not an archive')
       await context.addInitScript(script);
       const it=session(await open(context,home));
       for(const [file,message] of [
-        ['crc.zip','zip: CRC32 of valley/biomes/meadow.json does not match'],
+        ['crc.zip','zip: CRC32 of biome Meadow does not match'],
         ['text.zip','zip: end of central directory not found'],
       ]){
         await it.import(file);

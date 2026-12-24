@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
-import 'package:iris_studio/file_groups.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
@@ -98,45 +97,6 @@ void main() {
     expect(index.structuresWith('procedural/shed.json'), isEmpty);
   });
 
-  group('groups of a list', () {
-    List<String> named(List<String> files) => <String>[
-      for (final FileGroup group in fileGroups(files)) '${group.name}: ${group.files.map(group.short).join(' ')}',
-    ];
-
-    test('take a structure by the folder it is in and a recipe by its first folder', () {
-      expect(
-        named(<String>[
-          'procedural/houses/hall.json',
-          'procedural/houses/yard/shed.json',
-          'procedural/well.json',
-          'structures/realm/hold/moor.json',
-          'structures/realm/hold/snow.json',
-          'structures/realm/worn-hold/moor.json',
-          'structures/vault.json',
-        ]),
-        <String>[
-          ': well', ': vault', 'hold: moor snow', 'houses: hall yard/shed', 'worn-hold: moor', //
-        ],
-      );
-    });
-
-    test('get the folder above when two have the same name', () {
-      expect(
-        named(<String>['structures/moor/hold/a.json', 'structures/snow/hold/a.json', 'structures/snow/inn/a.json']),
-        <String>['inn: a', 'moor/hold: a', 'snow/hold: a'],
-      );
-    });
-
-    test('have a title to read', () {
-      expect(
-        <String>[
-          for (final FileGroup group in fileGroups(<String>['structures/a/worn-hold/b.json', 'structures/c/worn-hold/b.json', 'procedural/old_trees/oak.json'])) group.title,
-        ],
-        <String>['A / Worn hold', 'C / Worn hold', 'Old trees'],
-      );
-    });
-  });
-
   group('a new layout', () {
     test('has the kinds Iris has', () {
       expect(layoutKinds(schemas), unorderedEquals(<String>['site', 'town', 'compound', 'dungeon']));
@@ -168,13 +128,5 @@ void main() {
       expect(firstBuilding(pack, pack.files.keys), isNull);
       expect(firstBuilding(houses, houses.files.keys.toList()..sort()), 'procedural/houses/barn');
     });
-  });
-
-  test('a list is searched by the names it shows', () {
-    expect(matchesPath('structures/realm/hold/moor.json', 'holds'), isTrue);
-    expect(matchesPath('structures/realm/worn-hold/moor.json', 'Worn hold'), isTrue);
-    expect(matchesPath('structures/realm/worn-hold/moor.json', ' worn-hold/m'), isTrue);
-    expect(matchesPath('structures/realm/worn-hold/moor.json', 'snow'), isFalse);
-    expect(matchesPath('structures/realm/worn-hold/moor.json', ''), isTrue);
   });
 }

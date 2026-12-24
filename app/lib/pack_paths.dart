@@ -16,22 +16,22 @@ bool isResource(String path) =>
     !path.startsWith('.') &&
     path.endsWith('.${extensionFor(Schemas.forPath(path))}');
 
-/// The sorted paths of a pack. Revisions with the same paths share one tree.
-class FileTree {
+/// The sorted paths of a pack. Revisions with the same paths share them.
+class PackPaths {
   final List<String> files;
 
-  /// Navigation is a view of the pack. Exports keep the hidden files.
+  /// What Studio shows. Exports keep the other files too.
   final List<String> visible;
   final Map<String, List<String>> byType;
-  FileTree._(this.files, this.visible, this.byType);
+  PackPaths._(this.files, this.visible, this.byType);
 
-  factory FileTree(Iterable<String> paths) {
+  factory PackPaths(Iterable<String> paths) {
     final List<String> files = paths.toList()..sort();
     final Map<String, List<String>> byType = <String, List<String>>{};
     for (final String path in files) {
       if (isResource(path)) (byType[Schemas.forPath(path)] ??= <String>[]).add(path);
     }
-    return FileTree._(files, files.where(_isVisible).toList(), byType);
+    return PackPaths._(files, files.where(_isVisible).toList(), byType);
   }
 
   static bool _isVisible(String path) {
@@ -53,59 +53,8 @@ class FileTree {
         }.contains(name);
   }
 
-  /// The entries of each folder, with subfolders first.
-  late final Map<String, List<String>> children = _folders();
-
-  Map<String, List<String>> _folders() {
-    final Map<String, (List<String>, List<String>)> tree = <String, (List<String>, List<String>)>{};
-    (List<String>, List<String>) entries(String folder) =>
-        tree[folder] ??= (<String>[], <String>[]);
-    // Sorted paths keep the files of a folder together, so a folder is new
-    // when the path before was not in it.
-    final List<String> open = <String>[];
-    for (final String path in visible) {
-      String parent = '';
-      int level = 0;
-      for (int end = path.indexOf('/'); end >= 0; end = path.indexOf('/', end + 1)) {
-        if (level == open.length || open[level].length != end || !path.startsWith(open[level])) {
-          open.length = level;
-          open.add(path.substring(0, end));
-          entries(parent).$1.add(open[level]);
-        }
-        parent = open[level++];
-      }
-      entries(parent).$2.add(path);
-    }
-    return <String, List<String>>{
-      for (final MapEntry<String, (List<String>, List<String>)> entry in tree.entries)
-        entry.key: <String>[...entry.value.$1..sort(), ...entry.value.$2],
-    };
-  }
-
-  late final List<String> _folded = <String>[
-    for (final String path in visible) path.toLowerCase(),
-  ];
-  String _query = '';
-  late List<int> _matches = List<int>.generate(visible.length, (int i) => i);
-
-  /// The visible paths that contain [query], whatever their case.
-  List<String> matching(String query) {
-    final String folded = query.toLowerCase();
-    if (folded != _query) {
-      // A longer query can only match less.
-      final Iterable<int> from = folded.contains(_query)
-          ? _matches
-          : Iterable<int>.generate(visible.length);
-      _matches = from
-          .where((int i) => _folded[i].contains(folded))
-          .toList(growable: false);
-      _query = folded;
-    }
-    return <String>[for (final int i in _matches) visible[i]];
-  }
-
-  /// This tree without the [removed] paths and with the [added] ones.
-  FileTree change(Iterable<String> added, Iterable<String> removed) {
+  /// These paths without the [removed] ones and with the [added] ones.
+  PackPaths change(Iterable<String> added, Iterable<String> removed) {
     final List<String> files = mergePaths(this.files, added, removed);
     final List<String> visible = mergePaths(
       this.visible,
@@ -128,7 +77,7 @@ class FileTree {
     }
     final List<String> types = byType.keys.toList()
       ..sort((String a, String b) => byType[a]!.first.compareTo(byType[b]!.first));
-    return FileTree._(files, visible, <String, List<String>>{
+    return PackPaths._(files, visible, <String, List<String>>{
       for (final String type in types) type: byType[type]!,
     });
   }

@@ -9,7 +9,7 @@ import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/jigsaw.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/atlas.dart';
-import 'package:iris_studio/file_tree.dart';
+import 'package:iris_studio/pack_paths.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/iob.dart';

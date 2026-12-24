@@ -2,7 +2,7 @@ import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/choices.dart';
 import 'package:iris_studio/creation.dart';
-import 'package:iris_studio/file_groups.dart';
+import 'package:iris_studio/pack_kinds.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -30,9 +30,9 @@ void main() {
         for (final String folder in <String>[
           'biomes', 'entities', 'image-maps', 'jigsaw-pools', 'loot', 'procedural', 'snippet/biome-palette', 'snippet/cave-field-module',
         ])
-          resourceName(folder),
+          typeNoun(folder),
       ],
-      <String>['biome', 'entity', 'image map', 'jigsaw pool', 'loot table', 'procedural object', 'biome palette', 'cave field module'],
+      <String>['biome', 'creature', 'image map', 'pool', 'loot table', 'recipe', 'shared biome palette', 'shared cave field module'],
     );
   });
 

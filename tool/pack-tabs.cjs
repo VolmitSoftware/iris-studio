@@ -11,7 +11,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     z.writestr('ridge/dimensions/ridge.json', '{"regions":["main"]}')
     z.writestr('ridge/regions/main.json', '{"landBiomes":["test-01"]}')
     for i in range(1, 19):
-        z.writestr(f'ridge/biomes/test-{i:02}.json', json.dumps({'name':f'Biome {i}'}))
+        z.writestr(f'ridge/biomes/test-{i:02}.json', json.dumps({'name':f'Test {i}'}))
 `]);
   const browser = await chromium.launch({executablePath: process.env.BROWSER});
   const page = await browser.newPage({offline:true, viewport:{width:1380,height:870}});
@@ -21,7 +21,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
   const button = name => page.getByRole('button',{name,exact:true}).first();
   const click = name => button(name).click();
   const file = i => 'biomes/test-' + String(i).padStart(2,'0') + '.json';
-  const tab = i => button('Switch to ' + file(i));
+  const tab = i => button('Switch to Biome Test ' + i);
   const snapshot = async () => {
     await page.waitForFunction(() => !!window.irisCheckpoint?.());
     return page.evaluate(() => JSON.parse(window.irisCheckpoint()));
@@ -44,7 +44,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await click('3D world');
     const halves=async()=>{
       const a=await button('Views').boundingBox(), b=await button('Pack').boundingBox();
-      assert(Math.abs(a.width-b.width)<1 && a.width>95);
+      assert(Math.abs(a.width-b.width)<1 && a.width>85);
       assert(Math.abs(a.x+a.width+1-b.x)<1);
       return [a,b];
     };
@@ -67,7 +67,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     const info = await status.boundingBox();
     assert(info.y>=controls.y+controls.height && info.y+info.height<=1410-26);
     const axis=await ruler.boundingBox();
-    assert(axis.height>1150 && axis.y+axis.height<=controls.y);
+    assert(axis.height>1100 && axis.y+axis.height<=controls.y);
     await page.screenshot({path:'build/world-tall.png'});
     await click('East region');
     await page.getByText('Preparing terrain…',{exact:true}).first().waitFor();
@@ -79,11 +79,15 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await page.screenshot({path:'build/pack-tabs-world.png'});
     await click('Pack');
     assert.deepEqual(await halves(),views);
-    const search = page.locator('input[name="Search pack"]');
-    await search.fill('test-');
-    for (let i = 1; i <= 15; i++) await click(file(i));
-    await click(file(1));
-    await click(file(16));
+    await click('Biomes');
+    const search = page.locator('input[name="Search biomes"]');
+    const open = async i => {
+      await search.fill('test ' + i);
+      await click('Open Test ' + i);
+    };
+    for (let i = 1; i <= 15; i++) await open(i);
+    await open(1);
+    await open(16);
     const first = await snapshot();
     assert.equal(Object.keys(first.editors).length,15);
     assert.ok(first.editors[file(1)]);

@@ -3,6 +3,7 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
+const openDesign = require('./open-design.cjs');
 const {picture,readPicture,until}=require('./pixels.cjs');
 
 async function check() {
@@ -28,8 +29,7 @@ async function check() {
     const chooser=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await chooser).setFiles('build/browser.zip');
-    await click('Noise');
-    await click('generators/terrain.json');
+    await openDesign(page,'Terrain shapes','Terrain');
     await click('Continents');
     await click('Select noise 1');
     await click('Add style warp');
@@ -118,14 +118,14 @@ async function check() {
     await settled(first);
     const changed = await pixels(first);
     assert(changed!==initial,'seed did not affect the popout');
-    await click('generators/terrain/dune.json');
+    await openDesign(page,'Terrain shapes','Dune');
     const second = await pop();
     await click('Dunes');
     await settled(second);
     assert((await pixels(first))===changed,'first view moved when another generator changed');
     assert((await pixels(second))!==changed,'popouts share their samples');
     await second.getByRole('button',{name:'Dock Preview'}).click();
-    await click('generators/terrain.json');
+    await openDesign(page,'Terrain shapes','Terrain');
     await first.getByRole('button',{name:'Dock Preview'}).click();
     assert.equal(await field('Preview seed').inputValue(),'782');
     assert.equal(await field('Center X').inputValue(),'-120');

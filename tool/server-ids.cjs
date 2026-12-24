@@ -3,16 +3,21 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {open,close}=require('./fake-iris.cjs');
 
-async function visit(browser,width,catalog) {
+async function choose(browser,width,catalog) {
   const tab=await open(browser,width,{catalog,incomplete:['itemsadder']});
-  const {server,page,button,click}=tab;
+  const {server,page,button,click,side,visit}=tab;
   const row=id=>page.getByRole('option',{name:id,exact:true});
   const list=async()=>{
     await click('Edit derivative');
     await page.getByRole('combobox').waitFor();
   };
+  const disconnect=async()=>{
+    await visit('Connection');
+    await click('Disconnect');
+    await side('Pack');
+  };
   await click('Search everywhere');
-  const search=page.locator('input[name="Search files, settings and actions"]');
+  const search=page.locator('input[name="Search pack, settings and actions"]');
   await search.fill('biomes/meadow.json');
   await search.press('Enter');
   await page.locator('input[name="Find a setting"]').fill('derivative');
@@ -26,26 +31,27 @@ async function visit(browser,width,catalog) {
     await tab.fits();
     await page.screenshot({path:`build/server-ids-${width}.png`});
     await page.keyboard.press('Escape');
-    await click('Server snapshot');
+    await visit('Server changes');
     await page.getByText('Blocks not read itemsadder',{exact:true}).waitFor();
     await tab.fits();
-    if(width<500) await click('Disconnect');
-    else {
+    if(width>500) {
       // The side pane takes the states of a block from the same ids.
-      await click('Close');
+      await side('Pack');
       const filter=page.locator('input[name="Find a setting"]');
       await filter.fill('');
       for(const name of ['layers','Item 1','palette','Item 1','data']) {
         await page.getByText(name,{exact:true}).last().click({force:true});
       }
       await filter.fill('axis');
-      await page.getByText('/layers/0/palette/0/data/axis',{exact:true}).waitFor();
+      await page.getByText('Layers 1 › Palette 1 › Data › Axis',{exact:true}).waitFor();
       assert.equal(await button('Rename key').count(),0);
-      await click('Server snapshot');
-      await click('Disconnect');
+      await disconnect();
       await button('Rename key').waitFor();
       await filter.fill('');
       await click('Root');
+    } else {
+      await disconnect();
+      await click('Toggle sidebar');
     }
   }
   await list();
@@ -59,7 +65,7 @@ async function main() {
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
   try {
     for(const width of [1440,390]) {
-      for(const catalog of [200,503]) await visit(browser,width,catalog);
+      for(const catalog of [200,503]) await choose(browser,width,catalog);
       console.log(`Chose from the ids of the server and of the app data at ${width}px.`);
     }
   } finally {

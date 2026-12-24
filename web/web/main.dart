@@ -137,7 +137,7 @@ class Browser extends StudioHost {
   void focusProjectSearch() {
     // HTML autofocus is processed only once per document.
     web.window.requestAnimationFrame(((num _) {
-      final field = web.document.querySelector('input[name="Search files, settings and actions"]');
+      final field = web.document.querySelector('input[name="Search pack, settings and actions"]');
       if (field is web.HTMLInputElement) field.focus();
     }).toJS);
   }

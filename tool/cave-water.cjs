@@ -2,6 +2,7 @@
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
+const openEntry = require('./pack-list.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -23,7 +24,7 @@ async function check() {
     const file = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await file).setFiles('build/pools-mixed.zip');
-    await click('Hydrology');
+    await openEntry(page,'Water');
     await click('Caves');
     await click('Region caves');
     await wait(/Region 0, 0.*512 × 512 blocks/);

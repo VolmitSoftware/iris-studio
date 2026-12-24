@@ -1,5 +1,7 @@
 part of 'studio.dart';
 
+const double _issueRow = 46;
+
 extension _ExportEditor on _Studio {
   ({int errors, int warnings}) get issues => (
     errors: index.exportErrors.length,
@@ -30,10 +32,10 @@ extension _ExportEditor on _Studio {
       final errors = index.exportErrors;
       final warnings = index.warnings;
       final ignored = warnings.where(ignoredWarnings.contains).length;
-      final rows = [
+      final List<String> rows = <String>[
         ...errors,
-        ...warnings.where((s) => showIgnored || !ignoredWarnings.contains(s)),
-      ].where((s) => s.toLowerCase().contains(term.toLowerCase())).toList();
+        ...warnings.where((String issue) => showIgnored || !ignoredWarnings.contains(issue)),
+      ].where((String issue) => _issueMatches(issue, term)).toList();
       return stack([
         searchBox('Filter results', term, (s) => setPanel(() => term = s)),
         bar([
@@ -49,7 +51,7 @@ extension _ExportEditor on _Studio {
             key: ValueKey((term, showIgnored, ignored)),
             height: math.max(32, h - 112),
             itemCount: rows.length,
-            itemExtent: 34,
+            itemExtent: _issueRow,
             itemBuilder: (_, i) {
               final detail = rows[i];
               final error = errors.contains(detail);
@@ -69,42 +71,71 @@ extension _ExportEditor on _Studio {
     });
   }
 
-  Widget healthRow(String detail) {
-    final link = index.broken[detail];
-    final location = index.locations[detail];
-    final end = detail.indexOf('.json');
-    final path =
-        link?.from ??
-        location?.file ??
-        (end < 0
-            ? ''
-            : detail.substring(0, end + 5).replaceFirst('Cannot read ', ''));
-    final exists = pack.files.containsKey(path);
-    final trail = link?.trail ?? location?.trail ?? [];
-    final row = rowItem(
-      detail,
-      exists
-          ? () {
-              closePanel();
-              if (index.heightIssues[detail] case final dimension?) {
-                editBuildLimits(dimension);
-                return;
-              }
-              locate(path, trail);
-            }
-          : () => panel(
-              'Issue',
-              (w, h) => scroll(label(detail, wrap: true, selectable: true), h),
-            ),
-      leading: exists ? fileIcon(path) : ArcaneIcon.info(size: IconSize.sm),
-      tip: detail,
-      trailing: exists ? ArcaneIcon.externalLink(size: IconSize.xs) : null,
+  /// The file that [issue] is about and where in it.
+  SettingLocation? _issueLocation(String issue) {
+    if (index.broken[issue] case final Link link) return (file: link.from, trail: link.trail);
+    if (index.locations[issue] case final SettingLocation location) return location;
+    final String? file = fileIn(issue);
+    return file == null || !pack.files.containsKey(file) ? null : (file: file, trail: const <Object>[]);
+  }
+
+  /// The place that [issue] is about and what is wrong there, with names for files.
+  ({String place, String text}) _issueText(String issue) {
+    final SettingLocation? at = _issueLocation(issue);
+    if (at == null) return (place: '', text: capital(readable(issue)));
+    final ({String text, List<Object> trail}) parts = issueParts(issue, at.file, at.trail);
+    return (
+      place: <String>[nameOf(at.file).full, if (parts.trail.isNotEmpty) settingTitle(parts.trail)].join('   ·   '),
+      text: capital(readable(parts.text)),
+    );
+  }
+
+  bool _issueMatches(String issue, String query) {
+    if (query.trim().isEmpty) return true;
+    final (:String place, :String text) = _issueText(issue);
+    return '$issue $place $text'.toLowerCase().contains(query.trim().toLowerCase());
+  }
+
+  Widget healthRow(String issue) {
+    final Link? link = index.broken[issue];
+    final SettingLocation? at = _issueLocation(issue);
+    final (:String place, :String text) = _issueText(issue);
+    final String whole = place.isEmpty ? text : '$place\n$text';
+    void open() {
+      if (at == null) {
+        panel('Issue', (double w, double h) => scroll(label(text, wrap: true, selectable: true), h));
+        return;
+      }
+      closePanel();
+      if (index.heightIssues[issue] case final String dimension) {
+        editBuildLimits(dimension);
+      } else {
+        locate(at.file, at.trail);
+      }
+    }
+
+    final Widget row = _Press(
+      whole.replaceFirst('\n', '. '),
+      open,
+      tip: whole,
+      fill: true,
+      height: _issueRow - 2,
+      padding: 8,
+      child: Row(spacing: 9, children: <Widget>[
+        if (at == null) ArcaneIcon.info(size: IconSize.sm) else fileIcon(at.file),
+        Expanded(
+          child: stack(<Widget>[
+            label(text),
+            if (place.isNotEmpty) label(place, size: 11, muted: true),
+          ], gap: 1),
+        ),
+      ]),
     );
     if (link == null) return row;
     return Row(
-      children: [
+      children: <Widget>[
         Expanded(child: row),
-        tool('Repair', () => repairReference(link), tip: 'Repair ${link.to}'),
+        tool('Repair', () => repairReference(link), tip: 'Repair ${called(link.to)}'),
       ],
     );
   }
@@ -113,16 +144,14 @@ extension _ExportEditor on _Studio {
     final source = index;
     final matches = source.matchingIssues(issue);
     final targets = source.targets(issue.type).toList();
-    final folder = Schemas.forPath(issue.to);
-    final key = loadKey(issue.to).replaceFirst(RegExp('^snippet/[^/]+/'), '');
     var all = false;
     String? replacement;
     void review() => panel('Repair reference', (w, h) {
       final edits = all ? matches : [issue];
       return scroll(
         stack([
-          heading('Missing resource'),
-          label(issue.to, mono: true, wrap: true),
+          heading('Missing ${typeNoun(Schemas.forPath(issue.to))}'),
+          Row(spacing: 8, children: <Widget>[fileIcon(issue.to), Expanded(child: nameLabel(issue.to))]),
           if (matches.length > 1)
             Checkbox(
               label: 'Update all ${matches.length} matching references',
@@ -130,18 +159,14 @@ extension _ExportEditor on _Studio {
               onChanged: (v) => setState(() => all = v),
             ),
           group('Used by'),
-          for (final e in edits.take(12))
-            label(
-              '${e.from}   /   ${trailLabel(e.trail)}',
-              wrap: true,
-            ),
+          for (final Link link in edits.take(12))
+            label('${called(link.from)}   ·   ${settingTitle(link.trail)}', wrap: true),
           if (edits.length > 12)
             hint('And ${counted(edits.length - 12, 'more reference')}'),
           rule(),
           if (replacement != null) ...[
             group('Replacement'),
-            label(replacement!, mono: true, wrap: true),
-            hint('Undo restores the original references in one step.'),
+            Row(spacing: 8, children: <Widget>[filePicture(replacement!, 32), Expanded(child: nameLabel(replacement!))]),
           ],
           bar([
             if (replacement != null)
@@ -173,13 +198,10 @@ extension _ExportEditor on _Studio {
               ),
             action(
               'Create missing resource',
-              () => newResource(type: folder, suggestedKey: key),
+              () => restoreFile(issue.to),
             ),
             action('Cancel', closePanel),
           ]),
-          hint(
-            'Creating the missing file at its original key restores every reference to that key.',
-          ),
         ], gap: 9),
         h,
       );
@@ -190,22 +212,16 @@ extension _ExportEditor on _Studio {
   void reviewHealth(String title, Iterable<String> entries) {
     String term = '';
     panel(title, (w, h) {
-      final matches = entries
-          .where((s) => s.toLowerCase().contains(term.toLowerCase()))
-          .toList();
+      final List<String> matches = entries.where((String issue) => _issueMatches(issue, term)).toList();
       return stack([
         searchBox('Filter results', term, (s) => setPanel(() => term = s)),
-        hint(
-          matches.isEmpty
-              ? 'No matches. Clear the filter to see every issue.'
-              : '${counted(matches.length, 'result')}. Select a file to inspect its settings.',
-        ),
+        hint(matches.isEmpty ? 'No matching issues.' : counted(matches.length, 'result')),
         if (matches.isNotEmpty)
           ListView.builder(
             key: ValueKey('health-$term'),
             height: math.max(32, h - 103),
             itemCount: matches.length,
-            itemExtent: 30,
+            itemExtent: _issueRow,
             itemBuilder: (_, i) => healthRow(matches[i]),
           ),
       ]);
@@ -445,7 +461,7 @@ extension _ExportEditor on _Studio {
               ),
               for (final (i, line) in diagnostics.take(limit).indexed)
                 label(
-                  line,
+                  readable(line),
                   color: i < errors.length ? paint.problem : null,
                   wrap: true,
                   selectable: true,

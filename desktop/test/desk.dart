@@ -2,6 +2,7 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
 import 'desktop_widgets.dart';
+import 'package:iris_studio/agent_port.dart';
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
@@ -16,7 +17,26 @@ import 'package:iris_studio_desktop/surface.dart';
 
 import 'repository_assets.dart';
 
+/// Hands a test what an agent would get: the pack, and a way to every file.
+class TestAgent implements AgentPort {
+  AgentDraft? draft;
+  @override
+  String get command => 'test';
+  @override
+  String get status => '';
+  @override
+  bool get editing => draft?.edit != null;
+  @override
+  bool get active => draft != null;
+  @override
+  void start(AgentDraft next) => draft = next;
+  @override
+  void stop() => draft = null;
+}
+
 class DeskHost extends StudioHost {
+  @override
+  final TestAgent agent = TestAgent();
   final List<(String, Pack)> asked = <(String, Pack)>[];
   final Map<String, String> saved = <String, String>{};
   @override
@@ -63,25 +83,21 @@ final Future<void> _letters = () {
 /// Studio with one file on screen.
 class Desk {
   final WidgetTester tester;
-  final DeskHost host = DeskHost();
-  Desk(this.tester, {bool engine = true}) {
-    host.hasEngine = engine;
+  final DeskHost host;
+  Desk(this.tester, {bool engine = true, DeskHost? host}) : host = host ?? DeskHost() {
+    this.host.hasEngine = engine;
   }
 
-  /// Opens [file] in the tool that the key [tool] starts.
+  Pack get pack => host.agent.draft!.current();
+
+  /// Opens [file] on the Design tab of Pack, at the editor called [part] if it has several.
   Future<void> open(
     String file,
     Object document, {
-    required String tool,
+    String part = '',
     Map<String, Object> others = const <String, Object>{},
     Size size = const Size(1500, 1000),
   }) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = size;
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    await tester.runAsync(() => _letters);
-    final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
     Pack pack = (Creation(Foundation.blank)
           ..key = 'test'
           ..name = 'Test')
@@ -90,6 +106,19 @@ class Desk {
     for (final MapEntry<String, Object> other in others.entries) {
       pack = pack.write(other.key, other.value);
     }
+    await start(pack, size: size);
+    await design(file, part);
+  }
+
+  /// Opens [pack], or what the host has kept, with access to its draft.
+  Future<void> start(Pack? pack, {Size size = const Size(1500, 1000)}) async {
+    tester.view.devicePixelRatio = 1;
+    // The footer with the access has no room on a phone.
+    tester.view.physicalSize = const Size(1500, 1000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.runAsync(() => _letters);
+    final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
     await tester.pumpWidget(ArcaneApp(
       slots: nativeSlots()
         ..register(surfaceSlot, desktopSurface)
@@ -97,9 +126,24 @@ class Desk {
         ..register(terrainSlot, NativeTerrain.new),
       child: Studio(assets, host, initialPack: pack),
     ));
-    host.onKey!(tool, false, false);
+    await settle();
+    await press('Agent access (MCP)');
+    await press('Edit draft');
+    await press('Close');
+    tester.view.physicalSize = size;
     await settle();
   }
+
+  Future<void> design(String file, [String part = '']) async {
+    host.agent.draft!.reveal(file, 'Design');
+    await settle();
+    if (part.isNotEmpty) await pressHere(part);
+  }
+
+  bool has(String name) => named(name).evaluate().isNotEmpty || text(name).evaluate().isNotEmpty;
+
+  /// Presses [name] in the editor. The Pack side, which comes last, has entries of the same name.
+  Future<void> pressHere(String name) => tap((named(name).evaluate().isEmpty ? text(name) : named(name)).first);
 
   Future<void> close() async {
     await tester.pumpWidget(const SizedBox.shrink());

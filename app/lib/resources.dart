@@ -3,15 +3,20 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'atlas.dart';
-import 'file_tree.dart';
+import 'choices.dart';
 import 'image_map.dart';
+import 'iob.dart' show objectBlocks;
 import 'iris_data.dart' show Registries;
 import 'iris_values.dart';
 import 'materials.dart' show blockStates;
+import 'natural_blocks.dart';
 import 'navigation.dart' show trailLabel;
 import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
 import 'pack_files.dart';
+import 'pack_keys.dart';
+import 'pack_kinds.dart';
+import 'pack_paths.dart';
 import 'population.dart';
 import 'project_search.dart';
 import 'schema.dart';
@@ -23,6 +28,7 @@ import 'turn.dart';
 import 'water_config.dart';
 import 'word_stream.dart';
 
+part 'pack_names.dart';
 part 'resource_checks.dart';
 part 'resource_facts.dart';
 part 'survey.dart';
@@ -115,11 +121,11 @@ class PackInspector {
     Parcel? found;
     survey?.result.then<void>((Parcel? value) => found = value).ignore();
     await nextTurn();
-    final FileTree tree = FileTree(pack.files.keys);
+    final PackPaths paths = PackPaths(pack.files.keys);
     await nextTurn();
     final Map<String, ResourceFacts> facts = <String, ResourceFacts>{};
     final Stopwatch turn = Stopwatch()..start();
-    for (final String path in tree.files) {
+    for (final String path in paths.files) {
       if (found case final Parcel answer) {
         found = null;
         await _adopt(pack, answer, noise!);
@@ -130,8 +136,11 @@ class PackInspector {
       turn.reset();
     }
     survey?.cancel();
+    final Map<String, String> titles = await PackNames._prepare(pack, paths, turn);
     await nextTurn();
-    _index = ResourceIndex._read(pack, schemas.values, tree, facts);
+    final ResourceIndex index = _index = ResourceIndex._read(pack, schemas.values, paths, facts);
+    await nextTurn();
+    index._names = PackNames(index, titles);
   }
 
   ResourceFacts inspect(String path, Uint8List bytes) {
@@ -218,7 +227,7 @@ class _CatalogFindings {
 class ResourceIndex {
   final Pack pack;
   final SettingValues _values;
-  final FileTree tree;
+  final PackPaths paths;
   final Layered<List<Link>> uses, usedBy;
   final Layered<ResourceFacts> _facts;
   // Files whose facts contain findings, in order.
@@ -230,7 +239,7 @@ class ResourceIndex {
   ResourceIndex._(
     this.pack,
     this._values,
-    this.tree,
+    this.paths,
     this.uses,
     this.usedBy,
     this._facts,
@@ -242,22 +251,22 @@ class ResourceIndex {
   );
 
   factory ResourceIndex(Pack pack, PackInspector inspector) {
-    final FileTree tree = FileTree(pack.files.keys);
-    return ResourceIndex._read(pack, inspector.schemas.values, tree, <String, ResourceFacts>{
-      for (final String path in tree.files) path: ?inspector._factsOf(pack, path),
+    final PackPaths paths = PackPaths(pack.files.keys);
+    return ResourceIndex._read(pack, inspector.schemas.values, paths, <String, ResourceFacts>{
+      for (final String path in paths.files) path: ?inspector._factsOf(pack, path),
     });
   }
 
   factory ResourceIndex._read(
     Pack pack,
     SettingValues values,
-    FileTree tree,
+    PackPaths paths,
     Map<String, ResourceFacts> facts,
   ) {
-    final _ImageLinks images = _ImageLinks(pack, tree, facts);
+    final _ImageLinks images = _ImageLinks(pack, paths, facts);
     final Map<String, List<Link>> uses = <String, List<Link>>{};
     final Map<String, List<Link>> usedBy = <String, List<Link>>{};
-    for (final String path in tree.files) {
+    for (final String path in paths.files) {
       final List<Link> links = _linksOf(pack, path, facts[path], images);
       if (links.isEmpty) continue;
       uses[path] = links;
@@ -265,16 +274,16 @@ class ResourceIndex {
         (usedBy[link.to] ??= <Link>[]).add(link);
       }
     }
-    final _Reach reach = _Reach(pack, tree, uses);
+    final _Reach reach = _Reach(pack, paths, uses);
     return ResourceIndex._(
       pack,
       values,
-      tree,
+      paths,
       Layered<List<Link>>(uses),
       Layered<List<Link>>(usedBy),
       Layered<ResourceFacts>(facts),
       <String>[
-        for (final String path in tree.files)
+        for (final String path in paths.files)
           if (facts[path]?._flagged ?? false) path,
       ],
       <String>{
@@ -283,7 +292,7 @@ class ResourceIndex {
       },
       images,
       reach,
-      _WaterUse(pack, tree, facts, uses, images),
+      _WaterUse(pack, paths, facts, uses, images),
     );
   }
 
@@ -320,9 +329,9 @@ class ResourceIndex {
     if (changed.length > 256 || _optional(added.followedBy(removed).toSet())) {
       return ResourceIndex(next, inspector);
     }
-    final FileTree tree = added.isEmpty && removed.isEmpty
-        ? this.tree
-        : this.tree.change(added, removed);
+    final PackPaths paths = added.isEmpty && removed.isEmpty
+        ? this.paths
+        : this.paths.change(added, removed);
     final Map<String, ResourceFacts?> read = <String, ResourceFacts?>{
       for (final String path in changed) path: inspector._factsOf(next, path),
     };
@@ -332,7 +341,7 @@ class ResourceIndex {
           (String path) =>
               path.startsWith('dimensions/') || path.startsWith('image-maps/'),
         )
-        ? _ImageLinks(next, tree, facts)
+        ? _ImageLinks(next, paths, facts)
         : _images;
 
     final Map<String, List<Link>?> links = <String, List<Link>?>{};
@@ -380,7 +389,7 @@ class ResourceIndex {
     final ResourceIndex index = ResourceIndex._(
       next,
       _values,
-      tree,
+      paths,
       uses_,
       usedBy_,
       facts,
@@ -391,10 +400,13 @@ class ResourceIndex {
       ),
       missing,
       images,
-      walk ? _Reach(next, tree, uses_) : _reach,
-      water ? _WaterUse(next, tree, facts, uses_, images) : _water,
+      walk ? _Reach(next, paths, uses_) : _reach,
+      water ? _WaterUse(next, paths, facts, uses_, images) : _water,
     );
     index._catalog = _catalog?._update(index, changed);
+    if (_names case final PackNames names) {
+      index._names = names.holdsFor(index, changed) ? names : PackNames(index, names._titles);
+    }
     return index;
   }
 
@@ -427,10 +439,21 @@ class ResourceIndex {
     };
   }
 
-  List<String> get files => tree.files;
-  List<String> get visibleFiles => tree.visible;
-  Map<String, List<String>> get byType => tree.byType;
-  Map<String, List<String>> get children => tree.children;
+  List<String> get files => paths.files;
+  List<String> get visibleFiles => paths.visible;
+  Map<String, List<String>> get byType => paths.byType;
+  PackNames? _names;
+  PackNames get names => _names ??= PackNames(this);
+  final Map<String, Map<String, Link>> _placed = <String, Map<String, Link>>{};
+
+  /// The reference in the setting at [trail] of [file].
+  Link? linkAt(String file, List<dynamic> trail) {
+    String place(List<dynamic> steps) => steps.join('\u0000');
+    return (_placed[file] ??= <String, Link>{
+      for (final Link link in uses[file] ?? const <Link>[]) place(link.trail): link,
+    })[place(trail)];
+  }
+
   Set<String> get reachable => _reach.files;
   Map<String, Link> get broken => _reach.broken;
 
@@ -503,7 +526,7 @@ class ResourceIndex {
   /// The structures that Iris plans by a layout, such as castles and dungeons.
   late final List<String> layouts = <String>[
     for (final String path in byType['structures'] ?? const <String>[])
-      if (_facts[path]?.layout ?? false) path,
+      if (_facts[path]?.plan case _?) path,
   ];
 
   /// The structures that place the object or recipe at [path], also through snippets,
@@ -524,13 +547,28 @@ class ResourceIndex {
     return found.toList()..sort();
   }
 
+  /// The objects and recipes that a structure or a jigsaw piece places.
+  late final Set<String> buildingParts = () {
+    final Set<String> seen = <String>{};
+    final List<String> open = <String>[
+      for (final String type in const <String>['structures', 'jigsaw-pools', 'jigsaw-pieces']) ...?byType[type],
+    ];
+    while (open.isNotEmpty) {
+      for (final Link link in uses[open.removeLast()] ?? const <Link>[]) {
+        final String to = link.to;
+        if ((to.startsWith('objects/') || _partsOfStructures.contains(to.split('/').first)) && seen.add(to)) open.add(to);
+      }
+    }
+    return seen..removeWhere((String path) => !path.startsWith('objects/') && !path.startsWith('procedural/'));
+  }();
+
   static const Set<String> _partsOfStructures = <String>{'snippet', 'procedural', 'jigsaw-pieces', 'jigsaw-pools'};
 
   late final Map<String, SettingLocation> _blindPassages = <String, SettingLocation>{
     for (final (String path, ResourceFacts facts) in _findings)
       if (objectOrEmpty(facts._water?['underground'])['passages'] case final String cave when cave.trim().isNotEmpty)
         if (targetPath('caves', cave) case final String? file when file == null || pack.files.containsKey(file) && !passages.contains(file))
-          '$path  /  hydrology › underground › passages   $cave is not a tunnel or cavern.': (
+          '$path  /  hydrology › underground › passages   ${file ?? cave} is not a tunnel or cavern.': (
             file: path,
             trail: const <String>['hydrology', 'underground', 'passages'],
           ),

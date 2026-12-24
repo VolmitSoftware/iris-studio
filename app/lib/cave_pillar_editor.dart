@@ -152,7 +152,7 @@ extension _PillarEditor on _Studio {
         tool('Inherit ${owner.name(key)}', () => owner.set(key, null), icon: ArcaneIcon.undo2)
       else
         tool(
-          from == null ? '${owner.name(key)} inherited' : '${owner.name(key)} from ${loadKey(from)}',
+          from == null ? '${owner.name(key)} inherited' : '${owner.name(key)} from ${nameOf(from).title}',
           from == null ? null : () => openResource(from),
           icon: ArcaneIcon.cornerDownRight,
         ),

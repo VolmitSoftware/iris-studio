@@ -232,7 +232,7 @@ void main() {
     final StudioHost host = _CaveHost();
     await _start(tester, host, (Creation(Foundation.blank)..key = 'fen'..name = 'Fen').build());
     await tester.pump();
-    host.onKey!('F1', false, false);
+    host.onKey!('C', false, false);
     await _appears(tester);
     await tester.pump(const Duration(seconds: 1));
     final TerrainFrame Function() view = _view(tester);

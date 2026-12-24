@@ -4,6 +4,7 @@ const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const openEntry = require('./pack-list.cjs');
 
 async function main() {
   const path = 'procedural/trees/canopy.json';
@@ -27,9 +28,9 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
   const click = name=>button(name).click();
   const field = name=>page.locator('input[name="'+name+'"]').first();
   const inspect = page.locator('textarea[name="JSON source"]');
-  const open = async file=>{
-    await field('Search pack').fill(file);
-    await click(file);
+  const open = async (list,name)=>{
+    await openEntry(page,list,name);
+    await click('Settings');
     for (const key of ['parts','#1','stem']) await click(key);
   };
   const edit = async key=>{
@@ -56,8 +57,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     const picker = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await picker).setFiles({name:'valley.zip',mimeType:'application/zip',buffer});
-    await click('Pack');
-    await open(path);
+    await open('Trees','Canopy');
     await edit('taper');
     await drag(1.08,.3);
     await click('Cancel');
@@ -89,8 +89,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     const file = await (await download).path();
     const exported = JSON.parse(execFileSync('unzip',['-p',file,'*'+path]));
     assert.deepEqual(exported.parts[0].stem.taper[1],point);
-    await click('Pack');
-    await open('procedural/broken.json');
+    await open('Recipes','Broken');
     for (const [key,reset] of [['length','Reset range'],['taper','Reset points']]) {
       await edit(key);
       await click(reset);

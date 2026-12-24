@@ -12,6 +12,20 @@ const _dimensionChannels = {
   'fluidPalette': 'Fluid',
 };
 
+const List<String> _paletteSnippets = <String>['snippet/biome-palette', 'snippet/palette'];
+
+/// The materials on screen: one channel of the open file and the layer chosen in it.
+typedef _Materials = ({
+  Map<String, String> channels,
+  String channel,
+
+  /// Whether the channel is a stack of layers, and whether a layer says how thick it is.
+  bool multiple,
+  bool thickness,
+  List<dynamic> layers,
+  int layer,
+});
+
 class _PaletteState {
   String channel = 'layers';
   int layer = 0, salt = 0;
@@ -64,9 +78,6 @@ extension _Palettes on _Studio {
       'Material templates',
       (w, h) => scroll(
         stack([
-          hint(
-            'Append a stack below the current layers or replace the entire stack. Each template is an editable copy.',
-          ),
           for (final preset in materialPresets.keys) ...[
             rule(),
             heading(preset),
@@ -96,72 +107,28 @@ extension _Palettes on _Studio {
     );
   }
 
-  Widget paletteView(double w, double h, Json doc) {
-    final ui = paletteUI;
-    final channels = switch (fileType) {
-      'biomes' => _biomeChannels,
-      'dimensions' => _dimensionChannels,
-      _ => const {'': 'Palette'},
-    };
-    final channel = channels.containsKey(ui.channel)
-        ? ui.channel
-        : channels.keys.first;
-    final multiple = const [
-      'layers',
-      'seaLayers',
-      'caveCeilingLayers',
-    ].contains(channel);
-    final thickness =
-        fileType == 'biomes' || fileType == 'snippet/biome-palette';
-    final Object? style =
-        (thickness
-            ? IrisBiomePaletteLayer.style
-            : IrisMaterialPalette.style)['style'];
-    final layers = layersFor(doc, channel);
-    final layerIndex = ui.layer
-        .clamp(0, math.max(0, layers.length - 1))
-        .toInt();
-    final trail = <dynamic>[
+  Widget paletteDesign(double w, double h) {
+    final Json doc = pack.read(path);
+    final _PaletteState ui = paletteUI;
+    final _Materials shown = openMaterials(doc);
+    final (
+      :Map<String, String> channels,
+      :String channel,
+      :bool multiple,
+      :bool thickness,
+      :List<dynamic> layers,
+      layer: int layerIndex,
+    ) = shown;
+    final Object? style = (thickness ? IrisBiomePaletteLayer.style : IrisMaterialPalette.style)['style'];
+    final List<dynamic> trail = <dynamic>[
       if (channel.isNotEmpty) channel,
       if (multiple) layerIndex,
     ];
-    final raw = layers.isEmpty ? null : layers[layerIndex];
-    final layer = resolveMaterial(pack, raw);
-    final entries = layer?['palette'] is List
-        ? layer!['palette'] as List
-        : const [];
-    final weights = [
-      for (final entry in entries) weightOf(resolveMaterial(pack, entry)),
-    ];
-    final total = weights.fold<int>(0, (a, b) => a + b);
-    final signature = jsonEncode([
-      path,
-      channel,
-      layers,
-      seed,
-      ui.salt,
-      if (ui.solo) layerIndex,
-      noiseAtlas.revision,
-    ]);
-    if (ui.signature != signature || ui.pack != pack) {
-      ui.pack = pack;
-      ui.signature = signature;
-      ui.sample = PaletteSample(
-        pack,
-        layers,
-        seed + ui.salt,
-        isolate: ui.solo ? layerIndex : null,
-        noise: noiseAtlas,
-        channel: channel,
-      );
-    }
-    final monitor = toolModel;
-    final target = path, salt = ui.salt, solo = ui.solo ? layerIndex : null;
-    final model = ui.sample!.model;
-    monitor.bind(pack,seed,'Palette cross-section',model,(source,worldSeed) {
-      final stack=layersFor(source.read(target),channel);
-      return PaletteSample(source,stack,worldSeed+salt,isolate:solo,noise:noiseAtlas,channel:channel).model;
-    });
+    final Object? raw = layers.isEmpty ? null : layers[layerIndex];
+    final Json? layer = resolveMaterial(pack, raw);
+    final List<dynamic> entries = _blocksOf(layer);
+    final List<int> weights = <int>[for (final Object? entry in entries) weightOf(resolveMaterial(pack, entry))];
+    final int total = weights.fold<int>(0, (int a, int b) => a + b);
     void editLayer(void Function(Json target) write) {
       mutate((root) {
         final target = layersFor(root, channel)[layerIndex];
@@ -203,110 +170,9 @@ extension _Palettes on _Studio {
       list.insert(where, list.removeAt(layerIndex));
       ui.layer = where;
     });
-    Widget layerRow(int i) {
-      final entry = resolveMaterial(pack, layers[i]);
-      final list = entry?['palette'];
-      final min = entry?['minHeight'] ?? IrisBiomePaletteLayer.minHeight,
-          max = entry?['maxHeight'] ?? IrisBiomePaletteLayer.maxHeight;
-      return _Press(
-        'Layer ${i + 1}',
-        () => setState(() => ui.layer = i),
-        fill: true,
-        height: 46,
-        active: i == layerIndex,
-        child: Row(
-          spacing: 6,
-          children: [
-            label('${i + 1}', muted: true, size: 12),
-            if (list is List)
-              for (final item in list.take(3))
-                if (resolveMaterial(pack, item) case final Json block)
-                  blockIcon(blockWithState(block), 34),
-            Expanded(
-              child: label(
-                entry == null
-                    ? 'Missing layer'
-                    : layers[i] is String
-                    ? '${layers[i]}'
-                    : summary(list),
-                size: 12,
-              ),
-            ),
-            if (thickness)
-              label(
-                '$min${max == min ? "" : "–$max"} ${min==1 && max==1 ? "block" : "blocks"}',
-                muted: true,
-                size: 11,
-              ),
-          ],
-        ),
-      );
-    }
-
-    final tabs=bar([
-          for (final entry in channels.entries)
-            tool(
-              entry.value,
-              () => setState(() => ui.select(entry.key)),
-              active: entry.key == channel,
-              tab: true,
-            ),
-        ], gap: 2);
-    final inlineTabs=tab=='Tool' && w>=968;
-    final scene = inset(
-      stack([
-        if(!inlineTabs) tabs,
-        if (model.voxels.isNotEmpty)
-          if(!previewDetached) monitor.preview(this,math.max(172.0,h*.49))
-          else const SizedBox.shrink()
-        else
-          SizedBox(
-            height: 140,
-            child: Center(
-              child: hint('Add a layer to see the material cross-section.'),
-            ),
-          ),
-        bar([
-          if (layers.length > 1)
-            tool(
-              'Only this layer',
-              () => setState(() => ui.solo = !ui.solo),
-              active: ui.solo,
-            ),
-          tool('Resample', () => setState(() => ui.salt++),icon:ArcaneIcon.repeat),
-          if (model.voxels.isNotEmpty)
-            tool(
-              'Save palette image',
-              () => run(() async {
-                await monitor.save(this,'${loadKey(path).split("/").last}-palette.png');
-              }),
-              icon:ArcaneIcon.download,
-            ),
-        ]),
-        hint(
-          'Material sketch at seed ${seed + ui.salt} · up to 30 blocks deep. Slope and generator conditions are evaluated by Iris.',
-        ),
-        if (ui.sample!.unresolved.isNotEmpty)
-          hint(
-            'Unresolved material references · ${ui.sample!.unresolved.length}',
-          ),
-        rule(),
-        bar([
-          heading(channels[channel]!),
-          if (multiple || raw == null) action('Add layer', addLayer),
-          if (multiple)
-            action('Material templates', () => paletteTemplate(channel)),
-        ]),
-        for (var i = 0; i < layers.length; i++) layerRow(i),
-      ], gap: 5),
-      x: 14,
-      y: 10,
-    );
-
     final inspector = stack([
       heading(multiple ? 'Layer ${layerIndex + 1}' : '${channels[channel]}'),
       if (raw == null) ...[
-        hint('This material is optional. Choose the first block to create it.'),
         bar([action('Choose first block', addLayer, primary: true)]),
       ] else ...[
         bar([
@@ -342,14 +208,13 @@ extension _Palettes on _Studio {
           ],
         ], gap: 1),
         if (raw is String) ...[
-          label(raw, mono: true, wrap: true),
+          label(nameOf(_fileOf(raw)).full, wrap: true),
           bar([
             action(
               'Open snippet',
               layer == null
                   ? null
-                  : () =>
-                        openResource(raw.endsWith('.json') ? raw : '$raw.json'),
+                  : () => openResource(_fileOf(raw), section: 'Design'),
             ),
             if (layer != null)
               action(
@@ -457,7 +322,7 @@ extension _Palettes on _Studio {
                           Expanded(
                             child: stack([
                               label(
-                                normalizeBlock(blockWithState(entry)),
+                                blockName(blockWithState(entry)),
                                 bold: true,
                               ),
                               label(
@@ -519,10 +384,12 @@ extension _Palettes on _Studio {
     return splitView(
       w,
       h,
-      scene,
+      paletteScene(h, shown, tools: <Widget>[
+        if (multiple || raw == null) action('Add layer', addLayer),
+        if (multiple) action('Material templates', () => paletteTemplate(channel)),
+      ]),
       inspector,
       id: 'palette-$path-$channel-$layerIndex',
-      tabs:inlineTabs ? tabs : null,
       keepScene: true,
     );
   }

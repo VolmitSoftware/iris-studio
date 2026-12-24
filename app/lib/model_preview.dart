@@ -104,13 +104,17 @@ class _ModelMonitor extends _ModelPreview {
 }
 
 extension _ToolModels on _Studio {
+  /// The window for the blocks on screen. A view and an editor of one file have one each.
   String? get modelKey {
-    if (tab != 'Tool') return null;
-    if (view == 'Palettes') return 'Palettes/$path';
-    if (fileType == 'structures' || fileType == 'jigsaw-pieces') {
-      return 'Jigsaw/$path';
-    }
-    return null;
+    final bool shown = tab == 'Tool';
+    if (!shown && pane != 'Design') return null;
+    final String? kind = switch (fileType) {
+      'structures' || 'jigsaw-pieces' => 'Jigsaw',
+      'dimensions' || 'biomes' => shown || shownPart == 'Materials' ? 'Palettes' : null,
+      final String type when _paletteSnippets.contains(type) => 'Palettes',
+      _ => null,
+    };
+    return kind == null ? null : '${shown ? '' : 'Design/'}$kind/$path';
   }
 
   _ModelMonitor get toolModel {
@@ -136,7 +140,7 @@ extension _ToolModels on _Studio {
           children: [
             Expanded(
               child: label(
-                '${loadKey(monitor.file)}   /   ${monitor.name}',
+                '${nameOf(monitor.file).full}   /   ${monitor.name}',
                 bold: true,
                 size: 12,
               ),

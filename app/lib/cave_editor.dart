@@ -5,7 +5,6 @@ class _CaveState {
   final _Readout readout = _Readout();
   int x = 0, y = 0, z = 0, offset = 0, slice = 63;
   CavePlane axis = CavePlane.cutaway;
-  bool region = true;
   RegionVolume? openings;
   Pixels Function()? frame;
   Object? revision, render, sampled;
@@ -210,7 +209,7 @@ extension _CaveEditor on _Studio {
   void useCave() {
     final cave = path;
     selectAsset(
-      'Place ${loadKey(cave)}',
+      'Place ${nameOf(cave).title}',
       [
         for (final type in caveHosts)
           ...?index.byType[type],
@@ -222,10 +221,7 @@ extension _CaveEditor on _Studio {
           'Cave assignment',
           (w, h) => scroll(
             stack([
-              heading(file),
-              hint(
-                'Choose how this host combines its shapes with inherited caves.',
-              ),
+              heading(nameOf(file).full),
               bar([
                 for (final value in IrisEnums.Mode)
                   tool(
@@ -391,61 +387,13 @@ extension _CaveEditor on _Studio {
       ], gap: 2),
       if (field)
         module(cave)
-      else if (ui.tab == 'Position') ...[
-        group('Sample center'),
-        for (final key in ['X', 'Y', 'Z'])
-          inspectorField(
-            'Cave $key',
-            switch (key) {
-              'X' => ui.x,
-              'Y' => ui.y,
-              _ => ui.z,
-            },
-            (v) => setState(() {
-              if (key == 'X') {
-                ui.x = v;
-              } else if (key == 'Y') {
-                ui.y = v;
-              } else {
-                ui.z = v;
-              }
-            }),
-            title: key,
-            min: -30000000,
-            max: 30000000,
-          ),
-        if (!profile)
-          inspectorField(
-            'Seed offset',
-            ui.offset,
-            (v) => setState(() => ui.offset = v),
-          ),
-        bar([
-          tool(
-            'Map center',
-            () => setState(() {
-              ui.x = mapX;
-              ui.z = mapZ;
-            }),
-          ),
-          tool(
-            'Origin',
-            () => setState(() {
-              ui.x = ui.y = ui.z = ui.offset = 0;
-            }),
-          ),
-        ]),
-        if (!profile)
-          hint('The seed offset affects only the named shape in this preview.'),
-      ] else if (profile && cave.object is String)
+      else if (ui.tab == 'Position')
+        cavePosition()
+      else if (profile && cave.object is String)
         rowItem('Open profile', () => openResource('${cave.object}.json'))
       else if (ui.tab == 'Profile') ...[
         if (fileType != 'caves' || cave.get('enabled', IrisCaveProfile.enabled) != true)
-          cave.toggle('enabled', IrisCaveProfile.enabled)
-        else
-          hint(
-            'Named noise profiles stay enabled. Remove the assignment to disable this one.',
-          ),
+          cave.toggle('enabled', IrisCaveProfile.enabled),
         if (fileType == 'caves') root.reference('biome', 'biomes'),
         group('Height above floor'),
         ...heights(cave, IrisCaveProfile.verticalRange),
@@ -621,230 +569,15 @@ extension _CaveEditor on _Studio {
     ], gap: 7);
   }
 
-  Widget caveHomeRow(_CaveState ui) {
-    const String map = 'Cave map';
-    final Set<String> users = <String>{...biomesUsing(index, path)};
-    final String home = caveHome(ui)?.biome ?? '';
-    return choiceRow(
-      'Cave biome',
-      home.isEmpty ? map : home,
-      Choices(() => <Choice>[
-        const Choice(map),
-        for (final String biome in users) Choice(biome, 'Uses this cave', 'biomes/$biome.json'),
-        for (final String file in index.byType['biomes'] ?? const <String>[])
-          if (!users.contains(loadKey(file))) Choice(loadKey(file), '', file),
-      ], known: (String _) => true),
-      (String biome) => setState(() => ui.home = biome == map ? '' : biome),
-      title: 'Shown in',
-    );
-  }
-
-  Widget caveDesigner(double w, double h, Json doc) {
-    final ui = caveUI, named = fileType == 'caves';
-    ui.prepare(this, pack, path, named ? doc : {'noise': doc}, seed);
-    final cube = ui.volume;
-    if (cube == null) {
-      return splitView(
-        w,
-        h,
-        _RegionLoader(ui.problem.isEmpty ? 'Sampling…' : ui.problem, math.max(206.0, h * .54),
-            failed: ui.problem.isNotEmpty),
-        caveControls(doc),
-        width: 344,
-        id: 'caves-$path',
-      );
-    }
-    final axis = ui.axis;
-    final slice = ui.slice;
-    final current = switch (axis) {
-      CavePlane.x => 'Z ${cube.z + slice}',
-      CavePlane.z => 'X ${cube.x + slice}',
-      _ => 'Y ${cube.y + slice}',
-    };
-    final scene = inset(
-      stack([
-        previewToolbar([
-          if (canSampleTools && named) ...[
-            action(
-              'Sample design',
-              generating ? null : sampleCave,
-              primary: true,
-            ),
-            action(
-              'Combined carving',
-              generating ? null : () => sampleCave(combined: true),
-            ),
-          ],
-          action('Cave templates', createCave),
-          if (named) action('Assign cave', useCave),
-          tool(
-            'Save cave image',
-            ui.channel == 'Blocks' && ui.scene == null ? null : () => run(() async {
-              await host.save(
-                '${loadKey(path).split("/").last}-cave.png',
-                (axis == CavePlane.cutaway ? ui.frame!() : ui.image!).png(),
-              );
-            }),
-            icon: ArcaneIcon.download,
-          ),
-        ], available: named),
-        if (ui.combined != null)
-          bar([
-            for (final combined in [false, true])
-              tool(
-                combined ? 'Combined' : 'Design',
-                () => setState(() {
-                  ui.together = combined;
-                  if (ui.channel == 'Difference') ui.look('Geometry');
-                }),
-                active: ui.together == combined,
-              ),
-          ]),
-        if (viewError.isNotEmpty) hint(viewError),
-        bar([
-          for (final plane in CavePlane.values)
-            tool(
-              plane.title,
-              () => setState(() => ui.turn(plane)),
-              active: axis == plane,
-              tab: true,
-            ),
-        ], gap: 2),
-        bar([
-          for (final item in [
-            'Blocks',
-            'Geometry',
-            'Biome',
-            if (cube.density != null) 'Density',
-            if (ui.combined != null && ui.design!.exact) 'Difference',
-          ])
-            tool(
-              item,
-              () => setState(() {
-                ui.look(item);
-                if (item == 'Difference') ui.together = false;
-              }),
-              active: ui.channel == item,
-            ),
-          hint('64³   $current'),
-        ], gap: 4),
-        if (ui.channel == 'Blocks' && !ui.together) caveHomeRow(ui),
-        LayoutBuilder(
-          builder: (_, bounds) {
-            final side = math.min(bounds.maxWidth, math.max(206.0, h * .54));
-            if (ui.channel == 'Blocks' && ui.scene == null) return _RegionLoader('Sampling…', side);
-            if (axis == CavePlane.cutaway) {
-              return _TerrainView(
-                key: ValueKey(path),
-                area: ui.openings,
-                minimal: true,
-                initial: cube.y + slice,
-                atlas: widget.atlas,
-                height: side,
-                caption: 'Cave volume',
-                example: false,
-                capture: (pixels) => ui.frame = pixels,
-                save: (_) {},
-              );
-            }
-            void point(double x, double y) {
-              final u = (x * 64).floor().clamp(0, 63),
-                  v = (y * 64).floor().clamp(0, 63);
-              final (int a, int b, int c) = axis.position(u, v, slice);
-              final text = <String>[
-                cube.describe(axis, u, v, slice),
-                if (ui.channel == 'Blocks') words(ui.scene!.block(a, b, c).split('[').first.split(':').last),
-              ].join('   ·   ');
-              if (!ui.readout.show(text)) setState(() {});
-            }
-
-            return TerrainFrame.still(
-              ui.image!,
-              side,
-              'Cave volume',
-              (path, axis),
-              pick: point,
-              hover: point,
-            ).widget();
-          },
-        ),
-        Row(
-          spacing: 5,
-          children: [
-            tool(
-              'Previous slice',
-              slice == 0 ? null : () => setState(() => ui.slice--),
-              icon: ArcaneIcon.chevronLeft,
-            ),
-            Expanded(
-              child: Slider(
-                label: 'Cave slice',
-                min: 0,
-                max: 63,
-                value: slice.toDouble(),
-                onChanged: (n) => setState(() => ui.slice = n.round()),
-              ),
-            ),
-            tool(
-              'Next slice',
-              slice == 63 ? null : () => setState(() => ui.slice++),
-              icon: ArcaneIcon.chevronRight,
-            ),
-            label(current, size: 12, mono: true),
-          ],
-        ),
-        if (cube.counts[CaveCell.rock.index] + cube.counts[CaveCell.pillar.index] == CaveVolume.total)
-          hint(
-            'No openings in this sample. Move the sample or change the depth.',
-          ),
-        if (ui.readout.text.isNotEmpty)
-          _ReadoutLabel(ui.readout, (text) => label(text, mono: true, size: 12, wrap: true)),
-        if (ui.channel == 'Difference')
-          hint(
-            'Mint · shared opening   Gold · design only   Pink · combined only',
-          )
-        else if (ui.channel == 'Density')
-          hint('Blue · low density   Red · high density')
-        else if (ui.channel == 'Biome')
-          bar([
-            for (final (i, key) in cube.biomes.indexed)
-              if (key.isNotEmpty)
-                rowItem(
-                  key,
-                  () => openResource('biomes/$key.json'),
-                  leading: swatch(cube.biomeColors[i]),
-                ),
-            if (cube.biomes.where((s) => s.isNotEmpty).isEmpty)
-              hint('No biome assignment in this sample.'),
-          ])
-        else if (ui.channel == 'Geometry')
-          bar([
-            for (final cell in CaveCell.values)
-              if (cube.counts[cell.index] > 0)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 5,
-                  children: [
-                    swatch(cell.rgb),
-                    label(
-                      '${cell.title}  ${cube.counts[cell.index]}',
-                      size: 11,
-                    ),
-                  ],
-                ),
-          ], gap: 12),
-        hint(
-          cube.exact
-              ? 'Iris${ui.channel == 'Blocks' ? ' shape, sketched blocks' : ''}   ·   ${ui.together ? "Combined carving" : loadKey(path)}   ·   seed ${cube.seed}'
-              : 'Shape sketch · approximate spacing, openings and fluids. Sample in Iris for generated caves.',
-        ),
-        for (final Link link in index.usedBy[path] ?? const <Link>[]) linkRow(link),
-      ], gap: 6),
-    );
+  Widget caveDesign(double w, double h) {
+    final Json doc = pack.read(path);
     return splitView(
       w,
       h,
-      scene,
+      caveScene(h, doc, tools: <Widget>[
+        action('Cave templates', createCave),
+        if (fileType == 'caves') action('Assign cave', useCave),
+      ]),
       caveControls(doc),
       width: 344,
       id: 'caves-$path',

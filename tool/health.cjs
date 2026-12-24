@@ -52,8 +52,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await page.locator('input[name="Filter results"]').fill('first');
     await click('Repair');
     await click('Create missing resource');
-    assert.equal(await page.getByLabel('Resource key',{exact:true}).last().inputValue(),'coast/lost');
-    await click('Create biome');
+    await button('Switch to Biome Lost').waitFor();
     await click('Export dimension');
     await button('Save ZIP').waitFor();
     await click('Undo');
@@ -62,7 +61,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await page.getByText('Update all 2 matching references',{exact:true}).click();
     await page.setViewportSize({width:390,height:844});
     await click('Choose replacement');
-    await click('biomes/dunes.json');
+    await click('Dunes');
     await button('Apply replacement').waitFor();
     assert.equal(await page.evaluate(()=>document.body.scrollWidth <= innerWidth),true);
     await page.screenshot({path:'build/repair-mobile.png'});

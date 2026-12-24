@@ -43,7 +43,7 @@ void main() {
         'name': 'Ridge route',
       });
       final fields = StudioTemplate.fields(project, project.dimension, schemas);
-      expect(fields.map((f) => f.label).take(2), ['name', 'fluidHeight']);
+      expect(fields.map((f) => f.label).take(2), ['Name', 'Fluid height']);
       expect(fields.last.id, '["deposits",29,"minHeight"]');
       expect(fields.last.value, 29);
     },
@@ -81,14 +81,10 @@ void main() {
       () => item.instantiate(source, 'red', {high: 'abc'}),
       throwsFormatException,
     );
-    expect(
-      () => item.instantiate(source, 'starter', {}),
-      throwsFormatException,
-    );
-    expect(
-      () => item.instantiate(source, '../path', {}),
-      throwsFormatException,
-    );
+    // A used key and signs that no key can have make another key.
+    expect(item.destinations(source, 'Starter')['biomes/starter.json'], 'biomes/starter-2.json');
+    expect(item.destinations(source, '../path')['biomes/starter.json'], 'biomes/path.json');
+    expect(item.instantiate(source, 'Old Glade', {}).read('biomes/old-glade.json')['name'], 'Old Glade');
   });
   test('spawner templates include entities and their loot tables', () {
     final item = capture('spawners/night.json');

@@ -8,8 +8,9 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/file_groups.dart' show words;
-import 'package:iris_studio/studio.dart' show importName, resourceName;
+import 'package:iris_studio/pack_kinds.dart' show typeNoun, words;
+import 'package:iris_studio/studio.dart' show importName;
+import 'package:iris_studio/view_list.dart' as shown;
 
 import 'reference.dart';
 
@@ -59,7 +60,9 @@ const Map<String, (String, List<Object>)> _helpers = <String, (String, List<Obje
   'heading': ('heading', <Object>[0]),
   'title': ('heading', <Object>[0]),
   'group': ('heading', <Object>[0]),
-  '_View': ('view', <Object>[1]),
+  'StudioView': ('view', <Object>[1]),
+  'MapLayer': ('view', <Object>[1]),
+  'IrisPage': ('view', <Object>[1]),
 };
 
 /// Stands for a part of a name that only the running app knows.
@@ -199,7 +202,7 @@ class _Scan {
           yield* of(one.expression);
         }
       case MethodInvocation(:final SimpleIdentifier methodName, :final ArgumentList argumentList)
-          when const <String>['words', 'resourceName', 'importName'].contains(methodName.name):
+          when const <String>['words', 'typeNoun', 'importName'].contains(methodName.name):
         for (final (String key, _File a, AstNode b) in _names(argumentList.arguments.first as Expression, file, at, depth + 1)) {
           if (methodName.name == 'importName') {
             // Studio makes every other kind of file itself.
@@ -208,7 +211,7 @@ class _Scan {
               if (key == _gap) yield (importName(folder), file, at);
             }
           } else {
-            yield (key == _gap ? _gap : methodName.name == 'words' ? words(key) : resourceName(key), a, b);
+            yield (key == _gap ? _gap : methodName.name == 'words' ? words(key) : typeNoun(key), a, b);
           }
         }
       case SimpleIdentifier(:final String name):
@@ -364,11 +367,10 @@ List<Control> scanControls(Map<String, String> source) => (_Scan(source)..run())
 
 Expression? _constant(Map<String, String> source, String name) => _Scan(source).constants[name];
 
-/// The kinds of files that each view edits.
-Map<String, List<String>> toolTypes(Map<String, String> source) => <String, List<String>>{
-  for (final CollectionElement entry in (_constant(source, '_toolTypes')! as SetOrMapLiteral).elements)
-    if (entry case MapLiteralEntry(:final SimpleStringLiteral key, :final ListLiteral value))
-      key.value: <String>[for (final SimpleStringLiteral type in value.elements.whereType<SimpleStringLiteral>()) type.value],
+/// The kinds of files that each view shows.
+Map<String, List<String>> toolTypes() => <String, List<String>>{
+  for (final shown.StudioView view in shown.studioViews)
+    if (view.types.isNotEmpty) view.name: view.types,
 };
 
 /// The names of the design steps, in their order.
@@ -376,11 +378,12 @@ List<String> designSteps(Map<String, String> source) => <String>[
   for (final SimpleStringLiteral step in (_constant(source, '_steps')! as ListLiteral).elements.whereType<SimpleStringLiteral>()) step.value,
 ];
 
-/// The names of the views, in their order.
-List<String> studioViews(Map<String, String> source) => <String>[
-  for (final Control control in scanControls(source))
-    if (control.kind == 'view') control.name,
-];
+/// The names of the views, of the layers of the map and of the pages of Iris.
+Set<String> studioViews() => <String>{
+  for (final shown.StudioView view in shown.studioViews) view.name,
+  for (final shown.MapLayer layer in shown.studioLayers) layer.name,
+  for (final shown.IrisPage page in shown.irisPages) page.name,
+};
 
 /// Finds the setting of the pack that a label on screen belongs to, as a link into the reference.
 typedef SettingLink = String? Function(String label, List<String> pages);

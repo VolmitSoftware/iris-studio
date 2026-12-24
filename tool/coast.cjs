@@ -26,7 +26,7 @@ async function check() {
     await fill('High offset',54);
     await fill('Land chance',0.6);
     await click('Regions');
-    await click('Choose Climate for starter');
+    await click('Choose Climate for Starter');
     await click('Tropical');
     await click('Water');
     await toggle('Rivers, ponds and lakes');

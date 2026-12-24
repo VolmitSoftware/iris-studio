@@ -45,7 +45,7 @@ async function check() {
   };
   const file = async path => {
     await click('Search everywhere');
-    const field = page.locator('input[name="Search files, settings and actions"]');
+    const field = page.locator('input[name="Search pack, settings and actions"]');
     await field.fill(path);
     await field.press('Enter');
     await click('Design');
@@ -81,8 +81,7 @@ async function check() {
     await shows({'Biome 1 placement 1 chance':iris.IrisObjectPlacement.chance});
 
     await file('dimensions/plain.json');
-    await click('Edit hydrology');
-    await click('Caves');
+    for (const tab of ['Water','Caves']) await page.getByRole('button',{name:tab,exact:true}).first().click();
     await shows({'Pool deepFluidMaxY':iris.IrisCavePools.deepFluidMaxY});
 
     await file('procedural/plain.json');
@@ -91,7 +90,7 @@ async function check() {
     assert.equal(await page.locator('input[name="Lean curve"]').inputValue(),'');
     await click('Placement');
     await click('Place #0');
-    await page.getByRole('option',{name:'biomes/plain.json'}).click();
+    await page.getByRole('option',{name:'Plain',exact:true}).first().click();
     for (const mode of modes) await page.getByRole('button',{name:mode,exact:true}).waitFor();
     assert.deepEqual(errors,[]);
     console.log(`The settings that a pack leaves out show the defaults of Iris, with ${modes.length} placement modes.`);

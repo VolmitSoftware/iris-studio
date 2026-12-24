@@ -27,7 +27,7 @@ extension _DecoratorEditor on _Studio {
       i,
       text: first.isEmpty
           ? '$noun ${i + 1}'
-          : '${words(normalizeBlock(first).split(':').last)}${blocks.length > 1 ? ' +${blocks.length - 1}' : ''}',
+          : '${words(blockName(first).split(':').last)}${blocks.length > 1 ? ' +${blocks.length - 1}' : ''}',
       leading: first.isEmpty ? null : blockIcon(first, 24, blockStates(first, blocks.first['data'])),
       facts: <String>[
         if (part != IrisDecorator.partOf) words(part.toLowerCase()),

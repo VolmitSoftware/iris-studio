@@ -86,10 +86,12 @@ extension _Record on ResourceFacts {
         ..text(text)
         ..trail(location.trail);
     });
-    <Iterable<String>>[blocks, unrecognized, issues, observations, setup, design].forEach(out.list);
+    <Iterable<String>>[blocks, unrecognized, issues, observations, setup, design, grown].forEach(out.list);
     out
       ..add(passages ? 1 : 0)
-      ..add(layout ? 1 : 0);
+      ..add(tree ? 1 : 0)
+      ..optional(plan)
+      ..optional(name);
     <Json?>[waterPolicy, _height, _water, _bindings?.dimension].forEach(document);
     out.optional(fillingFluids == null ? null : jsonEncode(fillingFluids!.toList()));
     out.add(_disabled.length);
@@ -125,9 +127,12 @@ extension _Record on ResourceFacts {
     facts.observations.addAll(input.list());
     facts.setup.addAll(input.list());
     facts.design.addAll(input.list());
+    facts.grown.addAll(input.list());
     facts
       ..passages = input.next() == 1
-      ..layout = input.next() == 1
+      ..tree = input.next() == 1
+      ..plan = input.optional()
+      ..name = input.optional()
       ..waterPolicy = document()
       .._height = document()
       .._water = document();

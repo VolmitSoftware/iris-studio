@@ -62,7 +62,7 @@ async function check(browser, name) {
   const shown = () => tab.getByRole('option').evaluateAll(rows=>rows.map(e=>e.getAttribute('aria-label')));
   const file = async path => {
     await click('Search everywhere');
-    const field = tab.locator('input[name="Search files, settings and actions"]');
+    const field = tab.locator('input[name="Search pack, settings and actions"]');
     await field.fill(path);
     await field.press('Enter');
   };
@@ -210,14 +210,14 @@ async function check(browser, name) {
     await shot('footer');
     // A dialog that follows the picker keeps the keyboard to itself.
     await click('Create region');
-    await tab.getByLabel('Resource key',{exact:true}).waitFor();
+    await tab.getByLabel('Name',{exact:true}).waitFor();
     await settled();
     await key('Enter');
     await settled();
     assert.equal(await search.count(),0);
     await click('Close');
     await click('Edit #2');
-    await press(row('first'));
+    await press(row('First'));
     await returns('Edit #2');
     await click('Up one level');
     await click('Add property');
@@ -255,7 +255,7 @@ async function check(browser, name) {
       ['suggestions',['dimensions/coast.json','hydrology','tiers','#1','name'],
         ['stream','river','major','major_river'],'river','brook'],
       ['names of the same file',['dimensions/coast.json','hydrology','tiers','#1','fluid'],['water','lava'],'lava'],
-      ['resources',['regions/first.json','landBiomes','#1'],['dunes'],'dunes'],
+      ['resources',['regions/first.json','landBiomes','#1'],['Dunes'],'Dunes'],
       ['a registry with prefixes',['dimensions/coast.json','importedFeatures','disabled','#1'],
         ['minecraft:ore_coal_lower'],'minecraft:ore_coal_lower','minecraft:ore_c'],
       ['tags',['biomes/dunes.json','customDerivitives','#1','tags','#1'],
@@ -296,7 +296,7 @@ async function check(browser, name) {
     await click('Use color');
     await button('Edit color').getByText('#112233',{exact:true}).waitFor();
     await open('image-maps/coast.json','colors');
-    await button('Edit #aabbcc').getByText('dunes',{exact:true}).waitFor();
+    await button('Edit #aabbcc').getByText('Dunes',{exact:true}).waitFor();
 
     // A block state is a name of the block and then one of its values.
     await file('biomes/dunes.json');

@@ -52,13 +52,13 @@ async function check() {
     await click('Regions');
     await view('Region map').waitFor();
     await wait(/Selection.*samples/);
-    await fill('Region identifier','uplands');
+    await fill('Region name','Uplands');
     await click('Add region');
     await wait(/Offline estimate/);
     await shot('regions');
     await click('Biomes');
     await view('Land biome map').waitFor();
-    await fill('Biome identifier','autumn');
+    await fill('Biome name','Autumn');
     await click('Frozen');
     await click('Add biome');
     await click('Sea');

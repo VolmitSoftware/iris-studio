@@ -16,7 +16,7 @@ extension _Templates on _Studio {
         seed,
         MapRequest(
           'BIOME',
-          region: item.project ? null : item.key,
+          region: item.project ? null : loadKey(item.root),
           size: 96,
           scale: 12,
         ),
@@ -86,7 +86,7 @@ extension _Templates on _Studio {
         : index.dependencies(file).toList();
     final missing = paths.where((p) => !pack.files.containsKey(p)).toList();
     final selected = <String>{};
-    String name = words(loadKey(file).split('/').last),
+    String name = nameOf(file).title,
         collection = '',
         filter = '';
     bool favorite = false;
@@ -94,23 +94,24 @@ extension _Templates on _Studio {
     try {
       fields = StudioTemplate.fields(pack, file, widget.schemas);
     } catch (e) {
-      setState(() => message = 'Cannot read $file. $e');
+      setState(() => message = 'Cannot read ${called(file)}. $e');
       return;
     }
     panel('Save as template', (w, h) {
       final choices = fields
+          .where((f) => f.trail.length > 1 || f.trail.single != nameSettings[Schemas.forPath(file)])
           .where((f) => f.label.toLowerCase().contains(filter.toLowerCase()))
           .toList();
       return scroll(
         stack([
-          label(file, bold: true, wrap: true),
+          nameLabel(file, bold: true),
           hint(
             project
                 ? 'Includes the whole project (${counted(paths.length, 'file')}).'
                 : 'Includes ${counted(paths.length - 1, 'linked file')}. Each use creates a separate copy.',
           ),
           if (missing.isNotEmpty)
-            Text('Missing ${missing.join(", ")}', color: TextColor.error),
+            Text('Missing ${missing.map(called).join(", ")}', color: TextColor.error),
           TextInput(
             label: 'Template name',
             value: name,
@@ -377,7 +378,7 @@ extension _Templates on _Studio {
                                 child: stack([
                                   label(name, bold: true),
                                   label(
-                                    '${meta["root"]}   ·   ${counted(meta['count'], 'file')}',
+                                    '${capital(typeNoun(Schemas.forPath(meta['root'])))}   ·   ${counted(meta['count'], 'file')}',
                                     size: 11,
                                     muted: true,
                                   ),
@@ -439,21 +440,7 @@ extension _Templates on _Studio {
         () => PackInspector(widget.schemas).index(catalog.components(source)),
       );
       final paths = library.byType[kind] ?? const <String>[];
-      String name(String file) {
-        if (kind == 'structures') {
-          final String key = loadKey(file);
-          // "generated/walled-town/plains" is the walled town of the plains.
-          return catalog.landmarks[key]?.name ?? key.split('/').skip(1).map(words).join('  ·  ');
-        }
-        if (kind == 'regions') {
-          return catalog.regions[loadKey(file).split('/').last]!.name;
-        }
-        if (kind == 'biomes') {
-          return library.pack.read(file)['name'] ?? loadKey(file);
-        }
-        return words(loadKey(file).split('/').last);
-      }
-
+      String name(String file) => library.names.of(file).full;
       final list = [
         for (final file in paths)
           if (query.isEmpty ||
@@ -477,7 +464,7 @@ extension _Templates on _Studio {
               for (final t in catalog.types)
                 if (type == null || t == 'objects' || t == 'procedural')
                   tool(
-                    words(t),
+                    typeTitle(t),
                     () => setPanel(() {
                       kind = t;
                       query = '';
@@ -495,7 +482,7 @@ extension _Templates on _Studio {
           ),
           if (paths.isEmpty)
             hint(
-              'No ${words(kind).toLowerCase()} in ${words(source)}. Try the other pack.',
+              'No ${typeTitle(kind).toLowerCase()} in ${words(source)}. Try the other pack.',
             ),
           if (list.isNotEmpty)
             ListView.builder(
@@ -508,7 +495,7 @@ extension _Templates on _Studio {
                 final title = name(file);
                 final count = library.dependencies(file).length;
                 return _Press(
-                  'Use $file',
+                  'Use $title',
                   busy
                       ? null
                       : () => run(() async {
@@ -599,7 +586,7 @@ extension _Templates on _Studio {
                       Expanded(
                         child: stack([
                           label(title, bold: true),
-                          label(file, size: 11, muted: true),
+                          label(library.names.of(file).what, size: 11, muted: true),
                         ], gap: 2),
                       ),
                       label(
@@ -630,12 +617,12 @@ extension _Templates on _Studio {
     BiomeRole initialRole = BiomeRole.land,
   }) {
     var role = initialRole;
-    String key = item.key;
-    if (!item.project && history != null && pack.files.containsKey(item.root)) {
-      key = '$key-copy';
-    }
+    String name = item.name;
+    final List<TemplateField> parameters = item.parameters
+        .where((TemplateField field) => field.trail.length > 1 || field.trail.single != nameSettings[item.type])
+        .toList();
     final inputs = {
-      for (final field in item.parameters) field.id: field.value.toString(),
+      for (final field in parameters) field.id: field.value.toString(),
     };
     final project = item.project;
     final target = project || history == null ? null : pack;
@@ -661,8 +648,8 @@ extension _Templates on _Studio {
       Map<String, String> paths = {};
       if (usable) {
         try {
-          paths = item.destinations(target, key);
-          for (final field in item.parameters) {
+          paths = item.destinations(target, name);
+          for (final field in parameters) {
             field.parse(inputs[field.id]!);
           }
         } on FormatException catch (e) {
@@ -672,18 +659,18 @@ extension _Templates on _Studio {
       final entries = paths.entries.toList();
       return scroll(
         stack([
-          label(item.root, bold: true, wrap: true),
+          label(item.index.names.of(item.root).what, muted: true),
           if (preview != null)
             picture(preview, alt: item.name, height: 152, fillWidth: true),
           if (!usable) hint('Open a project to add this component.'),
           if (usable) ...[
             TextInput(
-              label: project ? 'New dimension key' : 'New resource key',
-              value: key,
-              onChanged: (v) => setPanel(() => key = v),
+              label: 'Name',
+              value: name,
+              onChanged: (String text) => setPanel(() => name = text),
             ),
             if (owners.isNotEmpty)
-              enumRow('placement', owner, [skip, ...owners], (s) {
+              choiceRow('placement', owner, Choices.of(<Choice>[const Choice(skip), ...fileChoices(owners).items]), (s) {
                 owner = s;
                 show();
               }, title: item.type == 'biomes' ? 'Add to region' : 'Place in'),
@@ -697,8 +684,8 @@ extension _Templates on _Studio {
                     active: r == role,
                   ),
               ]),
-            if (item.parameters.isNotEmpty) group('Starting parameters'),
-            for (final f in item.parameters)
+            if (parameters.isNotEmpty) group('Starting parameters'),
+            for (final f in parameters)
               if (f.value is bool)
                 _switch(
                   label: f.label,
@@ -732,21 +719,15 @@ extension _Templates on _Studio {
                 height: math.min(140, entries.length * 28.0),
                 itemBuilder: (_, i) {
                   final e = entries[i];
+                  final PackName copied = item.index.names.of(e.key);
                   return rowItem(
-                    e.value,
+                    '${copied.what} ${copied.full}',
                     null,
-                    text: e.key == e.value ? e.key : '${e.key} → ${e.value}',
-                    leading: fileIcon(e.key),
-                    tip: e.value,
+                    text: e.key == item.root ? name : copied.full,
+                    leading: art(copied.kind.icon),
+                    trailing: label(copied.what, size: 11, muted: true),
                   );
                 },
-              ),
-              hint(
-                project
-                    ? 'Creates an independent draft.'
-                    : owner == skip
-                    ? 'Existing files stay untouched. Links in the copies follow the new keys.'
-                    : 'Adds a placement in $owner. Undo reverses the entire import.',
               ),
             ],
           ],
@@ -754,11 +735,11 @@ extension _Templates on _Studio {
             if (usable)
               action(
                 project ? 'Create from template' : 'Add to project',
-                error.isNotEmpty || busy
+                error.isNotEmpty || busy || name.trim().isEmpty
                     ? null
                     : () {
                         try {
-                          final copy = item.instantiate(target, key, inputs);
+                          final copy = item.instantiate(target, name, inputs);
                           final file = paths[item.root]!;
                           final next = owner == skip
                               ? copy
@@ -784,7 +765,7 @@ extension _Templates on _Studio {
                   ? null
                   : () => run(() async {
                       await host.save(
-                        '${item.key.split("/").last}-template.zip',
+                        '${slug(item.name)}-template.zip',
                         await host.writeArchive(item.archive),
                       );
                     }),

@@ -4,6 +4,7 @@ const {pathToFileURL}=require('node:url');
 const {resolve,join}=require('node:path');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
+const openEntry=require('./pack-list.cjs');
 
 async function main() {
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -41,8 +42,7 @@ async function main() {
     await click('Create project');
     await page.waitForFunction(()=>window.irisBuild==='wizard' && !!window.irisCheckpoint?.());
     await page.waitForEvent('load',{timeout:7500});
-    await click('Views');
-    await click('Hydrology');
+    await openEntry(page,'Water');
     await click('Water templates');
     await page.getByRole('option',{name:'Mountain stream',exact:true}).click();
     await field('Tier minCatchment').fill('1630');

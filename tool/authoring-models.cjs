@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
+const openDesign=require('./open-design.cjs');
 const {picture,readPicture,changed}=require('./pixels.cjs');
 
 async function check(){
@@ -45,7 +46,7 @@ async function check(){
     const file=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await file).setFiles('build/crossroads.zip');
-    await click('Palettes');
+    await openDesign(page,'Biomes','Rolling hills','Materials');
     const palette='Palette cross-section';
     await rotate(palette);
     const before=await pixels(palette);
@@ -56,7 +57,7 @@ async function check(){
     const after=await pixels(palette,win);
     assert.notEqual(after===before,true,'Palette stayed stale after editing');
     await shot('palette',win);
-    await click('Jigsaw replay');
+    await openDesign(page,'Structures','Scene 0');
     await click('Textured model');
     const name='Assembled structure';
     await rotate(name);
@@ -91,7 +92,7 @@ async function check(){
     await page.mouse.wheel(0,-190);
     await changed(samples,wide);
     await button('View in 3D').waitFor();
-    await click('Jigsaw connections');
+    await openDesign(page,'Building parts','Entry hall');
     await click('3D piece');
     await rotate('3D piece');
     await shot('piece');

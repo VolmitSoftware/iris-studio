@@ -79,10 +79,10 @@ async function check() {
     await click('Browse Iris templates');
     await click('Structures');
     await fill('Find an Iris template','broken-mill');
-    await click('Use structures/wild/broken-mill.json');
-    await fill('New resource key','old-mill');
+    await click('Use Broken mill');
+    await fill('Name','Old mill');
     await click('Choose placement');
-    await click('regions/starter.json');
+    await click('Starter');
     await click('Add to project');
     await click('Export dimension');
     const download = page.waitForEvent('download');

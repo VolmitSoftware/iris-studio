@@ -19,10 +19,14 @@ bool _inWord(int unit) =>
 
 class _Entry {
   final Choice choice;
-  final String scope, name, joined, detail;
-  _Entry(this.choice, this.scope, this.name, this.detail)
+
+  /// The [key] is empty for a value that is its own name.
+  final String scope, name, joined, detail, key;
+  _Entry(this.choice, this.scope, this.name, this.detail, [this.key = ''])
     : joined = name.replaceAll('_', '');
 }
+
+String _folded(String text) => text.trim().toLowerCase().replaceAll(_separator, '_');
 
 /// Splits an id into its namespace and a name with one kind of separator.
 /// The default namespace is empty, so it neither matches nor differs.
@@ -78,12 +82,16 @@ class Choices {
   };
 
   late final bool described = items.any((Choice c) => c.detail.isNotEmpty);
+  late final bool pictured = items.any((Choice c) => c.file != null);
 
   late final List<_Entry> _entries = [
     for (final Choice choice in items) _entry(choice),
   ];
 
   static _Entry _entry(Choice choice) {
+    if (choice._name case final String name) {
+      return _Entry(choice, '', _folded(name), choice.detail.toLowerCase(), _folded(choice.key));
+    }
     final (String? scope, String name) = _split(choice.name);
     return _Entry(choice, scope ?? '', name, choice.detail.toLowerCase());
   }
@@ -102,8 +110,9 @@ class Choices {
       _known?.call(value) ?? (items.isEmpty || find(value) != null);
 
   /// Exact names first, then a path segment, a word, any other part of the
-  /// name, the name without its separators and last the description. The list
-  /// order holds inside each rank.
+  /// name, the name without its separators and last the description. A value that has a
+  /// name of its own is also found by what it is written as. The list order holds inside
+  /// each rank.
   List<Choice> match(String term, {Iterable<String> first = const []}) {
     final String text = term.trim();
     if (text.isEmpty) {
@@ -115,12 +124,23 @@ class Choices {
     final (String? scope, String name) = _split(text);
     final String words = text.toLowerCase();
     final String joined = name.replaceAll('_', '');
+    final String folded = _folded(text);
+    final List<String> parts = folded.split('_').where((String part) => part.isNotEmpty).toList();
     final List<List<Choice>> ranks = List.generate(6, (_) => <Choice>[]);
     for (final _Entry entry in _entries) {
-      final int rank = _rank(entry, scope, name, joined, words);
+      final int rank = entry.key.isEmpty
+          ? _rank(entry, scope, name, joined, words)
+          : _namedRank(entry, folded, parts, words);
       if (rank >= 0) ranks[rank].add(entry.choice);
     }
     return [for (final List<Choice> rank in ranks) ...rank];
+  }
+
+  static int _namedRank(_Entry entry, String text, List<String> parts, String words) {
+    if (entry.key == text) return 0;
+    final int rank = _rank(entry, null, text, text.replaceAll('_', ''), words);
+    if (rank >= 0) return rank;
+    return parts.every((String part) => entry.name.contains(part) || entry.key.contains(part)) ? 5 : -1;
   }
 
   static int _rank(

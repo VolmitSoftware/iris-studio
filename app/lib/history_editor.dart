@@ -69,7 +69,7 @@ extension _HistoryEditor on _Studio {
       try {
         final left = jsonDecode(utf8.decode(a)),
             right = jsonDecode(utf8.decode(b));
-        final rows = compare(left, right, '');
+        final Iterable<String> rows = _changes(selected, (left, right), left, right, const <Object>[]);
         if (rows.isEmpty) {
           yield 'Formatting or key order changed.';
           return;
@@ -83,6 +83,49 @@ extension _HistoryEditor on _Studio {
     yield '${a.length} → ${counted(b.length, 'byte')}';
   }
 
+  /// What is different between the values [a] and [b] at [trail] in the two documents of
+  /// [file], with the settings in words and names for files.
+  Iterable<String> _changes(String file, (Object?, Object?) docs, Object? a, Object? b, List<Object> trail) sync* {
+    String text(Object? doc, Object? value, List<Object> at) => summary(
+      value,
+      named: (List<Object> inner, String text) {
+        final Setting setting = widget.schemas.resolve(
+          widget.schemas.at(Schemas.forPath(file), doc, <Object>[...at, ...inner]),
+          text,
+        );
+        return switch (_linkedFile(setting, text)) {
+          final String target => nameOf(target).full,
+          null => null,
+        };
+      },
+    );
+    if (a is Json && b is Json) {
+      for (final String key in <String>{...a.keys, ...b.keys}) {
+        final List<Object> at = <Object>[...trail, key];
+        if (!a.containsKey(key)) {
+          yield '${settingTitle(at)}   Added   ${text(docs.$2, b[key], at)}';
+        } else if (!b.containsKey(key)) {
+          yield '${settingTitle(at)}   Removed   ${text(docs.$1, a[key], at)}';
+        } else {
+          yield* _changes(file, docs, a[key], b[key], at);
+        }
+      }
+    } else if (a is List && b is List) {
+      for (int i = 0; i < math.max(a.length, b.length); i++) {
+        final List<Object> at = <Object>[...trail, i];
+        if (i >= a.length) {
+          yield '${settingTitle(at)}   Added   ${text(docs.$2, b[i], at)}';
+        } else if (i >= b.length) {
+          yield '${settingTitle(at)}   Removed   ${text(docs.$1, a[i], at)}';
+        } else {
+          yield* _changes(file, docs, a[i], b[i], at);
+        }
+      }
+    } else if (a != b) {
+      yield '${settingTitle(trail)}   ${text(docs.$1, a, trail)}  →  ${text(docs.$2, b, trail)}'.trim();
+    }
+  }
+
   List<Widget> comparisonDetails(
     String file,
     Uint8List? from,
@@ -92,9 +135,9 @@ extension _HistoryEditor on _Studio {
   ) {
     final changes = fileDifference(file, from, to).take(shown + 1).toList();
     return [
-      label(file, bold: true, wrap: true),
+      nameLabel(file, bold: true),
       for (final line in changes.take(shown))
-        label(line, mono: true, size: 12, wrap: true),
+        label(line, size: 12, wrap: true),
       if (changes.length > shown) action('Show more changes', expand),
       if (file.endsWith('.iob') || file.endsWith('.png'))
         bar([
@@ -114,7 +157,7 @@ extension _HistoryEditor on _Studio {
     var shown = 60;
     panel(title, (w, h) {
       final matching = paths
-          .where((s) => s.toLowerCase().contains(query.trim().toLowerCase()))
+          .where((s) => '$s ${called(s)}'.toLowerCase().contains(query.trim().toLowerCase()))
           .toList();
       final from = before.files[selected], to = version.files[selected];
       return scroll(
@@ -129,7 +172,7 @@ extension _HistoryEditor on _Studio {
           if (paths.isEmpty) hint('No file differences.'),
           if (paths.length > 6)
             searchBox(
-              'Find changed file',
+              'Find change',
               query,
               (v) => setState(() => query = v),
             ),
@@ -142,12 +185,12 @@ extension _HistoryEditor on _Studio {
               itemBuilder: (_, n) {
                 final file = matching[n];
                 return rowItem(
-                  'Compare $file',
+                  'Compare ${called(file)}',
                   () => setState(() {
                     selected = file;
                     shown = 60;
                   }),
-                  text: file,
+                  text: nameOf(file).full,
                   leading: fileIcon(file),
                   active: selected == file,
                   trailing: hint(
@@ -183,7 +226,7 @@ extension _HistoryEditor on _Studio {
                 to != null &&
                 version.key == latest.key)
               action(
-                'Restore this file',
+                'Restore ${nameOf(selected).title}',
                 () => restoreRevision(latest.write(selected, to)),
               ),
             action('Open as copy', () {
@@ -218,7 +261,7 @@ extension _HistoryEditor on _Studio {
             Pixels.decode(bytes);
             return PngImage(bytes);
           },
-          alt: file,
+          alt: nameOf(file).full,
           width: 135,
           height: 116,
         );
@@ -333,12 +376,12 @@ extension _HistoryEditor on _Studio {
   }
 
   String revisionCaption(Pack a, Pack b) {
-    final paths = journal.changed(a, b);
+    final List<String> paths = journal.changed(a, b);
     if (paths.isEmpty) {
-      return a.key == b.key ? 'No file changes' : 'Dimension key changed';
+      return a.key == b.key ? 'No changes' : 'Pack renamed';
     }
     return paths.length == 1
-        ? paths.first
-        : '${counted(paths.length, 'file')}   ·   ${paths.first}';
+        ? called(paths.first)
+        : '${counted(paths.length, 'file')}   ·   ${called(paths.first)}';
   }
 }

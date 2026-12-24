@@ -48,6 +48,8 @@ extension _ChoicePicker on _Studio {
       artHeight ??
       (choices.described
           ? 50
+          : choices.pictured
+          ? 44
           : winWidth < 525
           ? 44
           : 30);
@@ -124,13 +126,13 @@ extension _ChoicePicker on _Studio {
         if (art != null)
           art(choice)
         else if (choice.file case final String file)
-          fileIcon(file),
+          filePicture(file, 34),
         Expanded(
           child: stack([
             label(
               choice.name,
-              mono: true,
-              size: 12,
+              mono: choice.file == null && choice.name == choice.key,
+              size: choice.file == null ? 12 : 13,
             ),
             if (choice.detail.isNotEmpty)
               label(choice.detail, muted: true, size: 11),
@@ -148,7 +150,7 @@ extension _ChoicePicker on _Studio {
     Json? initial,
     required void Function(Pack next, String key) linked,
   }) => (
-    label: 'Create ${resourceName(type)}',
+    label: 'Create ${typeNoun(type)}',
     open: () => newResource(type: type, initial: initial, linked: linked),
   );
 
@@ -168,7 +170,7 @@ extension _ChoicePicker on _Studio {
     PanelAction? other,
   }) => choiceButton(
     name,
-    value == null || value.isEmpty ? placeholder : value,
+    choiceName(choices, value == null || value.isEmpty ? placeholder : value),
     () => pickChoice(
       title ?? words(name),
       value ?? (choices.find(placeholder) == null ? '' : placeholder),

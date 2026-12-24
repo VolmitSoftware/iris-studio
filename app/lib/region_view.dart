@@ -133,7 +133,7 @@ extension _Regions on _Studio {
             () => move(x + 1, z),
             icon: ArcaneIcon.arrowRight,
           ),
-          tool('Rivers in this region', () => showView('Rivers'),
+          tool('Rivers in this region', showRivers,
               icon: ArcaneIcon.waves),
           tool(
             'Refresh region',
@@ -149,8 +149,6 @@ extension _Regions on _Studio {
             ),
             icon: ArcaneIcon.refreshCw,
           ),
-          if (host.canDetachRegion) detachTool(name, region: name),
-          if (width >= 520) previewConnection(compact: true),
           if (width >= 520)
             tool(
               'Live region',
@@ -172,6 +170,7 @@ extension _Regions on _Studio {
             height: viewportHeight,
             caption: '',
             example: false,
+            pick: pickSpot,
             save: (bytes) => run(() async {
               await host.save(
                 'r.${area.regionX}.${area.regionZ}${caves ? "-caves" : ""}.png',
@@ -321,6 +320,9 @@ class _TerrainView extends StatefulWidget {
   /// Gets the settled picture, which is drawn when someone asks for it.
   final void Function(Pixels Function() frame)? capture;
 
+  /// Gets the block under a click.
+  final void Function(int x, int z)? pick;
+
   const _TerrainView({
     super.key,
     this.still,
@@ -342,6 +344,7 @@ class _TerrainView extends StatefulWidget {
     required this.save,
     this.close,
     this.capture,
+    this.pick,
   }) : assert(model != null || (area == null) != (chunk == null));
   @override
   State<_TerrainView> createState() => still == null ? _TerrainState() : _GalleryState();
@@ -1035,6 +1038,17 @@ class _TerrainState extends State<_TerrainView> {
     _regrab();
   }
 
+  Future<void> _pickBlock(double u, double v) async {
+    final RegionOrbit scene = orbit!;
+    final double x = u * scene.width, y = v * scene.height, density = math.max(1.0, zoom);
+    scene.region.shared ? await scene.grabShared(x, y, density) : scene.grab(x, y, density);
+    if (!mounted || !identical(orbit, scene)) return;
+    final RegionVolume area = scene.area;
+    if (scene.anchor case final OrbitAnchor hit?) {
+      widget.pick?.call(area.startX + hit.x.floor(), area.startZ + hit.z.floor());
+    }
+  }
+
   /// Turns wait for the block under the pointer, which they go around.
   Future<void> _grabShared(RegionOrbit scene, double u, double v, double density) async {
     final List<(double, double)> turns = _turns ??= <(double, double)>[];
@@ -1165,7 +1179,11 @@ class _TerrainState extends State<_TerrainView> {
             },
       viewport: !section ? viewport : null,
       grab: section || orbit == null ? null : _grab,
-      pick: placing ? (u, v) => enterWalk(u, v) : null,
+      pick: placing
+          ? (u, v) => enterWalk(u, v)
+          : widget.pick == null || section || orbit == null
+          ? null
+          : (u, v) => unawaited(_pickBlock(u, v)),
       patch: patch,
       live: gpu.camera,
       lens: _lens,

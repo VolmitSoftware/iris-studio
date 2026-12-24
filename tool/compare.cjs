@@ -35,7 +35,8 @@ async function check() {
     const open = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await open).setFiles('build/browser.zip');
-    await click('Compare objects');
+    await click('Objects');
+    await click('Compare');
     await left.waitFor();
     await right.waitFor();
     const initial = await measure();
@@ -49,7 +50,7 @@ async function check() {
     assert.equal(await ruler.getAttribute('aria-valuenow'),await ruler.getAttribute('aria-valuemin'));
     await ruler.press('End');
     await page.waitForTimeout(180);
-    for(const name of ['Share preview','Render with Iris','Pair desktop preview']) {
+    for(const name of ['Render model','Connect Iris']) {
       assert.equal(await by('button',name).count(),0);
     }
     assert(Math.abs(initial.width-(await right.boundingBox()).width)<1);
@@ -72,7 +73,7 @@ async function check() {
     await shot('drag');
     await click('Swap sides');
     await by('button','Left previous').waitFor();
-    await click('Object designer');
+    await click('Open Left model');
     await by('button','Select parts.0').waitFor();
     await click('Only this subtree');
     await shot('tree');

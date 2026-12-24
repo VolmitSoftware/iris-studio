@@ -29,18 +29,12 @@ extension _CaveWaterEditor on _Studio {
   ];
 
   Widget caveRoomRow(_WaterState ui) {
-    const String bare = 'Bare stone';
-    final List<String> biomes = caveRoomBiomes(ui);
-    final String shown = caveRoomHome(ui).biome;
-    return choiceRow(
+    return homeRow(
       'Room biome',
-      shown.isEmpty ? bare : shown,
-      Choices.of(<Choice>[
-        const Choice(bare),
-        for (final String biome in biomes) Choice(biome, '', 'biomes/$biome.json'),
-      ]),
-      (String biome) => setState(() => ui.roomBiome = biome == bare ? '' : biome),
-      title: 'Shown in',
+      'Bare stone',
+      caveRoomHome(ui).biome,
+      <String>[for (final String biome in caveRoomBiomes(ui)) 'biomes/$biome.json'],
+      (String biome) => ui.roomBiome = biome,
     );
   }
 
@@ -159,7 +153,7 @@ extension _CaveWaterEditor on _Studio {
           if (local)
             tool('Remove crevasses', () => policy.set('crevasses', null), icon: ArcaneIcon.x)
           else
-            tool('Crevasses from ${loadKey(given.$2)}', () => openResource(given.$2), icon: ArcaneIcon.cornerDownRight),
+            tool('Crevasses from ${nameOf(given.$2).title}', () => openResource(given.$2), icon: ArcaneIcon.cornerDownRight),
         ],
       ),
       crack.number('chance', at('chance', IrisCrevasses.chance)),
@@ -217,7 +211,7 @@ extension _CaveWaterEditor on _Studio {
                 blockIcon('${block['block']}', 22, blockStates('${block['block']}', block['data'])),
             tool('Change ${owner.name(key)}', () => owner.set(key, value is Json ? Schemas.copy(value) : <String, dynamic>{'palette': blocks}),
                 icon: ArcaneIcon.pencil),
-            tool('${owner.name(key)} from ${loadKey(given.$2)}', () => openResource(given.$2), icon: ArcaneIcon.cornerDownRight),
+            tool('${owner.name(key)} from ${nameOf(given.$2).title}', () => openResource(given.$2), icon: ArcaneIcon.cornerDownRight),
           ],
         ),
       ];

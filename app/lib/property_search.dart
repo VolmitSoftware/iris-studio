@@ -60,7 +60,7 @@ extension _PropertySearch on _Studio {
           children: [
             Expanded(
               child: label(
-                '${counted(found.length, 'match', 'matches')} in ${start.isEmpty ? path : trailLabel(start)}',
+                '${counted(found.length, 'match', 'matches')} in ${start.isEmpty ? nameOf(path).full : settingTitle(start)}',
                 size: 12,
                 muted: true,
               ),
@@ -98,7 +98,7 @@ extension _PropertySearch on _Studio {
             itemBuilder: (_, i) => part(found[i], () {
               final row = found[i];
               final short = row.exists
-                  ? summary(row.value)
+                  ? describe(path, row.steps, row.value)
                   : row.schema.doc;
               final action = row.buildsParents ? 'Add path' : 'Locate';
               return _Press(

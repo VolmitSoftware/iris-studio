@@ -32,18 +32,20 @@ async function main(){
     if(process.env.IRIS_MODEL){
       await click('Structures');
       const chooser=page.waitForEvent('filechooser');
-      await click('Import a fixed model (.iob)');
+      await click('Import a fixed model');
       await (await chooser).setFiles(resolve(process.env.IRIS_MODEL));
     }
     await click('Review');
     await click('Create project');
-    await click('Entities and loot');
-    await click('Create spawn group');
+    await click('Pack');
+    await click('New');
+    await click('Spawn group');
+    await click('Spawn templates');
     await click('Night patrol');
-    await fill('Spawn key','rangers');
+    await fill('Name','Rangers');
     await fill('Name tag','Ranger');
     await click('Replace vanilla drops');
-    await choose('Spawn in','biomes/starter.json');
+    await choose('Spawn in','Starter Plains');
     await choose('Drop item','amethyst_shard');
     await page.screenshot({path:'build/population-setup.png'});
     await click('Create linked resources');
@@ -51,25 +53,27 @@ async function main(){
     await submit('Light max','7');
     await click('Night');
     await page.screenshot({path:'build/population-group.png'});
-    await click('Follow entities/rangers.json');
+    await click('Open Creature Rangers');
     await choose('Helmet','iron_helmet');
     await submit('helmet rarity','2');
     await page.screenshot({path:'build/population-entity.png'});
-    await click('Follow loot/rangers.json');
+    await click('Open Loot table Rangers drops');
     await click('Add supplies');
     await submit('maxPicked','3');
     await submit('Drop 1 maxAmount','7');
     await page.screenshot({path:'build/population-loot.png'});
     if(process.env.IRIS_MODEL){
-      await click('Create spawn group');
+      await click('New');
+      await click('Spawn group');
+      await click('Spawn templates');
       await click('Cave spiders');
-      await fill('Spawn key','web');
+      await fill('Name','Web');
       await click('Use object marker');
       await click('Initial population');
       await click('Create linked resources');
       await submit('exhaustionChance','0.25');
       await click('Tag placement block');
-      await page.getByRole('option').filter({hasText:/biomes\/starter.json.*#1/}).first().click();
+      await page.getByRole('option').filter({hasText:/Starter Plains.*1/}).first().click();
       await page.getByText('Blocks in this placement',{exact:true}).first().waitFor();
       await page.screenshot({path:'build/population-marker.png'});
       await page.getByRole('button',{name:/^Mark /}).first().click();

@@ -1,0 +1,76 @@
+import 'dart:convert';
+
+import 'package:image/image.dart' as im;
+import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/bundle_io.dart';
+import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/mojang_io.dart';
+import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pixels.dart';
+import 'package:iris_studio/preview.dart' show Voxel;
+import 'package:iris_studio/small_picture.dart';
+import 'package:test/test.dart';
+
+const Map<String, dynamic> _wall = <String, dynamic>{
+  'materials': <dynamic>[<String, dynamic>{'role': 'wall', 'block': 'minecraft:stone'}],
+  'parts': <dynamic>[
+    <String, dynamic>{'role': 'wall', 'box': <String, dynamic>{'width': 3, 'depth': 3, 'height': 3}},
+  ],
+};
+
+Future<void> main() async {
+  final Atlas atlas = await repositoryAtlas('..');
+  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final Pack pack = (Creation(Foundation.overworld)
+        ..name = 'Hills'
+        ..key = 'hills'
+        ..caves = true
+        ..spawns = true)
+      .build()
+      .write('objects/cube.iob', encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:stone')]))
+      .write('procedural/wall.json', _wall)
+      .write('loot/stone.json', <String, dynamic>{
+        'loot': <dynamic>[<String, dynamic>{'type': 'minecraft:bone'}, <String, dynamic>{'type': 'STONE'}],
+      })
+      .write('structures/site.json', <String, dynamic>{
+        'layout': <String, dynamic>{
+          'site': <String, dynamic>{
+            'center': <dynamic>[
+              <String, dynamic>{'place': <dynamic>['gone', 'procedural/wall']},
+            ],
+          },
+        },
+      })
+      .write('structures/plan.json', <String, dynamic>{
+        'layout': <String, dynamic>{'dungeon': <String, dynamic>{}},
+      })
+      .write('images/map.png', im.encodePng(im.Image(width: 4, height: 4)))
+      .write('images/huge.png', im.encodePng(im.Image(width: 1100, height: 1000)))
+      .write('procedural/broken.json', utf8.encode('{"parts":'));
+  Raster? drawn(String file) => drawSmall(pack, atlas, noise, 1337, file);
+
+  for (final String file in <String>[
+    'biomes/starter.json', 'generators/terrain.json', 'caves/halls.json', 'loot/stone.json', 'objects/cube.iob',
+    'procedural/wall.json', 'structures/site.json', //
+  ]) {
+    test('$file has a small picture', () {
+      final Raster picture = drawn(file)!;
+      expect(picture.width, lessThanOrEqualTo(smallPicture));
+      expect(picture.height, lessThanOrEqualTo(smallPicture));
+      expect(im.decodePng(picture.png())!.any((im.Pixel pixel) => pixel.a != 0), isTrue);
+    });
+  }
+
+  test('an image is shown as it is, unless it is huge', () {
+    expect(drawn('images/map.png'), isNotNull);
+    expect(drawn('images/huge.png'), isNull);
+  });
+
+  test('what has nothing to show is left to its icon', () {
+    for (final String file in <String>['spawners/night.json', 'loot/drops.json', 'structures/plan.json', 'procedural/broken.json']) {
+      expect(drawn(file), isNull, reason: file);
+    }
+  });
+}

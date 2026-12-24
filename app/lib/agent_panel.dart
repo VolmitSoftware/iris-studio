@@ -47,30 +47,31 @@ extension _Agents on _Studio {
               current: () => project.current,
               index: () => inspector.index(project.current),
               selection: () => {
-                'view': tab == 'Resources' ? pane : view,
-                'path': path,
+                'view': switch (side) {
+                  Side.pack => tab == 'Resources' ? pane : tab,
+                  Side.iris => irisPage,
+                  Side.views => onMap ? layerTitle(mapLayer) : view,
+                },
+                'path': onScreen?.file ?? path,
                 'seed': seed,
                 'regionX': (cx - cx % 32) ~/ 32,
                 'regionZ': (cz - cz % 32) ~/ 32,
                 'saving': dirty,
                 'detached': windows.keys.toList(),
-                'views': [for (final v in _views) v.name],
+                'views': places,
               },
               edit: mode == 'Edit draft' ? edit : null,
               reveal: (file, section) {
                 checkEditor();
                 if (file.isEmpty) {
-                  if (!_views.any((v) => v.name == section)) {
-                    throw const FormatException('Unknown view.');
-                  }
-                  showView(section);
+                  if (!showPlace(section)) throw const FormatException('Unknown view.');
                 } else {
                   if (![
                     'Settings',
                     'Preview',
                     'Design',
                     'Source',
-                    'References',
+                    'Uses',
                     'File',
                   ].contains(section)) {
                     throw const FormatException('Unknown resource section.');

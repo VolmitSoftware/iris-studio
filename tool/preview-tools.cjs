@@ -23,13 +23,21 @@ async function main() {
   await page.route('**/*',r=> r.request().url().startsWith('file:') || r.request().url()===url ?
     r.continue() : r.abort());
   const click = name=>page.getByRole('button',{name,exact:true}).last().click();
+  const visit = async name=>{
+    await click('Iris');
+    await click(name);
+  };
   const wait = re=>page.getByText(re,{exact:true}).first().waitFor();
   const enter = async(name,value)=>{
     const input=page.locator('input[name="'+name+'"]').first();
     await input.fill(value);
     await input.press('Enter');
   };
-  const idle = ()=>page.getByRole('button',{name:'End preview link',exact:true}).first().waitFor({timeout:98000});
+  // A picture that is still being drawn can be cancelled.
+  const idle=async()=>{
+    await page.waitForTimeout(100);
+    await page.getByRole('button',{name:'Cancel',exact:true}).first().waitFor({state:'detached',timeout:98000});
+  };
   const sample = async (button,kind,expectation) => {
     const before=sent.length;
     await click(button);
@@ -48,12 +56,13 @@ async function main() {
     const pick=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await pick).setFiles(process.env.IRIS_PREVIEW_PACK);
-    await click('Noise');
-    await click('Pair desktop preview');
+    await visit('Connection');
     await page.getByLabel('Preview code',{exact:true}).last().fill(code);
     await click('Connect preview');
-    await idle();
+    await page.getByRole('button',{name:'End preview link',exact:true}).last().waitFor({timeout:98000});
     assert.equal(sent.length,0);
+    await click('Views');
+    await click('Noise atlas');
     await click('View');
     await enter('Center X','-525');
     await enter('Preview seed','-84');
@@ -70,42 +79,41 @@ async function main() {
       assert.equal(sent.at(-1).path,'image-maps/coast.json');
       await shot('image');
     }
-    await click('Cave explorer');
-    await click('Cave design');
-    await sample('Sample design','cave',/Iris.*halls.*seed/);
+    await click('Caves');
+    await sample('Sample design','cave',/Iris.*Halls.*seed/);
     await sample('Combined carving','cave',/Iris.*Combined carving.*seed/);
     await click('Difference');
     await shot('caves');
-    await click('Jigsaw replay');
+    await click('Structures');
     await enter('Assembly seed','-11');
     await sample('Assemble','assembly',/Iris\s+·/);
     assert.equal(sent.at(-1).layout,-11);
     await click('Textured model');
     await shot('assembly');
-    await click('Object designer');
-    await click('Variants');
+    await click('Objects');
+    await page.getByRole('button',{name:'Recipes',exact:true}).last().locator('xpath=following::button[1]').click();
     await enter('Preview seed','-123');
     await sample('Generate variants','models',/Iris · \d+ variants/);
     assert.equal(sent.at(-1).seed,-123);
     await shot('models');
-    await click('Objects');
+    await click('Landmark');
     await sample('Render model','models');
     assert.equal(sent.at(-1).path,'objects/landmark.iob');
     const index=sent.length;
-    await click('Compare objects');
+    await click('Compare');
     await page.getByText('Iris',{exact:true}).first().waitFor({timeout:98000});
     assert.equal(sent.length-index,1);
     assert.equal(sent[index].tool,'models');
     assert(sent[index].path.startsWith('procedural/'));
     assert.equal(sent[index].seed,null);
     await shot('compare');
-    await click('Objects');
+    await visit('Connection');
     await click('End preview link');
-    await click('Compare objects');
+    await click('Views');
     await wait('Sketch');
-    await click('Cave explorer');
-    await wait(/Shape sketch/);
-    await click('Noise');
+    await click('Caves');
+    await wait(/^Sketch\s+·\s+seed/);
+    await click('Noise atlas');
     await wait('Sketch');
     assert.deepEqual(errors,[]);
     console.log('Verified disconnect and return to local sketches.');

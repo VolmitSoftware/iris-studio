@@ -2,6 +2,8 @@
 const { chromium } = require('playwright');
 const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
+const openEntry = require('./pack-list.cjs');
+const openDesign = require('./open-design.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -24,7 +26,7 @@ async function check() {
     const zip = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await zip).setFiles('build/browser.zip');
-    await click('Cave explorer');
+    await page.getByRole('button',{name:'Caves',exact:true}).last().click();
     const slider = page.getByRole('slider',{name:'Cave region slice'});
     await slider.waitFor();
     await shot('region');
@@ -54,6 +56,7 @@ async function check() {
     await button('Dock Region caves',region).waitFor();
     await canvas(region).waitFor();
     await shot('detached',region);
+    await click('Halls');
     await page.getByRole('slider',{name:'Cave slice'}).waitFor();
     const before = await pixels(page);
     const bounds = await canvas(page).boundingBox();
@@ -67,11 +70,9 @@ async function check() {
     await click('Across X');
     await click('Previous slice');
     await click('3D cutaway');
-    await click('Pack');
     const earlier=await pixels(region);
-    for (const file of ['biomes/starter.json','objects/landmark.iob','caves/halls.json']) {
-      await field('Search pack').fill(file);
-      await click(file);
+    for (const [list,name] of [['Biomes','Rolling hills'],['Objects','Obelisk 1'],['Caves','Halls']]) {
+      await openEntry(page,list,name);
       await click('Preview');
       await button('Save preview PNG').waitFor();
       const next = page.waitForEvent('popup');
@@ -80,14 +81,14 @@ async function check() {
       previews.push(popup);
       listen(popup);
       await button('Dock Preview',popup).waitFor();
-      assert((await popup.title()).includes(file));
+      assert((await popup.title()).includes(name));
       await canvas(popup).waitFor();
       assert.equal(await button('Preview').count(),0);
       await shot('window-'+previews.length,popup);
     }
     const cave = previews[2];
     const old = await pixels(cave);
-    await click('Design');
+    await openDesign(page,'Caves','Halls');
     await field('Cavern size').fill('36');
     await field('Cavern size').press('Enter');
     await cave.waitForFunction(previous=>document.querySelector('[role="img"] canvas').toDataURL()!==previous,old);

@@ -191,7 +191,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
     final detached = widget.detached;
     final height = math.max(1.0, widget.height - (detached ? 35 : 76));
     final paint = StudioColors(context.isDark);
-    final name = 'Preview of ${widget.path}';
+    final String name = 'Preview of ${app.called(widget.path)}';
     return stack([
       Container(
         height: detached ? 34 : 38,
