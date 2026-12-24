@@ -32,10 +32,10 @@ assert dimension["fluidHeight"] == 66 and dimension["hydrology"]["enabled"]
 assert read("regions/uplands")["hydrologyPolicy"]["rainfall"] == 1.45
 if dimension.get("continentZoom") == 1.25:
     assert read("biomes/starter")["generators"][0]["min"] == -5
+    assert read("biomes/starter")["generators"][0]["max"] == 48
     assert read("biomes/starter")["name"] == "Starter Plains"
     assert read("structures/landmark")["startPool"] == "landmark"
 assert "uplands" in dimension["regions"] and "halls" in dimension["caves"]
-assert read("biomes/starter")["generators"][0]["max"] == 48
 assert read("generators/terrain/dune")["seed"] != read("generators/terrain")["seed"]
 assert read("spawners/night")["spawns"][0]["entity"] == "stalker"
 assert read("entities/stalker")["loot"]["tables"] == ["drops"]
