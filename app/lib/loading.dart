@@ -73,7 +73,7 @@ extension _Loading on _Studio {
 
   /// The first frame of a scene would hold up the page around it.
   Widget scene(Widget view, double height) =>
-      host.page == null ? view : _Later(view, height: height);
+      host.page == null ? view : _Later(() => view, height: height);
 
   void assetsFailed([Object? error]) {
     if (mounted) setState(() => message = AssetsUnavailable.text);
@@ -108,12 +108,12 @@ extension _Loading on _Studio {
   }
 }
 
-/// Mounts its child in a turn of its own, so a weak computer shows the frame
+/// Builds a part in a turn of its own, so a weak computer shows the frame
 /// around it first and answers in between.
 class _Later extends StatefulWidget {
-  final Widget child;
+  final Widget Function() part;
   final double height;
-  const _Later(this.child, {this.height = 0});
+  const _Later(this.part, {this.height = 0});
   @override
   State<_Later> createState() => _LaterState();
 }
@@ -133,5 +133,5 @@ class _LaterState extends State<_Later> {
   }
 
   @override
-  Widget build(BuildContext context) => _open ? widget.child : SizedBox(height: widget.height);
+  Widget build(BuildContext context) => _open ? widget.part() : SizedBox(height: widget.height);
 }

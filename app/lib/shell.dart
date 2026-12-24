@@ -30,6 +30,8 @@ class _OpenPanelState extends State<_OpenPanel> {
 }
 
 extension _Shell on _Studio {
+  Widget later(Widget Function() part) => _mountsLater ? _Later(part) : part();
+
   Widget shell(double w, double h) {
     final project = history != null && draft == null && choose == null;
     if (project) visits.record(this);
@@ -76,7 +78,7 @@ extension _Shell on _Studio {
             top: 38,
             width: inner,
             height: contentH,
-            child: _mountsLater ? _Later(content) : content,
+            child: later(() => content),
           ),
           if (live != null && !liveDetached)
             Positioned(

@@ -285,7 +285,7 @@ extension _Library on _Studio {
           ],
         ),
     ], gap: 2);
-    final templates = stack([
+    Widget templates() => stack([
       group('Start from a template'),
       for (final (i, type) in Foundation.values.indexed)
         _Press(
@@ -322,7 +322,7 @@ extension _Library on _Studio {
     final GalleryEntry entry = chosen.entry;
     final bool sampled = galleryRegion == -2;
     final previewHeight = math.max(214.0, h - 300);
-    final preview = stack([
+    Widget preview() => stack([
       bar([
         label(chosen.title, size: 18, bold: true, wrap: true),
         _Press(
@@ -413,6 +413,25 @@ extension _Library on _Studio {
         if (wholeSample) ...regionStatus(chosen),
       ],
     ], gap: 9);
+    Widget home() => scroll(
+      inset(
+        wide
+            ? preview()
+            : stack([
+                if (side == 0) recentList,
+                scroll(
+                  templates(),
+                  (h * .32).clamp(180, 310),
+                  id: 'foundations',
+                ),
+                preview(),
+              ]),
+        x: side > 0 ? 18 : 12,
+        y: wide ? 12 : 6,
+      ),
+      h,
+      id: 'home',
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -423,31 +442,11 @@ extension _Library on _Studio {
         if (wide) ...[
           SizedBox(
             width: templatesWidth-6,
-            child: boxColumn(templates, h, dividerRight: true, id: 'foundations'),
+            child: later(() => boxColumn(templates(), h, dividerRight: true, id: 'foundations')),
           ),
           paneDivider('Foundations',templatesWidth,h,230,usable-418,left:true),
         ],
-        Expanded(
-          child: scroll(
-            inset(
-              wide
-                  ? preview
-                  : stack([
-                      if (side == 0) recentList,
-                      scroll(
-                        templates,
-                        (h * .32).clamp(180, 310),
-                        id: 'foundations',
-                      ),
-                      preview,
-                    ]),
-              x: side > 0 ? 18 : 12,
-              y: wide ? 12 : 6,
-            ),
-            h,
-            id: 'home',
-          ),
-        ),
+        Expanded(child: wide ? later(home) : home()),
       ],
     );
   }

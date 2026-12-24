@@ -50,7 +50,10 @@ async function visit(browser,missing=()=>false) {
     };
   });
   const button=name=>page.getByRole('button',{name,exact:true}).last();
-  return {page,files,outside,errors,button,welcome:()=>button('Create dimension').waitFor()};
+  return {page,files,outside,errors,button,welcome:async()=>{
+    await button('Create dimension').waitFor();
+    await button('Use Standard Overworld').waitFor();
+  }};
 }
 
 // Slow this computer down to the speed the limits were set for.

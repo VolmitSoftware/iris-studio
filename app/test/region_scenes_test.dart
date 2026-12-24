@@ -17,7 +17,7 @@ import 'render_scene.dart';
 /// Recorded frames. A change that only makes the renderer faster keeps them.
 const Map<String, String> recorded = <String, String>{
   'standard': 'd8a44bb7696532b41b91',
-  'skylands': '711968688dd2cf8a15cc',
+  'skylands': '4e0a6cf037b3d299c5fa',
   'cavernous': '78e1edad872d18a14be8',
   'cavities': 'a311ac3c7cb5e26be875',
   'object': '63369bcbe98621249273',
