@@ -127,10 +127,18 @@ extension WorldProfile on Foundation {
       : this == Foundation.desert
       ? .12
       : 1;
-  bool get rivers =>
-      this == Foundation.standard ||
-      this == Foundation.tropical ||
-      this == Foundation.continental;
+  bool get rivers => waters.isNotEmpty;
+
+  /// Water templates that are on from the start.
+  Set<String> get waters => switch (this) {
+    Foundation.overworld => const <String>{'Winding river'},
+    Foundation.standard => const <String>{'Winding river', 'Tidal caves', 'Sinking rivers'},
+    Foundation.continental => const <String>{'River delta', 'Sinking rivers'},
+    Foundation.islands => const <String>{'Tidal caves'},
+    Foundation.tropical => const <String>{'Winding river', 'Tidal caves'},
+    Foundation.frozen => const <String>{'Mountain stream', 'Sinking rivers'},
+    _ => const <String>{},
+  };
   String get environment => this == Foundation.underworld ? 'NETHER' : 'NORMAL';
   String get fluid =>
       this == Foundation.underworld || this == Foundation.volcanic

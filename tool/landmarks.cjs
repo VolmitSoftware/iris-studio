@@ -78,6 +78,7 @@ async function check() {
     await click('My templates');
     await click('Browse Iris templates');
     await click('Structures');
+    await fill('Find an Iris template','broken-mill');
     await click('Use structures/wild/broken-mill.json');
     await fill('New resource key','old-mill');
     await click('Choose placement');

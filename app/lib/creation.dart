@@ -112,7 +112,7 @@ class Creation {
   final Map<String, Set<String>> assignments = {};
   final LandscapeCatalog? catalog;
   final habitats = <String>{};
-  bool decorateHabitats = true, regionalSpawns = true, regionalLoot = true;
+  bool decorateHabitats = true, regionalSpawns = true, regionalLoot = true, regionalStructures = true;
   final excludedMinerals = <String>{}, excludedRooms = <String>{};
   Map<String, List<Json>> get mineralBands =>
       habitats.isEmpty ? {} : catalog!.minerals(edition, ceiling - floor);
@@ -154,6 +154,11 @@ class Creation {
     if (sea == before.sea) sea = base.sea;
     if (scale == before.scale) scale = base.scale;
     if (rivers == before.rivers) rivers = base.rivers;
+    if (waterStyles.length == before.waters.length && waterStyles.containsAll(before.waters)) {
+      waterStyles
+        ..clear()
+        ..addAll(base.waters);
+    }
     if (caves == before.caves) caves = base.caves;
     if (trees == before.trees) trees = base.trees;
     if (caveTemplate == before.cave) caveTemplate = base.cave;
@@ -272,6 +277,7 @@ class Creation {
     decorateHabitats,
     regionalSpawns,
     regionalLoot,
+    regionalStructures,
     excludedMinerals.join(','),
     excludedRooms.join(','),
     biomes.toString(),
@@ -581,6 +587,7 @@ class Creation {
       decoration: decorateHabitats,
       population: regionalSpawns,
       loot: regionalLoot,
+      structures: regionalStructures,
       extraBiomes: [
         for (final room in rooms)
           if (room['childBiome'] != null) room['childBiome'] as String,

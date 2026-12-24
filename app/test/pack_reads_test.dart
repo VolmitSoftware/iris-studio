@@ -31,12 +31,18 @@ import 'watched_pack.dart';
 const Set<String> shared = <String>{
   'regions layers', 'regions generators', 'regions decorators', //
   'spawners palette', 'loot palette', 'entities palette',
+  'markers palette', 'snippet/procedural-theme palette', 'snippet/procedural-part palette',
+  'snippet/procedural-room palette', 'snippet/procedural-furniture palette',
+  'snippet/layout-fence palette', 'snippet/layout-piece palette',
+  'snippet/town-road palette', 'snippet/town-field palette',
+  'irisstructurelayout place', 'irissitelayout place',
   'irismaterialpalette minHeight', 'irismaterialpalette maxHeight',
   'proceduralmaterial data', 'proceduraldecoration data', 'materialrule data',
   'partstem stretchX', 'partstem stretchZ',
   'partbranches roughness', 'partbranches jitter', 'partbranches facing',
   'partblob pitch', 'partblob facing', 'partblob azimuth',
   'partcluster pitch', 'partcluster azimuth', 'partcluster roughness', 'partcluster jitter',
+  'partcolony roughness', 'partcolony jitter', 'proceduralpart group',
   'cavevalue share',
 };
 
@@ -126,6 +132,8 @@ Future<void> main() async {
       final ResourceRenderer cards = ResourceRenderer(pack, atlas, noise, 1337, small: true);
       final Set<String> seen = <String>{};
       for (final String path in pack.files.keys) {
+        // Only Iris samples expressions that bring noise of their own.
+        if (path.startsWith('expressions/')) continue;
         if (seen.add(Schemas.forPath(path))) cards.render(path);
       }
     }

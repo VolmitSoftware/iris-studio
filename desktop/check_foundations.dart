@@ -9,6 +9,7 @@ import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 
+import '../app/tool/showcase.dart';
 import 'lib/engine.dart';
 
 /// Generate raw volumes offline. Count material runs, enclosed spaces, and
@@ -56,19 +57,7 @@ Future<void> main(List<String> args) async {
           preset == Foundation.skylands ||
           preset == Foundation.islands ||
           preset == Foundation.volcanic;
-      for (final (x, z) in [
-        (0, 0),
-        (-7, 12),
-        if (detail) ...[
-          (12, -10),
-          (-28, 4),
-          (29, 28),
-          (-53, -10),
-          (36, -64),
-          (0, 64),
-          (72, 9),
-        ],
-      ]) {
+      for (final (int x, int z) in detail ? places(preset) : places(preset).take(2)) {
         final chunk = await engine.generate(pack, 1337, x, z);
         if (capture) scenes.add(chunk);
         final previous = elevated;

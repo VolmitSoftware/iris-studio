@@ -96,7 +96,7 @@ String source(Map<Foundation, GalleryEntry> rows) {
 void _webp(im.Image image, String name, Directory work) {
   final File png = File('${work.path}/$name.png')..writeAsBytesSync(im.encodePng(image));
   final ProcessResult result = Process.runSync('cwebp', <String>[
-    '-quiet', '-q', '84', '-alpha_q', '90', '-m', '6', '-sharp_yuv',
+    '-quiet', '-q', '82', '-alpha_q', '90', '-m', '6', '-sharp_yuv',
     png.path, '-o', 'lib/assets/stills/$name.webp',
   ]);
   if (result.exitCode != 0) throw StateError('cwebp: ${result.stderr}');

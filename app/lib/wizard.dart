@@ -513,6 +513,17 @@ extension _Wizard on _Studio {
                 active: d.kit == kit,
               ),
           ]),
+          if (d.selectedHabitats.any((Habitat region) => region.structures.isNotEmpty)) ...[
+            group('Regional structures'),
+            _switch(
+              label: 'Generated buildings, ruins and dungeons',
+              value: d.regionalStructures,
+              onChanged: (v) => setState(() => d.regionalStructures = v),
+            ),
+            if (d.regionalStructures)
+              for (final Habitat region in d.selectedHabitats)
+                if (region.structures.isNotEmpty) habitatLine(region, region.structureKinds.map(words).join('  ·  ')),
+          ],
           if (d.catalog != null && d.catalog!.landmarks.isNotEmpty) ...[
             group('Surface landmarks'),
             bar([

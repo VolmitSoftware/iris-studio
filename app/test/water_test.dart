@@ -17,6 +17,7 @@ void main() {
       (Creation(Foundation.overworld)
             ..name = 'Hills'
             ..key = 'hills'
+            ..rivers = false
             ..regions.add('summer'))
           .build();
   final schemas = Schemas(repositoryBundle('..', 'iris/editor'));

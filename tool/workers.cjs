@@ -96,8 +96,6 @@ async function main() {
     await page.getByLabel('Dimension name',{exact:true}).first().fill('Worker check');
     await page.press('Foundation');
     await page.press('Rolling hills');
-    await page.press('Water');
-    await page.getByText('Rivers, ponds and lakes',{exact:true}).first().click();
     await page.press('Review');
     await page.press('Create project');
     await page.press('Rivers');

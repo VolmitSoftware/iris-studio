@@ -1,3 +1,4 @@
+import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/components.dart';
@@ -84,6 +85,7 @@ void main() {
       final d = start(Foundation.standard)
         ..caves = false
         ..trees = false
+        ..regionalStructures = false
         ..decorateHabitats = false;
       d.habitats
         ..clear()
@@ -189,6 +191,44 @@ void main() {
     expect(inspector.index(shallow).exportErrors, isEmpty);
     d.habitats.clear();
     expect(d.build().files, isNot(contains('loot/global-clutter.json')));
+  });
+
+  test('regions bring the generated structures of their climate', () {
+    final Creation d = start(Foundation.standard);
+    final Pack pack = Pack.unzip(d.build().zip());
+    final ResourceIndex index = inspector.index(pack);
+    expect(index.exportErrors, isEmpty);
+    final List<Json> placed = List<Json>.from(pack.read('regions/wild/orchards.json')['structures']);
+    expect(placed.map((Json row) => row['placementId']), containsAll(<String>['generated-hamlets', 'generated-castles']));
+    for (final String key in placed.expand((Json row) => List<String>.from(row['structures']))) {
+      expect(pack.read('structures/$key.json')['layout'], isA<Json>(), reason: key);
+    }
+    expect(pack.files.keys.any((String path) => path.startsWith('procedural/buildings/')), isTrue);
+    final Object initial = d.fingerprint;
+    d.regionalStructures = false;
+    expect(d.fingerprint, isNot(initial));
+    final Pack bare = d.build();
+    final ResourceIndex rest = inspector.index(bare);
+    expect(rest.targets('structures'), isEmpty);
+    expect(rest.reachable, containsAll(bare.files.keys));
+    expect(catalog.regions['orchards']!.structures, isNotEmpty);
+    expect(catalog.regions['souls']!.structures, isEmpty);
+  });
+
+  test('foundations start with the water that suits them', () {
+    Json water(Foundation kind) {
+      final Pack pack = start(kind).build();
+      return pack.read(pack.dimension)['hydrology']['underground'];
+    }
+
+    expect(water(Foundation.standard)['sinkingRivers']['enabled'], isTrue);
+    expect(water(Foundation.islands)['grottos']['enabled'], isTrue);
+    final Creation d = start(Foundation.islands);
+    d.preset(Foundation.blank);
+    expect(d.waterStyles, isEmpty);
+    d.waterStyles.add('Oases');
+    d.preset(Foundation.standard);
+    expect(d.waterStyles, <String>{'Oases'});
   });
 
   test('editable landmark pools include only the selected builds', () {

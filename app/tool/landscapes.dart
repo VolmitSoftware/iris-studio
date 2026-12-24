@@ -28,7 +28,7 @@ const regions = {
     'tundra/redwood-forest tundra/amber-poplar-forest tundra/autumn tundra/taiga',
     'tundra/sea/lake',
     'tundra/shore/beach-stone',
-    'moss-pillars drip',
+    'moss drip',
   ),
   'summits': (
     'Alpine divide',
@@ -44,7 +44,7 @@ const regions = {
     'swamp/marsh swamp/handy-willow-forest swamp/swamp-mangrove-lake estranged/stiltroot-shallows',
     'swamp/sea/lake',
     'swamp/shore/beach',
-    'swamp lush',
+    'swamp moss',
   ),
   'dunes': (
     'Oasis country',
@@ -68,7 +68,7 @@ const regions = {
     'frozen/ice-spikes frozen/hills frozen/pale-pines frozen/tundra-winter',
     'frozen/sea/ocean',
     'frozen/shore/beach',
-    'glacial frost-shards',
+    'ice',
   ),
   'taiga': (
     'Winter pines',
@@ -76,7 +76,7 @@ const regions = {
     'frozen/pines frozen/pine-hills frozen/spruce-plains tundra/frosted-peaks',
     'frozen/sea/ocean',
     'frozen/shore/beach',
-    'ice-lite ice-caves',
+    'ice drip-lite',
   ),
   'caldera': (
     'Cinder highlands',
@@ -84,7 +84,7 @@ const regions = {
     'tropical/volcanoes tropical/volcanic-plains tropical/beach-charred tropical/mountain-middle',
     'tropical/submerged-volcanic',
     'tropical/beach-charred',
-    'sulfur-hollows volcanic',
+    'sulfur volcanic',
   ),
   'reefs': (
     'Coral keys',
@@ -92,7 +92,7 @@ const regions = {
     'tropical/rainforest-island tropical/island-beach tropical/plains temperate/island',
     'ocean/warm',
     'tropical/beach',
-    'travertine-gardens lantern-grotto',
+    'travertine-gardens moss',
   ),
   'rainforest': (
     'Bamboo headwaters',
@@ -100,7 +100,7 @@ const regions = {
     'tropical/rainforest tropical/bamboo-forest tropical/wilds tropical/rainforest-hills',
     'tropical/sea/coral-ocean',
     'tropical/beach-bamboo',
-    'jungle moss-pillars',
+    'jungle moss',
   ),
   'orchid': (
     'Bloomspire groves',
@@ -132,7 +132,7 @@ const regions = {
     'mushroom/forest mushroom/crimson-forest mushroom/warped-forest mushroom/plains',
     'mushroom/sea/lake',
     'mushroom/shore/beach',
-    'mushroom lantern-grotto',
+    'mushroom moss',
   ),
   'geodes': (
     'Amethyst terraces',
@@ -371,6 +371,11 @@ void main(List<String> args) {
             }[e.key] ??
             reference['color'],
         'name': title,
+        if (reference['structures'] case final List<dynamic> placed)
+          'structures': <dynamic>[
+            for (final dynamic row in placed)
+              if ((row['structures'] as List).every((dynamic key) => '$key'.startsWith('generated/'))) row,
+          ],
         'landBiomes': land.split(' '),
         'seaBiomes': [sea],
         'shoreBiomes': [shore],

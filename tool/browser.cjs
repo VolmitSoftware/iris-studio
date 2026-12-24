@@ -62,7 +62,7 @@ async function check() {
     await click('x');
     await click('Use block');
     await click('Water');
-    await click('Rivers, ponds and lakes');
+    if (process.env.IRIS_FROM_BLANK) await click('Rivers, ponds and lakes');
     await click('Underground');
     await click('Caverns with stone pillars');
     await click('Vegetation');

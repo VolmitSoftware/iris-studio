@@ -180,6 +180,7 @@ class LandscapeCatalog {
     Json? floating,
     bool population = false,
     bool loot = false,
+    bool structures = true,
     Iterable<String> extraBiomes = const [],
   }) {
     final sources = selected.map((id) => regions[id]?.source).toSet();
@@ -216,6 +217,7 @@ class LandscapeCatalog {
         ],
         if (!rivers) 'hydrologyPolicy',
         if (!population) 'entitySpawners',
+        if (!structures) 'structures',
       };
       final island =
           floating != null &&
@@ -293,6 +295,14 @@ class Habitat {
     ...keys,
   ].any((s) => s.toLowerCase().contains(query.toLowerCase().trim()));
   List<String> get caves => labels('caveBiomes');
+
+  /// The folders that hold them, such as "walled-town".
+  Set<String> get structureKinds => <String>{for (final String key in structures) key.split('/')[1]};
+
+  /// The structures of its climate, by resource key.
+  List<String> get structures => <String>[
+    for (final dynamic row in _doc['structures'] ?? const <dynamic>[]) ...List<String>.from(row['structures']),
+  ];
   int get color =>
       int.tryParse('${_doc["color"]}'.replaceAll('#', ''), radix: 16) ??
       0x778899;

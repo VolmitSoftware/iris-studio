@@ -7,6 +7,7 @@ import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/samples.dart';
 
+import '../app/tool/showcase.dart';
 import 'lib/engine.dart';
 
 /// Rebuild aligned region samples, optionally limiting to named foundations.
@@ -31,12 +32,7 @@ Future<void> main(List<String> args) async {
       if (TerrainSamples.fingerprint(source) != samples.version) {
         throw StateError('Rebuild the ${type.name} chunk samples first.');
       }
-      final (x, z) = switch (type) {
-        Foundation.overworld => (12, -10),
-        Foundation.tropical || Foundation.volcanic => (0, 64),
-        Foundation.fantasy => (72, 9),
-        _ => (0, 0),
-      };
+      final (int x, int z) = places(type).first;
       final timer = Stopwatch()..start();
       final data = await engine.generateRegion(source, 1337, x, z);
       final region = RegionVolume.read(data);

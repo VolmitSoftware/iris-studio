@@ -20,10 +20,10 @@ import 'render_scene.dart';
 /// Recorded from the estimates before they were optimised. The assignment and
 /// the terrain hold a RIVER map, whose labels are the feature codes of Iris.
 const Map<String, String> recorded = <String, String>{
-  'assignment': 'f38844b98ecbefbda1ea',
-  'focus': '9d2797f8c2c17458ef14',
-  'terrain': '937600e91db121592ddc',
-  'volumes': 'df7c071d793bab7d8fd2',
+  'assignment': 'de728f12ee7a61cb815a',
+  'focus': '483ea4faf0f5e7b94085',
+  'terrain': 'b6b14cd8726f8bc87b82',
+  'volumes': '9ee209ff0a305d8c0ba7',
 };
 
 void main() {

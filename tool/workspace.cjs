@@ -32,7 +32,7 @@ async function main(){
     await click('Open ZIP');
     await (await picker).setFiles(resolve('build/browser.zip'));
     await button('Search everywhere').waitFor();
-    await type('oak_log');
+    await type('minecraft:oak_log');
     await search.press('ArrowDown');
     await search.press('ArrowUp');
     await shot('find');

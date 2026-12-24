@@ -173,7 +173,14 @@ async function main() {
     await toggle.click();
     await click('Review');
     await click('Review files');
-    assert.equal(await page.getByText(/^objects\//).count(),0);
+    await page.getByText(/^structures\/generated\//).first().waitFor();
+    await click('Structures');
+    const buildings = page.getByText('Generated buildings, ruins and dungeons',{exact:true}).first();
+    await buildings.click();
+    await click('Review');
+    assert.equal(await page.getByText(/^(structures|objects)\//).count(),0);
+    await click('Structures');
+    await buildings.click();
     await click('Vegetation');
     await toggle.click();
     await click('Review');
@@ -207,7 +214,7 @@ async function main() {
     assert.equal(dimension.deposits.length,15);
     assert(!dimension.deposits.some(d=>d.palette[0].block==='minecraft:diamond_ore'));
     assert(!dimension.subterrainFeatures.some(f=>f.id==='under-the-gills'));
-    assert(dimension.subterrainFeatures.some(f=>f.id==='lantern-grottos'));
+    assert(dimension.subterrainFeatures.some(f=>f.id==='upside-down-garden'));
     assert.deepEqual(dimension.loot.tables,['global-clutter']);
     assert.equal(read('entities/nether/enderman').type,'minecraft:enderman');
     assert.deepEqual(read('dimensions/wild-garden').regions,['starter','wild/orchards','wild/fungi']);

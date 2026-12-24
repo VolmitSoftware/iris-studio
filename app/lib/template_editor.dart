@@ -441,7 +441,9 @@ extension _Templates on _Studio {
       final paths = library.byType[kind] ?? const <String>[];
       String name(String file) {
         if (kind == 'structures') {
-          return catalog.landmarks[loadKey(file)]!.name;
+          final String key = loadKey(file);
+          // "generated/walled-town/plains" is the walled town of the plains.
+          return catalog.landmarks[key]?.name ?? key.split('/').skip(1).map(words).join('  ·  ');
         }
         if (kind == 'regions') {
           return catalog.regions[loadKey(file).split('/').last]!.name;
@@ -541,12 +543,24 @@ extension _Templates on _Studio {
                                 0,
                               ).model().render(widget.atlas, pixels: 360);
                             } else if (kind == 'structures') {
-                              final landmark =
-                                  catalog.landmarks[loadKey(file)]!;
-                              preview = objectUI
-                                  .fixed(landmark.variants.first)
-                                  .model
-                                  .render(widget.atlas, pixels: 360);
+                              final Landmark? landmark =
+                                  catalog.landmarks[loadKey(file)];
+                              final String? building = item.source.files.keys
+                                  .where((String path) => path.startsWith('procedural/'))
+                                  .firstOrNull;
+                              if (landmark != null) {
+                                preview = objectUI
+                                    .fixed(landmark.variants.first)
+                                    .model
+                                    .render(widget.atlas, pixels: 360);
+                              } else if (building != null) {
+                                preview = Growth(
+                                  item.source,
+                                  Recipe(item.source.read(building)),
+                                  seed,
+                                  0,
+                                ).model().render(widget.atlas, pixels: 360);
+                              }
                             } else if (kind == 'objects') {
                               preview = objectUI
                                   .fixed(item.source.files[file]!)

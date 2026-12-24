@@ -12,6 +12,7 @@ import 'package:iris_studio/revisions.dart';
 import 'package:iris_studio/samples.dart';
 
 import 'bundle.dart';
+import 'showcase.dart';
 
 /// Pack the chunk samples made by desktop/check_foundations.dart --samples.
 void main() {
@@ -31,18 +32,7 @@ void main() {
     final Map<String, Uint8List> files = <String, Uint8List>{
       'source': utf8.encode(TerrainSamples.fingerprint(source)),
     };
-    // Highlight representative locations instead of a clipped tree canopy or open ocean.
-    final featured = switch (type) {
-      Foundation.overworld => (12, -10),
-      Foundation.standard => (0, 0),
-      Foundation.desert => (0, 0),
-      Foundation.volcanic => (0, 64),
-      Foundation.islands => (0, 0),
-      Foundation.continental => (0, 0),
-      Foundation.tropical => (0, 64),
-      Foundation.fantasy => (72, 9),
-      _ => null,
-    };
+    final List<(int, int)> featured = showcases[type] ?? <(int, int)>[places(type).first];
     final scenes = <({Chunk chunk, double score})>[];
     for (var i = 0; i < (type.habitats.isEmpty ? 2 : 9); i++) {
       final raw = File('$path/samples/$key/$i.bin').readAsBytesSync();
@@ -58,10 +48,8 @@ void main() {
       final score =
           cover.values.fold<double>(0, (n, v) => n + math.sqrt(v)) +
           math.min(20, relief) +
-          (type == Foundation.skylands && i == 0 ||
-                  featured == (chunk.x, chunk.z)
-              ? 1000
-              : 0);
+          (type == Foundation.skylands && i == 0 ? 2000 : 0) +
+          (featured.contains((chunk.x, chunk.z)) ? 1000 - featured.indexOf((chunk.x, chunk.z)) * 100 : 0);
       scenes.add((chunk: chunk, score: score));
     }
     scenes.sort((a, b) => b.score.compareTo(a.score));
