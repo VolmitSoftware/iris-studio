@@ -2,7 +2,7 @@
 
 Iris Studio is the editor for [Iris](https://github.com/VolmitSoftware/Iris), the world generation engine for Minecraft. Open it at [iris.volmitsoftware.com](https://iris.volmitsoftware.com). The two always have the same version number, and each supports only the latest version of the other.
 
-It edits local Iris packs in a shared Arcane UI application. The Jaspr client runs from disk. The Flutter desktop host uses an isolated Java 25 process for Iris generation and model previews. See [the Iris manual](https://github.com/VolmitSoftware/docs/blob/master/iris/10-studio-vscode-schemas.md) for authoring and export.
+It edits local Iris packs in a shared Arcane UI application. The Jaspr client runs from disk. The Flutter desktop host uses an isolated Java 25 process for Iris generation and model previews. The [guide](https://github.com/VolmitSoftware/docs/blob/master/iris/studio.md) explains every step, view and setting. See [Documentation](#documentation) for how it is kept current.
 
 ## Build from a checkout
 
@@ -204,6 +204,47 @@ Never copy a list, a default or a limit from Iris into Dart. If something is mis
 `tool/bundles.py` packs the other app data. It reads a folder or a ZIP and writes one gzip stream. The atlas tests render the usual state of every block with the vanilla textures.
 
 The project model preserves original bytes for untouched files. Editing a JSON resource serializes that document again. The web client uses IndexedDB and browser storage limits apply. Export a ZIP for a portable copy. Local validation checks common references and height settings. Test generation with the target Iris version before using an export in a world.
+
+## Documentation
+
+The guide is the section `iris/studio` of the [docs repository](https://github.com/VolmitSoftware/docs). Keep a checkout of it as `docs` in a folder above this one, or name its folder in `IRIS_DOCS`. Change it together with Studio.
+
+`80-settings.md`, `90-controls.md` and everything in `settings/` are generated from the Iris data and the source of the app. Do not edit them by hand. Run `tool/data.sh` first, then
+
+```sh
+dart --packages=app/.dart_tool/package_config.json tool/docs/reference.dart
+dart --packages=app/.dart_tool/package_config.json tool/docs/reference.dart --check
+```
+
+The first command writes the pages, the second only reports pages that are not current. Texts for settings are in `tool/docs/reference.json`, texts for buttons and fields in `tool/docs/reference.controls.json`. The generator lists every setting or control without a text, and every control text that is left over. `tool/pin.sh` runs it after it has moved the submodule.
+
+The scenes in `tool/docs/scenes` film all clips and pictures. Filming needs Node with Playwright and sharp, Chromium, ffmpeg and a web build in `build/hosting`.
+
+```sh
+tool/web.sh && python3 tool/hosting.py
+node tool/docs/film.cjs first/create   # scenes with this in their name
+node tool/docs/film.cjs                # all scenes
+```
+
+The results are in `build/film`. Look at them, then copy the `.webm` and `.webp` files to the same paths in `docs/iris-assets/studio`. The README of the docs repository explains how to upload them. A scene with `after` opens the pack that another scene saved, so film that one first. `IRIS_FILM_PLACES` sets how many scenes one computer films at a time, half its threads otherwise.
+
+The `server/` scenes show the desktop app and a paired server. On macOS or Linux, `tool/docs/apps.cjs` prepares both. It needs Flutter, the engine, `unzip` and [ServerMultiplexor](https://github.com/VolmitSoftware/ServerMultiplexor) in a folder above this one or in `IRIS_MULTIPLEXOR`, with this version of Iris as `iris.jar` in its plugin drop-ins. Ports 25671 and 25672 must be free.
+
+```sh
+tool/engine.sh && node tool/docs/apps.cjs draw   # pictures of the app, or name some: draw live checks
+node tool/docs/apps.cjs start                    # creates the server, after draw
+node tool/docs/film.cjs server/
+node tool/docs/apps.cjs stop                     # stops and deletes the server
+```
+
+To add a page, write `docs/iris/studio/NN-name.md`, link it from `iris/studio.md` and add its scenes. A new view also needs its page under `views` in `tool/docs/reference.json`.
+
+```sh
+(cd app && dart test test/reference_test.dart test/docs_test.dart)
+(cd ../docs && node tools/check-doc-links.mjs && node --test tools/tests/heading-anchors.test.cjs)
+```
+
+The tests run with all others and say what to do when a view, a design step, a generated page, a clip or a picture is missing. Without the docs repository, `docs_test.dart` is skipped.
 
 ## Build workflow
 

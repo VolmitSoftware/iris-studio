@@ -19,6 +19,7 @@ indexed=$(python3 -c 'import gzip, re; print(re.search(rb"\"version\":\"([^\"]+)
 if [[ $indexed != $(cd .. && release minecraftVersion) ]]; then
   dart run tool/mojang_index.dart
 fi
+dart --packages=.dart_tool/package_config.json ../tool/docs/reference.dart || [[ $? == 2 ]]
 dart analyze
 dart test
 cd ..

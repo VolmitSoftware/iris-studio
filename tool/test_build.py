@@ -218,7 +218,12 @@ class BuildScripts(unittest.TestCase):
             "git status --short",
         ])
         self.assertEqual(self.calls("data"), ["data  "])
-        self.assertEqual(self.calls("dart"), ["dart pub get --enforce-lockfile", "dart analyze", "dart test"])
+        self.assertEqual(self.calls("dart"), [
+            "dart pub get --enforce-lockfile",
+            "dart --packages=.dart_tool/package_config.json ../tool/docs/reference.dart",
+            "dart analyze",
+            "dart test",
+        ])
 
     def test_pin_fetches_a_missing_submodule(self):
         (self.root / "iris/.git").unlink()
