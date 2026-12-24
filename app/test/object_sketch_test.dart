@@ -1,6 +1,12 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/object_placement.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/placed_objects.dart';
+import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/water_config.dart';
@@ -91,6 +97,41 @@ void main() {
       greaterThan(1900),
     );
     expect(await RegionDifference.compare(a, b, () => false), isNull);
+  });
+
+  test('a mirrored placement flips about half of its objects', () async {
+    final Pack pack = create();
+    final RegionVolume plain = await render(terrainSource(pack, region));
+    final RegionVolume area = await render(rule(pack, mirror: 'RANDOM').preview);
+    final Map<String, int> facing = <String, int>{'east': 0, 'west': 0};
+    for (int x = 0; x < 512; x++) {
+      for (int z = 0; z < 512; z++) {
+        final String block = area.block(x, z, 161);
+        for (final String side in facing.keys) {
+          if (block.contains('facing=$side')) facing[side] = facing[side]! + 1;
+        }
+      }
+    }
+    expect((await diff(plain, area)).columns, 1024);
+    expect(facing.values, everyElement(inInclusiveRange(400, 624)));
+  });
+
+  test('a mirror image fills the box of its object', () {
+    final PlacedModels models = PlacedModels(create(), <String, Uint8List>{
+      'objects/hook.iob': encodeFixedObject(4, 1, 1, <Voxel>[
+        for (int x = -2; x < 2; x++) (x: x, y: 0, z: 0, block: x < 1 ? 'minecraft:stone' : 'minecraft:oak_stairs[facing=east]'),
+      ]),
+    });
+    final math.Random random = math.Random(4);
+    expect(<String>{
+      for (int i = 0; i < 20; i++)
+        (<Voxel>[...models.load('hook', random, mirrored: true)!.voxels]..sort((Voxel a, Voxel b) => a.x - b.x))
+            .map((Voxel cell) => '${cell.x} ${cell.block.split(':').last}')
+            .join(', '),
+    }, <String>{
+      '-2 stone, -1 stone, 0 stone, 1 oak_stairs[facing=east]',
+      '-2 oak_stairs[facing=west], -1 stone, 0 stone, 1 stone',
+    });
   });
 
   test('submerged stairs retain state and water above, onwater uses the fluid level', () async {

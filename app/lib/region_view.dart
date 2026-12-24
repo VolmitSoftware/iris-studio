@@ -537,6 +537,7 @@ class _TerrainState extends State<_TerrainView> {
         widget.chunk == oldWidget.chunk;
     if (!same || widget.atlas != oldWidget.atlas) {
       reset(
+        cut: widget.initial != oldWidget.initial && bounds == limits.withCut('Y', oldWidget.initial) ? widget.initial : null,
         hold:
             same ||
             oldWidget.still != null ||
@@ -573,7 +574,8 @@ class _TerrainState extends State<_TerrainView> {
     _held = next;
   }
 
-  void reset({bool hold = false}) {
+  /// The view of new content. A [cut] replaces the one that is held.
+  void reset({bool hold = false, int? cut}) {
     final bool first = region == null;
     _halt();
     final _Kept kept = _kept;
@@ -601,7 +603,7 @@ class _TerrainState extends State<_TerrainView> {
             : widget.live?.terrainSlice);
     SliceBox? pivot;
     if (hold) {
-      bounds = bounds.adapt(limits, next);
+      bounds = cut == null ? bounds.adapt(limits, next) : next.withCut('Y', cut);
       pivot = orbit?.pivot?.adapt(limits, next);
     } else {
       zoom = 1;

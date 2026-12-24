@@ -75,7 +75,7 @@ class StudioTemplate {
       }
     }
 
-    visit(doc, [], schemas.root(type));
+    visit(doc, [], schemas.root(type, doc));
     // Keep the resource's own settings in view even when the document
     // starts with hundreds of nested deposit or placement parameters.
     return result..addAll(nested);

@@ -23,7 +23,7 @@ version = re.search(r"irisVersion = '(.+)'", (root / "app/lib/iris_release.dart"
 if info.get("CFBundleShortVersionString") != version:
     parser.error(f"The app is version {info.get('CFBundleShortVersionString')}, not {version}. Run tool/macos.sh.")
 engine = app / "Contents/Resources/engine"
-for required in ["runtime/bin/java", "lib/studio-objects.jar", f"lib/core-{version}.jar"]:
+for required in ["runtime/bin/java", "lib/registries.json", f"lib/probe-{version}.jar", f"lib/core-{version}.jar"]:
     if not (engine / required).is_file():
         parser.error(f"Missing engine component {required}")
 for item in app.rglob("*"):

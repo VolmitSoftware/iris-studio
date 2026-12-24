@@ -86,9 +86,9 @@ async function check() {
     await shows({'Pool deepFluidMaxY':iris.IrisCavePools.deepFluidMaxY});
 
     await file('procedural/plain.json');
-    await shows({length:6});
+    await shows({Length:6});
     // Iris has no number for a curve that is left out. It is a straight line.
-    assert.equal(await page.locator('input[name="leanCurve"]').count(),0);
+    assert.equal(await page.locator('input[name="Lean curve"]').inputValue(),'');
     await click('Placement');
     await click('Place #0');
     await page.getByRole('option',{name:'biomes/plain.json'}).click();

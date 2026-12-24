@@ -46,6 +46,11 @@ void main() {
     expect(rule(create(), headroomMin: 6).draft.read(region)['objects'].single, isNot(contains('headroom')));
   });
 
+  test('a placement writes how it is mirrored', () {
+    expect(rule(create(), mirror: 'RANDOM').draft.read(region)['objects'].single['mirror'], 'RANDOM');
+    expect(rule(create()).draft.read(region)['objects'].single, isNot(contains('mirror')));
+  });
+
   test(
     'invalid values and incompatible linked targets never change the source',
     () {

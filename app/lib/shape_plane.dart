@@ -39,7 +39,7 @@ class ShapePlane {
       face.origin.x, face.origin.y, face.origin.z,
       (face.b.x - face.a.x) / 16, (face.b.y - face.a.y) / 16, (face.b.z - face.a.z) / 16,
       (face.c.x - face.a.x) / 16, (face.c.y - face.a.y) / 16, (face.c.z - face.a.z) / 16,
-      face.shade ? face.side : 0, _flush(face), pixels,
+      face.light, _flush(face), pixels,
     );
     return switch (face.turns) {
       1 => out..s0 = s ..t0 = t + dt ..su = 0 ..tu = -dt ..sv = ds ..tv = 0,

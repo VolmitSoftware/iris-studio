@@ -241,6 +241,7 @@ class LocalPreview implements PreviewShare {
               tool.seed,
               tool.path,
               tool.layout,
+              decay: tool.decay,
             ),
           };
           if (!_closed) {

@@ -30,6 +30,7 @@ class ObjectPlacement {
     String caveAnchor = IrisObjectPlacement.caveAnchorMode,
     int headroomMin = IrisHeadroom.min,
     int headroomMax = IrisHeadroom.max,
+    String mirror = IrisObjectPlacement.mirror,
   }) {
     if (!source.files.containsKey(owner) ||
         !const {'biomes', 'regions'}.contains(owner.split('/').first)) {
@@ -109,6 +110,7 @@ class ObjectPlacement {
           if (headroomMax != IrisHeadroom.max) 'max': headroomMax,
         },
       if (shift != 0) 'translate': {'y': shift},
+      if (mirror != IrisObjectPlacement.mirror) 'mirror': mirror,
       if (underwater) 'underwater': true,
       if (onwater) 'onwater': true,
       if (waterloggable) 'waterloggable': true,

@@ -163,7 +163,7 @@ extension on PackInspector {
   }
 
   void _validate(String path, String type, dynamic doc, ResourceFacts facts) {
-    final Json schema = schemas.root(type);
+    final Json schema = schemas.root(type, doc);
     final List<dynamic> trace = <dynamic>[];
     void report(List<String> list, String text) {
       final String issue = '$path  /  ${trace.join(" › ")} $text';
@@ -218,7 +218,7 @@ extension on PackInspector {
     }
 
     try {
-      if (doc is! Json && schema.isNotEmpty) {
+      if (doc is! Json && schema.isNotEmpty && schema['type'] != 'array') {
         facts.issues.add('$path must contain a JSON object');
       }
       if (doc is Json && (type == 'loot' || type == 'spawners')) {

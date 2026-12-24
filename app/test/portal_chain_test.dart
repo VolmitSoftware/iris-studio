@@ -8,23 +8,22 @@ import 'trace.dart';
 
 void main() async {
   final atlas = await repositoryAtlas('..');
-  test('legacy chains use the client model in all three axes with water', () {
+  test('chains use the client model in all three axes with water', () {
     final icons = <String>{};
     for (final axis in ['x', 'y', 'z']) {
       final state = {'axis': axis, 'waterlogged': 'true'};
-      final shape = atlas.shape('chain', state)!;
+      final shape = atlas.shape('iron_chain', state)!;
       expect(shape.hasPlanes, isTrue);
       expect(shape.wet, isTrue);
-      final icon = atlas.icon('chain', state);
-      expect(icon.rgba, atlas.icon('iron_chain', state).rgba);
+      final icon = atlas.icon('iron_chain', state);
       icons.add('${icon.rgba}');
     }
     expect(icons, hasLength(3));
   });
   test('water tint follows depth without filling the chain cutouts', () {
     final im.Image water = atlas.render('water').image;
-    final im.Image dry = atlas.render('chain').image;
-    final im.Image wet = atlas.render('chain', {'waterlogged': 'true'}).image;
+    final im.Image dry = atlas.render('iron_chain').image;
+    final im.Image wet = atlas.render('iron_chain', {'waterlogged': 'true'}).image;
     int gaps = 0, shaded = 0;
     double low = 1, high = 0;
     for (final a in dry) {

@@ -17,6 +17,7 @@ import 'repository_assets.dart';
 
 class _Terrain implements RegionWorker {
   int groups = 0, cancelled = 0;
+  late Pack pack;
   @override
   bool get hasEngine => true;
   @override
@@ -32,6 +33,7 @@ class _Terrain implements RegionWorker {
     int chunks = 32,
   }) async {
     groups++;
+    this.pack = pack;
     expect(chunks, 8);
     final doc = pack.read('regions/starter.json');
     final placed = doc['objects'] != null;
@@ -66,42 +68,49 @@ class _Host extends StudioHost {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Studio with the designer of a tree on screen.
+Future<(_Host, Pack)> _open(WidgetTester tester) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(1600, 950);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  final _Host host = _Host();
+  final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
+  final Pack pack =
+      (Creation(Foundation.blank)
+            ..key = 'test'
+            ..name = 'Test'
+            ..trees = true)
+          .build();
+  await tester.pumpWidget(
+    ArcaneApp(
+      slots: nativeSlots()
+        ..register(surfaceSlot, desktopSurface)
+        ..registerLayout(choiceSlot, nativeChoices)
+        ..register(terrainSlot, NativeTerrain.new),
+      child: Studio(assets, host, initialPack: pack),
+    ),
+  );
+  host.onKey!('D', false, false);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 60));
+  return (host, pack);
+}
+
+Future<void> _tap(WidgetTester tester, String name) async {
+  final Finder button = find.text(name, findRichText: true).last;
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
 void main() {
   testWidgets(
     'Placement compares independent complete regions, retains the original, and cancels both',
     (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1600, 950);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      final host = _Host();
-      final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
-      final pack =
-          (Creation(Foundation.blank)
-                ..key = 'test'
-                ..name = 'Test'
-                ..trees = true)
-              .build();
-      final slots = nativeSlots()
-        ..register(surfaceSlot, desktopSurface)
-        ..registerLayout(choiceSlot, nativeChoices)
-        ..register(terrainSlot, NativeTerrain.new);
-      await tester.pumpWidget(
-        ArcaneApp(
-          slots: slots,
-          child: Studio(assets, host, initialPack: pack),
-        ),
-      );
-      host.onKey!('D', false, false);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      Future<void> tap(String name) async {
-        final button = find.text(name, findRichText: true).last;
-        await tester.ensureVisible(button);
-        await tester.tap(button);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-      }
+      final (_Host host, Pack pack) = await _open(tester);
+      Future<void> tap(String name) => _tap(tester, name);
 
       await tap('Placement');
       await tap('Place object');
@@ -130,4 +139,22 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     },
   );
+
+  testWidgets('settings with a few values are picked without leaving the placement', (WidgetTester tester) async {
+    final (_Host host, _) = await _open(tester);
+    for (final String name in <String>['Placement', 'Place object', 'regions/starter.json']) {
+      await _tap(tester, name);
+    }
+    final _Terrain placed = host.workers.last;
+    for (final String name in <String>['RANDOM', 'In caves', 'CEILING', 'STILT']) {
+      await _tap(tester, name);
+    }
+    expect((placed.pack.read('regions/starter.json')['objects'] as List<dynamic>).single, allOf(
+      containsPair('mirror', 'RANDOM'),
+      containsPair('caveAnchorMode', 'CEILING'),
+      containsPair('mode', 'STILT'),
+    ));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

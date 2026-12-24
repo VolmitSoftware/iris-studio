@@ -18,6 +18,8 @@ cd "$(dirname "$0")/.."
 echo "data ${IRIS_DATA:-} ${IRIS_HOME:-}" >> "$CALLS"
 printf "const String irisVersion = '%s';\\nconst String minecraftVersion = '%s';\\nconst String irisCommit = 'abc';\\n" \\
   "$IRIS" "$MINECRAFT" > app/lib/iris_release.dart
+mkdir -p build/iris
+echo "${REGISTRIES:-one}" > build/iris/registries.json
 """
 GRADLE = """#!/usr/bin/env bash
 set -euo pipefail
@@ -36,12 +38,6 @@ for last; do :; done
 mkdir -p "$last/bin" "$last/lib"
 touch "$last/bin/java"
 [[ -z ${JLINK_FAILS:-} ]]
-"""
-JAVAC = """#!/usr/bin/env bash
-echo javac >> "$CALLS"
-"""
-JAR = """#!/usr/bin/env bash
-echo bridge > "$2"
 """
 RECORDED = """#!/usr/bin/env bash
 echo "$(basename "$0") $*" >> "$CALLS"
@@ -76,13 +72,11 @@ class BuildScripts(unittest.TestCase):
             (self.root / folder).mkdir(parents=True)
         shutil.copy(tools.parent / "app/lib/assets/media.gz", self.root / "app/lib/assets/media.gz")
         self.script(self.root / "tool/data.sh", DATA)
-        for stub in ("tool/studio-libraries.py", "tool/package_macos.py"):
-            (self.root / stub).write_text("")
+        (self.root / "tool/package_macos.py").write_text("")
         self.script(self.root / "tool/mac-libraries.sh", RECORDED)
         self.script(self.root / "iris/gradlew", GRADLE)
         (self.root / "iris/.git").write_text("")
-        for name, text in {"jlink": JLINK, "javac": JAVAC, "jar": JAR, "otool": RECORDED, "flutter": FLUTTER,
-                           "dart": DART, "git": GIT}.items():
+        for name, text in {"jlink": JLINK, "otool": RECORDED, "flutter": FLUTTER, "dart": DART, "git": GIT}.items():
             self.script(self.bin / name, text)
         self.log = self.root.parent / "calls"
         self.env = {
@@ -130,7 +124,7 @@ class BuildScripts(unittest.TestCase):
         engine = self.engine()
         self.assertEqual((engine / "lib/core-4.4.0.jar").read_text(), "one\n")
         self.assertTrue((engine / "runtime/bin/java").is_file())
-        self.assertTrue((engine / "lib/studio-objects.jar").is_file())
+        self.assertEqual((engine / "lib/registries.json").read_text(), "one\n")
         self.assertEqual(self.calls("gradle"), ["gradle -p iris :probe:installDist"])
         self.assertEqual(self.calls("data"), ["data  "])
         self.assertEqual(self.engines(), [engine.name])
@@ -140,7 +134,7 @@ class BuildScripts(unittest.TestCase):
         engine = self.engine()
         self.run_script("engine.sh")
         self.assertEqual(self.engine(), engine)
-        self.assertEqual(self.calls("jlink") + self.calls("javac"), [])
+        self.assertEqual(self.calls("jlink"), [])
 
     def test_engine_is_linked_again_when_iris_changed(self):
         self.run_script("engine.sh")
@@ -156,14 +150,11 @@ class BuildScripts(unittest.TestCase):
             self.assertEqual((self.engine() / "lib/core-4.4.0.jar").read_text(), f"{jar}\n")
             self.assertEqual(self.calls("mac-libraries.sh"), [f"mac-libraries.sh {self.engine()}"])
 
-    def test_a_changed_bridge_does_not_link_the_runtime_again(self):
+    def test_engine_knows_the_blocks_of_the_data(self):
         self.run_script("engine.sh")
-        engine = self.engine()
-        with (self.root / "tool/StudioObjects.java").open("a") as source:
-            source.write("// changed\n")
-        self.run_script("engine.sh")
-        self.assertEqual(self.engine(), engine)
-        self.assertEqual((self.calls("jlink"), self.calls("javac")), ([], ["javac"]))
+        self.run_script("engine.sh", REGISTRIES="two")
+        self.assertEqual((self.engine() / "lib/registries.json").read_text(), "two\n")
+        self.assertEqual(self.engines(), [self.engine().name])
 
     def test_engine_of_another_version_is_refused(self):
         text = self.run_script("engine.sh", ENGINE="4.3.9", fails=True)
@@ -182,8 +173,8 @@ class BuildScripts(unittest.TestCase):
         (self.root / "build/engine-path").unlink()
         shutil.rmtree(self.root / "build" / self.engines()[0])
         self.run_script("engine.sh", IRIS_ENGINE_LIB="build/engine-lib")
-        self.assertEqual(self.calls("gradle") + self.calls("javac"), [])
-        self.assertTrue((self.engine() / "lib/studio-objects.jar").is_file())
+        self.assertEqual(self.calls("gradle"), [])
+        self.assertEqual((self.engine() / "lib/registries.json").read_text(), "one\n")
         self.run_script("engine.sh", IRIS_ENGINE_LIB="build/engine-lib", IRIS="4.5.0", fails=True)
 
     def test_a_failed_link_leaves_nothing(self):

@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
-import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/setting_options.dart';
@@ -97,6 +96,7 @@ void main() {
       'Range',
       'Keyframes',
       'Min and max',
+      'Param',
       'Curve',
     ]);
     expect(
@@ -111,15 +111,29 @@ void main() {
     expect(schemas.resolve(layer, 'snippet/biome-palette/soft').snippet, isTrue);
   });
 
-  test('a block has its states, and their values come from Minecraft', () async {
-    final Atlas atlas = await repositoryAtlas('..');
+  test('a block has its states, and their values come from Minecraft', () {
     final Setting block = schemas.resolve(schemas.root('blocks'));
     final Json properties = block['properties'] as Json;
     expect(schemas.resolve(properties['data'] as Json).states, isTrue);
     for (final String id in <String>['minecraft:oak_stairs', 'oak_stairs', 'minecraft:oak_stairs[half=top]']) {
-      expect(schemas.values.states(id, atlas).keys, containsAll(<String>['facing', 'shape', 'half', 'waterlogged']));
+      expect(schemas.values.states(id).keys, containsAll(<String>['facing', 'shape', 'half', 'waterlogged']));
     }
-    expect(schemas.values.states('minecraft:none', atlas), isEmpty);
+    expect(schemas.values.states('minecraft:none'), isEmpty);
+  });
+
+  test('each form of a number is told apart', () {
+    const List<dynamic> at = <dynamic>['parts', 0, 'stem', 'length'];
+    final Map<String, Object> forms = <String, Object>{
+      'Constant': 3,
+      'Range': <Object>[1, <String, dynamic>{'param': 'size'}],
+      'Keyframes': <Object>[<num>[0, 1], <num>[1, 2]],
+      'Min and max': <String, dynamic>{'min': 1, 'max': 2},
+      'Param': <String, dynamic>{'param': 'size', 'times': .5, 'plus': 1},
+      'Curve': <String, dynamic>{'shape': 'sine', 'from': 1},
+    };
+    final Json node = schemas.at('procedural', null, at);
+    forms.forEach((String name, Object value) => expect(schemas.resolve(node, value)['x-label'], name, reason: name));
+    expect(schemas.resolve(node, const <String, dynamic>{'min': 1})['x-label'], 'Min and max');
   });
 
   test('a reference can be a file or its contents', () {

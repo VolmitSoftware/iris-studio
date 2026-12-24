@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/iris_data.dart';
@@ -14,6 +15,7 @@ import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
 void main() {
+  final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final pack =
       (Creation(Foundation.overworld)
             ..key = 'sample'
@@ -56,7 +58,7 @@ void main() {
         1,
         0,
       ).model().voxels)
-        v.block,
+        v.block.split('[').first,
     };
     expect(blocks(<String, dynamic>{}), <String>{ProceduralMaterial.block});
     expect(
@@ -137,7 +139,7 @@ void main() {
     final start = recipe.nodes.first.shape;
     final length = Schemas.copy(start['length']);
     final taper = Schemas.copy(start['taper']);
-    recipe.vary(19, {'length'});
+    recipe.vary(schemas, 19, {'length'});
     expect(start['length'], length);
     expect(start['taper'], isNot(taper));
     expect(start['taper'][1].first, taper[1].first);

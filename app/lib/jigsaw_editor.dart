@@ -3,6 +3,12 @@ part of 'studio.dart';
 class _JigsawState {
   int layoutSeed = 1337, step = 0, selected = 0, member = 0;
   int? roof;
+
+  /// The level underground that is cut open, or null for a look from outside.
+  int? level = 0;
+
+  /// How decayed the preview of a layout is. Null leaves it to the structure.
+  double? decay;
   late final placement = _PlacementState();
   String root = '',
       file = '',
@@ -34,15 +40,17 @@ class _JigsawState {
       root = path;
       tab = 'Structure';
       roof = null;
+      level = 0;
+      decay = null;
       replay = null;
       revision = null;
     }
     return graph!;
   }
 
-  void accept(JigReplay value) {
+  void accept(JigReplay? value) {
     replay = value;
-    step = math.max(0, value.steps.length - 1);
+    step = math.max(0, (value?.steps.length ?? 0) - 1);
     roof = null;
   }
 
@@ -119,9 +127,6 @@ extension _JigsawEditor on _Studio {
             value: place,
             onChanged: (v) => setState(() => place = v),
           ),
-          hint(
-            'Create the structure, weighted pools, pieces and fixed models together.${place ? " Edit spacing and height in Placement." : ""}',
-          ),
           if (error.isNotEmpty) hint(error),
           bar([
             action(
@@ -155,6 +160,7 @@ extension _JigsawEditor on _Studio {
 
   void jigOpen(String file, {bool? replay}) {
     if (!pack.files.containsKey(file)) return;
+    if (file.startsWith('procedural/') || file.startsWith('objects/')) return openResource(file, section: 'Design');
     final next = (replay ?? file.startsWith('structures/'))
         ? 'Jigsaw replay'
         : 'Jigsaw connections';
@@ -163,25 +169,30 @@ extension _JigsawEditor on _Studio {
     jigUI.prepare(pack, file);
   }
 
+  /// Without Iris a layout has no plan, only the objects it names.
+  JigReplay? jigSketch(JigGraph graph, Json doc, int seed) =>
+      doc['layout'] is Json && !canSampleTools ? null : graph.sketch(doc, seed);
+
   void sampleJigsaw() {
     final ui = jigUI, resource = path, source = pack, value = ui.layoutSeed;
     if (!resource.startsWith('structures/')) return;
     final graph = ui.prepare(source, resource);
-    final key = (source, resource, seed, value);
+    final AssemblyTool request = AssemblyTool(seed, resource, value, decay: ui.decay);
+    final key = (source, resource, seed, value, ui.decay);
     ui.revision = key;
     if (ui.replay == null) {
-      ui.accept(graph.sketch(pack.read(resource), value));
+      ui.accept(jigSketch(graph, pack.read(resource), value));
     }
     if (!canSampleTools) {
-      setState(() => ui.accept(graph.sketch(pack.read(resource), value)));
+      setState(() => ui.accept(jigSketch(graph, pack.read(resource), value)));
       return;
     }
     generateView<JigReplay>(
       (report) async => JigReplay.read(
         await renderTool(
-          AssemblyTool(seed, resource, value),
+          request,
           report,
-          () => host.assemble(source, seed, resource, value, report: report),
+          () => host.assemble(source, seed, resource, value, decay: request.decay, report: report),
         ),
       ),
       (v) {
@@ -257,17 +268,21 @@ extension _JigsawEditor on _Studio {
 
   Widget jigReplayView(double w, double h, Json doc) {
     final ui = jigUI, graph = ui.prepare(pack, path);
-    final key = (pack, path, seed, ui.layoutSeed);
+    final bool layout = doc['layout'] is Json;
+    if (!layout) ui.decay = null;
+    final key = (pack, path, seed, ui.layoutSeed, ui.decay);
     if (ui.revision != key || ui.replay == null) {
       ui.revision = key;
-      ui.accept(graph.sketch(doc, ui.layoutSeed));
+      ui.accept(jigSketch(graph, doc, ui.layoutSeed));
     }
     final trace = ui.replay;
     final steps = trace?.steps ?? const <JigStep>[];
     final last = steps.length - 1;
     final active = steps.isEmpty ? null : steps[ui.step];
     final monitor = toolModel;
-    final pictureKey = (trace, ui.step, ui.textured);
+    final bool underground = trace != null && trace.floors.isNotEmpty;
+    final int? level = underground ? ui.level : null;
+    final pictureKey = (trace, ui.step, ui.textured, level);
     String modelError = '';
     if (trace != null && active != null && ui.imageKey != pictureKey) {
       ui.image = null;
@@ -276,7 +291,7 @@ extension _JigsawEditor on _Studio {
         if (ui.textured) {
           ui.volume = trace.model(pack, ui.step);
         } else {
-          ui.image = trace.draw(ui.step);
+          ui.image = trace.draw(ui.step, level: level);
         }
         ui.imageKey = pictureKey;
       } on FormatException catch (e) {
@@ -290,7 +305,7 @@ extension _JigsawEditor on _Studio {
         final next = JigGraph(source).sketch(source.read(target), layoutSeed);
         final end = next.steps.length - 1;
         return next.model(source, finalStep ? end : math.min(step, end));
-      }, initial: ui.roof ?? trace.extent.max.y);
+      }, initial: level == null ? ui.roof ?? trace.extent.max.y : trace.cut(level));
     }
     void seek(int? n) {
       if (n != null) setState(() => ui.step = n.clamp(0, last));
@@ -301,37 +316,39 @@ extension _JigsawEditor on _Studio {
     final scene = inset(
       stack([
         previewToolbar([
-          action(
-            'Assemble',
-            generating ? null : sampleJigsaw,
-            primary: canSampleTools,
-          ),
-          SizedBox(
-            width: 188,
-            child: inspectorField(
-              'Assembly seed',
-              ui.layoutSeed,
-              (value) => setState(() => ui.layoutSeed = value),
+          if (!layout || canSampleTools) ...[
+            action(
+              'Assemble',
+              generating ? null : sampleJigsaw,
+              primary: canSampleTools,
             ),
-          ),
-          tool(
-            'Next seed',
-            () => setState(() => ui.layoutSeed++),
-            icon: ArcaneIcon.plus,
-          ),
+            SizedBox(
+              width: 188,
+              child: inspectorField(
+                'Assembly seed',
+                ui.layoutSeed,
+                (value) => setState(() => ui.layoutSeed = value),
+              ),
+            ),
+            tool(
+              'Next seed',
+              () => setState(() => ui.layoutSeed++),
+              icon: ArcaneIcon.plus,
+            ),
+          ],
           action('Structure templates', createKit),
           if (active != null && (ui.image != null || ui.volume != null))
             jigSave('layout', ui.image),
         ]),
         if (viewError.isNotEmpty) hint(viewError),
         if (modelError.isNotEmpty) hint(modelError),
+        if (layout && trace == null) ...layoutSketch(graph, doc['layout'] as Json),
         if (trace != null) ...[
           if (trace.exact)
             label('Iris   ·   ${trace.outcome}', bold: true, wrap: true)
           else
-            hint(
-              'Approximate layout   ·   ${trace.placed.length} ${trace.placed.length == 1 ? 'piece' : 'pieces'}   ·   ${canSampleTools ? "Assemble to check all rules in Iris." : "Pair desktop to check all rules in Iris."}',
-            ),
+            hint('Sketch   ·   ${trace.placed.length} ${trace.placed.length == 1 ? 'piece' : 'pieces'}'),
+          if (layout) layoutDecay(doc['layout'] as Json),
           for (final warning in trace.diagnostics) hint(warning),
           if (trace.omitted > 0) hint('${trace.omitted} steps omitted.'),
           if (active != null) ...[
@@ -341,8 +358,14 @@ extension _JigsawEditor on _Studio {
                 ui.textured ? 'Textured model' : 'Footprint',
                 (t) => ui.textured = t == 'Textured model',
               ),
+              if (underground)
+                jigTabs(
+                  <String>['Outside', for (int i = 1; i <= trace.floors.length; i++) 'Level $i'],
+                  level == null ? 'Outside' : 'Level ${math.min(level, trace.floors.length - 1) + 1}',
+                  (String name) => ui.level = name == 'Outside' ? null : int.parse(name.split(' ').last) - 1,
+                ),
               if (ui.textured) ...[
-                if (max > min)
+                if (max > min && !underground)
                   tool(
                     'Cutaway',
                     () => setState(
@@ -351,7 +374,7 @@ extension _JigsawEditor on _Studio {
                     active: ui.roof != null,
                   ),
               ] else
-                hint('North ↑   ·   Pick a piece to see its step'),
+                hint('North ↑'),
             ]),
             if (ui.textured && ui.volume != null) ...[
               if (!modelWindows.containsKey(modelKey))
@@ -393,13 +416,15 @@ extension _JigsawEditor on _Studio {
             ),
             bar([
               tool('Start', () => seek(0)),
-              tool('Next piece', () => seek(trace.seek(ui.step, 'PLACE'))),
-              tool(
-                'Next rejection',
-                trace.seek(ui.step, 'REJECT') != null
-                    ? () => seek(trace.seek(ui.step, 'REJECT'))
-                    : null,
-              ),
+              if (!layout) ...[
+                tool('Next piece', () => seek(trace.seek(ui.step, 'PLACE'))),
+                tool(
+                  'Next rejection',
+                  trace.seek(ui.step, 'REJECT') != null
+                      ? () => seek(trace.seek(ui.step, 'REJECT'))
+                      : null,
+                ),
+              ],
               tool('Final layout', () => seek(last)),
             ], gap: 3),
             if (active.path != null)
@@ -410,8 +435,12 @@ extension _JigsawEditor on _Studio {
                 trailing: ArcaneIcon.externalLink(size: IconSize.xs),
               )
             else
-              label('${active.action}   ${active.key}', bold: true, wrap: true),
-            label(active.reason, wrap: true),
+              label(
+                active.placement?.drawn == true ? active.action : '${active.action}   ${active.key}',
+                bold: true,
+                wrap: true,
+              ),
+            if (active.reason.isNotEmpty) label(active.reason, wrap: true),
             if (focus != null)
               hint(
                 '${focus["direction"]} at ${readPoint(focus).coords}   ·   ${focus["target"] ?? ""}   ·   ${focus["pool"] ?? ""}',
@@ -441,10 +470,66 @@ extension _JigsawEditor on _Studio {
     );
   }
 
+  Widget layoutDecay(Json layout) => decaySlider(
+    recipeValue(layout['decay'], 0, fallback: ProceduralWear.decay),
+    jigUI.decay,
+    (double? next) => jigUI.decay = next,
+  );
+
+  List<Widget> layoutSketch(JigGraph graph, Json layout) {
+    final _JigsawState ui = jigUI;
+    final List<String> keys = graph.layoutObjects(layout);
+    if (keys.isEmpty) return <Widget>[SizedBox(height: 218, child: Center(child: hint('No objects')))];
+    final double? decay =
+        ui.decay ?? (layout['decay'] == null ? null : recipeValue(layout['decay'], 0, fallback: ProceduralWear.decay));
+    final int layoutSeed = ui.layoutSeed;
+    Widget object(String key) {
+      final String? file = targetPath('objects', key);
+      final bool exists = file != null && pack.files.containsKey(file);
+      return _thumbnail(
+        'Open $key',
+        key.split('/').last,
+        exists
+            ? _Drawn(
+                (key, pack, widget.atlas, layoutSeed, decay),
+                null,
+                () => graph.layoutModel(key, layoutSeed, decay: decay).render(widget.atlas, pixels: 144),
+                alt: key,
+                height: 78,
+                keep: true,
+              )
+            : SizedBox(height: 78, child: Center(child: hint('Missing'))),
+        exists ? () => jigOpen(file) : null,
+        tip: key,
+      );
+    }
+
+    return <Widget>[
+      label('Sketch · ${keys.length} ${keys.length == 1 ? 'object' : 'objects'}', size: 12, bold: true),
+      layoutDecay(layout),
+      LayoutBuilder(
+        builder: (_, BoxConstraints bounds) {
+          final int across = math.max(2, bounds.maxWidth ~/ 120);
+          return stack(<Widget>[
+            for (int row = 0; row < keys.length; row += across)
+              Row(
+                spacing: 3,
+                children: <Widget>[
+                  for (int i = row; i < row + across; i++)
+                    i < keys.length ? object(keys[i]) : const Expanded(child: SizedBox.shrink()),
+                ],
+              ),
+          ], gap: 3);
+        },
+      ),
+    ];
+  }
+
   Widget jigStructure(Json doc, JigGraph graph) {
     final ui = jigUI,
         root = _Fields(this, doc),
         start = '${doc['startPool'] ?? IrisStructure.startPool}';
+    final bool layout = doc['layout'] is Json;
     final themes = doc['themeSets'];
     final files = start.isEmpty ? <String>[] : graph.closure(start);
     final members = files
@@ -452,11 +537,20 @@ extension _JigsawEditor on _Studio {
         .toList();
     return stack([
       jigTabs(
-        ['Structure', 'Graph', 'Placement', 'Themes'],
+        ['Structure', if (!layout) 'Graph', 'Placement', if (!layout) 'Themes'],
         ui.tab,
         (s) => ui.tab = s,
       ),
-      if (ui.tab == 'Structure') ...[
+      if (ui.tab == 'Structure') structureSource(doc),
+      if (ui.tab == 'Structure' && layout) ...[
+        layoutSettings(doc),
+        group('Structure'),
+        root.number('maxSizeChunks', IrisStructure.maxSizeChunks, title: 'Radius in chunks'),
+        bar([
+          action('Block replacements', () => jigProperty(root, 'edit')),
+          action('Loot', () => jigProperty(root, 'loot')),
+        ]),
+      ] else if (ui.tab == 'Structure') ...[
         root.reference('startPool', 'jigsaw-pools', optional: false),
         if (start.isNotEmpty)
           jigToolLink(
@@ -532,9 +626,6 @@ extension _JigsawEditor on _Studio {
             jigToolLink(file),
         ],
       ] else if (ui.tab == 'Themes') ...[
-        hint(
-          'Iris selects one theme per assembly by weight. Unrestricted pieces work with every theme.',
-        ),
         if (themes is List)
           for (final (i, v) in themes.indexed)
             if (v is Json) ...[
@@ -705,8 +796,6 @@ extension _JigsawEditor on _Studio {
 
     return stack([
       bar([action('Add placement', place, primary: true)]),
-      if (placements.isEmpty)
-        hint('Choose a dimension, region or biome to generate this structure.'),
       for (final entry in placements) placement(entry.from, entry.i),
     ]);
   }
@@ -777,8 +866,6 @@ extension _JigsawEditor on _Studio {
             }),
           ],
         ),
-        if (entries.isEmpty)
-          hint('An empty pool ends the branch unless a fallback is required.'),
         if (entries.isNotEmpty)
           ListView.builder(
             key: ValueKey('members-$path'),
@@ -815,9 +902,6 @@ extension _JigsawEditor on _Studio {
               );
             },
           ),
-        hint(
-          'Chance decides which entries participate. Weight controls their relative frequency.',
-        ),
         if (jigThumb(current, size: 174) case final Widget model?)
           Center(child: model),
       ]),
@@ -840,7 +924,7 @@ extension _JigsawEditor on _Studio {
         rule(),
         group('Member ${ui.member + 1}'),
         if (member.get('empty') == true)
-          hint('End this branch without placing another piece.')
+          hint('Empty end')
         else ...[
           member.reference('piece', 'jigsaw-pieces', optional: false),
           if (current != null)
@@ -975,10 +1059,10 @@ extension _JigsawEditor on _Studio {
             jigPicture('Piece connections', ui.image!, h * .54, select: point),
           hint(
             ui.move
-                ? 'Click a cell to move the selected connector. Y stays fixed.'
+                ? 'Click a cell to move the connector.'
                 : ui.model
                 ? '${part.object}   ·   ${size.x} × ${size.y} × ${size.z}'
-                : 'North ↑   ·   Lighter blue indicates height. Select an orange or green point.',
+                : 'North ↑',
           ),
         ] else
           hint('Select a fixed object for this piece in Piece.'),
@@ -992,8 +1076,6 @@ extension _JigsawEditor on _Studio {
             ),
           ],
         ),
-        if (sockets.isEmpty)
-          hint('Add a connector to join this piece to a pool.'),
         for (final (i, c) in sockets.indexed)
           rowItem(
             'Connector ${i + 1}',
@@ -1053,9 +1135,7 @@ extension _JigsawEditor on _Studio {
         ]),
         root.toggle('rotatable', IrisJigsawPiece.rotatable),
         root.toggle('collidable', IrisJigsawPiece.collidable),
-        hint(
-          '${size.x} × ${size.y} × ${size.z} blocks. Connector positions start at the lowest corner.',
-        ),
+        hint('${size.x} × ${size.y} × ${size.z} blocks'),
       ] else if (ui.details == 'Rules') ...[
         root.child('rules').toggle('terminal', IrisJigsawPieceRules.terminal),
         root
@@ -1076,9 +1156,6 @@ extension _JigsawEditor on _Studio {
               'maximumPlacements',
               IrisJigsawPieceRules.maximumPlacements,
             ),
-        hint(
-          'A maximum of zero allows any number of copies within the assembly limit.',
-        ),
         group('Allowed themes'),
         if (doc['themes'] is List)
           for (final (i, theme) in (doc['themes'] as List).indexed)
@@ -1103,7 +1180,6 @@ extension _JigsawEditor on _Studio {
             ),
           ),
         ]),
-        hint('Leave this list empty to use the piece in every theme.'),
       ] else if (selected == null) ...[
         hint('Choose a fixed object and add a connector to inspect matches.'),
         action('Piece settings', () => setState(() => ui.details = 'Piece')),
@@ -1215,7 +1291,6 @@ extension _JigsawEditor on _Studio {
     return stack([
       group('${fits.where((m) => m.issue == null).length} physical matches'),
       hint('Target “${socket.target}”   ·   Channel “${socket.channel}”'),
-      hint('Assembly also checks themes, limits and collisions.'),
       for (final (i, match) in fits.indexed) ...[
         if (i == 0 || fits[i - 1].pool != match.pool)
           jigToolLink(

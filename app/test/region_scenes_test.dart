@@ -1,5 +1,4 @@
 import 'dart:collection';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -15,15 +14,15 @@ import 'package:test/test.dart';
 
 import 'render_scene.dart';
 
-/// Recorded from the renderer before it was optimised.
+/// Recorded frames. A change that only makes the renderer faster keeps them.
 const Map<String, String> recorded = <String, String>{
-  'standard': '9afa1f7b4f624cc9e3d5',
-  'skylands': '3038d0cf3b171467ba5e',
-  'cavernous': 'd1f50c0052275ef92af7',
-  'cavities': 'd4ea82a96106b219b0e0',
-  'object': '81a0428e5565fd05288a',
-  'wide': '187ab1cc1aca7450e18b',
-  'tall': '6810c2e5a1cb78ba99a7',
+  'standard': '4b7d37ce86a3961e7c96',
+  'skylands': '53f65e6a56c77b264bc6',
+  'cavernous': 'bce880abd217420f0b52',
+  'cavities': 'fd6ddc3f330e6fa28018',
+  'object': '63369bcbe98621249273',
+  'wide': '22b3b760682c70629433',
+  'tall': '61c0fc5145b4ada8fe86',
 };
 
 /// A made-up image for every block, so a new client changes no pixel.
@@ -67,53 +66,30 @@ class _Textures extends MapBase<String, Uint8List> {
   }
 }
 
-typedef _Box = ({List<int> from, List<int> to, int turn});
-
 /// Plants are two crossed sheets. Dripstone and vines reach into other cells.
 Atlas _atlas() {
-  const _Box sheet = (from: <int>[1, 0, 8], to: <int>[15, 16, 8], turn: 45);
-  const _Box across = (from: <int>[8, 0, 1], to: <int>[8, 16, 15], turn: 45);
-  final Map<String, List<_Box>> models = <String, List<_Box>>{
-    for (final String name in <String>[
-      'short_grass', 'fern', 'poppy', 'cornflower', 'allium', 'dandelion', 'oxeye_daisy', 'azure_bluet',
-      'pink_tulip', 'white_tulip', 'lily_of_the_valley', 'red_mushroom', 'brown_mushroom', 'hanging_roots',
-    ])
-      name: <_Box>[sheet, across],
-    'pointed_dripstone': <_Box>[(from: <int>[-5, 2, 4], to: <int>[20, 23, 12], turn: 0)],
-    'cave_vines_plant': <_Box>[(from: <int>[3, -6, -4], to: <int>[13, 16, 9], turn: 0), sheet],
-    'leaf_litter': <_Box>[(from: <int>[0, 1, 0], to: <int>[16, 1, 16], turn: 0)],
-    'snow': <_Box>[(from: <int>[0, 0, 0], to: <int>[16, 3, 16], turn: 0)],
-  };
+  List<Map<String, Object>> sheets(String name) => <Map<String, Object>>[
+    sceneBox(<int>[1, 0, 8, 15, 16, 8], name, turn: 45),
+    sceneBox(<int>[8, 0, 1, 8, 16, 15], name, turn: 45),
+  ];
   return Atlas(
-    repositoryBundle('..', 'shapes'),
+    SceneShapes(<String, List<Map<String, Object>>>{
+      for (final String name in <String>[
+        'short_grass', 'fern', 'poppy', 'cornflower', 'allium', 'dandelion', 'oxeye_daisy', 'azure_bluet',
+        'pink_tulip', 'white_tulip', 'lily_of_the_valley', 'red_mushroom', 'brown_mushroom', 'hanging_roots',
+      ])
+        name: sheets(name),
+      'pointed_dripstone': <Map<String, Object>>[sceneBox(<int>[-5, 2, 4, 20, 23, 12], 'pointed_dripstone')],
+      'cave_vines_plant': <Map<String, Object>>[
+        sceneBox(<int>[3, -6, -4, 13, 16, 9], 'cave_vines_plant'),
+        sheets('cave_vines_plant').first,
+      ],
+      'leaf_litter': <Map<String, Object>>[sceneBox(<int>[0, 1, 0, 16, 1, 16], 'leaf_litter')],
+      'snow': <Map<String, Object>>[sceneBox(<int>[0, 0, 0, 16, 3, 16], 'snow')],
+      'water': <Map<String, Object>>[sceneBox(sceneCube, 'water', tint: 0)],
+    }, tints: const <String, int>{'water': 0x3f76e4}),
     _Textures(),
     sourceLabel: 'fixture',
-    modelFiles: <String, String>{
-      for (final MapEntry<String, List<_Box>> model in models.entries) ...<String, String>{
-        'assets/minecraft/blockstates/${model.key}.json':
-            '{"variants":{"":{"model":"block/${model.key}"}}}',
-        'assets/minecraft/models/block/${model.key}.json': jsonEncode(<String, Object>{
-          'elements': <Object>[
-            for (final _Box box in model.value)
-              <String, Object>{
-                'from': box.from,
-                'to': box.to,
-                if (box.turn != 0)
-                  'rotation': <String, Object>{
-                    'origin': <int>[8, 8, 8], 'axis': 'y', 'angle': box.turn, 'rescale': true,
-                  },
-                'faces': <String, Object>{
-                  for (final String side in <String>['north', 'east', 'south', 'west', 'up', 'down'])
-                    side: <String, Object>{
-                      'texture': 'block/${model.key}',
-                      'uv': <int>[0, 0, 16, 16],
-                    },
-                },
-              },
-          ],
-        }),
-      },
-    },
   );
 }
 

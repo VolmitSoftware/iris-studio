@@ -360,8 +360,9 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
     int seed,
     String path,
     int layoutSeed, {
+    double? decay,
     Report? report,
-  }) => engine.assemble(pack, seed, path, layoutSeed, report: report);
+  }) => engine.assemble(pack, seed, path, layoutSeed, decay: decay, report: report);
   @override
   Future<CaveVolume> cave(
     Pack pack,

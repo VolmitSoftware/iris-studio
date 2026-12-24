@@ -13,7 +13,7 @@ import 'drawn.dart';
 import 'trace.dart';
 
 void main() {
-  final shapes = repositoryBundle('..', 'shapes');
+  final shapes = repositoryBundle('..', 'iris/shapes');
   Uint8List sheet(int w, int h) {
     final image = im.Image(width: w, height: h, numChannels: 4);
     im.fill(image, color: im.ColorRgba8(240, 240, 240, 255));

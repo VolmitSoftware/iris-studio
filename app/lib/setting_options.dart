@@ -121,6 +121,14 @@ extension type const Setting(Json _node) implements Json {
   /// The properties of a block, whose names and values depend on the block.
   bool get states => _node['x-states'] == true;
 
+  /// What stands in for the setting when it is left out and has no default: a
+  /// number, a word for it or another setting, which [follows] names.
+  Object? get unset => _node['x-unset'];
+  String? get follows => unset is Json ? (unset! as Json)['setting'] as String : null;
+
+  /// Whether an entry of the list can be a file with several of them.
+  bool get takesLists => _node['x-snippet-lists'] == true;
+
   /// A value of any type.
   bool get free => _node['x-free'] == true;
 

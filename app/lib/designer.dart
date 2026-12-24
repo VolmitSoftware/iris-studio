@@ -5,6 +5,7 @@ class _DesignerState {
   final collapsed = <String>{}, locked = <String>{};
   bool isolated = false, exact = false, clipped = false;
   int? previewSeed;
+  double? decay;
   int offset = 0;
   String? signature;
   final Map<(List<Model>, int), Pixels> icons = <(List<Model>, int), Pixels>{};
@@ -16,7 +17,7 @@ class _DesignerState {
     collapsed.clear();
     locked.clear();
     isolated = exact = clipped = false;
-    previewSeed = null;
+    previewSeed = decay = null;
     offset = 0;
     signature = null;
     icons.clear();
@@ -40,41 +41,78 @@ extension _Designer on _Studio {
     mutate((root) => fn(Recipe(root)));
   }
 
-  void partEdit(RecipePart part, void Function(RecipePart) edit) {
-    recipeEdit((recipe) => edit(recipe.byKey(part.key)));
-  }
+  /// What the schema says about a shape.
+  String _aboutPart(String kind) => kind == partGroup
+      ? ''
+      : widget.schemas.resolve(widget.schemas.at('procedural', null, <dynamic>['parts', 0, kind])).doc;
+
+  /// Where a new part can go in [parent], the usual place first.
+  List<PartSlot> _slots(RecipePart? parent) => switch (parent?.kind) {
+    partFile => const <PartSlot>[],
+    'choose' => const <PartSlot>[PartSlot.option, PartSlot.child],
+    _ when parent != null && parent.holdsCopy && !parent.needsCopy && parent.shape['part'] == null =>
+      const <PartSlot>[PartSlot.copy, PartSlot.child],
+    _ => const <PartSlot>[PartSlot.child],
+  };
 
   void insertPart(RecipePart? parent) {
-    final saved = designer.saved;
+    final Map<String, Json> saved = designer.saved;
+    final List<PartSlot> slots = _slots(parent);
+    final String? snippets = widget.schemas
+        .forms(widget.schemas.at('procedural', null, <dynamic>['parts', 0]))
+        .where((Setting form) => form.snippet)
+        .firstOrNull
+        ?.resource;
+    PartSlot slot = slots.first;
+    void add(Object data) => recipeEdit((Recipe recipe) {
+      designer.node = recipe.append(parent == null ? null : recipe.byKey(parent.key), data, slot: slot);
+      designer.collapsed.remove(parent?.key);
+    });
     panel(
       'Add part',
       (w, h) => scroll(
         stack([
-          hint(parent == null ? 'New root part' : 'Attach to ${parent.key}'),
-          for (final shape in partKinds)
+          if (parent != null)
+            Row(
+              children: <Widget>[
+                Expanded(child: label(parent.title, size: 12, muted: true)),
+                if (slots.length > 1)
+                  for (final PartSlot place in slots)
+                    tool(switch (place) {
+                      PartSlot.child => 'Child',
+                      PartSlot.option => 'Option',
+                      PartSlot.copy => 'Limb tips',
+                    }, () => setPanel(() => slot = place), active: slot == place),
+              ],
+            ),
+          for (final String kind in <String>[...shapesByName.keys, partGroup])
             rowItem(
-              'Add $shape',
+              'Add $kind',
               () {
                 closePanel();
-                recipeEdit((recipe) {
-                  final target = parent == null
-                      ? null
-                      : recipe.byKey(parent.key);
-                  designer.node = recipe.append(target, Recipe.newPart(shape));
-                  designer.collapsed.remove(parent?.key);
-                });
+                if (kind != 'object') return add(Recipe.newPart(kind));
+                pickChoice(
+                  'Choose object',
+                  '',
+                  widget.schemas.values.resource('objects', index),
+                  (String key) => add(<String, dynamic>{
+                    'object': <String, dynamic>{'place': <dynamic>[key]},
+                  }),
+                );
               },
-              leading: art('procedural'),
-              trailing: label(
-                switch (shape) {
-                  'stem' => 'Trunk or spike',
-                  'blob' => 'Crown or volume',
-                  'branches' => 'Along a parent',
-                  _ => 'Around a center',
-                },
-                size: 11,
-                muted: true,
-              ),
+              text: partName(kind),
+              leading: partIcon(kind)(size: IconSize.sm),
+              tip: _aboutPart(kind),
+            ),
+          if (index.byType[snippets]?.isNotEmpty ?? false)
+            rowItem(
+              'Add snippet',
+              () {
+                closePanel();
+                pickChoice('Choose snippet', '', widget.schemas.values.resource(snippets!, index, lists: slot == PartSlot.child), add);
+              },
+              text: 'Snippet',
+              leading: partIcon(partFile)(size: IconSize.sm),
             ),
           if (saved.isNotEmpty) ...[
             group('Saved parts'),
@@ -102,9 +140,6 @@ extension _Designer on _Studio {
           ],
           if (index.byType['procedural']?.isNotEmpty == true) ...[
             group('Combine recipes'),
-            hint(
-              'Each root becomes a child of the selection. Different materials sharing a role receive separate names.',
-            ),
             bar([
               action('Insert another recipe', () {
                 selectAsset(
@@ -143,9 +178,6 @@ extension _Designer on _Studio {
       'Save part',
       (w, h) => scroll(
         stack([
-          hint(
-            'Save the selected subtree and its materials for use in any local draft.',
-          ),
           TextInput(
             label: 'Part name',
             value: name,
@@ -176,20 +208,31 @@ extension _Designer on _Studio {
   }
 
   void movePart(Recipe recipe, RecipePart selected) {
-    final parents = recipe.nodes.where(
-      (node) => !selected.contains(node) && selected.parent != node,
-    );
+    final Map<String, (RecipePart?, PartSlot)> places = <String, (RecipePart?, PartSlot)>{
+      if (selected.parent != null) 'Root': (null, PartSlot.child),
+      for (final RecipePart node in recipe.nodes)
+        if (!selected.contains(node))
+          for (final PartSlot slot in _slots(node))
+            if (selected.parent != node || (slot == PartSlot.option) != (selected.option != null))
+              switch (slot) {
+                PartSlot.child => node.key,
+                PartSlot.option => '${node.key} option',
+                PartSlot.copy => '${node.key} limb tips',
+              }: (node, slot),
+    };
     pickChoice(
       'Move part',
       '',
-      Choices.of([
-        if (selected.parent != null) const Choice('Root'),
-        for (final node in parents) Choice(node.key, node.title),
+      Choices.of(<Choice>[
+        for (final MapEntry<String, (RecipePart?, PartSlot)> place in places.entries)
+          Choice(place.key, place.value.$1?.title ?? ''),
       ]),
-      (name) => recipeEdit((current) {
+      (String place) => recipeEdit((Recipe current) {
+        final (RecipePart? node, PartSlot slot) = places[place]!;
         designer.node = current.move(
           current.byKey(selected.key),
-          name == 'Root' ? null : current.byKey(name),
+          node == null ? null : current.byKey(node.key),
+          slot: slot,
         );
         designer.collapsed.clear();
       }),
@@ -207,9 +250,7 @@ extension _Designer on _Studio {
     Widget part(int index) {
       final node = nodes[index];
       final folded = designer.collapsed.contains(node.key);
-      final hasChildren =
-          node.shape.containsKey('part') ||
-          (node.data['children'] is List && node.data['children'].isNotEmpty);
+      final bool hasChildren = recipe.nodes.any((RecipePart other) => other.parent == node);
       return Container(
         height: 28,
         color: node == selected
@@ -247,7 +288,13 @@ extension _Designer on _Studio {
                 fill: true,
                 padding: 3,
                 tip: '${node.title} · ${node.key}',
-                child: label(node.title, size: 12, bold: node == selected),
+                child: Row(
+                  spacing: 5,
+                  children: <Widget>[
+                    partIcon(node.kind)(size: IconSize.xs),
+                    Expanded(child: label(node.title, size: 12, bold: node == selected)),
+                  ],
+                ),
               ),
             ),
           ],
@@ -255,10 +302,10 @@ extension _Designer on _Studio {
       );
     }
 
-    final removable =
-        selected != null &&
-        !selected.isCopy &&
-        (selected.parent != null || (recipe.doc['parts'] as List).length > 1);
+    final bool removable = selected != null && recipe.removable(selected);
+    void Function()? shift(int by) => selected != null && recipe.canShift(selected, by)
+        ? () => recipeEdit((Recipe r) => designer.node = r.shift(r.byKey(selected.key), by))
+        : null;
     Widget scope(bool isolated) {
       final active = designer.isolated == isolated;
       return Expanded(
@@ -295,7 +342,7 @@ extension _Designer on _Studio {
             tool('Add root', () => insertPart(null), icon: ArcaneIcon.plus),
             tool(
               'Add child',
-              selected == null ? null : () => insertPart(selected),
+              selected == null || _slots(selected).isEmpty ? null : () => insertPart(selected),
               icon: ArcaneIcon.cornerDownRight,
             ),
           ],
@@ -326,6 +373,8 @@ extension _Designer on _Studio {
               removable ? () => movePart(recipe, selected) : null,
               icon: ArcaneIcon.move,
             ),
+            tool('Move part up', shift(-1), icon: ArcaneIcon.arrowUp),
+            tool('Move part down', shift(1), icon: ArcaneIcon.arrowDown),
             tool(
               'Duplicate part',
               selected == null || selected.isCopy
@@ -361,7 +410,7 @@ extension _Designer on _Studio {
     final ui = designer;
     final base = ui.previewSeed ?? recipe.seed;
     final source = ui.isolated ? selected?.key : null;
-    final signature = '$path:$base:$source';
+    final signature = '$path:$base:$source:${ui.decay}';
     if (galleryPath == path && ui.signature == signature && models.isNotEmpty) {
       return;
     }
@@ -374,7 +423,7 @@ extension _Designer on _Studio {
     ui.offset = (modelIndex ~/ 4) * 4;
     models = List.generate(count, (_) => Model());
     if (recipe.issues.isNotEmpty) return;
-    final growth = Growth(pack, recipe, base, modelIndex);
+    final growth = Growth(pack, recipe, base, modelIndex, decay: ui.decay);
     models[modelIndex] = growth.model(source);
     ui.clipped = growth.clipped;
   }
@@ -383,7 +432,7 @@ extension _Designer on _Studio {
     final ui = designer;
     if (ui.exact || grown[number].voxels.isNotEmpty) return grown[number];
     final base = ui.previewSeed ?? recipe.seed;
-    final growth = Growth(pack, recipe, base, number);
+    final growth = Growth(pack, recipe, base, number, decay: ui.decay);
     return grown[number] = growth.model(ui.isolated ? ui.node : null);
   }
 
@@ -396,30 +445,23 @@ extension _Designer on _Studio {
     for (int i = start; i < end; i++) {
       final (List<Model>, int) key = (grown, i);
       thumbnails.add(
-        Expanded(
-          child: _Press(
-            'Variant $i',
-            () => setState(() {
-              variation(recipe, grown, i);
-              modelIndex = i;
-            }),
-            fill: true,
-            height: 108,
-            active: modelIndex == i,
-            padding: 3,
-            child: stack([
-              _Drawn(
-                (key, widget.atlas),
-                ui.icons[key],
-                () => ui.icons[key] = variation(recipe, grown, i)
-                    .render(widget.atlas, pixels: 144),
-                alt: 'Variation $i',
-                height: 78,
-                keep: true,
-              ),
-              Center(child: label('#$i', size: 11, muted: i != modelIndex)),
-            ], gap: 1),
+        _thumbnail(
+          'Variant $i',
+          '#$i',
+          _Drawn(
+            (key, widget.atlas),
+            ui.icons[key],
+            () => ui.icons[key] = variation(recipe, grown, i)
+                .render(widget.atlas, pixels: 144),
+            alt: 'Variation $i',
+            height: 78,
+            keep: true,
           ),
+          () => setState(() {
+            variation(recipe, grown, i);
+            modelIndex = i;
+          }),
+          active: modelIndex == i,
         ),
       );
     }
@@ -449,6 +491,33 @@ extension _Designer on _Studio {
     ], gap: 2);
   }
 
+  /// How worn the preview is. Without a [choice] the file says it, as [usual].
+  Widget decaySlider(double usual, double? choice, void Function(double?) choose) {
+    final double shown = (choice ?? usual).clamp(0, 1).toDouble();
+    return Row(
+      spacing: 10,
+      children: <Widget>[
+        label('Decay', size: 12, muted: choice == null),
+        Expanded(
+          child: Slider(
+            label: 'Decay',
+            value: shown,
+            min: 0,
+            max: 1,
+            onChanged: (double next) => setState(() => choose((next * 100).round() / 100)),
+          ),
+        ),
+        SizedBox(width: 34, child: label('${(shown * 100).round()}%', size: 12, mono: true, muted: choice == null)),
+        tool(
+          'Reset decay',
+          choice == null ? null : () => setState(() => choose(null)),
+          icon: ArcaneIcon.x,
+          padding: 4,
+        ),
+      ],
+    );
+  }
+
   Widget recipeScene(Recipe recipe, RecipePart? selected, double h) {
     final ui = designer;
     final ready = recipe.issues.isEmpty && models.isNotEmpty;
@@ -464,7 +533,7 @@ extension _Designer on _Studio {
                       if (ui.isolated) {
                         setState(() => ui.isolated = false);
                       }
-                      generateModels(previewSeed: ui.previewSeed);
+                      generateModels(previewSeed: ui.previewSeed, decay: ui.decay);
                     },
               primary: true,
             ),
@@ -482,7 +551,7 @@ extension _Designer on _Studio {
         if (ready) ...[
           objectViewport(
             models[modelIndex],
-            math.max(205, h - 305),
+            math.max(205, h - 318),
             'Procedural preview',
             path,
             variant: modelIndex,
@@ -502,15 +571,16 @@ extension _Designer on _Studio {
                 ),
             ],
           ),
-          variations(recipe),
-          if (!ui.exact)
-            hint(
-              ui.clipped
-                  ? 'Large recipe · showing a partial construction sketch.'
-                  : 'Construction sketch · generate with Iris for exact block placement.',
+          decaySlider(
+            recipeValue(
+              objectOrEmpty(recipe.doc['wear'])['decay'], 0,
+              fallback: ProceduralWear.decay, params: recipe.usualParams,
             ),
-          if (ui.exact)
-            hint('Iris generated these variations in an isolated draft.'),
+            ui.decay,
+            (double? next) => ui.decay = next,
+          ),
+          variations(recipe),
+          if (ui.clipped) hint('Only part of this large recipe is drawn.'),
         ],
       ], gap: 6),
       x: 10,
@@ -537,19 +607,23 @@ extension _Designer on _Studio {
       recipe.issues.add('Could not sketch this recipe. $error');
     }
     final tree = recipeHierarchy(recipe, selected, w < 890 ? null : h);
+    final bool narrow = w < 890;
     final detail = stack([
-      bar([
-        for (final name in ['Parts', 'Materials', 'Variants', 'Placement'])
+      tabLine(<Widget>[
+        for (final String name in const <String>['Parts', 'Materials', 'Params', 'Themes', 'Variants', 'Placement'])
           tool(
             name,
             () => setState(() => ui.section = name),
             active: ui.section == name,
             tab: true,
-            padding: 5,
+            padding: narrow ? 4 : 5,
+            size: narrow ? 12 : 13,
           ),
-      ], gap: 0),
+      ]),
       switch (ui.section) {
         'Materials' => recipeMaterials(recipe),
+        'Params' => recipeParams(recipe),
+        'Themes' => recipeThemes(recipe),
         'Variants' => variationSettings(recipe),
         'Placement' => stack([
           objectPlacements(),
@@ -557,13 +631,13 @@ extension _Designer on _Studio {
         ]),
         _ =>
           selected == null
-              ? hint('Add the first part to begin.')
+              ? action('Add part', () => insertPart(null))
               : partInspector(recipe, selected),
       },
     ], gap: 7);
     final scene = recipeScene(recipe, selected, h);
-    if (w < 890) {
-      return splitView(w, h, scene, stack([tree, detail]), width: 332);
+    if (narrow) {
+      return splitView(w, h, scene, stack([tree, detail]), width: 360);
     }
     final treeWidth = paneWidth('Parts tree', 210, 183, w - 660);
     return Row(
@@ -582,7 +656,7 @@ extension _Designer on _Studio {
             h,
             scene,
             detail,
-            width: 341,
+            width: 396,
             id: 'recipe-$path-${ui.node}-${ui.section}',
           ),
         ),

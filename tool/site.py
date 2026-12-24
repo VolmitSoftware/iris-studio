@@ -51,7 +51,7 @@ def folder(name, entries):
         put(files[name + "/"] + key, data)
 
 
-for name in ("shapes", "landscapes", "media"):
+for name in ("landscapes", "media"):
     single(name, receive((assets / f"{name}.gz").read_bytes()))
 # Workers start from a Blob, because a page on disk cannot load one.
 for name, variable in (("worker", b"irisWorker"), ("mesh", b"irisMesh")):
@@ -59,7 +59,7 @@ for name, variable in (("worker", b"irisWorker"), ("mesh", b"irisMesh")):
            + (work / f"{name}.js").read_bytes() + b"\n};\n")
 if not (assets / "iris").is_dir():
     raise SystemExit("Run tool/data.sh for app/lib/assets/iris.")
-folder("iris", {"editor.js": receive((assets / "iris/editor.gz").read_bytes())})
+folder("iris", {f"{name}.js": receive((assets / f"iris/{name}.gz").read_bytes()) for name in ("editor", "shapes")})
 for name in ("regions", "samples"):
     folder(name, {f"{file.stem}.js": receive(file.read_bytes()) for file in (assets / name).glob("*.gz")})
 folder("noise", {f"{style}.js": receive(gzip.compress(tile, 9, mtime=0))

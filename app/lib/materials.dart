@@ -77,6 +77,44 @@ Map<String, String> blockStates(String id, dynamic data) => {
     for (final e in data.entries) '${e.key}': '${e.value}',
 };
 
+const List<String> _compass = <String>['north', 'east', 'south', 'west'];
+
+/// The key of a block turned clockwise by quarters, seen from above.
+String turnedBlock(String key, int quarters) => quarters % 4 == 0
+    ? key
+    : _changed(key, (String word) => switch (_compass.indexOf(word)) {
+        -1 => quarters.isOdd ? const <String, String>{'x': 'z', 'z': 'x'}[word] ?? word : word,
+        final int side => _compass[(side + quarters) % 4],
+      }, (int rotation) => rotation + 4 * quarters);
+
+/// The key of a block seen in a mirror, its left on its right.
+String flippedBlock(String key) => _changed(
+  key,
+  (String word) => const <String, String>{'east': 'west', 'west': 'east', 'left': 'right', 'right': 'left'}[word] ?? word,
+  (int rotation) => -rotation,
+);
+
+/// [key] with every direction in its state replaced, and its sixteenths of a turn.
+String _changed(String key, String Function(String word) word, int Function(int rotation) turn) {
+  final Map<String, String> states = inlineStates(key);
+  if (states.isEmpty) return key;
+  // Rails name north and south before east and west.
+  int order(String side) => _compass.indexOf(side) + (_compass.indexOf(side).isOdd ? _compass.length : 0);
+  String words(String text) {
+    final List<String> parts = text.split('_').map(word).toList();
+    if (parts.every(_compass.contains)) parts.sort((String a, String b) => order(a) - order(b));
+    return parts.join('_');
+  }
+
+  return '${key.split('[').first}[${<String>[
+    for (final MapEntry<String, String> state in states.entries)
+      if ((state.key, int.tryParse(state.value)) case ('rotation', final int rotation))
+        'rotation=${turn(rotation) % 16}'
+      else
+        '${words(state.key)}=${words(state.value)}',
+  ].join(',')}]';
+}
+
 const String missingBlock = 'minecraft:${IrisBlockData.block}';
 
 /// The block of [item], or [usual] where it names none.

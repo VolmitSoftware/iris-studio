@@ -438,6 +438,7 @@ abstract class StudioHost implements RegionWorker {
     int seed,
     String path,
     int layoutSeed, {
+    double? decay,
     Report? report,
   }) => throw UnsupportedError('Requires desktop');
   Future<CaveVolume> cave(

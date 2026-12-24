@@ -156,6 +156,57 @@ class CurveShape {
   const CurveShape(this.id, this.parameters);
 }
 
+/// A shape of a procedural part. A [built] one follows the block grid and
+/// paints with [roles] of its own.
+class PartShape {
+  final String id;
+  final bool built;
+
+  /// Whether it places copies of a part of its own, and is nothing without one.
+  final bool copies, needsCopy;
+  final List<String> roles;
+  const PartShape(this.id, {required this.built, required this.copies, required this.needsCopy, required this.roles});
+}
+
+/// A role of built parts. Without a material for it, [next] stands in, or the
+/// block [block].
+class BuildRole {
+  final String id;
+  final String? next, block;
+  const BuildRole(this.id, {this.next, this.block});
+}
+
+/// The roles of a theme that a layout with [setting] paints with. A setting
+/// that is a name starts the name of each.
+class LayoutRoles {
+  final String setting;
+  final List<String> roles;
+  const LayoutRoles(this.setting, this.roles);
+}
+
+/// Blocks that are whole on some sides only.
+class PartlyWhole {
+  /// The states that decide which sides, with the values of a block that names none.
+  final Map<String, String> usual;
+
+  /// The whole sides by the values of those states.
+  final Map<String, List<String>> sides;
+  final List<String> blocks;
+  const PartlyWhole(this.usual, this.sides, this.blocks);
+
+  List<String> of(Map<String, String> states) =>
+      sides[<String>[for (final MapEntry<String, String> state in usual.entries) states[state.key] ?? state.value].join(' ')] ??
+      const <String>[];
+}
+
+/// Blocks that can take [states] to turn toward what they rest on: the sides
+/// they are open to, and the directions they can face.
+class RestingBlocks {
+  final Set<String> states;
+  final List<String> blocks;
+  const RestingBlocks(this.states, this.blocks);
+}
+
 class ResourceType {
   final String folder, extension;
   const ResourceType(this.folder, this.extension);

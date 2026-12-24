@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Link a Java runtime and the libraries of Iris into build/engine.<digest>.
-# The digest covers both, so a changed Iris is linked again.
+# The digest covers both, so a changed Iris is linked again. The previews know
+# the blocks by the registries of the Studio data.
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/.."
@@ -27,13 +28,14 @@ if [[ $(uname -s) == Darwin && -z ${IRIS_JLINK:-} ]]; then
   done
 fi
 mkdir -p build
+registries=build/iris/registries.json
 # Git Bash paths such as /d/a mean nothing to Dart, Python or Java.
 root=$(pwd -W 2>/dev/null || pwd)
 digest=$({
   echo "$linker"
   "$linker" --version
   ls "$libraries"
-  git hash-object --no-filters tool/engine.sh "$libraries"/*
+  git hash-object --no-filters tool/engine.sh "$registries" "$libraries"/*
 } | git hash-object --stdin)
 engine=$root/build/engine.${digest:0:12}
 if [[ ! -d $engine ]]; then
@@ -41,6 +43,7 @@ if [[ ! -d $engine ]]; then
   trap 'rm -rf "$stage"' EXIT
   "$linker" --add-modules java.se,jdk.incubator.vector,jdk.management,jdk.unsupported,jdk.attach,jdk.jfr,jdk.crypto.ec,jdk.zipfs --strip-debug --no-header-files --no-man-pages --output "$stage/runtime"
   cp -R "$libraries" "$stage/lib"
+  cp "$registries" "$stage/lib/"
   if [[ $(uname -s) == Darwin ]]; then
     if otool -L "$stage"/runtime/lib/*.dylib | grep -E '/opt/homebrew/|/usr/local/' >/dev/null; then
       echo "Use IRIS_JLINK with a self-contained Temurin 25 JDK." >&2
@@ -51,7 +54,6 @@ if [[ ! -d $engine ]]; then
   fi
   mv "$stage" "$engine"
 fi
-tool/objects.sh "$engine"
 last=$(cat build/engine-path 2>/dev/null || true)
 echo "$engine" > build/engine-path
 if [[ $last != "$engine" && $last == "$root/build/engine."* ]]; then

@@ -21,7 +21,7 @@ void main() {
     'block colors are cached and keep highlights, dry pixels and measurements',
     () {
       final atlas = Atlas(
-        repositoryBundle('..', 'shapes'),
+        repositoryBundle('..', 'iris/shapes'),
         const {},
         sourceLabel: 'test',
       );

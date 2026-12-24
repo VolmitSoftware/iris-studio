@@ -188,7 +188,7 @@ class ResourceRenderer {
         final count = math.min(replay.placed.length, small ? 12 : 64);
         return _model(
           replay.model(pack, replay.placed[count - 1]),
-          type == 'structures' ? 'Assembly sketch' : 'Pool sample',
+          replay.planned ? 'Objects of the layout' : type == 'structures' ? 'Assembly sketch' : 'Pool sample',
           mode: 'Plan',
           caption: '$count of ${replay.placed.length} pieces',
         );

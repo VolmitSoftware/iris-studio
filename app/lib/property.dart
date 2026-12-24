@@ -16,7 +16,7 @@ class _Cursor {
       trail = List.of(branch ?? app.crumbs) {
     final schemas = app.widget.schemas;
     dynamic target = document;
-    var node = schemas.root(type);
+    var node = schemas.root(type, document);
     dynamic parent;
     for (final step in trail) {
       node = schemas.property(schemas.resolve(node, target), step);
@@ -31,7 +31,7 @@ class _Cursor {
         parent['block'] is String) {
       for (final state
           in schemas.values
-              .states(app.appearance(parent['block']).id, app.widget.atlas)
+              .states(app.appearance(parent['block']).id)
               .entries) {
         available[state.key] = <String, dynamic>{
           'type': 'string',
@@ -700,7 +700,8 @@ extension _Properties on _Studio {
                                 jsonEncode(branch.trail) != jsonEncode(crumbs))
                         ? 'Empty'
                         : 'Available settings   ·   ${possible.length}';
-                    return part((text, pad), () => Container(
+                    return part((text, pad, tall), () => Container(
+                      height: tall ? 68 : 36,
                       alignment: Alignment.centerLeft,
                       padding: EdgeInsets.only(left: pad),
                       child: label(text, size: 12, muted: true),
@@ -1311,9 +1312,11 @@ class _Scalar extends StatefulWidget {
   final Json schema;
   final void Function(dynamic) write;
   final void Function()? focus;
+  final String? placeholder;
   const _Scalar({
     super.key,
     required this.name,
+    this.placeholder,
     required this.value,
     required this.schema,
     required this.write,
@@ -1359,7 +1362,7 @@ class _ScalarState extends State<_Scalar> {
           TextInput(
             borderless: true,
             name: widget.name,
-            placeholder: widget.name,
+            placeholder: widget.placeholder ?? widget.name,
             type: TextInputType.text,
             size: ComponentSize.sm,
             fullWidth: true,

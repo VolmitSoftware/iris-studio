@@ -14,6 +14,38 @@ String? snippetFile(String type, String reference) {
   return '$type/$name.json';
 }
 
+/// What an entry of a list stands for: itself, or all that the snippet file it names holds.
+List<Json> snippetEntries(Pack pack, String type, Object? entry, [Set<String> within = const <String>{}]) {
+  if (entry is Json) return <Json>[entry];
+  final String? file = entry is String ? snippetFile(type, entry) : null;
+  final Uint8List? bytes = pack.files[file];
+  if (file == null || bytes == null || within.contains(file)) return const <Json>[];
+  try {
+    return switch (jsonDecode(utf8.decode(bytes))) {
+      final List<dynamic> list => <Json>[
+        for (final Object? held in list) ...snippetEntries(pack, type, held, <String>{...within, file}),
+      ],
+      final Json held => <Json>[held],
+      _ => const <Json>[],
+    };
+  } on FormatException {
+    return const <Json>[];
+  }
+}
+
+/// Whether a snippet file has several entries, which only a list takes.
+bool holdsEntries(Uint8List file) => file.where((int byte) => byte > 0x20).firstOrNull == 0x5B;
+
+/// The same for a setting that is not in a list.
+Json? snippetEntry(Pack pack, String type, Object? entry) => switch (entry) {
+  final Json own => own,
+  final String name => switch (pack.files[snippetFile(type, name)]) {
+    final Uint8List file when !holdsEntries(file) => snippetEntries(pack, type, name).firstOrNull,
+    _ => null,
+  },
+  _ => null,
+};
+
 /// World coordinates use an exclusive ceiling. The logical height is a
 /// distance from the floor, while fluidHeight is an absolute world Y.
 class WorldHeight {

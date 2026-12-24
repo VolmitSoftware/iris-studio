@@ -10,6 +10,8 @@ import 'jigsaw_kits.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'preview.dart';
+import 'recipes.dart' show Growth, Recipe;
+import 'resources.dart' show targetPath;
 import 'water_config.dart' show flagOr;
 
 typedef GridPoint = ({int x, int y, int z});
@@ -304,6 +306,20 @@ class JigBox {
       (x: math.max(a.x, b.x), y: math.max(a.y, b.y), z: math.max(a.z, b.z)),
     );
   }
+  factory JigBox.of(Model model) {
+    final Voxel first = model.voxels.first;
+    int x0 = first.x, y0 = first.y, z0 = first.z, x1 = x0, y1 = y0, z1 = z0;
+    for (final Voxel v in model.voxels) {
+      x0 = math.min(x0, v.x);
+      y0 = math.min(y0, v.y);
+      z0 = math.min(z0, v.z);
+      x1 = math.max(x1, v.x);
+      y1 = math.max(y1, v.y);
+      z1 = math.max(z1, v.z);
+    }
+    return JigBox((x: x0, y: y0, z: z0), (x: x1, y: y1, z: z1));
+  }
+  GridPoint get size => max.minus(min).plus((x: 1, y: 1, z: 1));
   bool intersects(JigBox b) =>
       min.x <= b.max.x &&
       max.x >= b.min.x &&
@@ -322,9 +338,30 @@ class JigPlacement {
   final GridPoint point;
   final int turn;
   final bool collide;
-  const JigPlacement(this.object, this.point, this.turn, [this.collide = true]);
-  factory JigPlacement.read(Json d) =>
-      JigPlacement(d['object'], readPoint(d), _face(d['north']));
+
+  /// The blocks of an object that was made for this spot. A saved object has none.
+  final Model? model;
+
+  /// Whether the layout built the object itself, so the pack has no file for it.
+  final bool drawn;
+  const JigPlacement(this.object, this.point, this.turn, {this.collide = true, this.model, this.drawn = false});
+  factory JigPlacement.read(Json d, List<Model> models) => JigPlacement(
+    d['object'],
+    readPoint(d),
+    _face(d['north']),
+    model: d['model'] is int ? models[d['model']] : null,
+    drawn: d['drawn'] == true,
+  );
+
+  /// Where a block of the object ends up.
+  GridPoint at(Voxel v) => (x: v.x, y: v.y, z: v.z).rotate(turn).plus(point);
+
+  /// The space its blocks take.
+  JigBox get box => JigBox.of(Model()
+    ..voxels.addAll(<Voxel>[
+      for (final Voxel v in model!.voxels)
+        if (at(v) case final GridPoint p) (x: p.x, y: p.y, z: p.z, block: v.block),
+    ]));
 }
 
 class JigStep {
@@ -332,20 +369,24 @@ class JigStep {
   final JigBox? bounds;
   final Json? socket;
   final JigPlacement? placement;
+
+  /// What a placed key names.
+  final String type;
   const JigStep(
     this.action,
     this.key,
     this.reason, {
+    this.type = 'jigsaw-pieces',
     this.bounds,
     this.socket,
     this.placement,
   });
   bool get placed => action == 'PLACE';
-  String? get path => key.isEmpty
+  String? get path => key.isEmpty || placement?.drawn == true
       ? null
       : switch (action) {
-          'PLACE' || 'REJECT' => 'jigsaw-pieces/$key.json',
-          'CONNECT' || 'FALLBACK' => 'jigsaw-pools/$key.json',
+          'PLACE' || 'REJECT' => targetPath(type, key),
+          'CONNECT' || 'FALLBACK' => targetPath('jigsaw-pools', key),
           _ => null,
         };
 }
@@ -356,10 +397,26 @@ class JigReplay {
   final List<String> diagnostics;
   final bool exact;
   final int omitted;
+
+  /// Whether a layout placed the objects, instead of connectors.
+  final bool planned;
+
+  /// The paths, walls and shaped ground of a layout, and the land around them.
+  final Model? ground, land;
+
+  /// The heights of the floors underground, from the top down.
+  final List<int> floors;
+
+  /// How many blocks stay over a floor when its level is cut open.
+  static const int waist = 3;
   JigReplay(
     this.steps,
     this.outcome, {
     this.exact = false,
+    this.planned = false,
+    this.ground,
+    this.land,
+    this.floors = const <int>[],
     this.omitted = 0,
     this.diagnostics = const [],
   });
@@ -370,20 +427,25 @@ class JigReplay {
   factory JigReplay.read(Json data) {
     final replay = data['replay'] as Json;
     final transforms = jigItems(data['transforms']);
+    final bool planned = data['models'] is List;
+    final List<Model> models = <Model>[for (final Json model in jigItems(data['models'])) _blocks(model)!];
     var p = 0;
     final steps = <JigStep>[];
     for (final v in jigItems(replay['steps'])) {
       final action = _string(v['action'], '');
+      final JigPlacement? placement = action == 'PLACE' && p < transforms.length
+          ? JigPlacement.read(transforms[p++], models)
+          : null;
       steps.add(
         JigStep(
           action,
           _string(v['key'], ''),
           _string(v['reason'], ''),
-          bounds: v['bounds'] is Json ? JigBox.parse(v['bounds']) : null,
+          type: planned ? 'objects' : 'jigsaw-pieces',
+          // What a layout built is an object around the middle of the site, mostly empty.
+          bounds: placement?.drawn == true ? placement!.box : v['bounds'] is Json ? JigBox.parse(v['bounds']) : null,
           socket: v['socket'] as Json?,
-          placement: action == 'PLACE' && p < transforms.length
-              ? JigPlacement.read(transforms[p++])
-              : null,
+          placement: placement,
         ),
       );
     }
@@ -391,12 +453,32 @@ class JigReplay {
       steps,
       replay['outcome'],
       exact: true,
+      planned: planned,
+      ground: _blocks(data['ground']),
+      land: _blocks(data['land']),
+      floors: List<int>.from(data['floors'] as List<dynamic>? ?? const <int>[]),
       omitted: _int(replay['omitted'], 0),
       diagnostics: [
         for (final d in jigItems(data['diagnostics'])) '${d["message"]}',
       ],
     );
   }
+
+  /// Blocks that Iris sends as a palette and four numbers each.
+  static Model? _blocks(Object? data) {
+    if (data is! Json) return null;
+    final List<String> palette = List<String>.from(data['palette']);
+    final List<int> voxels = List<int>.from(data['voxels']);
+    return Model()
+      ..voxels.addAll(<Voxel>[
+        for (int i = 0; i < voxels.length; i += 4)
+          (x: voxels[i], y: voxels[i + 1], z: voxels[i + 2], block: palette[voxels[i + 3]]),
+      ]);
+  }
+
+  /// Where the model is cut to look into a level, the first being 0.
+  int cut(int level) => floors[math.min(level, floors.length - 1)] + waist;
+
   int? seek(int index, String action) {
     for (int k = 1; k <= steps.length; k++) {
       final check = (index + k) % steps.length;
@@ -417,6 +499,14 @@ class JigReplay {
       z1 = math.max(z1, b.max.z);
       y1 = math.max(y1, b.max.y);
     }
+    for (final Voxel v in ground?.voxels ?? const <Voxel>[]) {
+      x0 = math.min(x0, v.x);
+      z0 = math.min(z0, v.z);
+      y0 = math.min(y0, v.y);
+      x1 = math.max(x1, v.x);
+      z1 = math.max(z1, v.z);
+      y1 = math.max(y1, v.y);
+    }
     return JigBox((x: x0, y: y0, z: z0), (x: x1, y: y1, z: z1));
   }();
 
@@ -430,13 +520,52 @@ class JigReplay {
     return null;
   }
 
-  Pixels draw(int index) {
+  /// The highest block of the ground works in each column.
+  late final Map<(int, int), int> _columns = () {
+    final Map<(int, int), int> heights = <(int, int), int>{};
+    for (final Voxel v in ground?.voxels ?? const <Voxel>[]) {
+      final (int, int) column = (v.x, v.z);
+      heights[column] = math.max(v.y, heights[column] ?? v.y);
+    }
+    return heights;
+  }();
+
+  /// The highest block of what the layout built itself in each column, from [low] to [high].
+  Map<(int, int), int> _built(int low, int high) {
+    final Map<(int, int), int> heights = <(int, int), int>{};
+    for (final int i in placed) {
+      final JigPlacement? placement = steps[i].placement;
+      if (placement == null || !placement.drawn) continue;
+      for (final Voxel v in placement.model!.voxels) {
+        final GridPoint at = placement.at(v);
+        if (at.y < low || at.y > high) continue;
+        heights[(at.x, at.z)] = math.max(at.y, heights[(at.x, at.z)] ?? at.y);
+      }
+    }
+    return heights;
+  }
+
+  /// The plan up to a step, from above or of one [level] underground.
+  Pixels draw(int index, {int? level}) {
     final image = map.grid();
     final active = steps[index];
+    final int? floor = level == null ? null : cut(level) - waist;
+    void paint(Map<(int, int), int> columns, int ground) {
+      for (final MapEntry<(int, int), int> column in columns.entries) {
+        map.column(image, column.key, column.value > ground ? 0x545d69 : 0x9aa3ad);
+      }
+    }
+
+    if (floor == null) {
+      paint(_built(extent.min.y, extent.max.y), extent.min.y - 1);
+      paint(_columns, 0);
+    } else {
+      paint(_built(floor, floor + waist), floor);
+    }
     for (final (n, i) in placed.indexed) {
       if (i > index) break;
       final b = steps[i].bounds;
-      if (b == null) continue;
+      if (b == null || steps[i].placement?.drawn == true || floor != null && (b.min.y > floor + waist || b.max.y <= floor)) continue;
       map.rectangle(image, b, i == index ? 0x3574f0 : 0x28877e, number: n + 1);
     }
     if (active.bounds != null && !active.placed) {
@@ -451,29 +580,43 @@ class JigReplay {
   }
 
   Model model(Pack pack, int index, {int? roof}) {
-    final result = Model();
-    final cache = <String, FixedObject>{};
-    for (final i in placed) {
-      if (i > index) break;
-      final p = steps[i].placement;
-      if (p == null) continue;
-      final data = pack.files['objects/${p.object}.iob'];
-      if (data == null) continue;
-      final obj = cache.putIfAbsent(p.object, () => FixedObject.read(data));
-      for (final block in obj.model.voxels) {
-        final pos = (
-          x: block.x,
-          y: block.y,
-          z: block.z,
-        ).rotate(p.turn).plus(p.point);
-        if (roof != null && pos.y > roof) continue;
-        result.voxels.add((
-          x: pos.x,
-          y: pos.y,
-          z: pos.z,
-          block: _orient(block.block, p.turn),
-        ));
+    final Model result = Model();
+    // The objects of a layout stand in its ground, so the last block of a spot counts.
+    final Map<GridPoint, String>? spots = planned ? <GridPoint, String>{} : null;
+    void put(GridPoint pos, String block) {
+      if (roof != null && pos.y > roof) return;
+      if (spots != null) {
+        spots[pos] = block;
+      } else {
+        result.voxels.add((x: pos.x, y: pos.y, z: pos.z, block: block));
       }
+    }
+
+    for (final Model? part in <Model?>[land, ground]) {
+      for (final Voxel v in part?.voxels ?? const <Voxel>[]) {
+        put((x: v.x, y: v.y, z: v.z), v.block);
+      }
+    }
+    final Map<String, Model> cache = <String, Model>{};
+    for (final int i in placed) {
+      if (i > index) break;
+      final JigPlacement? p = steps[i].placement;
+      if (p == null) continue;
+      Model? object = p.model;
+      if (object == null) {
+        final Uint8List? data = pack.files['objects/${p.object}.iob'];
+        if (data == null) continue;
+        object = cache.putIfAbsent(p.object, () => FixedObject.read(data).model);
+      }
+      for (final Voxel v in object.voxels) {
+        put(p.at(v), _orient(v.block, p.turn));
+      }
+    }
+    if (spots != null) {
+      result.voxels.addAll(<Voxel>[
+        for (final MapEntry<GridPoint, String> spot in spots.entries)
+          (x: spot.key.x, y: spot.key.y, z: spot.key.z, block: spot.value),
+      ]);
     }
     return result;
   }
@@ -559,6 +702,12 @@ class JigProjection {
         channel(px >> 16 & 255, rgb & 255), (a + (255 - a) * t).clamp(0, 255).toInt());
   }
 
+  void column(im.Image canvas, (int, int) at, int rgb) {
+    int edge(double start, int i) => (start + i * scale).round();
+    _fill(canvas, edge(left, at.$1), edge(top, at.$2), math.max(edge(left, at.$1), edge(left, at.$1 + 1) - 1),
+        math.max(edge(top, at.$2), edge(top, at.$2 + 1) - 1), (int px) => _tint(px, rgb, 170));
+  }
+
   void rectangle(im.Image canvas, JigBox b, int rgb, {int? number}) {
     final x = (left + b.min.x * scale).round(),
         z = (top + b.min.z * scale).round();
@@ -619,6 +768,7 @@ class JigProjection {
 /// caps and its own random order. Never write the sketch into the pack.
 extension JigSketch on JigGraph {
   JigReplay sketch(Json structure, int seed) {
+    if (structure['layout'] case final Json layout) return _objects(layout, seed);
     final random = math.Random(seed);
     final planar = structure['mode'] == 'PLANAR_JIGSAW';
     final start = _string(structure['startPool'], IrisStructure.startPool);
@@ -699,7 +849,7 @@ extension JigSketch on JigGraph {
               : '$direction · Joined ${joined.name}',
           bounds: box,
           socket: socket,
-          placement: JigPlacement(p.object, at, spin, p.collidable),
+          placement: JigPlacement(p.object, at, spin, collide: p.collidable),
         ),
       );
       if (p.terminal) return;
@@ -865,6 +1015,117 @@ extension JigSketch on JigGraph {
     }
     return finish(
       pending.isNotEmpty ? 'Reached the Iris limit of 512 pieces.' : null,
+    );
+  }
+}
+
+/// What a layout places. Only Iris plans where.
+extension LayoutObjects on JigGraph {
+  /// Every recipe and object that [layout] names, once and in its order.
+  List<String> layoutObjects(Json layout) => <String>{
+    for (final List<String> place in _places(layout, <String>{})) ...place,
+  }.toList();
+
+  /// The object [key] as [seed] makes it. [decay] stands in for the decay of a recipe.
+  Model layoutModel(String key, int seed, {double? decay}) {
+    final String? file = targetPath('objects', key);
+    final Uint8List? bytes = pack.files[file];
+    if (file == null || bytes == null) throw FormatException('Missing $key');
+    if (!file.endsWith('.json')) return FixedObject.read(bytes).model;
+    final Recipe recipe = Recipe(pack.read(file));
+    if (recipe.issues.isNotEmpty) throw FormatException(recipe.issues.first);
+    return Growth(pack, recipe, seed, 0, decay: decay).model();
+  }
+
+  Set<String> get _snippetTypes => <String>{
+    for (final String file in pack.files.keys)
+      if (file.startsWith('snippet/')) file.split('/').take(2).join('/'),
+  };
+
+  Iterable<List<String>> _places(Object? value, Set<String> seen) sync* {
+    if (value is String && value.startsWith('snippet/') && seen.add(value)) {
+      // The type of the snippet is left out of a short name.
+      final String name = value.substring('snippet/'.length);
+      for (final String type in _snippetTypes) {
+        if (value.startsWith('$type/') || pack.files.containsKey('$type/$name.json')) {
+          yield* _places(snippetEntries(pack, type, value), seen);
+        }
+      }
+    } else if (value is List) {
+      for (final Object? item in value) {
+        yield* _places(item, seen);
+      }
+    } else if (value is Json) {
+      if (value['place'] case final List<dynamic> place) {
+        yield place.whereType<String>().toList();
+      }
+      for (final Object? item in value.values) {
+        yield* _places(item, seen);
+      }
+    }
+  }
+}
+
+/// Until Iris has planned a layout, one object of each entry stands in rows.
+extension _LayoutSketch on JigGraph {
+  static const int _most = 36, _gap = 3;
+
+  Model? _object(String key, int seed) {
+    try {
+      final Model model = layoutModel(key, seed);
+      return model.voxels.isEmpty ? null : model;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  JigReplay _objects(Json layout, int seed) {
+    final List<String> keys = <String>{
+      for (final List<String> place in _places(layout, <String>{}))
+        ...place.where((String key) => pack.files.containsKey(targetPath('objects', key))).take(1),
+    }.toList();
+    final List<(String, Model, JigBox)> objects = <(String, Model, JigBox)>[];
+    for (final String key in keys.take(_most)) {
+      final Model? model = _object(key, seed);
+      if (model != null) objects.add((key, model, JigBox.of(model)));
+    }
+    final int area = objects.fold(0, (int sum, (String, Model, JigBox) object) {
+      final GridPoint size = object.$3.size;
+      return sum + (size.x + _gap) * (size.z + _gap);
+    });
+    final double width = math.sqrt(area * 1.4);
+    final List<GridPoint> corners = <GridPoint>[];
+    int x = 0, z = 0, depth = 0, across = 0;
+    for (final (_, _, JigBox box) in objects) {
+      if (x > 0 && x + box.size.x > width) {
+        x = 0;
+        z += depth + _gap;
+        depth = 0;
+      }
+      corners.add((x: x, y: 0, z: z));
+      x += box.size.x + _gap;
+      across = math.max(across, x - _gap);
+      depth = math.max(depth, box.size.z);
+    }
+    final GridPoint middle = (x: across ~/ 2, y: 0, z: (z + depth) ~/ 2);
+    return JigReplay(
+      <JigStep>[
+        for (final (int i, (String key, Model model, JigBox box)) in objects.indexed)
+          () {
+            final GridPoint corner = corners[i].minus(middle);
+            return JigStep(
+              'PLACE',
+              key,
+              '',
+              type: 'objects',
+              bounds: JigBox(corner, corner.plus(box.size.last)),
+              placement: JigPlacement(key, corner.minus(box.min), 0, model: model),
+            );
+          }(),
+      ],
+      'Sketch · ${objects.length} objects',
+      planned: true,
+      omitted: math.max(0, keys.length - _most),
     );
   }
 }

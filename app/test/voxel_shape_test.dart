@@ -2,10 +2,13 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/bundle_io.dart';
+import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
+import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
 Future<void> main() async {
@@ -170,13 +173,15 @@ Future<void> main() async {
   });
 
   test('a strip of parallel rays finds what each ray finds alone', () {
+    final Registries registries = Schemas(repositoryBundle('..', 'iris/editor')).values.registries;
     final math.Random random = math.Random(5);
     final ShapeStrip strip = ShapeStrip();
     final VoxelHit one = VoxelHit(), row = VoxelHit();
     int shapes = 0, hits = 0, layers = 0;
     for (final String name in atlas.blocks) {
       final Map<String, String> state = <String, String>{
-        for (final MapEntry<String, Set<String>> option in atlas.properties(name).entries)
+        for (final MapEntry<String, List<String>> option
+            in (registries.states(name) ?? const <String, List<String>>{}).entries)
           option.key: option.value.elementAt(random.nextInt(option.value.length)),
       };
       final VoxelShape? shape = atlas.shape(name, state);

@@ -35,6 +35,7 @@ void main() {
   );
   const tree = ModelTool('procedural/tree.json', -452);
   const fixed = ModelTool('objects/arch.iob', null);
+  const ruin = ModelTool('procedural/tree.json', null, decay: .6);
   const layout = AssemblyTool(-40, 'structures/city.json', -81);
 
   test('desktop only accepts supported, bounded controls for its snapshot', () {
@@ -42,6 +43,7 @@ void main() {
       noise,
       cave,
       tree,
+      ruin,
       fixed,
       layout,
       const NoiseTool(0, NoiseRequest('expressions/island.json')),
@@ -66,6 +68,9 @@ void main() {
       {...tree.options, 'path': 'dimensions/valley.json'},
       {...fixed.options, 'path': 'objects/notes.json'},
       {...fixed.options, 'seed': -123},
+      {...fixed.options, 'decay': .5},
+      {...ruin.options, 'decay': 1.5},
+      {...ruin.options, 'decay': '1'},
       {...layout.options, 'layout': '-81'},
       {...cave.options, 'path': null},
       {...cave.options, 'y': 30000001},
@@ -87,6 +92,11 @@ void main() {
     expect(source.read(tree.path)['seed'], 42);
     expect(snapshot.files[fixed.path], same(source.files[fixed.path]));
     expect(fixed.snapshot(source), same(source));
+    final Pack worn = source.write(ruin.path, <String, dynamic>{
+      'wear': <String, dynamic>{'decay': .1, 'rubble': .5},
+    });
+    expect(ruin.snapshot(worn).read(ruin.path)['wear'], <String, dynamic>{'decay': .6, 'rubble': .5});
+    expect(ruin.snapshot(source).read(ruin.path)['wear'], <String, dynamic>{'decay': .6});
   });
 
   test('noise preserves signed and non-finite samples in network order', () {

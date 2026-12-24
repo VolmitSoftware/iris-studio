@@ -220,13 +220,14 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     int seed,
     String path,
     int layoutSeed, {
+    double? decay,
     Report? report,
   }) {
     final key = base64Url.encode(utf8.encode(loadKey(path)));
     return _request(
       pack,
       seed,
-      'assemble 0 0 $key $layoutSeed',
+      'assemble 0 0 $key $layoutSeed ${decay ?? '-'}',
       report,
       (dir, bytes) async => jsonDecode(utf8.decode(bytes)) as Json,
     );
@@ -408,35 +409,6 @@ Future<void> _checkVersion(String home) async {
 // javaw keeps Windows from opening a console next to the editor.
 String _javaPath(String home) =>
     '$home/runtime/bin/${Platform.isWindows ? 'javaw.exe' : 'java'}';
-
-String _classPath(String home) {
-  final libraries = '$home/lib/*';
-  String? bridge;
-  assert(() {
-    if (Platform.isMacOS) bridge = workspaceBridge(Platform.resolvedExecutable, home);
-    return true;
-  }());
-  return bridge == null ? libraries : '$bridge:$libraries';
-}
-
-/// The checkout's bridge jar for a local macOS debug build. A Flutter hot
-/// reload cannot replace the jar in the signed application.
-String? workspaceBridge(String executable, String home) {
-  const suffix = '/desktop/build/macos/Build/Products/Debug/';
-  final offset = executable.lastIndexOf(suffix);
-  if (offset < 0 || !home.startsWith(executable.substring(0, offset + suffix.length))) return null;
-  final root = executable.substring(0, offset);
-  final path = File('$root/build/engine-path');
-  try {
-    final engine = path.readAsStringSync().trim();
-    final jar = File('$engine/lib/studio-objects.jar');
-    return engine.startsWith('$root/build/engine.') && jar.existsSync() ? jar.path : null;
-  } on FileSystemException {
-    // The app sandbox can see the checkout but not read it. Every debug build
-    // embeds the current bridge, so a restart picks up a rebuilt one.
-    return null;
-  }
-}
 
 class _Session {
   final String home;
@@ -677,16 +649,17 @@ class _Session {
         ],
         '-Duser.home=${dir.path}',
         '-Djava.io.tmpdir=${dir.path}',
+        '-Diris.studio.registries=$home/lib/registries.json',
         '-cp',
-        _classPath(home),
+        '$home/lib/*',
         if (field != null)
-          'StudioNoise'
+          'art.arcane.iris.probe.studio.StudioNoise'
         else if (export != null) ...[
-          'StudioExport',
+          'art.arcane.iris.probe.studio.StudioExport',
           pack.key,
           ...export!.arguments,
         ] else if (seed == null) ...[
-          'StudioObjects',
+          'art.arcane.iris.probe.studio.StudioObjects',
           root,
           command,
           '${dir.path}/preview.bin',

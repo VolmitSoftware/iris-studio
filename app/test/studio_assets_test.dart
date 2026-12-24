@@ -72,7 +72,7 @@ void main() {
   test('views that ask at the same time share one load', () async {
     await Future.wait(<Future<void>>[assets.shapes(), assets.shapes(), assets.editor(), assets.editor()]);
     await assets.shapes();
-    expect(source.asked, unorderedEquals(<String>['shapes', 'code', 'iris/editor']));
+    expect(source.asked, unorderedEquals(<String>['iris/shapes', 'code', 'iris/editor']));
     expect(assets.atlas.blocks, contains('stone'));
     expect(assets.schemas.types, contains('dimensions'));
     expect(assets.noise.names, contains('PERLIN'));
@@ -180,7 +180,7 @@ void main() {
   });
 
   test('a missing file fails the view and the next attempt loads it', () async {
-    source.broken.add('shapes');
+    source.broken.add('iris/shapes');
     await expectLater(assets.shapes(), throwsA(isA<AssetsUnavailable>()));
     source.broken.clear();
     await assets.shapes();

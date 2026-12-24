@@ -12,6 +12,8 @@ class _Atlas implements Atlas {
   @override
   List<String> get blocks => [];
   @override
+  bool knows(String block) => false;
+  @override
   Uint32List face(String block, Map<String, String> state, String direction) =>
       Uint32List(256)..fillRange(0, 256, 0xffef3d25);
   @override

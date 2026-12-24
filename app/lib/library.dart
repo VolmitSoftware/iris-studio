@@ -537,7 +537,7 @@ extension _Library on _Studio {
     ];
     if (matches.remove(blockQuery)) matches.insert(0, blockQuery);
     final model = appearance(selectedBlock);
-    final props = widget.schemas.values.states(model.id, widget.atlas);
+    final props = widget.schemas.values.states(model.id);
     final browseOnly = inspecting || draft == null && history == null;
     void back() => setState(() {
       inspecting = false;

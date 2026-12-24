@@ -40,6 +40,12 @@ Widget bar(List<Widget> children, {double gap = 6}) => Wrap(
   crossAxisAlignment: WrapCrossAlignment.center,
   children: children,
 );
+
+/// Tabs in one line, which scrolls when there is no room for all of them.
+Widget tabLine(List<Widget> tabs) => SingleChildScrollView(
+  scrollDirection: Axis.horizontal,
+  child: Row(mainAxisSize: MainAxisSize.min, children: tabs),
+);
 Widget inset(Widget child, {double x = 12, double y = 8}) => Padding(
   padding: EdgeInsets.symmetric(horizontal: x, vertical: y),
   child: child,
@@ -57,7 +63,7 @@ class _Press extends StatelessWidget {
   final Widget? child;
   final bool primary, outlined, fill, active, tab;
   final bool flat;
-  final double height, padding;
+  final double height, padding, size;
   final String? tip;
   const _Press(
     this.name,
@@ -71,6 +77,7 @@ class _Press extends StatelessWidget {
     this.flat = false,
     this.height = 28,
     this.padding = 9,
+    this.size = 13,
     this.tip,
   });
   @override
@@ -82,6 +89,7 @@ class _Press extends StatelessWidget {
           child ??
           label(
             name,
+            size: size,
             muted: !enabled,
             bold: primary || (tab && active),
             color: primary && enabled ? Color(colors.palette.onAccent) : null,
@@ -157,11 +165,13 @@ Widget tool(
   double height = 28,
   bool tab = false,
   double? padding,
+  double size = 13,
 }) => _Press(
   name,
   fn,
   active: active,
   tab: tab,
+  size: size,
   tip: tip ?? (icon == null ? null : name),
   height: height,
   padding: padding ?? (icon == null ? 9 : 6),
@@ -278,6 +288,7 @@ String summary(dynamic value) {
     return '${value.length} ${value.length == 1 ? "entry" : "entries"}';
   }
   if (value is Map) {
+    if (value['param'] is String) return valueText(value);
     for (final key in [
       'block',
       'name',

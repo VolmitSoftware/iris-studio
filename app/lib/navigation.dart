@@ -161,7 +161,7 @@ class SettingPath {
   ) {
     final root = Schemas.copy(document);
     dynamic owner = root;
-    Json raw = schemas.root(type);
+    Json raw = schemas.root(type, document);
     for (final step in steps) {
       final parent = schemas.resolve(raw, owner);
       raw = schemas.property(parent, step);

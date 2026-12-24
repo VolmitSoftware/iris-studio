@@ -26,6 +26,8 @@ files = {
                 "max": {"type": "number", "minimum": 0.5, "maximum": 96.0},
                 "count": {"anyOf": [{"type": "string"}, {"type": "integer", "minimum": 1}]},
                 "steps": {"type": "integer", "enum": [1, 2, 4], "minimum": 1, "maximum": 4},
+                "spread": {"type": "number", "x-unset": 2},
+                "facing": {"type": "number", "x-unset": "random"},
                 "wide": {"type": "boolean"}}}]},
             "procedural-value": {"anyOf": [{"type": "number"}, {"type": "object", "required": ["shape"], "properties": {
                 "shape": {"type": "string"}, "from": {"type": "number", "default": 0}}}]},
@@ -43,6 +45,16 @@ files = {
         "directions": [{"id": "UP_POSITIVE_Y", "x": 0, "y": 1, "z": 0}],
         "expressionFunctions": [{"name": "abs", "arguments": 1}],
         "expressionConstants": [{"name": "pi", "value": 3.5}],
+        "partShapes": [{"id": "cluster", "built": False, "copy": "required", "roles": []},
+                       {"id": "roof", "built": True, "copy": None, "roles": ["trim", "roof"]}],
+        "buildRoles": [{"id": "trim", "next": "wall", "block": None}, {"id": "light", "next": None, "block": "minecraft:lantern"}],
+        "layoutRoles": [{"setting": "town.wall.role", "roles": ["", "-trim"]}],
+        "wholeBlocks": ["minecraft:stone"],
+        "partlyWhole": [{"usual": {"half": "bottom", "side": "up"}, "sides": {"bottom up": ["down"], "top up": []},
+                         "blocks": ["minecraft:step"]}],
+        "fastenedBlocks": ["minecraft:vine", "minecraft:hook"], "clingingBlocks": ["minecraft:vine"],
+        "standingBlocks": ["minecraft:hook"], "postBlocks": ["minecraft:wall"],
+        "looseBlocks": ["minecraft:vine"],
         "resourceTypes": [{"folder": "images", "extension": "png", "class": "IrisImage"}],
     },
     "defaults.json": {
@@ -52,7 +64,12 @@ files = {
     "limits.json": {
         "IrisSize": {"MAX_COUNT": 9}, "PackLimits": {"MIN": 0.5},
         "hydrologyRanges": {"ponds.depth": {"whole": True, "allowsZero": False}}},
-    "registries.json": {"block": {"minecraft:stone": {}}},
+    "registries.json": {"block": {
+        "minecraft:stone": {},
+        "minecraft:vine": {"up": ["true", "false"], "north": ["true", "false"]},
+        "minecraft:wall": {"north": ["none", "low"]},
+        "minecraft:hook": {"facing": ["north", "south"], "hanging": ["true", "false"]}},
+        "default_state": {"minecraft:wall": {"north": "none"}}},
     "placed-blocks.json": {"walls": [{"manySided": False, "blocks": ["minecraft:lever"], "sides": {
         "north": {"face": "wall", "facing": "south"}, "east": {}}}], "spikes": ["minecraft:icicle"],
         "doubles": ["minecraft:tall_grass"], "stems": {"minecraft:weeping_vines": "minecraft:weeping_vines_plant"},
@@ -63,6 +80,8 @@ files = {name: json.dumps(value).encode() for name, value in files.items()}
 files["noise/FLAT"] = bytes(4)
 files["golden/noise.json"] = b"[1]"
 files["engine.dart"] = b"enum Shape { ROUND }\n"
+files["tints.json"] = b'{"vine":{"0":{"":7842607}}}'
+files["shapes.json"] = b'{"assets/minecraft/blockstates/stone.json": {"variants": {}}}'
 entries = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
 if sys.argv[2] == "damaged":
     files["golden/noise.json"] = b"[2]"
@@ -80,8 +99,8 @@ void main() {
     work = Directory.systemTemp.createTempSync('iris-data-');
     Directory('${work.path}/tool').createSync();
     Directory('${work.path}/app/lib').createSync(recursive: true);
-    for (final String name in <String>['data.py', 'bundles.py']) {
-      File('../tool/$name').copySync('${work.path}/tool/$name');
+    for (final String name in <String>['LICENSE', 'tool/data.py', 'tool/bundles.py', 'tool/shape-credits.txt']) {
+      File('../$name').copySync('${work.path}/$name');
     }
   });
   tearDown(() => work.deleteSync(recursive: true));
@@ -145,10 +164,21 @@ void main() {
         <String, Object>{'id': 'FLAT', 'description': 'None.', 'family': 'Static'},
       ],
     });
-    expect(read('registries.json'), <String, Object>{
-      'block': <String, Object>{'minecraft:stone': <String, Object>{}},
-    });
+    expect(read('registries.json'), (jsonDecode(text('build/iris/registries.json')) as Map<String, dynamic>)..remove('default_state'));
     expect(bundle('noise'), <String, List<int>>{'FLAT': <int>[0, 0, 0, 0]});
+  });
+
+  test('the shapes travel with their credits and their license', () {
+    expect(run('whole').exitCode, 0);
+    final Map<String, String> files = bundle('shapes').map(
+      (String name, Uint8List data) => MapEntry<String, String>(name, utf8.decode(data)),
+    );
+    expect(files.keys, <String>['CREDITS.txt', 'LICENSE.txt', 'assets/minecraft/blockstates/stone.json', 'states.json', 'tints.json']);
+    expect(files['assets/minecraft/blockstates/stone.json'], '{"variants":{}}');
+    expect(files['states.json'], '{"wall":{"north":"none"}}');
+    expect(files['tints.json'], '{"vine":{"0":{"":7842607}}}');
+    expect(files['CREDITS.txt'], contains('Volmit Software'));
+    expect(files['LICENSE.txt'], contains('GNU GENERAL PUBLIC LICENSE'));
   });
 
   test('defaults and limits become constants of their class', () {
@@ -170,6 +200,8 @@ void main() {
     expect(values, contains('  static const ({num min, num max}) maxRange = (min: 0.5, max: 96);'));
     expect(values, contains('  static const ({num min, num max}) countRange = (min: 1, max: double.infinity);'));
     expect(values, isNot(contains('wideRange')));
+    expect(values, contains('  static const double spread = 2.0;'));
+    expect(values, isNot(contains('facing')));
     expect(values, contains('  static const List<num> stepsValues = <num>[1, 2, 4];'));
     expect(values, isNot(contains('countValues')));
     expect(values, contains('abstract final class CurveValue {\n  static const int from = 0;\n}'));
@@ -183,6 +215,28 @@ void main() {
     expect(options, contains(r"  MapTile('HEIGHT', 'Height', 'It\'s \$high', 'World'),"));
     expect(options, isNot(contains('REGION_PREVIEW')));
     expect(options, contains("  static const List<String> Mode = <String>['A'];"));
+    expect(options, contains("  PartShape('cluster', built: false, copies: true, needsCopy: true, roles: <String>[]),"));
+    expect(options, contains("  PartShape('roof', built: true, copies: false, needsCopy: false, roles: <String>['trim', 'roof']),"));
+    expect(options, contains("  BuildRole('trim', next: 'wall'),\n  BuildRole('light', block: 'minecraft:lantern'),"));
+    expect(options, contains("const List<String> wholeBlocks = <String>[\n  'minecraft:stone',\n];"));
+    expect(options, contains("const List<String> unjoinedBlocks = <String>[\n  'minecraft:vine',\n];"));
+    expect(options, contains("const List<String> postBlocks = <String>[\n  'minecraft:wall',\n];"));
+    expect(
+      options,
+      contains(
+        "  PartlyWhole(<String, String>{'half': 'bottom', 'side': 'up'}, <String, List<String>>{'bottom up': <String>['down'],"
+        " 'top up': <String>[]}, <String>['minecraft:step']),",
+      ),
+    );
+    expect(
+      options,
+      contains(
+        'const List<RestingBlocks> restingBlocks = <RestingBlocks>[\n'
+        "  RestingBlocks(<String>{'up', 'north'}, <String>['minecraft:vine']),\n"
+        "  RestingBlocks(<String>{'hanging', 'facing=north', 'facing=south'}, <String>['minecraft:hook']),\n];",
+      ),
+    );
+    expect(options, contains("  LayoutRoles('town.wall.role', <String>['', '-trim']),"));
     expect(options, contains("  static const HydrologyFeature seaInlet = HydrologyFeature('sea_inlet', 9, 0x60a6d6);"));
     expect(options, contains('  static const List<HydrologyFeature> values = <HydrologyFeature>[seaInlet];'));
     expect(
@@ -242,6 +296,7 @@ void main() {
       'lib/iris_engine.dart',
       'lib/assets/iris/editor.gz',
       'lib/assets/iris/noise.gz',
+      'lib/assets/iris/shapes.gz',
       '../build/iris/golden/noise.json',
     ]) {
       expect(File(path).existsSync(), isTrue, reason: 'Run tool/data.sh to write app/$path.');

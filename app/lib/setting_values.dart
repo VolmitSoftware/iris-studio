@@ -2,8 +2,10 @@ import 'atlas.dart';
 import 'choices.dart';
 import 'image_map.dart';
 import 'iris_data.dart';
+import 'iris_options.dart';
 import 'iris_values.dart';
 import 'pack.dart';
+import 'recipes.dart' show Recipe;
 import 'resources.dart';
 import 'schema.dart';
 import 'setting_options.dart';
@@ -20,9 +22,11 @@ class SettingValues {
   Map<String, Choices> _ids = <String, Choices>{};
   Expando<Choices> _blocks = Expando<Choices>(), _palettes = Expando<Choices>();
   final Expando<Choices> _lists = Expando<Choices>();
-  final Expando<Map<String, Choices>> _resources = Expando<Map<String, Choices>>();
+  final Expando<Choices> _tunnels = Expando<Choices>();
+  final Expando<Map<(String, bool), Choices>> _resources = Expando<Map<(String, bool), Choices>>();
   final Expando<Map<String, (Object?, Choices)>> _shared = Expando<Map<String, (Object?, Choices)>>();
   final Expando<Map<String, List<String>>> _names = Expando<Map<String, List<String>>>();
+  final Expando<List<String>> _themeable = Expando<List<String>>();
   final Expando<Json> _waters = Expando<Json>();
   SettingValues(this._schemas, this._load, this.noiseStyles);
 
@@ -103,24 +107,36 @@ class SettingValues {
     source: 'block',
   );
 
-  Choices resource(String type, ResourceIndex index) =>
-      (_resources[index] ??= <String, Choices>{})[type] ??= Choices(
-        () => <Choice>[
-          for (final String file in index.targets(type)) Choice(referenceKey(type, file), '', file),
-        ],
-        source: type,
-        known: (String value) => index.pack.files.containsKey(targetPath(type, value)),
-      );
+  /// The files of [type], without the snippets that hold several entries when [lists] is off.
+  Choices resource(String type, ResourceIndex index, {bool lists = true}) {
+    bool fits(String file) => lists || !holdsEntries(index.pack.files[file]!);
+    return (_resources[index] ??= <(String, bool), Choices>{})[(type, lists)] ??= Choices(
+      () => <Choice>[
+        for (final String file in index.targets(type)) if (fits(file)) Choice(referenceKey(type, file), '', file),
+      ],
+      source: type,
+      known: (String value) => switch (targetPath(type, value)) {
+        final String file => index.pack.files.containsKey(file) && fits(file),
+        null => false,
+      },
+    );
+  }
+
+  /// Whether the setting is in a list that takes files with several entries.
+  bool _inEntries(SettingLocation at, Object? document) {
+    if (at.trail.lastOrNull is! int) return false;
+    final Json list = _schemas.at(Schemas.forPath(at.file), document, at.trail.sublist(0, at.trail.length - 1));
+    return _schemas.forms(list).any((Setting form) => form.takesLists);
+  }
 
   /// The caves that water caves can lead on into.
-  Choices _passages(ResourceIndex index) =>
-      (_resources[index] ??= <String, Choices>{})['passages'] ??= Choices(
-        () => <Choice>[
-          for (final String file in index.passages) Choice(referenceKey('caves', file), '', file),
-        ],
-        source: 'caves',
-        known: (String value) => index.passages.contains(targetPath('caves', value)),
-      );
+  Choices _passages(ResourceIndex index) => _tunnels[index] ??= Choices(
+    () => <Choice>[
+      for (final String file in index.passages) Choice(referenceKey('caves', file), '', file),
+    ],
+    source: 'caves',
+    known: (String value) => index.passages.contains(targetPath('caves', value)),
+  );
 
   late final List<String> noiseNames = <String>[for (final NoiseStyle style in noiseStyles) style.id];
 
@@ -142,6 +158,9 @@ class SettingValues {
   Choices? choicesFor(Setting node, SettingLocation at, Object? document, ResourceIndex index) {
     if (node['enum'] case final List<dynamic> numbers) {
       return _lists[numbers] ??= Choices.values(<String>[for (final Object? number in numbers) '$number']);
+    }
+    if (at.trail case ['layout', 'themes', int(), 'materials', int(), 'role'] when at.file.startsWith('structures/')) {
+      return _paintedRoles(at.file, objectOrEmpty(document), index);
     }
     return _choices(node.options, node.details, at, document, index);
   }
@@ -171,7 +190,8 @@ class SettingValues {
       ) =>
         registry(key, prefixes: prefixes, namespaces: namespaces, shortNames: shortNames, tags: tags),
       ResourceSource(type: 'caves') when at.trail.last == 'passages' => _passages(index),
-      ResourceSource(:final String type) => resource(type, index),
+      ResourceSource(:final String type) =>
+        resource(type, index, lists: !type.startsWith('snippet/') || _inEntries(at, document)),
       LocalSource(:final String path) => _local(path, options.open, at, document, index),
       ProviderSource(:final String key) => Choices.values(_provided(key, at, document), open: true),
       BlockSource() => blocks(index),
@@ -202,17 +222,11 @@ class SettingValues {
   }
 
   /// The values of each property of [block].
-  Map<String, Set<String>> states(String block, Atlas atlas) {
-    final String id = block.split('[').first;
-    final Map<String, List<String>>? listed = registries.states(id);
-    if (listed != null) {
-      return <String, Set<String>>{
-        for (final MapEntry<String, List<String>> entry in listed.entries) entry.key: entry.value.toSet(),
-      };
-    }
-    final String name = id.replaceFirst(RegExp('^minecraft:'), '');
-    return atlas.blocks.contains(name) ? atlas.properties(name) : <String, Set<String>>{};
-  }
+  Map<String, Set<String>> states(String block) => <String, Set<String>>{
+    for (final MapEntry<String, List<String>> entry
+        in (registries.states(block.split('[').first) ?? const <String, List<String>>{}).entries)
+      entry.key: entry.value.toSet(),
+  };
 
   Iterable<String> _provided(String key, SettingLocation at, Object? document) {
     final LiveCatalog? server = _server;
@@ -230,7 +244,7 @@ class SettingValues {
 
   /// The objects around the setting at [at], from the document inwards.
   List<({Json node, Object? value})> _owners(SettingLocation at, Object? document) {
-    Json node = _schemas.root(Schemas.forPath(at.file));
+    Json node = _schemas.root(Schemas.forPath(at.file), document);
     Object? value = document;
     final List<({Json node, Object? value})> owners = <({Json node, Object? value})>[(node: node, value: value)];
     for (final Object? step in at.trail.take(at.trail.length - 1)) {
@@ -250,6 +264,7 @@ class SettingValues {
     final List<String> steps = path.substring(slash + 1).split('.');
     Choices names(Iterable<String> Function() build) =>
         Choices(() => build().toSet().map(Choice.new), open: open);
+    if (path == 'materials[].role') return _roles(names(() => _around(steps, at, document, index)), document);
     if (slash < 0) return names(() => _around(steps, at, document, index));
     final String folder = path.substring(0, slash);
     final Map<String, (Object?, Choices)> shared = _shared[index] ??= <String, (Object?, Choices)>{};
@@ -260,6 +275,64 @@ class SettingValues {
     ]);
     shared[path] = (document, found);
     return found;
+  }
+
+  /// Built parts paint with roles of their own, with materials for them or not.
+  Choices _roles(Choices own, Object? document) {
+    late final Recipe recipe = Recipe(objectOrEmpty(document));
+    return Choices(
+      () => <String>{for (final Choice role in own.items) role.key, ...recipe.builtRoles}.map(Choice.new),
+      known: (String role) => own.has(role) || recipe.isBuildRole(role),
+    );
+  }
+
+  /// The roles that something in the layout of a structure paints with: the
+  /// layout itself, then the recipes it places. Null when nothing does.
+  Choices? _paintedRoles(String file, Json structure, ResourceIndex index) {
+    final Set<String> roles = <String>{
+      for (final LayoutRoles painted in layoutRoles)
+        if (_layoutSetting(painted.setting, structure) case final Object setting)
+          for (final String role in painted.roles) setting is String ? '$setting$role' : role,
+      for (final Link link in index.uses[file] ?? const <Link>[])
+        if (link.to.startsWith('procedural/')) ..._recipeRoles(index.pack, link.to),
+    };
+    return roles.isEmpty ? null : Choices(() => roles.map(Choice.new), open: true, known: (_) => true);
+  }
+
+  /// A setting of the layout, or its default when what it belongs to is there.
+  Object? _layoutSetting(String path, Json structure) {
+    Json node = _schemas.at('structures', structure, const <String>['layout']);
+    Object? value = structure['layout'];
+    for (final String step in path.split('.')) {
+      final Json setting = _schemas.property(_schemas.resolve(node, value), step);
+      value = Schemas.entry(value, step) ?? _schemas.resolve(setting)['default'];
+      if (value == null) return null;
+      node = setting;
+    }
+    return value;
+  }
+
+  /// The roles a theme can replace in a recipe.
+  List<String> _recipeRoles(Pack pack, String file) {
+    final Object? bytes = pack.files[file];
+    if (bytes == null) return const <String>[];
+    return _themeable[bytes] ??= () {
+      try {
+        final Recipe recipe = Recipe(pack.read(file));
+        return <String>{
+          for (final Json material in recipe.materials.whereType<Json>())
+            switch (material['takes']) {
+              final String other when other.trim().isNotEmpty => other,
+              _ => '${material['role'] ?? ProceduralMaterial.role}',
+            },
+          for (final Object? decoration in recipe.decorations)
+            if (decoration case {'takes': final String role} when role.trim().isNotEmpty) role,
+          ...recipe.builtRoles,
+        }.toList();
+      } on FormatException {
+        return const <String>[];
+      }
+    }();
   }
 
   Iterable<String> _around(List<String> steps, SettingLocation at, Object? document, ResourceIndex index) {

@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' show max;
 import 'dart:typed_data';
@@ -5,10 +6,64 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:image/image.dart' as im;
 import 'package:iris_studio/atlas.dart';
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
+
+const List<int> sceneCube = <int>[0, 0, 0, 16, 16, 16];
+
+/// A box from three to three numbers with the same image on every face.
+Map<String, Object> sceneBox(List<int> box, String texture, {int? turn, int? tint}) => <String, Object>{
+  'from': box.sublist(0, 3),
+  'to': box.sublist(3),
+  if (turn != null)
+    'rotation': <String, Object>{'origin': <int>[8, 8, 8], 'axis': 'y', 'angle': turn, 'rescale': true},
+  'faces': <String, Object>{
+    for (final String side in const <String>['north', 'east', 'south', 'west', 'up', 'down'])
+      side: <String, Object>{
+        'texture': 'block/$texture',
+        'uv': const <int>[0, 0, 16, 16],
+        'tintindex': ?tint,
+      },
+  },
+};
+
+/// The shapes of a scene, so recorded pixels do not follow the ones of Iris. A
+/// block without boxes of its own is a cube with the image of its name.
+class SceneShapes extends MapBase<String, Uint8List> {
+  final Map<String, List<Map<String, Object>>> boxes;
+  final Map<String, int> tints;
+  SceneShapes(this.boxes, {this.tints = const <String, int>{}});
+
+  static final RegExp _file = RegExp(r'^assets/minecraft/(blockstates|models/block)/(?!air|cave_air|barrier|opening)(\w+)\.json$');
+
+  @override
+  Iterable<String> get keys => <String>[for (final String block in boxes.keys) 'assets/minecraft/blockstates/$block.json'];
+  @override
+  bool containsKey(Object? key) => key == 'tints.json' || _file.hasMatch(key.toString());
+  @override
+  Uint8List? operator [](Object? key) {
+    if (key == 'tints.json') {
+      return utf8.encode(jsonEncode(<String, Object>{
+        for (final MapEntry<String, int> tint in tints.entries)
+          tint.key: <String, Object>{'0': <String, int>{'': tint.value}},
+      }));
+    }
+    final RegExpMatch? file = _file.firstMatch(key.toString());
+    if (file == null) return null;
+    final String block = file[2]!;
+    return utf8.encode(jsonEncode(file[1] == 'blockstates'
+        ? <String, Object>{'variants': <String, Object>{'': <String, String>{'model': 'block/$block'}}}
+        : <String, Object>{'elements': boxes[block] ?? <Object>[sceneBox(sceneCube, block)]}));
+  }
+
+  @override
+  void operator []=(String key, Uint8List value) => throw UnsupportedError('fixed');
+  @override
+  void clear() => throw UnsupportedError('fixed');
+  @override
+  Uint8List? remove(Object? key) => throw UnsupportedError('fixed');
+}
 
 /// Fixed textures and models, so recorded pixels do not follow a new client.
 Atlas sceneAtlas() {
@@ -43,7 +98,31 @@ Atlas sceneAtlas() {
   }
 
   return Atlas(
-    repositoryBundle('..', 'shapes'),
+    SceneShapes(
+      <String, List<Map<String, Object>>>{
+        'grass_block': <Map<String, Object>>[
+          <String, Object>{
+            'from': <int>[0, 0, 0],
+            'to': <int>[16, 16, 16],
+            'faces': <String, Object>{
+              for (final String side in <String>['north', 'east', 'south', 'west'])
+                side: <String, String>{'texture': 'block/grass_block_side'},
+              'down': <String, String>{'texture': 'block/dirt'},
+              'up': <String, Object>{'texture': 'block/grass_block_top', 'tintindex': 0},
+            },
+          },
+        ],
+        'water': <Map<String, Object>>[sceneBox(sceneCube, 'water_still', tint: 0)],
+        'oak_leaves': <Map<String, Object>>[sceneBox(sceneCube, 'oak_leaves', tint: 0)],
+        'poppy': <Map<String, Object>>[
+          sceneBox(<int>[0, 0, 8, 16, 16, 8], 'poppy', turn: 45),
+          sceneBox(<int>[8, 0, 0, 8, 16, 16], 'poppy', turn: 45),
+        ],
+        'oak_slab': <Map<String, Object>>[sceneBox(<int>[0, 0, 0, 16, 8, 16], 'oak_planks')],
+        'lightning_rod': <Map<String, Object>>[sceneBox(<int>[-6, 3, 4, 20, 24, 12], 'iron_block')],
+      },
+      tints: const <String, int>{'grass_block': 0x91bd59, 'oak_leaves': 0x77ab2f, 'water': 0x3f76e4},
+    ),
     <String, Uint8List>{
       for (final MapEntry<String, int> entry in textures.entries)
         'assets/minecraft/textures/block/${entry.key}.png': texture(
@@ -52,39 +131,6 @@ Atlas sceneAtlas() {
         ),
     },
     sourceLabel: 'fixture',
-    modelFiles: <String, String>{
-      'assets/minecraft/blockstates/lightning_rod.json': jsonEncode(
-        <String, Object>{
-          'variants': <String, Object>{
-            '': <String, String>{'model': 'block/lightning_rod'},
-          },
-        },
-      ),
-      'assets/minecraft/models/block/lightning_rod.json': jsonEncode(
-        <String, Object>{
-          'elements': <Object>[
-            <String, Object>{
-              'from': <int>[-6, 3, 4],
-              'to': <int>[20, 24, 12],
-              'faces': <String, Object>{
-                for (final String side in <String>[
-                  'north',
-                  'east',
-                  'south',
-                  'west',
-                  'up',
-                  'down',
-                ])
-                  side: <String, Object>{
-                    'texture': 'block/iron_block',
-                    'uv': <int>[0, 0, 16, 16],
-                  },
-              },
-            },
-          ],
-        },
-      ),
-    },
   );
 }
 

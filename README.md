@@ -59,6 +59,8 @@ node tool/defaults.cjs && node tool/webgl.cjs && node tool/spacing.cjs
 node tool/properties.cjs && python3 tool/check-properties.py
 (cd app && dart run tool/images.dart ../build)
 node tool/design.cjs && python3 tool/check-design.py
+node tool/recipes.cjs && node tool/layouts.cjs
+(cd desktop && dart run check_layouts.dart /path/to/pack)
 (cd desktop && dart run check_images.dart)
 (cd app && dart run tool/check_pack.dart /path/to/pack)
 ```
@@ -191,7 +193,7 @@ Block textures come from Mojang. The desktop app and the browser build read only
 
 Settings, options, registries, defaults, limits and noise tiles come from Iris. `tool/data.sh` runs `:probe:studioData` in the Iris checkout, checks the resulting `iris.zip` and writes files that Git ignores:
 
-- `app/lib/assets/iris/editor.gz` holds the schemas, registries and option lists. `app/lib/assets/iris/noise.gz` holds one tile per noise style.
+- `app/lib/assets/iris/editor.gz` holds the schemas, registries and option lists. `app/lib/assets/iris/noise.gz` holds one tile per noise style. `app/lib/assets/iris/shapes.gz` holds the blockstates and models that Iris draws blocks with, the usual state and the tints of each block, and the credits and GPL license of the shapes. It contains no textures. Studio draws a block with the model of the game first and with the shape of Iris when the game has none.
 - `app/lib/iris_options.dart` holds the short lists that code needs, such as curve shapes and map tiles.
 - `app/lib/iris_values.dart` holds every scalar default and limit as a constant, grouped by Iris class. If Iris renames or removes a setting that Studio uses, Studio no longer compiles.
 - `app/lib/iris_release.dart` holds the versions.
@@ -199,7 +201,7 @@ Settings, options, registries, defaults, limits and noise tiles come from Iris. 
 
 Never copy a list, a default or a limit from Iris into Dart. If something is missing, add it to the `probe` module of Iris. `cd app && dart test` fails when a text setting has neither options nor the `x-free-text` mark, and when Studio does not handle an exported value.
 
-`tool/bundles.py` packs the other app data. It reads a folder or a ZIP and writes one gzip stream. `app/lib/assets/shapes.gz` holds the Studio preview geometry with its credits and GPL license. It contains no textures. The atlas tests render every default model with the vanilla textures.
+`tool/bundles.py` packs the other app data. It reads a folder or a ZIP and writes one gzip stream. The atlas tests render the usual state of every block with the vanilla textures.
 
 The project model preserves original bytes for untouched files. Editing a JSON resource serializes that document again. The web client uses IndexedDB and browser storage limits apply. Export a ZIP for a portable copy. Local validation checks common references and height settings. Test generation with the target Iris version before using an export in a world.
 

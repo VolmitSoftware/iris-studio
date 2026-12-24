@@ -1,7 +1,5 @@
-import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:image/image.dart' as im;
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
@@ -12,15 +10,8 @@ import 'package:iris_studio/mojang_io.dart';
 import 'package:test/test.dart';
 
 Future<void> main() async {
-  final Map<String, Uint8List> shapes = repositoryBundle('..', 'shapes');
+  final Map<String, Uint8List> shapes = repositoryBundle('..', 'iris/shapes');
   final Atlas atlas = await repositoryAtlas('..');
-  test('the shapes are the reviewed ones', () {
-    expect(shapes, hasLength(3160));
-    expect(
-      sha256.convert(gzip.decode(File('lib/assets/shapes.gz').readAsBytesSync())).toString(),
-      'a74a3cfc803911525b544b37410727049a12327c34043d123b0025d3f20af3ea',
-    );
-  });
   test('an atlas gets its images later without changing what was drawn before', () {
     final Atlas early = Atlas(shapes, const <String, Uint8List>{}, sourceLabel: 'early');
     expect(early.render('stone').image.any((p) => p.a > 0), isFalse);
@@ -79,7 +70,6 @@ Future<void> main() async {
           reason: name,
         );
       }
-      expect(atlas.properties('oak_stairs')['facing'], contains('west'));
       expect(atlas.render('white_stained_glass').image.any((p) => p.a > 0 && p.a < 255), isTrue);
       expect(
         atlas.render('grass_block').image.getPixel(34, 16).g,

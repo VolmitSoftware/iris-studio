@@ -6,6 +6,8 @@ import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/agent_port.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/host.dart' show Report;
+import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
@@ -15,11 +17,45 @@ import 'package:iris_studio_desktop/engine.dart';
 import 'package:iris_studio_desktop/mcp_port.dart';
 import 'package:iris_studio_desktop/mcp_workspace.dart';
 
+import 'crypt.dart';
+
 class _Atlas implements Atlas {
   @override
   List<String> get blocks => ['stone'];
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Plans every layout as one house.
+class _Planner extends Engine {
+  final List<(String, double?)> asked = <(String, double?)>[];
+  Json? answer;
+  _Planner() : super('missing');
+  @override
+  Future<Json> assemble(Pack pack, int seed, String path, int layoutSeed, {double? decay, Report? report}) async {
+    asked.add((path, decay));
+    if (answer case final Json plan) return plan;
+    return <String, dynamic>{
+      'replay': <String, dynamic>{
+        'outcome': 'COMPLETE · 1 piece',
+        'omitted': 0,
+        'steps': <Json>[
+          <String, dynamic>{
+            'action': 'PLACE',
+            'key': 'procedural/house',
+            'bounds': <String, dynamic>{'minX': 0, 'minY': 0, 'minZ': 0, 'maxX': 4, 'maxY': 3, 'maxZ': 4},
+          },
+        ],
+      },
+      'transforms': <Json>[
+        <String, dynamic>{'x': 0, 'y': 0, 'z': 0, 'north': 'NORTH_NEGATIVE_Z', 'object': 'procedural/house', 'model': 0},
+      ],
+      'diagnostics': <Json>[],
+      'models': <Json>[
+        <String, dynamic>{'palette': <String>['minecraft:stone'], 'voxels': <int>[0, 0, 0, 0]},
+      ],
+    };
+  }
 }
 
 void main() {
@@ -35,8 +71,8 @@ void main() {
   final engine = Engine('missing');
   late Pack pack;
   final png = Pixels(16, 16).png();
-  AgentDraft grant(bool edit) => AgentDraft(
-    atlas: _Atlas.new,
+  AgentDraft grant(bool edit, [Atlas Function() atlas = _Atlas.new]) => AgentDraft(
+    atlas: atlas,
     schemas: schemas,
     noise: NoiseAtlas(),
     current: () => pack,
@@ -159,6 +195,38 @@ void main() {
       base64Encode(png),
     );
     expect((await m.call('iris_viewport', {}))['png'], base64Encode(png));
+  });
+
+  test('a picture of a layout can be worn', () async {
+    pack = pack
+        .write('structures/hamlet.json', <String, dynamic>{'layout': <String, dynamic>{'decay': .1}})
+        .write('structures/hall.json', <String, dynamic>{'startPool': 'hall'});
+    final _Planner planner = _Planner();
+    final McpWorkspace workspace = McpWorkspace(grant(false), planner, () => <Never>[]);
+    Future<Json> render(String name, Object? decay) => workspace.call('iris_render', <String, dynamic>{
+      'path': 'structures/$name.json',
+      'engine': true,
+      'alternate': true,
+      'decay': ?decay,
+    });
+    expect((await render('hamlet', .6))['png'], isNotEmpty);
+    await render('hamlet', null);
+    for (final (String name, Object decay) in <(String, Object)>[('hamlet', 2), ('hamlet', 'most'), ('hall', .6)]) {
+      await expectLater(render(name, decay), throwsFormatException);
+    }
+    expect(planner.asked, <(String, double?)>[('structures/hamlet.json', .6), ('structures/hamlet.json', null)]);
+  });
+
+  test('a picture of a layout underground is cut open', () async {
+    pack = pack.write('structures/crypt.json', <String, dynamic>{'layout': <String, dynamic>{}});
+    final Atlas atlas = await repositoryAtlas('..');
+    final McpWorkspace workspace = McpWorkspace(grant(false, () => atlas), _Planner()..answer = crypt(<int>[-20, -40]), () => <Never>[]);
+    Future<Json> render([Json options = const <String, dynamic>{}]) =>
+        workspace.call('iris_render', <String, dynamic>{'path': 'structures/crypt.json', 'engine': true, ...options});
+    final Json inside = await render();
+    expect(inside['floors'], <int>[-20, -40]);
+    expect(inside['png'], (await render(<String, dynamic>{'cut': -17}))['png']);
+    expect(inside['png'], isNot((await render(<String, dynamic>{'cut': 0}))['png']));
   });
 
   test(

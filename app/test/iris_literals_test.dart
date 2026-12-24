@@ -11,14 +11,12 @@ import 'iris_owners.dart';
 /// What a source may write by hand: the file, the properties and the reason.
 const List<(String, Set<String>, String)>
 allowed = <(String, Set<String>, String)>[
-  ('app/atlas', <String>{'x', 'y'}, 'the block models of Minecraft'),
   (
     'app/block_models',
     <String>{'x', 'y', 'z', 'rotation'},
     'the block models of Minecraft',
   ),
-  ('app/voxel_shape', <String>{'x', 'y'}, 'the block models of Minecraft'),
-  ('app/entity_models', <String>{'rotation'}, 'the entity models of Minecraft'),
+  ('app/entity_models', <String>{'rotation', 'facing'}, 'the entity models of Minecraft'),
   (
     'app/preview_tools',
     <String>{'x', 'y', 'z', 'size'},
@@ -26,7 +24,7 @@ allowed = <(String, Set<String>, String)>[
   ),
   (
     'desktop/mcp_workspace',
-    <String>{'x', 'y', 'z', 'seed', 'scale', 'pitch'},
+    <String>{'x', 'y', 'z', 'seed', 'scale', 'pitch', 'layer'},
     'a request to a tool',
   ),
   ('app/preview', <String>{'fallback'}, 'a switch of the drawing'),
@@ -40,31 +38,10 @@ allowed = <(String, Set<String>, String)>[
   ('app/water_editor', <String>{'fluid'}, 'the text of an empty field'),
   ('app/water', <String>{'bed'}, 'a block for a palette that is unset'),
   ('app/schema', <String>{'minLength'}, 'a keyword of JSON Schema'),
-  ('app/recipe_controls', <String>{'role'}, 'the text of an empty field'),
   ('app/resource_render', <String>{'type'}, 'the text of an empty field'),
   ('app/jigsaw', <String>{'key'}, 'a step of a replay'),
-  ('app/jigsaw_editor', <String>{'target', 'pool'}, 'a step of a replay'),
+  ('app/jigsaw_editor', <String>{'pool'}, 'a step of a replay'),
   // Iris has null here and exports no meaning for it.
-  (
-    'app/growth',
-    <String>{'at', 'x', 'y', 'z', 'taper', 'chance'},
-    'null in Iris',
-  ),
-  (
-    'app/recipe_controls',
-    <String>{
-      'at',
-      'x',
-      'y',
-      'z',
-      'taper',
-      'pitch',
-      'azimuth',
-      'profile',
-      'chance',
-    },
-    'null in Iris',
-  ),
   ('app/caves', <String>{'seed'}, 'null in Iris'),
   // The name that the renderer registers for the default block.
   (
@@ -120,28 +97,32 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/fields', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/inspector', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/templates', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
+  ('app/layout_editor', <String>{'properties'}, 'the words of a JSON schema'),
   ('app/navigation', <String>{'properties', 'items'}, 'the words of a JSON schema'),
-  ('app/property', <String>{'properties', 'sources', 'kind', 'values', 'required', 'default', 'enum', 'minimum', 'maximum', 'minItems', 'maxItems'}, 'the words of a JSON schema'),
+  ('app/recipes', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
+  ('app/property', <String>{'properties', 'sources', 'values', 'required', 'default', 'enum', 'minimum', 'maximum', 'minItems', 'maxItems'}, 'the words of a JSON schema'),
   ('app/resource_facts', <String>{'properties', 'enum', 'minimum', 'maximum'}, 'the words of a JSON schema'),
+  ('app/setting_form', <String>{'properties', 'additionalProperties', 'default', 'minimum', 'maximum', 'minItems', 'maxItems'}, 'the words of a JSON schema'),
   ('app/setting_guide', <String>{'enum', 'const', 'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/setting_values', <String>{'enum', 'default'}, 'the words of a JSON schema'),
   ('app/template_editor', <String>{'enum'}, 'the words of a JSON schema'),
-  ('app/atlas', <String>{'*'}, 'the block models of Minecraft'),
   ('app/block_models', <String>{'*'}, 'the block models of Minecraft'),
   ('app/entity_models', <String>{'*'}, 'the block models of Minecraft'),
-  ('app/voxel_shape', <String>{'*'}, 'the block models of Minecraft'),
   ('app/entity_textures', <String>{'*'}, 'the kinds of a block'),
   ('app/live_region', <String>{'axis', 'yaw', 'level'}, 'the states of a block'),
   ('app/water', <String>{'age', 'level', 'half'}, 'the states of a block'),
-  ('app/cave_growth', <String>{'half', 'up', 'down'}, 'the states of a block'),
+  ('app/cave_growth', <String>{'half', 'down'}, 'the states of a block'),
   ('app/materials', <String>{'podzol', 'dirt', 'andesite', 'stone', 'clay', 'gravel', 'calcite', 'diorite', 'tuff', 'sand', 'sandstone', 'basalt', 'blackstone', 'deepslate'}, 'the blocks of a palette'),
+  ('app/materials', <String>{'east', 'west', 'left'}, 'the states of a block'),
+  ('app/growth_decorations', <String>{'berries', 'axis'}, 'the states of a block'),
   ('app/region', <String>{'air'}, 'a block'),
   ('app/direct', <String>{'*'}, 'an answer of Iris'),
   ('app/distribution', <String>{'*'}, 'an answer of Iris'),
   ('app/export_editor', <String>{'*'}, 'an answer of Iris'),
   ('app/host', <String>{'*'}, 'an answer of Iris'),
   ('app/iris_data', <String>{'*'}, 'an answer of Iris'),
-  ('app/jigsaw', <String>{'minX', 'minZ', 'maxX', 'maxZ', 'north', 'replay', 'transforms', 'action', 'bounds', 'socket', 'outcome', 'omitted', 'diagnostics', 'message'}, 'a step of a replay'),
+  ('app/jigsaw', <String>{'model', 'models', 'drawn', 'land', 'floors', 'voxels', 'minX', 'minZ', 'maxX', 'maxZ', 'north', 'replay', 'transforms', 'action', 'bounds', 'socket', 'outcome', 'omitted', 'diagnostics', 'message', 'target'}, 'a step of a replay'),
+  ('app/jigsaw_editor', <String>{'target'}, 'a step of a replay'),
   ('app/live_region', <String>{'bounds', 'limits', 'pivot'}, 'what the renderer draws'),
   ('app/agent_panel', <String>{'*'}, 'a request to a tool'),
   ('app/preview_inputs', <String>{'*'}, 'a request to a tool'),
@@ -171,7 +152,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/template_editor', <String>{'collection', 'root', 'favorite', 'preview'}, 'the header of a template'),
   ('app/expression', <String>{'n', 'u', 'm', 'k'}, 'the letters of a number'),
   ('app/creation', <String>{'starter'}, 'a name in a new pack'),
-  ('app/jigsaw_kits', <String>{'start', 'hall', 'fork', 'end'}, 'a name in a new pack'),
+  ('app/jigsaw_kits', <String>{'start', 'hall', 'fork'}, 'a name in a new pack'),
   ('web/choice_box', <String>{'*'}, 'the page'),
   ('web/region_gl', <String>{'*'}, 'the shaders'),
   ('web/region_scene', <String>{'*'}, 'the shaders'),
@@ -198,6 +179,7 @@ const List<(String, Set<String>, String)> mixed = <(String, Set<String>, String)
   ('app/growth', <String>{'shape'}, 'a stem, a blob or a cluster'),
   ('app/noise_editor', <String>{'doc'}, 'a generator or an expression'),
   ('app/landscapes', <String>{'entry.value'}, 'the app data'),
+  ('desktop/mcp_edit', <String>{'value'}, 'a request to a tool'),
 ];
 
 void main() {
@@ -222,7 +204,7 @@ void main() {
       ('desktop', '../desktop/lib'),
     ])
       for (final File file in Directory(folder).listSync().whereType<File>())
-        if (file.path.endsWith('.dart') && !RegExp(r'iris_(values|options|release)\.dart$').hasMatch(file.path))
+        if (file.path.endsWith('.dart') && !RegExp(r'iris_(values|options|release|engine)\.dart$').hasMatch(file.path))
           '$name/${file.uri.pathSegments.last.replaceFirst('.dart', '')}': file.readAsStringSync(),
   };
   final Fallbacks fallbacks = Fallbacks();

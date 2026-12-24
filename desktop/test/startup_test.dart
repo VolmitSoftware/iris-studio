@@ -167,7 +167,7 @@ void main() {
       }
       final FocusNode? before = FocusManager.instance.primaryFocus;
       source.minecraft.complete(const StudioMedia(<String, Uint8List>{}, <String, String>{}, 'Minecraft'));
-      source.bundles['shapes']!.complete(repositoryBundle('..', 'shapes'));
+      source.bundles['iris/shapes']!.complete(repositoryBundle('..', 'iris/shapes'));
       host.region.complete(Uint8List.fromList(gzip.decode(File('../app/lib/assets/regions/standard.gz').readAsBytesSync())));
       for (int i = 0; i < 20 && still.evaluate().isNotEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 20));

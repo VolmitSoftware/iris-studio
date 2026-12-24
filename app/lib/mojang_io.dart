@@ -77,7 +77,7 @@ Future<MojangMedia> repositoryMedia(String repository) => openMojangMedia(
 Future<Atlas> repositoryAtlas(String repository) async {
   final MojangMedia media = await repositoryMedia(repository);
   return Atlas(
-    repositoryBundle(repository, 'shapes'),
+    repositoryBundle(repository, 'iris/shapes'),
     media.textures,
     modelFiles: media.models,
     sourceLabel: 'Minecraft $minecraftVersion',

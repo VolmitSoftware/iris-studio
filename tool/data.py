@@ -124,23 +124,30 @@ def fields_of(node):
     return found
 
 
-def ranges_of(document, owners):
-    """The numbers that each setting takes, by class: the ends, and each one where only some are allowed."""
+def settings_of(document, owners):
+    """Each setting of each class with its rule."""
     short_names = {owner.lower(): owner for owner in owners}
     roots = [(node["$id"].rsplit("/", 1)[-1].removesuffix(".json"), node) for node in document["types"].values()]
     roots += [(name.rsplit("-", 1)[-1], node) for name, node in document["definitions"].items()
               if name.startswith("obj-")]
-    found = {}
     for name, node in roots:
-        for setting, rule in fields_of(node).items():
-            rule = next((form for form in (rule, *rule.get("anyOf", []), *rule.get("oneOf", [])) if "minimum" in form or "maximum" in form), {})
-            if rule and name in short_names:
-                low, high = (dart(short(rule[end])) if end in rule else f"double.{other}"
-                             for end, other in (("minimum", "negativeInfinity"), ("maximum", "infinity")))
-                numbers = found.setdefault(short_names[name], {})
-                numbers[f"{setting}Range"] = f"const ({{num min, num max}}) {setting}Range = (min: {low}, max: {high});"
-                if "enum" in rule:
-                    numbers[f"{setting}Values"] = constant(f"{setting}Values", rule["enum"])
+        if name in short_names:
+            for setting, rule in fields_of(node).items():
+                yield short_names[name], setting, rule
+
+
+def ranges_of(document, owners):
+    """The numbers that each setting takes, by class: the ends, and each one where only some are allowed."""
+    found = {}
+    for owner, setting, rule in settings_of(document, owners):
+        rule = next((form for form in (rule, *rule.get("anyOf", []), *rule.get("oneOf", [])) if "minimum" in form or "maximum" in form), {})
+        if rule:
+            low, high = (dart(short(rule[end])) if end in rule else f"double.{other}"
+                         for end, other in (("minimum", "negativeInfinity"), ("maximum", "infinity")))
+            numbers = found.setdefault(owner, {})
+            numbers[f"{setting}Range"] = f"const ({{num min, num max}}) {setting}Range = (min: {low}, max: {high});"
+            if "enum" in rule:
+                numbers[f"{setting}Values"] = constant(f"{setting}Values", rule["enum"])
     return found
 
 
@@ -149,6 +156,10 @@ def values(defaults, limits, schemas, curves):
     limits = dict(limits)
     ranges = limits.pop("hydrologyRanges")
     numbers = ranges_of(schemas, defaults)
+    # A setting without a default can still stand for a number when it is left out.
+    for owner, setting, rule in settings_of(schemas, defaults):
+        if isinstance(rule.get("x-unset"), (int, float)):
+            defaults[owner][setting] = float(rule["x-unset"])
     defaults = defaults | {f"Curve{shape['id'].title()}": {value["name"]: float(value["default"])
                                                           for value in shape["parameters"]} for shape in curves}
     curve = next(form for form in schemas["definitions"]["procedural-value"]["anyOf"] if "shape" in form.get("required", []))
@@ -182,7 +193,19 @@ def color(text):
     return f"0x{int(text[1:], 16):06x}"
 
 
-def options(document):
+def resting(blocks):
+    """The blocks that turn toward what they rest on, by the states they can take for it."""
+    kinds = {}
+    for name, states in blocks.items():
+        taken = [side for side in ("up", "down", "east", "west", "south", "north") if "false" in states.get(side, [])]
+        taken += [state for state in ("hanging", "tip") if state in states]
+        taken += [f"facing={side}" for side in states.get("facing", [])]
+        if taken:
+            kinds.setdefault(tuple(taken), []).append(name)
+    return kinds
+
+
+def options(document, blocks):
     """The short lists that Studio needs before its app data and in its workers."""
     lines = [f"// {WRITTEN}", "// ignore_for_file: constant_identifier_names", "import 'iris_data.dart';",
              "", "/// The values of each choice, in the order of Iris.", "abstract final class IrisEnums {"]
@@ -219,6 +242,37 @@ def options(document):
         "CurveShape({}, <String, double>{{{}}})".format(dart(shape["id"]), ", ".join(
             f"{dart(value['name'])}: {float(value['default'])!r}" for value in shape["parameters"]))
         for shape in document["curveShapes"]))
+    add("The shapes of a procedural part.", "PartShape", "partShapes", (
+        f"PartShape({dart(shape['id'])}, built: {dart(shape['built'])}, copies: {dart(shape['copy'] is not None)},"
+        f" needsCopy: {dart(shape['copy'] == 'required')}, roles: <String>[{', '.join(map(dart, shape['roles']))}])"
+        for shape in document["partShapes"]))
+    add("The roles that built parts paint with.", "BuildRole", "buildRoles", (
+        "BuildRole({}{})".format(dart(role["id"]), "".join(
+            f", {name}: {dart(role[name])}" for name in ("next", "block") if role[name] is not None))
+        for role in document["buildRoles"]))
+    add("The roles that layouts paint with themselves.", "LayoutRoles", "layoutRoles", (
+        f"LayoutRoles({dart(entry['setting'])}, <String>[{', '.join(map(dart, entry['roles']))}])"
+        for entry in document["layoutRoles"]))
+    for doc, name in (
+            ("The blocks that carry others on every side.", "wholeBlocks"),
+            ("The blocks that need something to hold on to.", "fastenedBlocks"),
+            ("Those of them that leaves carry.", "clingingBlocks"),
+            ("Those of them that the end of a post carries.", "standingBlocks"),
+            ("The posts.", "postBlocks")):
+        add(doc, "String", name, map(dart, document[name]))
+
+    def words(names):
+        return f"<String>[{', '.join(map(dart, names))}]"
+
+    add("The blocks that carry others on some sides.", "PartlyWhole", "partlyWhole", (
+        "PartlyWhole(<String, String>{{{}}}, <String, List<String>>{{{}}}, {})".format(
+            ", ".join(f"{dart(name)}: {dart(value)}" for name, value in kind["usual"].items()),
+            ", ".join(f"{dart(state)}: {words(sides)}" for state, sides in kind["sides"].items()), words(kind["blocks"]))
+        for kind in document["partlyWhole"]))
+    add("The blocks that Iris does not join to others.", "String", "unjoinedBlocks", map(dart, document["looseBlocks"]))
+    add("The blocks that turn toward what they rest on.", "RestingBlocks", "restingBlocks", (
+        f"RestingBlocks(<String>{{{', '.join(map(dart, states))}}}, <String>[{', '.join(map(dart, names))}])"
+        for states, names in resting(blocks).items()))
     add("The folders of a pack and the files in them.", "ResourceType", "resourceTypes", (
         f"ResourceType({dart(kind['folder'])}, {dart(kind['extension'])})" for kind in document["resourceTypes"]))
     add("The Minecraft versions that Iris exports for.", "String", "exportTargets", map(dart, document["exportTargets"]))
@@ -266,22 +320,38 @@ def placed_blocks(placed):
     return ("\n".join(lines) + "\n").encode()
 
 
+def shapes(files, states, tints):
+    """The files that draw a block, by their path in a resource pack, with the credits and the license they need."""
+    named = {name: compact(content) for name, content in files.items()}
+    states = {name.removeprefix("minecraft:"): state for name, state in states.items()}
+    return pack(dict(sorted((named | {
+        "states.json": compact(states),
+        "tints.json": tints,
+        "CREDITS.txt": (root / "tool/shape-credits.txt").read_bytes(),
+        "LICENSE.txt": (root / "LICENSE").read_bytes(),
+    }).items())))
+
+
 def main(source):
     manifest, files = load(source)
     parts = {name: json.loads(files[f"{name}.json"]) for name in ("schemas", "options", "defaults", "limits")}
+    registries = json.loads(files["registries.json"])
+    states = registries.pop("default_state")
     outputs = {
         "app/lib/iris_release.dart": release(manifest),
         "app/lib/iris_values.dart": values(
             parts["defaults"], parts["limits"], parts["schemas"], parts["options"]["curveShapes"]),
-        "app/lib/iris_options.dart": options(parts["options"]) + placed_blocks(json.loads(files["placed-blocks.json"])),
+        "app/lib/iris_options.dart": options(parts["options"], registries["block"])
+        + placed_blocks(json.loads(files["placed-blocks.json"])),
         "app/lib/iris_engine.dart": engine(files["engine.dart"]),
         "app/lib/assets/iris/editor.gz": pack({
             "options.json": compact({"noiseStyles": parts["options"]["noiseStyles"]}),
-            "registries.json": files["registries.json"],
+            "registries.json": compact(registries),
             "schemas.json": compact(schemas(parts["schemas"])),
         }),
         "app/lib/assets/iris/noise.gz": pack({name.removeprefix("noise/"): data
                                          for name, data in files.items() if name.startswith("noise/")}),
+        "app/lib/assets/iris/shapes.gz": shapes(json.loads(files["shapes.json"]), states, files["tints.json"]),
     }
     # The tests compare Studio with these. They never ship.
     raw = {f"build/iris/{name}": data for name, data in files.items() if not name.startswith("noise/")}

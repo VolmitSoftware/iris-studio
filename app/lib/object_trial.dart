@@ -24,7 +24,8 @@ class _ObjectTrialState extends State<_ObjectTrial> {
       density = '${IrisObjectPlacement.density}',
       spacing = '${IrisObjectPlacement.separation}',
       shift = '${IrisObjectTranslate.y}',
-      mode = IrisObjectPlacement.mode;
+      mode = IrisObjectPlacement.mode,
+      mirror = IrisObjectPlacement.mirror;
   String tab = 'Placed';
   late String anchor = app.index.caveBiomes.contains(widget.owner) ? 'In caves' : 'Ground';
   String stands = IrisObjectPlacement.caveAnchorMode, lowest = '${IrisHeadroom.min}', highest = '${IrisHeadroom.max}';
@@ -121,6 +122,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         caveAnchor: stands,
         headroomMin: int.tryParse(lowest) ?? 0,
         headroomMax: int.tryParse(highest) ?? 0,
+        mirror: mirror,
       );
       (after ??= worker()).follow(trial!.preview, worldSeed, cx, cz);
     } on FormatException catch (e) {
@@ -205,6 +207,15 @@ class _ObjectTrialState extends State<_ObjectTrial> {
     ],
   );
 
+  /// A picker would close this panel and lose what was typed in it.
+  List<Widget> values(String title, String value, List<String> names, void Function(String) write) => <Widget>[
+    app.group(title),
+    bar(<Widget>[
+      for (final String name in names)
+        tool(name, () => edit(() => write(name)), active: value == name, tab: true, padding: 5),
+    ], gap: 2),
+  ];
+
   Widget settings() {
     final separated = (int.tryParse(spacing) ?? 0) > 0;
     final Choices modes = app.choicesOf('biomes', <dynamic>[
@@ -244,18 +255,15 @@ class _ObjectTrialState extends State<_ObjectTrial> {
           'Move the object up or down by up to ${IrisObjectTranslate.yRange.max} blocks.',
         ),
         app.rule(),
+        ...values('Mirror', mirror, IrisEnums.ObjectMirror, (String next) => mirror = next),
+        app.rule(),
         if (mode != 'CEILING_HANG') ...[
-          app.group('Surface'),
-          bar([
-            for (final name in ['Ground', 'On water', 'Underwater', 'In caves'])
-              tool(
-                name,
-                () => edit(() => anchor = name),
-                active: anchor == name,
-                tab: true,
-                padding: 5,
-              ),
-          ], gap: 2),
+          ...values(
+            'Surface',
+            anchor,
+            const <String>['Ground', 'On water', 'Underwater', 'In caves'],
+            (String next) => anchor = next,
+          ),
           if (anchor == 'Underwater')
             hint('Iris waterlogs supported blocks where they replace water.')
           else
@@ -267,13 +275,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         ],
         if (caves) ...[
           if (mode != 'CEILING_HANG')
-            app.enumRow(
-              'Cave anchor',
-              stands,
-              IrisEnums.IrisCaveAnchorMode,
-              (String next) => edit(() => stands = next),
-              title: 'Stands on',
-            ),
+            ...values('Stands on', stands, IrisEnums.IrisCaveAnchorMode, (String next) => stands = next),
           field('Lowest headroom', lowest, (String v) => lowest = v, 'Open height from the cave floor to its ceiling'),
           field('Highest headroom', highest, (String v) => highest = v, 'Open height from the cave floor to its ceiling'),
         ],

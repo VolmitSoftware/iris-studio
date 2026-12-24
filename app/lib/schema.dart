@@ -22,9 +22,18 @@ class Schemas {
 
   /// The objects that a pack can keep in a file of their own, by folder.
   late final Map<String, Json> snippets = <String, Json>{
+    for (final MapEntry<String, Json> entry in _entries.entries) entry.key: (entry.value['anyOf'] as List<dynamic>).first as Json,
+  };
+
+  /// An entry of a list by the folder of its snippets: the object, or the name of a file.
+  late final Map<String, Json> _entries = <String, Json>{
     for (final Object? definition in _definitions.values)
-      if (definition case {'anyOf': [final Json object, final Json reference]})
-        if (Setting(reference).resource case final String folder) folder: object,
+      if (definition case {'anyOf': [final Json _, final Json reference]})
+        if (Setting(reference).resource case final String folder) folder: definition as Json,
+  };
+  late final Map<String, Json> _lists = <String, Json>{
+    for (final MapEntry<String, Json> entry in _entries.entries)
+      entry.key: <String, dynamic>{'type': 'array', 'items': entry.value, 'x-snippet-lists': true},
   };
 
   /// The editor bundle that tool/data.py writes, or nothing until it is here.
@@ -52,7 +61,9 @@ class Schemas {
 
   static final Json _nothing = <String, dynamic>{};
 
-  Json root(String type) => (_roots[type] ?? snippets[type] ?? _nothing) as Json;
+  /// What a file of [type] holds. One with snippets can hold a list of them.
+  Json root(String type, [Object? document]) =>
+      ((document is List<dynamic> ? _lists[type] : null) ?? _roots[type] ?? snippets[type] ?? _nothing) as Json;
 
   static String forPath(String path) {
     final int end = path.indexOf('/', path.startsWith('snippet/') ? 8 : 0);
@@ -143,7 +154,7 @@ class Schemas {
     if (form.definition != 'procedural-value') return true;
     return switch (value) {
       final List<dynamic> list => ((form['items'] as Json)['type'] == 'array') == (list.firstOrNull is List),
-      final Json map => (form['required'] as List<dynamic>).contains('shape') == map.containsKey('shape'),
+      final Json map => (form['required'] as List<dynamic>).any(map.containsKey),
       _ => true,
     };
   }
@@ -167,7 +178,7 @@ class Schemas {
   }
 
   Json at(String type, Object? document, List<dynamic> keys) {
-    Json node = root(type);
+    Json node = root(type, document);
     Object? value = document;
     for (final Object? key in keys) {
       node = property(resolve(node, value), key);

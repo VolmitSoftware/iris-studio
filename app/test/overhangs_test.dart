@@ -17,7 +17,7 @@ Atlas fixture() {
     'dirt': ([4, -8, 4], [12, 8, 12]),
   };
   return Atlas(
-    repositoryBundle('..', 'shapes'),
+    repositoryBundle('..', 'iris/shapes'),
     {'assets/minecraft/textures/block/stone.png': im.encodePng(png)},
     sourceLabel: 'fixture',
     modelFiles: {

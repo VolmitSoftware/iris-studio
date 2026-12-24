@@ -1,30 +1,61 @@
+import 'dart:collection';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'creation.dart';
+import 'iob.dart';
+import 'iris_data.dart' show BuildRole, PartShape, PartlyWhole, RestingBlocks;
+import 'iris_options.dart';
 import 'iris_values.dart';
 import 'materials.dart';
 import 'pack.dart';
 import 'preview.dart';
 import 'schema.dart';
+import 'setting_options.dart' show Setting;
 import 'water_config.dart' show flagOr;
 
 part 'growth.dart';
+part 'growth_decorations.dart';
+part 'growth_joins.dart';
+part 'growth_shapes.dart';
 
-const partKinds = ['stem', 'blob', 'branches', 'cluster'];
+/// The shapes by their name. A part has one of them at most.
+final Map<String, PartShape> shapesByName = <String, PartShape>{for (final PartShape shape in partShapes) shape.id: shape};
+final Map<String, BuildRole> _buildRoles = <String, BuildRole>{for (final BuildRole role in buildRoles) role.id: role};
+
+/// The kind of a part without a shape, which only holds its children.
+const String partGroup = 'group';
+
+/// The kind of a part that a snippet file holds.
+const String partFile = 'file';
+
+/// Where a new part goes in its parent.
+enum PartSlot { child, option, copy }
 
 /// Preview a constant, roll a range once, or interpolate the procedural curve.
-/// Named functions follow Iris ProceduralValue.CurveShape.
+/// Named functions follow Iris ProceduralValue.CurveShape. A param stands for
+/// its number in [params], and for the fallback when it is not there.
 double recipeValue(
   dynamic value,
   double position, {
   required num fallback,
   math.Random? random,
+  Map<String, double> params = const <String, double>{},
 }) {
-  double scalar(dynamic n, num defaultValue) =>
-      (n is num && n.isFinite ? n : defaultValue).toDouble();
+  double scalar(dynamic n, num defaultValue) => n is Json && n.containsKey('param')
+      ? recipeValue(n, position, fallback: defaultValue, random: random, params: params)
+      : (n is num && n.isFinite ? n : defaultValue).toDouble();
   final t = position.clamp(0.0, 1.0);
   if (value is num) return scalar(value, fallback);
+  if (value is Json && value.containsKey('param')) {
+    final double? param = params[value['param']];
+    if (param == null) return fallback.toDouble();
+    double part(String key, num usual) => value.containsKey(key)
+        ? recipeValue(value[key], position, fallback: usual, random: random, params: params)
+        : usual.toDouble();
+    return param * part('times', 1) + part('plus', 0);
+  }
   if (value is Json && value['shape'] is String) {
     double p(String key, num base) => scalar(value[key], base);
     final from = p('from', CurveValue.from), to = p('to', CurveValue.to);
@@ -63,14 +94,14 @@ double recipeValue(
     value = [value['min'], value['max']];
   }
   if (value is List && value.isNotEmpty) {
-    if (value.length == 2 && value.first is num && value.last is num) {
+    if (value.length == 2 && value.every((Object? end) => end is num || end is Json)) {
       final a = scalar(value.first, fallback), b = scalar(value.last, fallback);
       return a + (b - a) * (random?.nextDouble() ?? .5);
     }
     final points =
         value
             .whereType<List>()
-            .where((e) => e.length == 2 && e.first is num && e.last is num)
+            .where((e) => e.length == 2 && e.first is num && (e.last is num || e.last is Json))
             .toList()
           ..sort((a, b) => (a.first as num).compareTo(b.first as num));
     if (points.isNotEmpty) {
@@ -78,10 +109,8 @@ double recipeValue(
       for (var i = 1; i < points.length; i++) {
         final a = points[i - 1], b = points[i];
         if (t <= b.first && a.first != b.first) {
-          return scalar(
-            a.last + (b.last - a.last) * ((t - a.first) / (b.first - a.first)),
-            fallback,
-          );
+          final double from = scalar(a.last, fallback), to = scalar(b.last, fallback);
+          return from + (to - from) * ((t - a.first) / (b.first - a.first));
         }
       }
       return scalar(points.last.last, fallback);
@@ -95,17 +124,55 @@ class RecipePart {
   final List<dynamic> trail;
   final RecipePart? parent;
   final int depth;
-  RecipePart(this.data, this.trail, this.parent, this.depth);
+
+  /// The snippet that holds the part, which has no [data] here then.
+  final String? file;
+  RecipePart(this.data, this.trail, this.parent, this.depth) : file = null;
+  RecipePart.held(String this.file, this.trail, this.parent, this.depth) : data = const <String, dynamic>{};
+
+  /// The part as it is written in the recipe.
+  Object get entry => file ?? data;
   String get key => trail.join('.');
-  String get kind =>
-      partKinds.firstWhere(data.containsKey, orElse: () => 'unknown');
+
+  /// The shapes that are set. An empty list of alternatives is none.
+  List<String> get shapes => <String>[
+    for (final String kind in shapesByName.keys)
+      if (data[kind] case final Object value when value is! List || value.isNotEmpty) kind,
+  ];
+  String get kind => file == null ? shapes.firstOrNull ?? partGroup : partFile;
   Json get shape => data[kind] is Json ? data[kind] as Json : {};
-  bool get isCopy => trail.last == 'part';
-  String get title =>
-      '${isCopy ? "Copy" : (trail.last as int) + 1}  $kind${data["role"] == null ? "" : " · ${data["role"]}"}';
+  bool get isBuilt => shapesByName[kind]?.built ?? false;
+
+  /// Whether it places copies of a part of its own, and is nothing without one.
+  bool get holdsCopy => shapesByName[kind]?.copies ?? false;
+  bool get needsCopy => shapesByName[kind]?.needsCopy ?? false;
+  List<dynamic> get options =>
+      kind == 'choose' && data['choose'] is List ? data['choose'] as List<dynamic> : const <dynamic>[];
+
+  /// The place among the alternatives of its parent.
+  int? get option => trail.length > 2 && trail[trail.length - 3] == 'choose' ? trail[trail.length - 2] as int : null;
+  bool get isCopy => trail.last == 'part' && option == null;
+  String get name => switch (data['anchor']) {
+    _ when file != null => file!.split('/').last,
+    final String anchor when anchor.isNotEmpty && kind == partGroup => anchor,
+    _ => partName(kind),
+  };
+  String get title {
+    final String place = switch (option) {
+      final int option => 'Option ${option + 1}',
+      _ => isCopy ? 'Copy' : '${(trail.last as int) + 1}',
+    };
+    return '$place  $name${data["role"] == null ? "" : " · ${data["role"]}"}';
+  }
+
   bool contains(RecipePart? other) =>
       other != null && (other.key == key || other.key.startsWith('$key.'));
 }
+
+String partName(String kind) => switch (kind) {
+  'choose' => 'Alternatives',
+  _ => '${kind[0].toUpperCase()}${kind.substring(1)}',
+};
 
 /// Mutate a decoded document without rebuilding it from a reduced view model.
 /// Unrecognized properties on edited subtrees survive moves and templates.
@@ -114,22 +181,6 @@ class Recipe {
   final nodes = <RecipePart>[];
   final issues = <String>[];
   final roles = <String>{};
-  static const mutableKeys = [
-    'length',
-    'radius',
-    'height',
-    'depth',
-    'count',
-    'pitch',
-    'lean',
-    'bend',
-    'sway',
-    'droop',
-    'taper',
-    'density',
-    'at',
-    'offset',
-  ];
   static int variantsOf(Json doc) => switch (doc['variants']) {
     final int count =>
       count
@@ -147,6 +198,7 @@ class Recipe {
   };
   Recipe(this.doc) {
     for (final item in materials) {
+      if (_isFile(item)) continue;
       if (item is! Json ||
           item['role'] is! String ||
           (item['role'] as String).trim().isEmpty ||
@@ -154,12 +206,7 @@ class Recipe {
         issues.add('Each material needs a unique role.');
       }
     }
-    if (roles.isEmpty) issues.add('Add at least one material.');
-    for (final key in ['rootRole', 'canopyRole']) {
-      if (doc[key] != null && !roles.contains(doc[key])) {
-        issues.add('Unknown $key · ${doc[key]}');
-      }
-    }
+    if (materials.isEmpty) issues.add('Add at least one material.');
     if (doc['variants'] != null &&
         (doc['variants'] is! int ||
             doc['variants'] < ProceduralObject.variantsRange.min ||
@@ -171,9 +218,137 @@ class Recipe {
     }
     _list(doc['parts'], ['parts'], null, 0);
     if (nodes.isEmpty) issues.add('Add at least one root part.');
+    _check();
   }
+  static bool _isFile(Object? entry) => entry is String && entry.startsWith('snippet/');
+
+  /// Whether a file holds materials, whose roles are not known here.
+  bool get _hasOtherRoles => materials.any(_isFile);
   List get materials =>
       doc['materials'] is List ? doc['materials'] as List : const [];
+  List<Json> get params => _objects('params');
+
+  /// Everything that grows on the finished model, and on what wear leaves of it.
+  List<Object?> get decorations => <Object?>[
+    ...?doc['decorations'] as List<dynamic>?,
+    if (doc['wear'] case {'overgrowth': final List<dynamic> overgrowth}) ...overgrowth,
+  ];
+
+  /// The themes written in the recipe. Those from a file are not among them.
+  List<Json> get themes => _objects('themes');
+  List<Json> _objects(String key) => <Json>[
+    if (doc[key] case final List<dynamic> list) ...list.whereType<Json>(),
+  ];
+
+  /// Each param in the middle of what it can be.
+  Map<String, double> get usualParams => rollParams();
+
+  /// Each param for one variant. Later params can use earlier ones.
+  Map<String, double> rollParams([math.Random? random]) {
+    final Map<String, double> rolled = <String, double>{};
+    for (final Json param in params) {
+      final double value = recipeValue(
+        param['value'],
+        0,
+        fallback: ProceduralParam.value,
+        random: random,
+        params: rolled,
+      );
+      rolled['${param['name']}'] = flagOr(param['whole'], ProceduralParam.whole) ? value.roundToDouble() : value;
+    }
+    return rolled;
+  }
+
+  /// The roles that the built parts paint with, in the order of Iris.
+  Set<String> get builtRoles {
+    final Set<String> painted = <String>{
+      for (final RecipePart part in nodes) ...?shapesByName[part.kind]?.roles,
+    };
+    return <String>{for (final BuildRole role in buildRoles) if (painted.contains(role.id)) role.id};
+  }
+
+  late final bool _hasBuiltParts = nodes.any((RecipePart part) => part.isBuilt);
+
+  /// Whether [role] is one that built parts here can paint with, with a material for it or not.
+  bool isBuildRole(String role) => _hasBuiltParts && _buildRoles.containsKey(role);
+
+  void _check() {
+    final Set<String> known = <String>{
+      ...roles,
+      if (_hasBuiltParts) ..._buildRoles.keys,
+      for (final RecipePart part in nodes)
+        if (part.kind == 'object' && part.data['role'] is String) part.data['role'] as String,
+    };
+    for (final String key in const <String>['rootRole', 'canopyRole']) {
+      if (doc[key] != null && !_hasOtherRoles && !known.contains(doc[key])) issues.add('Unknown $key · ${doc[key]}');
+    }
+    for (final RecipePart part in nodes) {
+      if (part.file != null) continue;
+      final List<String> shapes = part.shapes;
+      if (shapes.length > 1) {
+        issues.add('${part.key} · set only one of ${shapes.join(", ")}.');
+      } else if (shapes.isEmpty) {
+        final bool empty = (part.data['children'] as List<dynamic>? ?? const <dynamic>[]).isEmpty;
+        if (part.option == null && empty && '${part.data['anchor'] ?? ProceduralPart.anchor}'.isEmpty) {
+          issues.add('${part.key} · add a shape or a child.');
+        }
+      } else if (part.data[part.kind] is! Json && part.data[part.kind] is! List) {
+        issues.add('${part.key} · ${part.kind} is not an object.');
+      }
+      if (part.kind == 'object' && (part.shape['place'] as List<dynamic>? ?? const <dynamic>[]).isEmpty) {
+        issues.add('${part.key} · choose an object to place.');
+      }
+      if (part.data['role'] != null && !_hasOtherRoles && !known.contains(part.data['role'])) {
+        issues.add('${part.key} · unknown role ${part.data["role"]}');
+      }
+    }
+    final Set<String> names = <String>{};
+    for (final Json param in params) {
+      final Object? name = param['name'];
+      if (name is! String || name.trim().isEmpty) {
+        issues.add('Each param needs a name.');
+        continue;
+      }
+      for (final String used in _paramsIn(param['value'])) {
+        if (!names.contains(used)) issues.add('$name uses $used, which is not listed before it.');
+      }
+      if (!names.add(name)) issues.add('Two params are named $name.');
+    }
+    for (final String key in ['parts', 'sink', 'wear']) {
+      for (final String name in _paramsIn(doc[key]).difference(names)) {
+        issues.add('Unknown param $name');
+      }
+    }
+    final Set<String> themeNames = <String>{};
+    for (final Json theme in themes) {
+      final Object? name = theme['name'];
+      if (name is String && name.isNotEmpty && !themeNames.add(name)) issues.add('Two themes are named $name.');
+      if (theme['materials'] is! List || (theme['materials'] as List<dynamic>).isEmpty) {
+        issues.add(name == null ? 'A theme needs a material.' : 'Theme $name needs a material.');
+      }
+    }
+    if (doc['themes'] is! List || themes.length == (doc['themes'] as List<dynamic>).length) {
+      for (final RecipePart part in nodes) {
+        if (part.data['when'] case {'theme': final String theme} when theme.isNotEmpty && !themeNames.contains(theme)) {
+          issues.add('${part.key} · unknown theme $theme');
+        }
+      }
+    }
+  }
+
+  /// The params that [value] names, in its numbers and in its conditions.
+  static Set<String> _paramsIn(Object? value) => switch (value) {
+    final Json object => <String>{
+      for (final MapEntry<String, dynamic> entry in object.entries)
+        if (entry case MapEntry<String, dynamic>(key: 'param', value: final String name) when name.isNotEmpty)
+          name
+        else
+          ..._paramsIn(entry.value),
+    },
+    final List<dynamic> list => <String>{for (final Object? child in list) ..._paramsIn(child)},
+    _ => <String>{},
+  };
+
   void _list(dynamic list, List<dynamic> trail, RecipePart? parent, int depth) {
     if (list is! List) return;
     for (final (i, child) in list.indexed) {
@@ -187,22 +362,22 @@ class Recipe {
     RecipePart? parent,
     int depth,
   ) {
-    if (child is! Json || depth > 24) {
+    if (_isFile(child) && depth <= PackLimits.MAX_PROCEDURAL_PART_DEPTH) {
+      nodes.add(RecipePart.held(child as String, trail, parent, depth));
+      return;
+    }
+    if (child is! Json || depth > PackLimits.MAX_PROCEDURAL_PART_DEPTH) {
       issues.add(
-        '${trail.join(".")} · invalid part or nesting beyond 24 levels',
+        '${trail.join(".")} · invalid part or nesting beyond ${PackLimits.MAX_PROCEDURAL_PART_DEPTH} levels',
       );
       return;
     }
     final part = RecipePart(child, trail, parent, depth);
     nodes.add(part);
-    if (child['role'] != null && !roles.contains(child['role'])) {
-      issues.add('${part.key} · unknown role ${child["role"]}');
+    for (final (int i, Object? option) in part.options.indexed) {
+      _visit(option is Json ? option['part'] : option, [...trail, 'choose', i, 'part'], part, depth + 1);
     }
-    if (partKinds.where(child.containsKey).length != 1 ||
-        child[part.kind] is! Json) {
-      issues.add('${part.key} · set exactly one shape.');
-    }
-    if (['cluster', 'branches'].contains(part.kind)) {
+    if (part.needsCopy || part.holdsCopy && part.shape['part'] != null) {
       _visit(
         part.shape['part'],
         [...trail, part.kind, 'part'],
@@ -236,41 +411,112 @@ class Recipe {
     'cluster' => {
       'cluster': {'count': 4, 'radius': 3, 'part': newPart('blob')},
     },
+    'colony' => {
+      'colony': {'part': newPart('blob')},
+    },
+    'object' => {
+      'object': {'place': <dynamic>[]},
+    },
+    'building' => {
+      'building': {
+        'windows': <dynamic>[<String, dynamic>{}],
+        'doors': <dynamic>[<String, dynamic>{}],
+      },
+    },
+    'blocks' => {
+      'blocks': <dynamic>[<String, dynamic>{}],
+    },
+    'choose' => {
+      'choose': <dynamic>[
+        for (final String option in ['stem', 'blob']) {'part': newPart(option)},
+      ],
+    },
+    partGroup => {},
+    _ when shapesByName.containsKey(kind) => {kind: <String, dynamic>{}},
     _ => throw const FormatException('Unknown shape'),
   };
 
-  String append(RecipePart? parent, Json data) {
-    final owner = parent?.data ?? doc;
-    final name = parent == null ? 'parts' : 'children';
-    final list = owner.putIfAbsent(name, () => <dynamic>[]) as List;
-    list.add(data);
-    return Recipe(doc).nodes
-        .firstWhere((node) => identical(node.data, data))
-        .key;
+  /// Adds a part, or the snippet that holds one, and gives its key.
+  String append(RecipePart? parent, Object part, {PartSlot slot = PartSlot.child}) {
+    int add(Json owner, String name, Object entry) {
+      final List<dynamic> list = owner.putIfAbsent(name, () => <dynamic>[]) as List<dynamic>;
+      list.add(entry);
+      return list.length - 1;
+    }
+
+    // The parent itself may have moved up by now.
+    final List<dynamic> trail = parent == null
+        ? const <dynamic>[]
+        : Recipe(doc).nodes.firstWhere((RecipePart node) => identical(node.data, parent.data)).trail;
+    switch (slot) {
+      case PartSlot.child:
+        final String name = parent == null ? 'parts' : 'children';
+        return <dynamic>[...trail, name, add(parent?.data ?? doc, name, part)].join('.');
+      case PartSlot.option:
+        return <dynamic>[...trail, 'choose', add(parent!.data, 'choose', <String, dynamic>{'part': part}), 'part'].join('.');
+      case PartSlot.copy:
+        parent!.shape['part'] = part;
+        return <dynamic>[...trail, parent.kind, 'part'].join('.');
+    }
   }
+
+  /// The key of [part] at another place in its list.
+  static String _keyAt(RecipePart part, int place) {
+    final List<dynamic> trail = <dynamic>[...part.trail];
+    trail[trail.length - (part.option == null ? 1 : 2)] = place;
+    return trail.join('.');
+  }
+
+  /// The list that holds [part], and where it is in there. A copy has none.
+  (List<dynamic>, int)? _place(RecipePart part) => switch (part.option) {
+    final int option => (part.parent!.options, option),
+    _ when part.isCopy => null,
+    _ => ((part.parent?.data ?? doc)[part.parent == null ? 'parts' : 'children'] as List<dynamic>, part.trail.last as int),
+  };
+
+  bool removable(RecipePart part) => switch (_place(part)) {
+    null => !part.parent!.needsCopy,
+    (final List<dynamic> list, _) => list.length > 1 || part.parent != null && part.option == null,
+  };
 
   void remove(RecipePart part) {
-    if (part.isCopy) throw StateError('A group needs its copy.');
-    final owner = part.parent?.data ?? doc;
-    final key = part.parent == null ? 'parts' : 'children';
-    final list = owner[key] as List;
-    if (list.length <= 1 && part.parent == null) {
-      throw StateError('Keep one root part.');
+    if (!removable(part)) {
+      throw StateError(part.isCopy ? 'A group needs its copy.' : 'Keep one part here.');
     }
-    list.removeAt(part.trail.last as int);
-    if (list.isEmpty) owner.remove(key);
+    if (_place(part) case (final List<dynamic> list, final int i)) {
+      list.removeAt(i);
+      if (list.isEmpty) part.parent!.data.remove('children');
+    } else {
+      part.parent!.shape.remove('part');
+    }
   }
 
-  String move(RecipePart part, RecipePart? parent) {
+  /// Moves [part] to the end of what [parent] holds.
+  String move(RecipePart part, RecipePart? parent, {PartSlot slot = PartSlot.child}) {
     if (part.contains(parent)) {
       throw StateError('A part cannot contain itself.');
     }
     remove(part);
-    return append(parent, part.data);
+    return append(parent, part.entry, slot: slot);
   }
 
-  String duplicate(RecipePart part) =>
-      append(part.parent, Schemas.copy(part.data));
+  /// Whether [part] can trade places with the one [by] places on.
+  bool canShift(RecipePart part, int by) => switch (_place(part)) {
+    null => false,
+    (final List<dynamic> list, final int i) => i + by >= 0 && i + by < list.length,
+  };
+
+  String shift(RecipePart part, int by) {
+    final (List<dynamic> list, int i) = _place(part)!;
+    list.insert(i + by, list.removeAt(i));
+    return _keyAt(part, i + by);
+  }
+
+  String duplicate(RecipePart part) {
+    final (List<dynamic> list, int i) = _place(part)!;
+    list.add(Schemas.copy(list[i]));
+    return _keyAt(part, list.length - 1);
+  }
 
   static void _replaceRoles(dynamic node, Map<String, String> names) {
     if (node is List) {
@@ -279,11 +525,12 @@ class Recipe {
       }
     }
     if (node is! Json) return;
-    for (final key in ['role', 'rootRole', 'canopyRole']) {
-      if (names.containsKey(node[key])) node[key] = names[node[key]];
-    }
-    if (node['on'] is List) {
-      node['on'] = [for (final role in node['on']) names[role] ?? role];
+    for (final key in ['role', 'rootRole', 'canopyRole', 'on', 'keep']) {
+      if (node[key] case final List<dynamic> list) {
+        node[key] = [for (final role in list) names[role] ?? role];
+      } else if (names.containsKey(node[key])) {
+        node[key] = names[node[key]];
+      }
     }
     for (final value in node.values) {
       _replaceRoles(value, names);
@@ -297,22 +544,76 @@ class Recipe {
     _replaceRoles(doc, {from: to});
   }
 
-  Json template(RecipePart part) => {
-    'materials': Schemas.copy(materials),
-    'parts': [Schemas.copy(part.data)],
-  };
+  /// Names the numbers and conditions that use a param or a theme anew.
+  static void _replaceNames(dynamic node, String key, String from, String to) {
+    if (node is List) {
+      for (final Object? value in node) {
+        _replaceNames(value, key, from, to);
+      }
+    }
+    if (node is! Json) return;
+    if (node[key] == from) node[key] = to;
+    for (final Object? value in node.values) {
+      _replaceNames(value, key, from, to);
+    }
+  }
+
+  void _rename(List<Json> owners, String key, String from, String to) {
+    if (to.trim().isEmpty || owners.any((Json owner) => owner['name'] == to)) {
+      throw StateError('Use a unique name.');
+    }
+    owners.firstWhere((Json owner) => owner['name'] == from)['name'] = to;
+    if (from.isNotEmpty) _replaceNames(doc, key, from, to);
+  }
+
+  void renameParam(String from, String to) => _rename(params, 'param', from, to);
+  void renameTheme(String from, String to) => _rename(themes, 'theme', from, to);
+
+  /// A name that is not among [taken], starting from [base].
+  static String unusedName(Iterable<Object?> taken, String base) {
+    if (!taken.contains(base)) return base;
+    int suffix = 2;
+    while (taken.contains('$base-$suffix')) {
+      suffix++;
+    }
+    return '$base-$suffix';
+  }
+
+  /// A part with its materials and the params it uses.
+  Json template(RecipePart part) {
+    final Set<String> used = _paramsIn(part.data);
+    for (final Json param in params.reversed) {
+      if (used.contains(param['name'])) used.addAll(_paramsIn(param['value']));
+    }
+    return {
+      'materials': Schemas.copy(materials),
+      if (used.isNotEmpty)
+        'params': <dynamic>[
+          for (final Json param in params)
+            if (used.contains(param['name'])) Schemas.copy(param),
+        ],
+      'parts': [Schemas.copy(part.entry)],
+    };
+  }
+
   String graft(RecipePart? parent, Json template) {
     final incoming = Recipe(Schemas.copy(template));
     if (incoming.issues.isNotEmpty) {
       throw FormatException(incoming.issues.first);
     }
     final names = <String, String>{};
-    for (final Json material in incoming.materials) {
+    for (final Object? material in incoming.materials) {
+      if (material is! Json) {
+        if (!materials.contains(material)) {
+          (doc.putIfAbsent('materials', () => <dynamic>[]) as List<dynamic>).add(material);
+        }
+        continue;
+      }
       final original = material['role'] as String;
       var name = original;
       if (roles.contains(name)) {
-        final current = materials.firstWhere((m) => m['role'] == name);
-        if (_sameMaterial(current, material)) continue;
+        final current = materials.whereType<Json>().firstWhere((Json own) => own['role'] == name);
+        if (_same(current, material)) continue;
         var suffix = 2;
         while (roles.contains('$original-$suffix') ||
             incoming.roles.contains('$original-$suffix')) {
@@ -326,59 +627,102 @@ class Recipe {
       roles.add(name);
     }
     _replaceRoles(incoming.doc['parts'], names);
+    for (final Json param in incoming.params) {
+      final String name = param['name'] as String;
+      final Json? current = params.where((Json own) => own['name'] == name).firstOrNull;
+      if (current != null && _same(current, param)) continue;
+      if (current != null) {
+        final Iterable<Object?> taken = <Json>[...params, ...incoming.params].map((Json param) => param['name']);
+        incoming.renameParam(name, unusedName(taken, name));
+      }
+      (doc.putIfAbsent('params', () => <dynamic>[]) as List<dynamic>).add(param);
+    }
     String last = '';
-    for (final Json data in incoming.doc['parts']) {
-      last = append(parent, data);
+    for (final Object part in incoming.doc['parts']) {
+      last = append(parent, part);
     }
     return last;
   }
 
-  static bool _sameMaterial(Json a, Json b) => a.toString() == b.toString();
+  static bool _same(Json a, Json b) => a.toString() == b.toString();
 
-  /// Stable mutations leave identities, role bindings and curve times intact.
-  /// Locks apply to every occurrence of the selected parameter.
-  void vary(int seed, Set<String> locked, {double strength = .2}) {
-    final rng = math.Random(seed);
-    dynamic scale(dynamic v, double factor, String key) {
-      if (v is num) {
-        final n = v * factor;
-        if (key == 'count') return n.round().clamp(1, 128);
-        if (key == 'density' || key == 'at') return n.clamp(0.0, 1.0);
-        return double.parse(n.toStringAsFixed(3));
-      }
-      if (v is List) {
-        return [
-          for (final p in v)
-            if (p is List && p.length == 2)
-              [p[0], scale(p[1], factor, key)]
-            else
-              scale(p, factor, key),
-        ];
-      }
-      if (v is Json) {
-        for (final name in ['min', 'max', 'from', 'to', 'x', 'y', 'z']) {
-          if (v.containsKey(name)) v[name] = scale(v[name], factor, key);
+  /// The settings of the parts that hold amounts, by the names that [vary] locks.
+  Set<String> amounts(Schemas schemas) => <String>{
+    for (final _Amount amount in _amounts(schemas)) amount.setting,
+  };
+
+  List<_Amount> _amounts(Schemas schemas) {
+    final String? nested = schemas.forms(schemas.at('procedural', null, const <dynamic>['parts', 0])).first.definition;
+    Iterable<_Amount> within(RecipePart part, Json schema, Object? value, [String? setting]) sync* {
+      final Setting form = schemas.resolve(schema, value);
+      if (value is List) {
+        for (final Object? item in value) {
+          final Json entry = schemas.property(form, 0);
+          if (schemas.resolve(entry, item).definition != nested) yield* within(part, entry, item, setting);
+        }
+      } else if (value is Json) {
+        for (final MapEntry<String, dynamic> own in value.entries) {
+          final Json child = schemas.property(form, own.key);
+          final Setting found = schemas.resolve(child, own.value);
+          if (found.definition == 'procedural-value') {
+            yield (setting: setting ?? own.key, holder: value, key: own.key, form: found);
+          } else if (found.definition != nested) {
+            final bool shape = identical(value, part.data) && own.key == part.kind;
+            yield* within(part, child, own.value, setting ?? (shape ? null : own.key));
+          }
         }
       }
-      return v;
     }
 
-    for (final part in nodes) {
-      for (final data in [part.data, part.shape]) {
-        for (final name in mutableKeys) {
-          if (!data.containsKey(name) ||
-              name == 'depth' && part.kind == 'branches') {
-            continue;
-          }
-          final ratio = 1 + strength * (2 * rng.nextDouble() - 1);
-          if (!locked.contains(name)) {
-            data[name] = scale(data[name], ratio, name);
-          }
-        }
-      }
+    return <_Amount>[
+      for (final RecipePart part in nodes)
+        if (part.file == null) ...within(part, schemas.at('procedural', doc, part.trail), part.data),
+    ];
+  }
+
+  /// Changes the amounts of the parts by up to [strength] of what they are.
+  /// Everything else and the times of curves stay. A lock is for every amount
+  /// of that name.
+  void vary(Schemas schemas, int seed, Set<String> locked, {double strength = .2}) {
+    final math.Random random = math.Random(seed);
+    Object? scaled(Object? value, double factor, num Function(double value) kept) => switch (value) {
+      final num n => kept(n * factor),
+      final List<dynamic> points => <dynamic>[
+        for (final Object? point in points)
+          if (point case [final num time, final Object? amount])
+            <dynamic>[time, scaled(amount, factor, kept)]
+          else
+            scaled(point, factor, kept),
+      ],
+      {'param': _} => <String, dynamic>{
+        ...value as Json,
+        'times': scaled(value['times'] ?? 1, factor, _rounded),
+        if (value.containsKey('plus')) 'plus': scaled(value['plus'], factor, _rounded),
+      },
+      final Json curve => <String, dynamic>{
+        for (final MapEntry<String, dynamic> own in curve.entries)
+          own.key: const <String>{'min', 'max', 'from', 'to'}.contains(own.key) ? scaled(own.value, factor, kept) : own.value,
+      },
+      _ => value,
+    };
+
+    for (final _Amount amount in _amounts(schemas)) {
+      final double factor = 1 + strength * (2 * random.nextDouble() - 1);
+      if (locked.contains(amount.setting)) continue;
+      final num low = amount.form['minimum'] as num? ?? double.negativeInfinity;
+      final num high = amount.form['maximum'] as num? ?? double.infinity;
+      amount.holder[amount.key] = scaled(amount.holder[amount.key], factor, (double value) {
+        final num within = _rounded(value).clamp(low, high);
+        return amount.key == 'count' ? within.round() : within;
+      });
     }
   }
+
+  static double _rounded(double value) => double.parse(value.toStringAsFixed(3));
 }
+
+/// An amount in a part, and the setting of the part or its shape that it belongs to.
+typedef _Amount = ({String setting, Json holder, String key, Setting form});
 
 const recipeTemplates = [
   'Branching oak',

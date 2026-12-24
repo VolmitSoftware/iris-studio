@@ -23,6 +23,7 @@ flutter:
     - packages/iris_studio/assets/icons/NOTICE.txt
     - packages/iris_studio/assets/iris/editor.gz
     - packages/iris_studio/assets/iris/noise.gz
+    - packages/iris_studio/assets/iris/shapes.gz
     - packages/iris_studio/assets/landscapes.gz
     - packages/iris_studio/assets/media.gz
     - packages/iris_studio/assets/regions/blank.gz
@@ -51,7 +52,6 @@ flutter:
     - packages/iris_studio/assets/samples/tropical.gz
     - packages/iris_studio/assets/samples/underworld.gz
     - packages/iris_studio/assets/samples/volcanic.gz
-    - packages/iris_studio/assets/shapes.gz
     - packages/iris_studio/assets/stills/blank-2x.webp
     - packages/iris_studio/assets/stills/blank-places.webp
     - packages/iris_studio/assets/stills/blank.webp

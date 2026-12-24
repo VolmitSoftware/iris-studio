@@ -1,9 +1,8 @@
 part of 'atlas.dart';
 
-/// Static poses for blocks whose client block model only names a particle
-/// texture. Reuse the block model builder so the icon, ray, and collision
-/// bounds all use the same geometry and state transforms.
-typedef _Element = (Json, Json);
+// Static poses for blocks whose client block model only names a particle
+// texture. Reuse the block model builder so the icon, ray, and collision
+// bounds all use the same geometry and state transforms.
 
 const _facingSouth = {'south': 0, 'west': 90, 'north': 180, 'east': 270};
 

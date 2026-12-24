@@ -1,16 +1,18 @@
 part of 'atlas.dart';
 
-/// The client stores block states separately from the geometry. Keep the
-/// original JSON strings until a block is actually used by the editor.
+/// One box of a model, and how the blockstate turns that model.
+typedef _Element = (Json, Json);
+
+/// The blockstates and models of a resource pack. Nothing is parsed before
+/// the editor draws the block.
 class _BlockModels {
-  final Map<String, String> files;
-  final _parsed = <String, Json>{};
-  final _resolved = <String, Json>{};
-  _BlockModels(this.files);
+  final String? Function(String path) _text;
+  final Map<String, Json> _parsed = <String, Json>{}, _resolved = <String, Json>{};
+  _BlockModels(this._text);
 
   Json _file(String path) => _parsed.putIfAbsent(path, () {
-    final text = files['assets/minecraft/$path.json'];
-    return text == null ? const {} : jsonDecode(text) as Json;
+    final String? text = _text('assets/minecraft/$path.json');
+    return text == null ? const <String, dynamic>{} : jsonDecode(text) as Json;
   });
 
   Json _model(String name, Set<String> ancestors) {
@@ -31,48 +33,17 @@ class _BlockModels {
     });
   }
 
-  static const _defaults = {
-    'axis': 'y',
-    'facing': 'north',
-    'half': 'bottom',
-    'shape': 'straight',
-    'type': 'bottom',
-    'face': 'floor',
-    'hinge': 'left',
-    'age': '0',
-    'layers': '1',
-    'level': '0',
-    'rotation': '0',
-    'power': '0',
-    'lit': 'true',
-    'part': 'foot',
-    'attachment': 'floor',
-  };
+  /// Whether [state] has every value of a list such as `facing=east,half=top`.
+  static bool _holds(String values, Map<String, String> state) => values.isEmpty ||
+      values.split(',').every((String pair) => state[pair.split('=').first] == pair.split('=').last);
 
-  static String? _default(String block, String key) => key == 'up' && (block.endsWith('_wall') || block.contains('mushroom_'))
-      ? 'true'
-      : _defaults[key];
-
-  static bool _matches(String block, Json condition, Map<String, String> state) {
-    for (final entry in condition.entries) {
-      final value = entry.value;
-      if (entry.key == 'OR' || entry.key == 'AND') {
-        bool matches(dynamic rule) => _matches(block, rule, state);
-        if (entry.key == 'OR'
-            ? !(value as List).any(matches)
-            : !(value as List).every(matches)) {
-          return false;
-        }
-      } else {
-        final choices = value.toString().split('|');
-        final prop =
-            state[entry.key] ??
-            _default(block, entry.key) ??
-            (choices.contains('none') ? 'none' : 'false');
-        if (!choices.contains(prop)) return false;
-      }
-    }
-    return true;
+  static bool _matches(Json condition, Map<String, String> state) {
+    bool matches(dynamic rule) => _matches(rule as Json, state);
+    return condition.entries.every((MapEntry<String, dynamic> entry) => switch (entry.key) {
+      'OR' => (entry.value as List).any(matches),
+      'AND' => (entry.value as List).every(matches),
+      _ => entry.value.toString().split('|').contains(state[entry.key] ?? 'false'),
+    });
   }
 
   // A preview has no random placement seed. Pick the first alternate so
@@ -80,54 +51,25 @@ class _BlockModels {
   static Json _first(dynamic spec) =>
       (spec is List ? spec.first : spec) as Json;
 
-  Iterable<Json> _specs(String block, Json rules, Map<String, String> state) sync* {
+  static Iterable<Json> _specs(Json rules, Map<String, String> state) sync* {
     if (rules['variants'] case final Json variants) {
-      Json? selected;
-      var best = -1;
-      for (final entry in variants.entries) {
-        var score = 0;
-        for (final pair in entry.key.split(',')) {
-          if (pair.isEmpty) continue;
-          final parts = pair.split('=');
-          final key = parts.first, value = parts.last;
-          if (state.containsKey(key) && state[key] != value) {
-            score = -1;
-            break;
-          }
-          if ((_default(block, key) ?? 'false') == value) {
-            score += 2;
-          } else if (value == 'lower' ||
-              value == 'north_south' ||
-              value == 'single') {
-            score++;
-          }
-        }
-        if (score > best) {
-          selected = _first(entry.value);
-          best = score;
-        }
+      for (final MapEntry<String, dynamic> variant in variants.entries) {
+        if (!_holds(variant.key, state)) continue;
+        yield _first(variant.value);
+        break;
       }
-      if (selected != null) yield selected;
-    } else if (rules['multipart'] case final List parts) {
+    }
+    if (rules['multipart'] case final List parts) {
       for (final part in parts) {
-        if (part['when'] == null || _matches(block, part['when'], state)) {
+        if (part['when'] == null || _matches(part['when'], state)) {
           yield _first(part['apply']);
         }
       }
     }
   }
 
-  Iterable<(Json, Json)> elements(
-    String name,
-    Map<String, String> state,
-  ) sync* {
-    // Prefer an explicit resource-pack rule over the other spelling.
-    if ((name == 'chain' || name == 'iron_chain') &&
-        !files.containsKey('assets/minecraft/blockstates/$name.json')) {
-      name = name == 'chain' ? 'iron_chain' : 'chain';
-    }
-    final rules = _file('blockstates/$name');
-    for (final spec in _specs(name, rules, state)) {
+  Iterable<_Element> elements(String block, Map<String, String> state) sync* {
+    for (final spec in _specs(_file('blockstates/$block'), state)) {
       final model = _model(spec['model'], {});
       final textures = model['textures'] as Json?;
       String? resolve(String key) {
@@ -155,6 +97,44 @@ class _BlockModels {
   }
 }
 
+/// How Iris draws blocks. Atlases that differ only in their images share it.
+class _IrisShapes {
+  final Map<String, Uint8List> files;
+  late final _BlockModels models = _BlockModels(_text);
+  late final Json _states = _json('states.json'), _tints = _json('tints.json');
+  late final List<String> blocks = <String>[
+    for (final String name in files.keys)
+      if (name.startsWith(_folder)) name.substring(_folder.length, name.length - '.json'.length),
+  ]..sort();
+  _IrisShapes(this.files);
+
+  static const String _folder = 'assets/minecraft/blockstates/';
+
+  bool knows(String block) => files.containsKey('$_folder$block.json');
+
+  String? _text(String path) => switch (files[path]) {
+    final Uint8List file => utf8.decode(file),
+    _ => null,
+  };
+
+  Json _json(String path) => switch (_text(path)) {
+    final String text => jsonDecode(text) as Json,
+    _ => const <String, dynamic>{},
+  };
+
+  /// [given] with the usual value of every property that it leaves out.
+  Map<String, String> state(String block, Map<String, String> given) =>
+      <String, String>{...?(_states[block] as Json?)?.cast<String, String>(), ...given};
+
+  int tint(String block, Map<String, String> state, int? index) {
+    final Json colors = (_tints[block] as Json?)?['${index ?? -1}'] as Json? ?? const <String, dynamic>{};
+    for (final MapEntry<String, dynamic> color in colors.entries) {
+      if (_BlockModels._holds(color.key, state)) return color.value as int;
+    }
+    return 0xffffff;
+  }
+}
+
 class _Geometry {
   final List<_Surface> planes;
   final VoxelShape? shape;
@@ -163,37 +143,36 @@ class _Geometry {
 }
 
 extension _ModelBuilder on Atlas {
-  _Geometry? _geometry(String block, Map<String, String> state) {
-    if (!_hasGeometry ||
-        const {'water', 'bubble_column', 'lava'}.contains(block)) {
-      return null;
-    }
+  _Geometry _geometry(String block, Map<String, String> state) {
     if (_built.length > 512) _built.clear();
-    return _built.putIfAbsent('$block$state', () {
-      try {
-        return _build(block, state);
-      } on FormatException {
-        return null;
-      } on TypeError {
-        return null;
-      }
-    });
+    return _built.putIfAbsent('$block$state', () => _build(block, _iris.state(block, state)));
   }
 
-  _Geometry? _build(String block, Map<String, String> state) {
-    final planes = <_Surface>[], boxes = <VoxelBox>[];
-    bool full = true;
-    Iterable<_Element> elements() sync* {
-      var authored = false;
-      for (final element in _library.elements(block, state)) {
-        authored = true;
-        yield element;
+  /// The model of the game, else the entity that the game draws, else the shape
+  /// that Iris draws. That shape knows the size of a block without its images.
+  _Geometry _build(String block, Map<String, String> state) {
+    for (final Iterable<_Element> elements in <Iterable<_Element>>[
+      _game.elements(block, state),
+      _entityElements(block, state),
+    ]) {
+      try {
+        final _Geometry built = _assemble(block, state, elements);
+        if (built.planes.isNotEmpty) return built;
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
       }
-      if (!authored) yield* _entityElements(block, state);
     }
-    for (final (spec, element) in elements()) {
+    return _assemble(block, state, _iris.models.elements(block, state));
+  }
+
+  _Geometry _assemble(String block, Map<String, String> state, Iterable<_Element> elements) {
+    final planes = <_Surface>[], boxes = <VoxelBox>[];
+    bool any = false, full = true;
+    for (final (spec, element) in elements) {
+      any = true;
       final a = _Point.read(element['from']), b = _Point.read(element['to']);
-      final turnX = -(spec['x'] ?? 0), turnY = -(spec['y'] ?? 0);
       _Point transform(_Point p) {
         if (element['rotation'] case final Json r) {
           final pivot = _Point.read(r['origin']);
@@ -207,9 +186,16 @@ extension _ModelBuilder on Atlas {
           }
           p = p + pivot;
         }
-        return p.rotate('x', turnX).rotate('y', turnY);
+        return p.rotate('x', -(spec['x'] ?? 0)).rotate('y', -(spec['y'] ?? 0)).rotate('z', -(spec['z'] ?? 0));
       }
 
+      // The game does not turn this side with the block.
+      final int? light = element['shade'] == false
+          ? 0
+          : switch (element['shade_direction_override']) {
+              final String side when _sides.contains(side) => _sides.indexOf(side),
+              _ => null,
+            };
       if (a.x != -8 ||
           a.y != -8 ||
           a.z != -8 ||
@@ -285,23 +271,21 @@ extension _ModelBuilder on Atlas {
                 ? _textures.putIfAbsent('studio/end_surface',
                     () => _portalSurface(texture(_portalTexture)))
                 : texture(face['texture']),
-            face['color'] ?? Atlas._tint(block, state, face['tintindex']),
-            element['shade'] != false &&
-                element['shade_direction_override'] != 'up',
+            face['color'] ?? _iris.tint(block, state, face['tintindex']),
+            light,
             uv,
             turns & 3,
           ),
         );
       }
     }
-    if (planes.isEmpty) return null;
     return _Geometry(
       planes,
-      full
+      any && full
           ? null
           : VoxelShape._(
               boxes,
-              boxes.isEmpty,
+              any && boxes.isEmpty,
               Atlas.containsWater(block, state['waterlogged']),
               planes,
             ),
@@ -311,10 +295,12 @@ extension _ModelBuilder on Atlas {
 
 const _sides = ['up', 'down', 'east', 'west', 'south', 'north'];
 
+/// The nearest side. Between two of them the game takes up and down first, then south and north.
 int _side(_Point n) {
-  if (n.y.abs() >= math.max(n.x.abs(), n.z.abs())) return n.y >= 0 ? 0 : 1;
-  if (n.x.abs() >= n.z.abs()) return n.x >= 0 ? 2 : 3;
-  return n.z >= 0 ? 4 : 5;
+  const double even = 1 - 1e-9;
+  if (n.y.abs() >= math.max(n.x.abs(), n.z.abs()) * even) return n.y >= 0 ? 0 : 1;
+  if (n.z.abs() >= n.x.abs() * even) return n.z >= 0 ? 4 : 5;
+  return n.x >= 0 ? 2 : 3;
 }
 
 List<num> _uvBounds(String side, _Point a, _Point b) => switch (side) {
@@ -399,7 +385,7 @@ class _Rays {
       _turns[i] = plane.turns;
       // The ray consumer uses this index for directional lighting. Flowers,
       // torches and other unshaded elements keep their top light at any angle.
-      _sides[i] = plane.shade ? plane.side : 0;
+      _sides[i] = plane.light;
     }
   }
 

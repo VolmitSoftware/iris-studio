@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ -f build/engine-path ]] || exit 0
 engine=$(cat build/engine-path)
-[[ -x "$engine/runtime/bin/java" && -f "$engine/lib/studio-objects.jar" ]] || {
+[[ -x "$engine/runtime/bin/java" && -f "$engine/lib/registries.json" ]] || {
   echo 'error: Run tool/engine.sh to rebuild the local Iris runtime.' >&2
   exit 1
 }

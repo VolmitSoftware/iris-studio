@@ -36,6 +36,13 @@ sealed class PreviewTool<T> {
       return v;
     }
 
+    double? share(String key) {
+      final Object? v = data[key];
+      if (v == null) return null;
+      if (v is! num || !(v >= 0 && v <= 1)) throw invalid;
+      return v.toDouble();
+    }
+
     String file(Set<String> types) {
       final path = data['path'];
       if (path is! String || !pack.files.containsKey(path)) throw invalid;
@@ -86,16 +93,14 @@ sealed class PreviewTool<T> {
         );
       case 'models':
         final path = file({'procedural', 'objects'});
-        if (data['seed'] != null && !path.startsWith('procedural/')) {
-          throw invalid;
-        }
-        tool = ModelTool(path, data['seed'] == null ? null : integer('seed'));
+        final double? decay = share('decay');
+        if ((data['seed'] ?? decay) != null && !path.startsWith('procedural/')) throw invalid;
+        tool = ModelTool(path, data['seed'] == null ? null : integer('seed'), decay: decay);
       case 'assembly':
-        tool = AssemblyTool(
-          integer('seed'),
-          file({'structures'}),
-          integer('layout'),
-        );
+        final String path = file({'structures'});
+        final double? decay = share('decay');
+        if (decay != null && pack.read(path)['layout'] is! Json) throw invalid;
+        tool = AssemblyTool(integer('seed'), path, integer('layout'), decay: decay);
       default:
         throw invalid;
     }
@@ -190,13 +195,20 @@ class CaveTool extends PreviewTool<CaveVolume> {
 class ModelTool extends PreviewTool<List<Model>> {
   final String path;
   final int? previewSeed;
-  const ModelTool(this.path, this.previewSeed);
+
+  /// How far the wear has gone, instead of what the recipe says.
+  final double? decay;
+  const ModelTool(this.path, this.previewSeed, {this.decay});
   @override
-  Json get options => {'tool': 'models', 'path': path, 'seed': previewSeed};
+  Json get options => {'tool': 'models', 'path': path, 'seed': previewSeed, 'decay': decay};
   String get key => referenceKey('objects', path);
-  Pack snapshot(Pack pack) => previewSeed == null
-      ? pack
-      : pack.write(path, pack.read(path)..['seed'] = previewSeed);
+  Pack snapshot(Pack pack) {
+    if (previewSeed == null && decay == null) return pack;
+    final Json recipe = pack.read(path);
+    if (previewSeed != null) recipe['seed'] = previewSeed;
+    if (decay != null) recipe['wear'] = <String, dynamic>{...?recipe['wear'] as Json?, 'decay': decay};
+    return pack.write(path, recipe);
+  }
 
   // A single palette covers all variants. Each voxel is three signed
   // coordinates and a palette index, in construction order.
@@ -263,13 +275,18 @@ class ModelTool extends PreviewTool<List<Model>> {
 class AssemblyTool extends PreviewTool<Json> {
   final int seed, layout;
   final String path;
-  const AssemblyTool(this.seed, this.path, this.layout);
+
+  /// How decayed the site is, instead of what its layout says.
+  final double? decay;
+  const AssemblyTool(this.seed, this.path, this.layout, {this.decay});
+
   @override
   Json get options => {
     'tool': 'assembly',
     'seed': seed,
     'path': path,
     'layout': layout,
+    'decay': decay,
   };
   @override
   Json decode(Json result) {

@@ -203,7 +203,7 @@ class _CaveFurnisher {
 
   bool _place(PlacementRule rule, String host, String region, (int, int) chunk, math.Random random) {
     final double size = rule.size(random);
-    final PlacedModel? model = objects._models.load(rule.names[random.nextInt(rule.names.length)], random, size);
+    final PlacedModel? model = objects._models.load(rule.names[random.nextInt(rule.names.length)], random, size: size, mirrored: rule.mirrored);
     final _Place? at = model == null ? null : _find(rule, host, region, chunk, random);
     return at != null && _stand(model!, rule, at, random);
   }

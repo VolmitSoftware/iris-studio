@@ -8,7 +8,6 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/jigsaw_kits.dart' show directions;
-import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -226,6 +225,136 @@ void main() {
     expect(keys(role), ['trunk', 'leaf']);
     expect(at(pack, 'procedural/a.json', ['rootRole'])!.has('bark'), isFalse);
     expect(at(pack, 'procedural/a.json', ['materials', 0, 'role']), isNull);
+
+    // Built parts bring roles of their own.
+    final Pack built = pack.write('procedural/a.json', {
+      'materials': [
+        {'role': 'trunk'},
+        {'role': 'trim'},
+      ],
+      'parts': [
+        {'wall': <String, dynamic>{}},
+      ],
+    });
+    final Choices roles = at(built, 'procedural/a.json', ['parts', 0, 'role'])!;
+    expect(keys(roles), ['trunk', 'trim', 'window']);
+    expect(<bool>[for (final String name in ['trunk', 'window', 'roof', 'bark']) roles.has(name)], [true, true, true, false]);
+  });
+
+  test('a theme of a layout is offered the roles that are painted with it', () {
+    final Pack houses = base
+        .write('procedural/house.json', {
+          'materials': [
+            {'role': 'logs'},
+            {'role': 'stone', 'takes': 'rock'},
+          ],
+          'parts': [
+            {'wall': <String, dynamic>{}},
+          ],
+          'decorations': [
+            {'takes': 'climbers'},
+            {'block': 'minecraft:moss_carpet'},
+          ],
+          'wear': {
+            'overgrowth': [
+              {'takes': 'weeds'},
+            ],
+          },
+        })
+        .write('procedural/tree.json', {
+          'materials': [
+            {'role': 'bark'},
+          ],
+        });
+    Choices? painted(Json layout) => at(
+      houses.write('structures/a.json', {
+        'layout': {
+          ...layout,
+          'themes': [
+            {
+              'materials': [
+                {'role': 'mine'},
+              ],
+            },
+          ],
+        },
+      }),
+      'structures/a.json',
+      ['layout', 'themes', 0, 'materials', 0, 'role'],
+    );
+    final Choices dungeon = painted({'dungeon': <String, dynamic>{}})!;
+    expect(keys(dungeon), containsAll(<String>['wall', 'ceiling', 'rubble']));
+    expect(keys(dungeon), isNot(contains('rampart')));
+    expect(dungeon.open, isTrue);
+    expect(dungeon.has('mine'), isTrue);
+
+    const List<String> rampart = <String>['rampart', 'rampart-trim', 'rampart-floor'];
+    expect(painted({'town': <String, dynamic>{}}), isNull);
+    expect(keys(painted({'town': {'wall': <String, dynamic>{}}})), rampart);
+    // A compound has a wall unless it says otherwise.
+    expect(keys(painted({'compound': <String, dynamic>{}})), rampart);
+    expect(
+      keys(painted({'compound': {'ward': {'wall': {'role': 'keep'}}}})),
+      <String>[...rampart, 'keep', 'keep-trim', 'keep-floor'],
+    );
+    expect(
+      keys(painted({
+        'site': {
+          'objects': [
+            {'place': ['procedural/house']},
+          ],
+        },
+      })),
+      <String>['logs', 'rock', 'climbers', 'weeds', 'trim', 'window'],
+    );
+  });
+
+  test('the wall of a layout is offered the roles of its themes', () {
+    final Pack pack = base.write('structures/a.json', {
+      'layout': {
+        'themes': [
+          {
+            'materials': [
+              {'role': 'masonry'},
+              {'role': 'planks'},
+            ],
+          },
+        ],
+        'town': {
+          'wall': {'role': 'masonry'},
+        },
+      },
+    });
+    final Choices roles = at(pack, 'structures/a.json', ['layout', 'town', 'wall', 'role'])!;
+    expect(keys(roles), <String>['masonry', 'planks']);
+    expect(roles.open, isTrue);
+  });
+
+  test('a snippet with several entries is offered to a list and nothing else', () {
+    final Pack pack = base
+        .write('snippet/procedural-part/post.json', {'stem': <String, dynamic>{}})
+        .write('snippet/procedural-part/posts.json', [
+          {'stem': <String, dynamic>{}},
+          'snippet/post',
+        ])
+        .write('procedural/a.json', {
+          'parts': [
+            'snippet/post',
+            {
+              'cluster': {'part': 'snippet/post'},
+            },
+          ],
+        });
+    final Choices entry = at(pack, 'procedural/a.json', ['parts', 0])!;
+    expect(keys(entry), ['snippet/procedural-part/post', 'snippet/procedural-part/posts']);
+    final Choices single = at(pack, 'procedural/a.json', ['parts', 1, 'cluster', 'part'])!;
+    expect(keys(single), ['snippet/procedural-part/post']);
+    expect(<bool>[for (final String name in ['snippet/post', 'snippet/posts', 'snippet/none']) single.has(name)], [true, false, false]);
+    expect(entry.has('snippet/posts'), isTrue);
+    const String file = 'snippet/procedural-part/posts.json';
+    const List<Object> entries = <Object>['snippet/post'];
+    final Setting inFile = schemas.resolve(schemas.at(Schemas.forPath(file), entries, <int>[0]), entries.first);
+    expect(schemas.values.choicesFor(inFile, (file: file, trail: <int>[0]), entries, inspector.index(pack))!.has('snippet/posts'), isTrue);
   });
 
   test('names of connectors come from every piece and the open one', () {
@@ -295,15 +424,13 @@ void main() {
           ],
         },
       ],
-      'proceduralObjects': {
-        'coral': [
-          {
-            'groundWhitelist': ['#minecraft:logs'],
-          },
-        ],
-      },
+      'objects': [
+        {
+          'groundWhitelist': ['#minecraft:logs'],
+        },
+      ],
     });
-    final Choices choices = at(pack, 'biomes/b.json', ['proceduralObjects', 'coral', 0, 'groundWhitelist', 0])!;
+    final Choices choices = at(pack, 'biomes/b.json', ['objects', 0, 'groundWhitelist', 0])!;
     expect(choices.open, isTrue);
     for (final String known in <String>['#minecraft:logs', '#logs', 'minecraft:stone', 'oak_log[axis=y]']) {
       expect(choices.has(known), isTrue, reason: known);
@@ -465,8 +592,7 @@ void main() {
 
     tearDown(() => schemas.values.server = null);
 
-    test('replaces the ids of the app data and gives them back', () async {
-      final Atlas atlas = await repositoryAtlas('..');
+    test('replaces the ids of the app data and gives them back', () {
       final ResourceIndex index = inspector.index(pack);
       final Choices own = schemas.values.registry('entity_type');
       expect(own.has('create:contraption'), isFalse);
@@ -477,7 +603,7 @@ void main() {
       expect(live.has('zombie'), isFalse);
       expect(schemas.values.knowsBlock('create:cogwheel', index), isTrue);
       expect(keys(schemas.values.palette(index)), containsAll(<String>['minecraft:stone', 'create:cogwheel']));
-      expect(schemas.values.states('create:cogwheel', atlas), <String, Set<String>>{
+      expect(schemas.values.states('create:cogwheel'), <String, Set<String>>{
         'axis': <String>{'x', 'y', 'z'},
       });
       expect(keys(schemas.values.registry('item')), <String>['bread', 'create:wrench']);
@@ -595,7 +721,7 @@ void main() {
     offers(
       object,
       ['parts', 0, 'cluster', 'layout'],
-      ['RANDOM', 'RING', 'LINE', 'GOLDEN'],
+      ['RANDOM', 'RING', 'LINE', 'GOLDEN', 'GRID', 'SURFACE'],
     );
     for (final String shape in ['blob', 'stem']) {
       offers(

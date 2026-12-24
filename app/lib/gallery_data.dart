@@ -109,7 +109,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.fantasy: (
     edition: 'overworld',
-    counts: '5 regions   ·   30 biomes   ·   12 generators   ·   25 models   ·   28 recipes',
+    counts: '5 regions   ·   30 biomes   ·   12 generators   ·   25 models   ·   29 recipes',
     habitats: <(String, int)>[
       ('Bloomspire groves', 0xb26be8),
       ('Windcut spires', 0x8873c7),

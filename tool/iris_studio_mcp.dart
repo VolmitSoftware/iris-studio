@@ -134,6 +134,7 @@ final tools = [
       'z': integer,
       'span': integer,
       'layout': integer,
+      'decay': {'type': 'number', 'minimum': 0, 'maximum': 1},
       'engine': {
         'type': 'boolean',
         'description': 'Use bundled Iris for noise, caves, structures and procedural models (default when installed). x/y/z are block coordinates. span is the sampled field width.',

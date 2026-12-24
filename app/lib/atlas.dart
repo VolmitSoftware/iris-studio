@@ -14,44 +14,32 @@ part 'block_models.dart';
 
 typedef Json = Map<String, dynamic>;
 
-/// Studio preview geometry with vanilla block images from Mojang or a resource pack.
+/// Blocks as the game draws them, with images from Mojang or a resource pack.
+/// Iris' own shapes stand in for whatever neither of them has.
 class Atlas {
   static const String _blocks = 'assets/minecraft/textures/block/';
-  final Map<String, Uint8List> _shapes;
+  final _IrisShapes _iris;
   final Map<String, Uint8List> _images;
+  final Map<String, String> _modelFiles;
   final String sourceLabel;
-  final Map<String, Json> _json;
   final Map<String, Pixels> _textures = <String, Pixels>{};
   final Map<String, Pixels> _sprites = <String, Pixels>{};
-  late final List<String> blocks = <String>[
-    for (final String name in _shapes.keys)
-      if (name.startsWith('studio/blockstates/') && name.endsWith('.json'))
-        name.split('/').last.split('.').first,
-  ]..sort();
+  late final _BlockModels _game = _BlockModels((String path) => _modelFiles[path]);
+  final Map<String, _Geometry> _built = <String, _Geometry>{};
+
+  Atlas(
+    Map<String, Uint8List> shapes,
+    Map<String, Uint8List> images, {
+    required String sourceLabel,
+    Map<String, String> modelFiles = const <String, String>{},
+  }) : this._(_IrisShapes(shapes), images, sourceLabel, modelFiles);
+
+  Atlas._(this._iris, this._images, this.sourceLabel, this._modelFiles);
+
+  List<String> get blocks => _iris.blocks;
 
   /// Whether [blocks] has this name.
-  bool knows(String block) => _shapes.containsKey('studio/blockstates/$block.json');
-
-  final _BlockModels _library;
-  late final bool _hasGeometry = _library.files.isNotEmpty ||
-      entityFiles.any(_images.containsKey);
-  final _built = <String, _Geometry?>{};
-  Atlas(
-    this._shapes,
-    this._images, {
-    required this.sourceLabel,
-    Map<String, String> modelFiles = const <String, String>{},
-  }) : _json = <String, Json>{},
-       _library = _BlockModels(modelFiles);
-
-  Atlas._from(
-    Atlas other,
-    this._images,
-    this.sourceLabel,
-    Map<String, String> modelFiles,
-  ) : _shapes = other._shapes,
-      _json = other._json,
-      _library = _BlockModels(modelFiles);
+  bool knows(String block) => _iris.knows(block);
 
   /// The same geometry with other block images. Anything drawn with this
   /// atlas stays as it is, so views replace their atlas and draw again.
@@ -59,14 +47,14 @@ class Atlas {
     Map<String, Uint8List> images, {
     required String sourceLabel,
     Map<String, String> modelFiles = const <String, String>{},
-  }) => Atlas._from(this, images, sourceLabel, modelFiles);
+  }) => Atlas._(_iris, images, sourceLabel, modelFiles);
 
   /// The same files with nothing decoded and their bytes where [place] says, to
   /// send to another thread. It gets the same blocks in the same order each time.
   Atlas sealed(Uint8List Function(Uint8List block) place) {
     Map<String, V> move<V>(Map<String, V> files) =>
         switch (files) { final Blocks<V> blocks => blocks.placed(place), _ => files };
-    return Atlas(move(_shapes), move(_images), sourceLabel: sourceLabel, modelFiles: move(_library.files));
+    return Atlas(move(_iris.files), move(_images), sourceLabel: sourceLabel, modelFiles: move(_modelFiles));
   }
 
   /// Usable block images from Mojang's client or a resource pack, keyed by
@@ -117,12 +105,6 @@ class Atlas {
     }
   }
 
-  Json _read(String path) => _json.putIfAbsent(
-    path,
-    () =>
-        jsonDecode(utf8.decode(_shapes['studio/$path.json']!)) as Json,
-  );
-
   Pixels texture(String id) => _textures.putIfAbsent(id, () {
     final String name = id.split(':').last;
     final Uint8List? image = _images['assets/minecraft/textures/$name.png'];
@@ -130,92 +112,12 @@ class Atlas {
     return image == null ? Pixels(16, 16) : Pixels.decode(image);
   });
 
-  Json _state(String block) => _read('blockstates/$block');
-
-  Map<String, Set<String>> properties(String block) {
-    final options = <String, Set<String>>{};
-    for (final (condition, _) in _rules(block)) {
-      condition.forEach(
-        (key, value) => options.putIfAbsent(key, () => {}).add(value),
-      );
-    }
-    return options;
-  }
-
-  Iterable<(Map<String, String>, Json)> _rules(String block) sync* {
-    final state = _state(block);
-    if (state['variants'] case final Json variants) {
-      for (final rule in variants.entries) {
-        yield (
-          {
-            for (final pair in rule.key.split(','))
-              if (pair.isNotEmpty) pair.split('=').first: pair.split('=').last,
-          },
-          rule.value as Json,
-        );
-      }
-    } else {
-      for (final part in state['multipart']) {
-        yield (
-          Map<String, String>.from(part['when'] ?? {}),
-          part['apply'] as Json,
-        );
-      }
-    }
-  }
-
-  Iterable<Json> models(String block, Map<String, String> state) sync* {
-    for (final (condition, spec) in _rules(block)) {
-      if (condition.entries.every((e) => state[e.key] == e.value)) {
-        yield spec;
-        if (_state(block).containsKey('variants')) return;
-      }
-    }
-  }
-
   Pixels icon(String block, [Map<String, String> state = const {}]) =>
       _images.isEmpty ? Model.diagramBlock(block) : render(block, state);
 
   /// The [icon] when nothing is left to draw for it.
   Pixels? drawnIcon(String block, [Map<String, String> state = const {}]) =>
       _images.isEmpty ? Model.diagramBlock(block) : _sprites['$block$state'];
-
-  // Match the map's default biome colours and MinecraftBlockTints. Fluid
-  // models use their own tint even when the model omits the face tint index.
-  static int _tint(String block, Map<String, String> state, int? index) {
-    if (block == 'water' || block == 'bubble_column') return 0x3f76e4;
-    if (block == 'pink_petals' || block == 'wildflowers') {
-      return index == 1 ? 0x91bd59 : 0xffffff;
-    }
-    if (index != 0) return 0xffffff;
-    if (block == 'melon_stem' || block == 'pumpkin_stem') {
-      final age = (int.tryParse(state['age'] ?? '') ?? 0).clamp(0, 7);
-      return (age * 32 << 16) | ((255 - age * 8) << 8) | (age * 4);
-    }
-    return switch (block) {
-      'grass_block' ||
-      'short_grass' ||
-      'fern' ||
-      'potted_fern' ||
-      'bush' ||
-      'tall_grass' ||
-      'large_fern' ||
-      'sugar_cane' => 0x91bd59,
-      'oak_leaves' ||
-      'jungle_leaves' ||
-      'acacia_leaves' ||
-      'dark_oak_leaves' ||
-      'vine' ||
-      'mangrove_leaves' => 0x77ab2f,
-      'spruce_leaves' => 0x619961,
-      'birch_leaves' => 0x80a755,
-      'lily_pad' => 0x208030,
-      'water_cauldron' => 0x3f76e4,
-      'attached_melon_stem' || 'attached_pumpkin_stem' => 0xe0c71c,
-      'leaf_litter' => 0x5c3c32,
-      _ => 0xffffff,
-    };
-  }
 
   // Intrinsic water plants have no waterlogged property in Minecraft. Iris
   // can also omit a property whose value is the block's default.
@@ -248,46 +150,16 @@ class Atlas {
     if (_images.isEmpty) return Pixels(edge, edge);
     final wet = block != 'water' && block != 'bubble_column' &&
         containsWater(block, state['waterlogged']);
-    final authored = _geometry(block, state);
-    final surfaces = <_Surface>[
-      if (authored != null)
-        for (final plane in authored.planes)
-          if (plane.det > 0.00001) plane,
+    final _Geometry geometry = _geometry(block, state);
+    final List<_Surface> surfaces = <_Surface>[
+      for (final _Surface plane in geometry.planes)
+        if (plane.det > 0.00001) plane,
     ];
-    if (surfaces.isEmpty) {
-      for (final spec in models(block, state)) {
-        final model = _read('models/${spec["model"].split(":").last}');
-        for (final element in model['elements']) {
-          final a = _Point.read(element['from']), b = _Point.read(element['to']);
-          _Point transform(_Point p) {
-            if (element['rotation'] case final Json rotation) {
-              p = p.rotate(rotation['axis'], rotation['angle']);
-            }
-            return p
-                .rotate('x', -(spec['x'] ?? 0))
-                .rotate('y', -(spec['y'] ?? 0));
-          }
-
-          for (final face in (element['faces'] as Json).entries) {
-            final (origin, right, bottom) = _corners(face.key, a, b);
-            final plane = _Surface(
-              transform(origin),
-              transform(right),
-              transform(bottom),
-              texture(face.value['texture']),
-              _tint(block, state, face.value['tintindex']),
-              element['shade'] != false,
-            );
-            if (plane.det > 0.00001) surfaces.add(plane);
-          }
-        }
-      }
-    }
     // Fit oversized models in screen space. Water and solid share the
     // same camera, and submerged faces keep their original coordinates.
-    if (authored != null && (block.endsWith('_banner') ||
+    if (block.endsWith('_banner') ||
         block.endsWith('copper_golem_statue') ||
-        block == 'dragon_head' || block == 'dragon_wall_head')) {
+        block == 'dragon_head' || block == 'dragon_wall_head') {
       final corners = [
         for (final f in surfaces) ...[f.a, f.b, f.c, f.b + f.c - f.a],
         if (wet) ...[const _Point(-8, 0, 8), const _Point(8, 0, -8),
@@ -309,7 +181,7 @@ class Atlas {
     surfaces.sort((a, b) => a.depth.compareTo(b.depth));
     // A tilted handle can cross in front of its base. Sorting the centers
     // alone puts the entire handle on one side of that surface.
-    final depths = authored?.shape != null && surfaces.length > 1
+    final depths = geometry.shape != null && surfaces.length > 1
         ? Float32List(target.width * target.height)
         : null;
     for (final surface in surfaces) {
@@ -332,31 +204,7 @@ class Atlas {
     if(fillWater && block!='water' && containsWater(block,state['waterlogged'])) {
       pixels.setAll(0,face('water',const {},direction));
     }
-    final geometry = _geometry(block, state);
-    if (geometry != null) {
-      geometry.project(_sides.indexOf(direction), pixels);
-      return pixels;
-    }
-    for(final spec in models(block,state)) {
-      final model=_read('models/${spec["model"].split(":").last}');
-      for(final element in model['elements']) {
-        final faces=element['faces'] as Json;
-        final face=faces[direction]??faces['north']??faces.values.firstOrNull;
-        if(face==null) continue;
-        final tile=texture(face['texture']);
-        final tint=_tint(block,state,face['tintindex']);
-        for(int i=0;i<256;i++){
-          final int p=tile.rgba[(i~/16)*tile.width~/16*tile.width+(i%16)*tile.width~/16];
-          final int alpha=p>>>24,old=pixels[i];
-          if(alpha==0) continue;
-          final weight=(old>>>24)*(255-alpha)~/255;
-          int blend(int value,int t,int shift)=>(
-            value*(t&255)*alpha/255+((old>>shift)&255)*weight)~/(weight+alpha);
-          pixels[i]=((alpha+weight)<<24)|blend(p&255,tint>>16,0)|
-            (blend(p>>8&255,tint>>8,8)<<8)|(blend(p>>16&255,tint,16)<<16);
-        }
-      }
-    }
+    _geometry(block, state).project(_sides.indexOf(direction), pixels);
     return pixels;
   }
 }
@@ -396,11 +244,10 @@ class _Surface {
   final _Point a, b, c;
   final Pixels texture;
   final int tint;
-  final bool shade;
+  final int? _light;
   final List<num> uv;
   final int turns;
-  _Surface(this.a, this.b, this.c, this.texture, this.tint, this.shade,
-      [this.uv = const [0, 0, 16, 16], this.turns = 0]);
+  _Surface(this.a, this.b, this.c, this.texture, this.tint, this._light, this.uv, this.turns);
 
   late final _Point origin = (a + const _Point(8,8,8)) * (1 / 16);
   late final _Point horizontal = (b - a).inverse * 16;
@@ -408,12 +255,15 @@ class _Surface {
   late final _Point normal = vertical.cross(horizontal);
   late final int side = _side(normal);
 
+  /// The side whose light the face gets.
+  int get light => _light ?? side;
+
   double get depth => (b.depth + c.depth) / 2;
   double get det => (b.u - a.u) * (c.v - a.v) - (c.u - a.u) * (b.v - a.v);
 
   @pragma('dart2js:index-bounds:trust')
   void draw(Pixels target, Pixels? water, int density, Float32List? depths, _IconFrame? frame) {
-    final double light = shade ? const <double>[1.0, .51, .67, .84, .78, .71][side] : 1.0;
+    final double light = const <double>[1.0, .51, .67, .84, .78, .71][this.light];
     final d = det;
     final red = (tint >> 16) / 255,
         green = ((tint >> 8) & 255) / 255,

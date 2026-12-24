@@ -22,9 +22,13 @@
   * {box-sizing:border-box}
   html,body {height:100%;overflow:hidden}
   img {vertical-align:middle}
+  /* On the baseline, a label that is cut with dots would stand too high in its row. */
+  .arcane-ui span[style*="display: inline-block"] {vertical-align:-.24em}
   :focus-visible {outline:2px solid #548af7;outline-offset:-2px}
   button, input {font-family:inherit}
-  input[type="range"] {width:100%;min-width:0;margin:0;accent-color:#487de6}
+  /* The fill of a button would cover its focus ring. */
+  .arcane-ui button[data-custom-feedback]:focus-visible {isolation:isolate}
+  .arcane-ui button[data-custom-feedback]:focus-visible > * {z-index:-1}
   .arcane-ui .check input[type=checkbox]:not([role=switch]) {
     appearance:none; display:grid; place-content:center;
     width:16px!important; height:16px!important; border-radius:4px;
@@ -50,6 +54,13 @@
   ::-webkit-scrollbar {width:8px;height:8px}
   ::-webkit-scrollbar-thumb {background:#777b86;border-radius:5px}
 </style>
+<script>
+  // The browser leaves a control that is partly cut off where it is.
+  document.addEventListener('focusin', event => {
+    if (event.target.matches('.arcane-ui button:focus-visible'))
+      event.target.scrollIntoView({block:'nearest',inline:'nearest'});
+  });
+</script>
 <script defer src="{{app/main.js}}"></script>
 </head>
 <body></body>

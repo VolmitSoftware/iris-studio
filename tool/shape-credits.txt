@@ -1,0 +1,9 @@
+Iris Studio preview shapes
+Block geometry for Studio previews by Volmit Software.
+Copyright (C) 2026 Volmit Software
+
+Licensed under the GNU General Public License, version 3 or (at your option)
+any later version. It comes without any warranty. See LICENSE.txt.
+
+Block textures are not included. Studio reads them from Mojang's official
+Minecraft client download at runtime. Minecraft is a trademark of Mojang.

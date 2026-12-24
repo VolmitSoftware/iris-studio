@@ -4,6 +4,7 @@ const { pathToFileURL } = require('node:url');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {inLine} = require('./controls.cjs');
 
 async function check() {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER });
@@ -98,19 +99,73 @@ async function check() {
     await fill('Resource key','trees/larch');
     await click('Create procedural');
     await shot('designer');
-    await click('Curve length');
+    const sections = ['Parts','Materials','Params','Themes','Variants','Placement'];
+    for (const width of [1500,1360]) {
+      await page.setViewportSize({width,height:880});
+      for (const name of sections) {
+        await click(name);
+        await inLine(page,sections);
+      }
+      await shot('designer-placement'+(width===1360?'':'-wide'));
+    }
+    await page.setViewportSize({width:320,height:880});
+    await page.waitForTimeout(300);
+    await page.getByRole('button',{name:'Parts',exact:true}).last().focus();
+    for (const name of sections.slice(1)) {
+      await page.keyboard.press('Tab');
+      const next = page.getByRole('button',{name,exact:true}).last();
+      assert(await next.evaluate(node=>node===document.activeElement),name+' is not the next tab');
+      const box = await next.boundingBox();
+      assert(box.x>=9 && box.x+box.width<=311,`${name} is cut off while it has the focus: ${JSON.stringify(box)}`);
+    }
+    // The row clips what is outside of a tab. The ring is inside, where the face must not hide it.
+    const ringed = async () => {
+      const tab = await page.evaluateHandle(()=>document.activeElement);
+      const png = (await tab.screenshot()).toString('base64');
+      return tab.evaluate(async (node,png)=>{
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png),byte=>byte.charCodeAt(0))]));
+        const paint = new OffscreenCanvas(image.width,image.height).getContext('2d');
+        const drawn = (x,y) => `rgb(${[...paint.getImageData(x,y,1,1).data.slice(0,3)].join(', ')})`;
+        paint.drawImage(image,0,0);
+        const {height,width} = image, color = getComputedStyle(node).outlineColor;
+        return [[1,height>>1],[width-2,height>>1],[width>>1,1],[width>>1,height-2]].every(([x,y])=>drawn(x,y)===color);
+      },png);
+    };
+    assert(await ringed(),'The ring of the active tab is hidden');
+    await shot('designer-narrow');
+    await page.setViewportSize({width:1360,height:880});
+    await page.waitForTimeout(300);
+    await page.getByRole('button',{name:'Params',exact:true}).last().focus();
+    await page.keyboard.press('Tab');
+    assert(await ringed(),'The ring of a tab is hidden');
+    await shot('designer-focus');
+    await click('Parts');
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForTimeout(300);
+    const decay = page.getByRole('slider',{name:'Decay',exact:true});
+    await decay.scrollIntoViewIfNeeded();
+    await shot('designer-phone');
+    await page.setViewportSize({width:1360,height:880});
+    await page.waitForTimeout(300);
+    await decay.press('End');
+    await page.getByText('100%',{exact:true}).waitFor();
+    await shot('decay');
+    await click('Reset decay');
+    await page.getByText('0%',{exact:true}).waitFor();
+    await click('Edit Length');
     await enter('Minimum value','11');
     await enter('Maximum value','15');
-    await click('Apply length');
-    await click('Curve taper');
+    await click('Apply Length');
+    await click('Edit Taper');
     await click('Add midpoint');
     await enter('Value 2','1.4');
     await shot('curve');
-    await click('Apply taper');
+    await click('Apply Taper');
     await click('Add child');
     await click('Add blob');
-    await enter('offset x','3');
-    await click('Choose role');
+    await click('Add Offset');
+    await enter('Offset x','3');
+    await click('Choose Role');
     await click('crown');
     await click('Only this subtree');
     await shot('subtree');
@@ -121,23 +176,29 @@ async function check() {
     await click('Select parts.0');
     await click('Add child');
     await click('Insert small crown');
-    await enter('offset x','-3');
+    await click('Open Offset');
+    await enter('Offset x','-3');
     await click('Materials');
-    await click('Rename role wood');
-    await fill('Material role','bark');
+    await click('Rename wood');
+    await fill('Role','bark');
     await click('Rename role');
-    await click('Block for bark');
+    await click('Choose bark block');
     await fill('Find a block','spruce_log');
     await click('spruce_log');
     await click('Use block');
-    await click('Add rule');
+    await click('Add crown rules');
+    await click('Choose crown rules 1 block');
+    await fill('Find a block','moss_block');
+    await click('moss_block');
     await click('Use block');
+    await click('Choose crown rules 1 face');
+    await click('UP');
     await shot('roles');
     await click('Variants');
     await enter('Variants','4');
     await enter('Preview seed','922');
     await click('Use seed');
-    await click('length');
+    await click('Length');
     await click('Mutate');
     await shot('mutation');
     await click('Variant 2');
@@ -353,6 +414,7 @@ async function check() {
     await enter('Assembly seed','82');
     await click('Assemble');
     await click('Start');
+    const timeline = page.getByRole('slider',{name:'Assembly timeline',exact:true});
     await click('Next piece');
     await shot('replay');
     await click('Final layout');

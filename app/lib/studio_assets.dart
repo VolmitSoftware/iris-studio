@@ -123,7 +123,7 @@ class StudioAssets {
   });
 
   Future<void> shapes() => _once('shapes', () async {
-    _draw(await _source.bundle('shapes'));
+    _draw(await _source.bundle('iris/shapes'));
   });
 
   void _draw([Map<String, Uint8List>? shapes]) {

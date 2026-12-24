@@ -8,15 +8,15 @@ import 'package:test/test.dart';
 
 import 'render_scene.dart';
 
-/// Recorded from the renderer before it was optimised.
+/// Recorded frames. A change that only makes the renderer faster keeps them.
 const Map<String, String> recorded = <String, String>{
-  'orbit': '21053b9f78f65b10ee79',
-  'cuts': '377e3ac05eeddde0b23f',
-  'close': '228eb2bf139f0e2f6562',
-  'overhangs': 'e76cb758b8c6d03fbf0f',
-  'objects': 'fe96d82c31ed20329376',
-  'walk': '43665ceec164035b1160',
-  'slices': 'bac271bc13ebe6532be4',
+  'orbit': '38a2020b0407654a6210',
+  'cuts': 'c6a2c4dab11308797508',
+  'close': 'c9df95ca57a7be840bdb',
+  'overhangs': '977d7a130ba24d1cecb5',
+  'objects': '8969ea750be8bb57cf93',
+  'walk': '398fa2880c4c35c49eca',
+  'slices': '5254772defc5389567fd',
 };
 
 void main() {

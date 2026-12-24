@@ -40,7 +40,7 @@ Future<StudioMedia> client(Map<String, Uint8List> files) async =>
 Future<void> main() async {
   final Directory support = await Directory.systemTemp.createTemp('iris-texture-test-');
   try {
-    final Map<String, Uint8List> shapes = repositoryBundle('..', 'shapes');
+    final Map<String, Uint8List> shapes = repositoryBundle('..', 'iris/shapes');
     int calls = 0;
     final TextureSource source = TextureSource(
       support,

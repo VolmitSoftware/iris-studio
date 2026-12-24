@@ -6,7 +6,7 @@ extension _SharedEditor on _Studio {
     final raw = f.get('block', IrisBlockData.block).toString();
     final values = blockStates(raw, doc['data']);
     final model = appearance(raw, values);
-    final options = widget.schemas.values.states(model.id, widget.atlas);
+    final options = widget.schemas.values.states(model.id);
     final links = index.usedBy[path] ?? [];
     final related = 'blocks/${raw.split("[").first}.json';
     final fallback = f.get('backup');

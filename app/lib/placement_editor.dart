@@ -27,6 +27,7 @@ extension _PlacementEditor on _Studio {
         if (numberOr(row['separation'], IrisObjectPlacement.separation) == 0) own.number('density', IrisObjectPlacement.density),
         own.options('mode', IrisObjectPlacement.mode),
         own.child('translate', prefix: '${own.prefix} offset').number('y', IrisObjectTranslate.y, title: 'Y offset'),
+        own.options('mirror', IrisObjectPlacement.mirror),
         if (cave) ...<Widget>[
           own.options('carvingSupport', IrisObjectPlacement.carvingSupport),
           if (mode != 'CEILING_HANG') own.options('caveAnchorMode', IrisObjectPlacement.caveAnchorMode, title: 'Stands on'),

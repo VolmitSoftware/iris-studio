@@ -1,0 +1,245 @@
+// Fill in a walled town and a dungeon in the static site, and look into the dungeon that Iris planned.
+// IRIS_LAYOUT names an answer of Iris, as desktop/check_layouts.dart writes it, instead of a small crypt.
+const {chromium} = require('playwright');
+const {execFileSync} = require('node:child_process');
+const {readFileSync} = require('node:fs');
+const {resolve} = require('node:path');
+const {pathToFileURL} = require('node:url');
+const assert = require('node:assert/strict');
+
+const buffer = execFileSync('python3',['-c',`
+import json,sys,zipfile
+with zipfile.ZipFile(sys.stdout.buffer,'w') as pack:
+    def write(name,value): pack.writestr('hamlet/'+name+'.json',json.dumps(value))
+    write('dimensions/hamlet',dict(name='Hamlet',regions=['plains']))
+    write('regions/plains',dict(name='Plains',landBiomes=['meadow']))
+    write('biomes/meadow',dict(name='Meadow',derivative='minecraft:plains'))
+    write('procedural/house',dict(materials=[dict(role='wall',block='minecraft:stone_bricks')],parts=[dict(building=dict(width=7,depth=7))]))
+    write('structures/town',dict(layout=dict(town=dict(buildings=[dict(place=['procedural/house'])]))))
+    write('structures/shrine',dict(layout=dict(site=dict(objects=[dict(place=['procedural/house'])]))))
+    write('structures/abbey',dict(layout=dict(compound=dict(buildings=[dict(place=['procedural/house'])]))))
+    write('structures/crypt',dict(layout=dict(dungeon=dict(levels=2))))
+    def recipe(name,role,block,part): write('procedural/'+name,dict(materials=[dict(role=role,block=block),dict(role='roof',block='minecraft:spruce_planks')],parts=[part]))
+    recipe('barn','wall','minecraft:oak_planks',dict(building=dict(width=9,depth=13)))
+    recipe('tower','wall','minecraft:cobblestone',dict(building=dict(width=5,depth=5,floors=3)))
+    recipe('well','ring','minecraft:cobblestone',dict(role='ring',box=dict(width=3,height=2,depth=3)))
+    recipe('apple','log','minecraft:oak_log',dict(role='log',stem=dict(length=5,radius=.5)))
+    recipe('cart','bed','minecraft:barrel',dict(role='bed',box=dict(width=3,height=1,depth=2)))
+    def pieces(*names): return [dict(place=['procedural/'+name for name in names])]
+    write('structures/village',dict(layout=dict(town=dict(buildings=pieces('house','barn'),center=pieces('well'),
+        furniture=pieces('cart'),fields=[dict(objects=pieces('apple'))],gardens=[dict(objects=pieces('apple'))],
+        wall=dict(towers=dict(objects=pieces('tower')),gates=dict(objects=pieces('gatehouse')))))))
+`]);
+
+function crypt() {
+  const floors = [-14,-24], voxels = [];
+  const put = (x,y,z,block) => voxels.push(x,y,z,block);
+  for (const [level,floor] of floors.entries()) {
+    for (let x=-6;x<=6;x++) for (let z=-6;z<=6;z++) {
+      put(x+16*level,floor,z,0);
+      put(x+16*level,floor+5,z,0);
+      if (Math.max(Math.abs(x),Math.abs(z)) === 6) for (let y=1;y<5;y++) put(x+16*level,floor+y,z,0);
+    }
+    put(16*level,floor+1,0,1);
+  }
+  const land = [];
+  for (let x=-8;x<=24;x++) for (let z=-8;z<=8;z++) land.push(x,0,z,0);
+  return {
+    replay:{outcome:'COMPLETE · 1 piece',omitted:0,steps:[{action:'PLACE',key:'drawn:site',reason:'Planned by the layout',
+      bounds:{minX:-8,minY:-24,minZ:-8,maxX:24,maxY:24,maxZ:8}}]},
+    transforms:[{x:0,y:0,z:0,north:'NORTH_NEGATIVE_Z',object:'drawn:site',drawn:true,model:0}],
+    diagnostics:[],floors,
+    models:[{palette:['minecraft:stone_bricks','minecraft:gold_block'],voxels}],
+    ground:{palette:[],voxels:[]},
+    land:{palette:['minecraft:grass_block'],voxels:land},
+  };
+}
+const plan = process.env.IRIS_LAYOUT ? JSON.parse(readFileSync(process.env.IRIS_LAYOUT,'utf8')) : crypt();
+
+async function check() {
+  const browser = await chromium.launch({executablePath:process.env.BROWSER});
+  const page = await browser.newPage({viewport:{width:1500,height:1000}});
+  page.setDefaultTimeout(8000);
+  const errors = [], trace = [];
+  page.on('pageerror',error=>errors.push(error.message));
+  // A paired desktop that only exists here. No port is opened.
+  await page.route('**/*',route=>{
+    const request = route.request();
+    if (request.url().startsWith('file:') || request.url().startsWith('blob:')) return route.continue();
+    if (!request.url().endsWith('/iris/v1/preview')) return route.abort();
+    const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'};
+    if (request.method() !== 'POST') return route.fulfill({status:204,headers});
+    const body = request.postDataJSON();
+    if (body.project) return route.fulfill({headers,json:{maps:true,tools:true,regions:false,token:'A'.repeat(43),
+      expires:new Date(Date.now()+3600_000).toISOString()}});
+    if (body.stop) return route.fulfill({headers,json:{}});
+    return route.fulfill({headers,json:{request:body,result:plan}});
+  });
+  const click = async name => {
+    trace.push(name);
+    await page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
+  };
+  const enter = async (name,value) => {
+    trace.push(`${name} = ${value}`);
+    const field = page.locator(`input[name="${name}"]`).last();
+    await field.fill(value);
+    await field.press('Enter');
+  };
+  const open = async path => {
+    await click('Search everywhere');
+    await enter('Search files, settings and actions',path);
+    await click('Design');
+  };
+  const source = async () => {
+    await click('Source');
+    const value = JSON.parse(await page.locator('textarea').last().inputValue());
+    await click('Design');
+    return value.layout;
+  };
+  const shots = async (name,height=3200) => {
+    for (const width of [1500,1360,390]) {
+      await page.setViewportSize({width,height:width === 390 ? height : 1000});
+      await page.waitForTimeout(400);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} is wider than ${width} px`);
+      await page.screenshot({path:`build/${name}-${width}.png`});
+    }
+    await page.setViewportSize({width:1500,height:1000});
+  };
+  const drawn = key => page.locator(`img[alt="${key}"]`);
+  try {
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
+    const chooser = page.waitForEvent('filechooser');
+    await click('Open ZIP');
+    await (await chooser).setFiles({name:'hamlet.zip',mimeType:'application/zip',buffer});
+
+    await open('structures/town.json');
+    await click('Structure');
+    await click('Add Wall');
+    await click('Defaults of Wall towers');
+    await click('Defaults of Wall gates');
+    await click('Add Wall moat');
+    await enter('Wall height','9');
+    await click('Choose Wall towers shape');
+    await click('SQUARE');
+    await enter('Wall towers rise','6');
+    await enter('Wall gates width','5');
+    await enter('Wall moat depth','3');
+    await shots('layout-wall');
+    assert.deepEqual((await source()).town.wall,{towers:{shape:'SQUARE',rise:6},gates:{width:5},moat:{depth:3},height:9});
+
+    await click('Add Themes');
+    await click('Open Themes 1 materials');
+    await click('Open Themes 1 materials 1');
+    for (const width of [1500,1360,390]) {
+      await page.setViewportSize({width,height:1000});
+      await click('Choose Themes 1 materials 1 role');
+      await page.getByRole('option',{name:'rampart-floor',exact:true}).waitFor();
+      await page.screenshot({path:`build/layout-theme-role-${width}.png`});
+      await page.keyboard.press('Escape');
+    }
+    await page.setViewportSize({width:1500,height:1000});
+    await click('Choose Themes 1 materials 1 role');
+    await click('rampart-trim');
+    assert.equal((await source()).themes[0].materials[0].role,'rampart-trim');
+
+    await open('structures/shrine.json');
+    await click('Structure');
+    await enter('Max cut','40');
+    await enter('Max cut','8');
+    await enter('Terraces','3');
+    for (const setting of ['Retaining','Steps','Fence']) await click('Add '+setting);
+    await enter('Blocks to next site','240');
+    await shots('layout-site');
+    const {apart,site:{objects,...site}} = await source();
+    assert.equal(apart,240);
+    assert.deepEqual([site.maxCut,site.terraces],[8,3]);
+    assert.deepEqual(Object.keys(site).filter(name=>['retaining','steps','fence'].includes(name)).length,3);
+
+    await open('structures/abbey.json');
+    await click('Structure');
+    for (const name of ['Add Cloister','Add Ward','Defaults of Ward wall']) await click(name);
+    await shots('layout-compound');
+
+    await open('structures/town.json');
+    await click('Structure');
+    for (const name of ['Add Fields','Add Gardens','Defaults of Road','Defaults of Lane']) await click(name);
+    await shots('layout-town',4200);
+
+    await open('structures/crypt.json');
+    await click('Structure');
+    await click('Defaults of Entrance');
+    await click('Choose Entrance way');
+    await click('SHAFT');
+    await click('Defaults of Corridor');
+    await enter('Corridor width','2');
+    await enter('Corridor doors','0.5');
+    await click('Add Chambers');
+    await click('Choose Chambers 1 shape');
+    await click('HALL');
+    await click('Add Chambers 1 furniture');
+    await click('Add Contents');
+    await click('Choose Chambers 1 furniture 1 at');
+    await click('CORNER');
+    await click('Close Chambers 1 furniture');
+    await page.locator('input[name="Chambers 1 zone 2"]').fill('0.5');
+    await page.keyboard.press('Enter');
+    await click('Choose Contents 1 area');
+    await click('END');
+    await shots('layout-dungeon-form');
+    assert.deepEqual((await source()).dungeon,{levels:2,entrance:{way:'SHAFT'},corridor:{width:2,doors:.5},
+      chambers:[{shape:'HALL',furniture:[{blocks:[{}],at:'CORNER'}],zone:[0,.5]}],contents:[{area:'END'}]});
+
+    await page.getByText('No objects',{exact:true}).waitFor();
+    await page.screenshot({path:'build/layout-empty.png'});
+
+    await open('structures/village.json');
+    await page.getByText('Sketch · 7 objects',{exact:true}).waitFor();
+    const names = ['house','barn','well','cart','apple','tower'];
+    for (const name of names) await drawn('procedural/'+name).waitFor();
+    for (const gone of ['Footprint','Textured model','Start','Final layout','Next','Assemble','Next seed'])
+      assert.equal(await page.getByRole('button',{name:gone,exact:true}).count(),0,gone+' is still there');
+    assert.equal(await page.locator('input[name="Assembly seed"]').count(),0);
+    for (const kept of ['Structure templates','Pair desktop preview'])
+      assert.equal(await page.getByRole('button',{name:kept,exact:true}).count(),1,kept+' is gone');
+    await shots('layout-sketch',1500);
+    const sound = await drawn('procedural/house').getAttribute('src');
+    await page.getByRole('slider',{name:'Decay',exact:true}).press('End');
+    await page.waitForFunction(old=>document.querySelector('img[alt="procedural/house"]').src!==old,sound);
+    await page.waitForTimeout(600);
+    await shots('layout-sketch-decayed',1500);
+    await click('Open procedural/barn');
+    await page.getByText('Hierarchy',{exact:true}).waitFor();
+    await page.getByText('procedural/barn.json',{exact:true}).first().waitFor();
+
+    await open('structures/crypt.json');
+    await click('Pair desktop preview');
+    await page.getByLabel('Preview code',{exact:true}).last().fill('IRP1.41739.'+'A'.repeat(43));
+    await click('Connect preview');
+    await click('Assemble');
+    await page.getByRole('button',{name:'Level 2',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Level '+plan.floors.length,exact:true}).count(),1);
+    assert.equal(await page.getByText('drawn:site').count(),0);
+    await shots('layout-dungeon-plan',1500);
+    await click('Textured model');
+    await page.waitForTimeout(1500);
+    await shots('layout-dungeon-level',1500);
+    const canvas = page.locator('canvas').last();
+    const picture = () => canvas.evaluate(node=>node.toDataURL());
+    const first = await picture();
+    for (const name of ['Level 2','Outside']) {
+      await click(name);
+      await page.waitForTimeout(1500);
+      assert.notEqual(await picture(),first,name+' shows the same as Level 1');
+      await page.screenshot({path:`build/layout-dungeon-${name.toLowerCase().replace(' ','-')}.png`});
+    }
+    assert.deepEqual(errors,[]);
+    console.log('A town takes a wall, a dungeon its rooms, and a level of it opens, at 1500, 1360 and 390 px.');
+  } catch (error) {
+    await page.screenshot({path:'build/layouts-failed.png'});
+    console.error(trace.slice(-6),errors);
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+check().catch(error=>{console.error(error);process.exitCode=1;});

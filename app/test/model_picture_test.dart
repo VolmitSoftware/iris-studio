@@ -57,7 +57,7 @@ void main() {
   late final Atlas textured, plain;
   setUpAll(() async {
     final MojangMedia media = await repositoryMedia('..');
-    plain = Atlas(repositoryBundle('..', 'shapes'), const {}, sourceLabel: 'none');
+    plain = Atlas(repositoryBundle('..', 'iris/shapes'), const {}, sourceLabel: 'none');
     textured = plain.withImages(media.textures, sourceLabel: 'client', modelFiles: media.models);
   });
 

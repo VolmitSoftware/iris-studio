@@ -38,6 +38,7 @@ ObjectPlacement rule(
   String caveAnchor = IrisObjectPlacement.caveAnchorMode,
   int headroomMin = IrisHeadroom.min,
   int headroomMax = IrisHeadroom.max,
+  String mirror = IrisObjectPlacement.mirror,
 }) => ObjectPlacement(
   pack,
   owner,
@@ -53,4 +54,5 @@ ObjectPlacement rule(
   caveAnchor: caveAnchor,
   headroomMin: headroomMin,
   headroomMax: headroomMax,
+  mirror: mirror,
 );

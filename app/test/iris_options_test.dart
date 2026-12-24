@@ -149,6 +149,46 @@ void main() {
         ],
       }),
     );
+    List<List<Object>> part(Json part) => blocks(<String, dynamic>{
+      'parts': <Json>[part],
+    });
+    distinct(
+      'ColonyCrown',
+      (String crown) => part(<String, dynamic>{
+        'colony': <String, dynamic>{'radius': 9, 'height': 12, 'crown': crown},
+      }),
+    );
+    distinct(
+      'RoofShape',
+      (String shape) => part(<String, dynamic>{
+        'roof': <String, dynamic>{'width': 11, 'depth': 15, 'shape': shape},
+      }),
+    );
+    distinct(
+      'RoofRidge',
+      (String ridge) => <Object>[
+        for (final (int width, int depth) in <(int, int)>[(9, 15), (15, 9)])
+          part(<String, dynamic>{
+            'roof': <String, dynamic>{'width': width, 'depth': depth, 'ridge': ridge},
+          }),
+      ],
+    );
+    distinct(
+      'StepsShape',
+      (String shape) => part(<String, dynamic>{
+        'steps': <String, dynamic>{'height': 6, 'width': 2, 'shape': shape},
+      }),
+    );
+    distinct(
+      'BuildingFootprint',
+      (String footprint) => part(<String, dynamic>{
+        'building': <String, dynamic>{
+          'width': 15,
+          'depth': 13,
+          'footprints': <String>[footprint],
+        },
+      }),
+    );
     distinct(
       'PartMode',
       (String mode) => blocks(<String, dynamic>{
@@ -246,7 +286,7 @@ void main() {
           <String, dynamic>{'block': 'minecraft:vine', 'chance': 1, ...decoration},
         ],
       }))
-        if (block.last == 'minecraft:vine')
+        if ('${block.last}'.startsWith('minecraft:vine'))
           (block[0] as int, block[1] as int, block[2] as int),
     };
     distinct('DecorationSpot', (String at) => <String>[
@@ -266,9 +306,8 @@ void main() {
       (0, 3, 0),
       for (final (int x, int z) in around) (x, 3, z),
     });
-    expect(vines(<String, dynamic>{'at': 'BELOW', 'length': 9}), <(int, int, int)>{
-      for (final (int x, int z) in around)
-        for (int y = 0; y < 2; y++) (x, y, z),
+    expect(vines(<String, dynamic>{'at': 'BELOW'}), <(int, int, int)>{
+      for (final (int x, int z) in around) (x, 1, z),
     });
     expect(vines(<String, dynamic>{}), hasLength(8 + 12));
     expect(vines(<String, dynamic>{'at': 'TIPS'}), <(int, int, int)>{(0, 3, 0)});

@@ -144,7 +144,11 @@ Future<Map<int, List<int>>> _placeObjects(
                 })) {
               continue;
             }
-            final object = models.load(rule.names[random.nextInt(rule.names.length)], random);
+            final object = models.load(
+              rule.names[random.nextInt(rule.names.length)],
+              random,
+              mirrored: rule.mirrored,
+            );
             if (object == null) continue;
             final cost = object.voxels.length;
             final span =

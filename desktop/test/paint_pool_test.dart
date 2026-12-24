@@ -151,7 +151,7 @@ void main() {
 
   test('threads read bundled images and models', () async {
     final MojangMedia media = await repositoryMedia('..');
-    final Map<String, Uint8List> shapes = repositoryBundle('..', 'shapes');
+    final Map<String, Uint8List> shapes = repositoryBundle('..', 'iris/shapes');
     await _compare(() => sceneVolume(overhangs: true),
         Atlas(shapes, media.textures, sourceLabel: 'client', modelFiles: media.models));
     await _compare(() => sceneVolume(overhangs: true),

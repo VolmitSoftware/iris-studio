@@ -34,9 +34,9 @@ const Set<String> shared = <String>{
   'irismaterialpalette minHeight', 'irismaterialpalette maxHeight',
   'proceduralmaterial data', 'proceduraldecoration data', 'materialrule data',
   'partstem stretchX', 'partstem stretchZ',
-  'partbranches radius', 'partbranches roughness', 'partbranches jitter', 'partbranches facing',
+  'partbranches roughness', 'partbranches jitter', 'partbranches facing',
   'partblob pitch', 'partblob facing', 'partblob azimuth',
-  'partcluster pitch', 'partcluster facing', 'partcluster azimuth', 'partcluster roughness', 'partcluster jitter',
+  'partcluster pitch', 'partcluster azimuth', 'partcluster roughness', 'partcluster jitter',
   'cavevalue share',
 };
 

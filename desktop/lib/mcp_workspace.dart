@@ -130,7 +130,7 @@ class McpWorkspace {
       case 'iris_catalog':
         final Registries registries = draft.schemas.values.registries;
         if (args['block'] case final String block) {
-          final states = draft.schemas.values.states(block, draft.atlas);
+          final states = draft.schemas.values.states(block);
           return result({
             'block': block,
             'states': {for (final e in states.entries) e.key: e.value.toList()},
@@ -330,6 +330,11 @@ class McpWorkspace {
         Model? model;
         final meta = <String, dynamic>{'path': path, 'seed': seed};
         final variant = integer('variant', 0, 0, 63);
+        final Object? worn = args['decay'];
+        if (worn != null && (worn is! num || worn < 0 || worn > 1)) {
+          throw const FormatException('Invalid decay (0 to 1).');
+        }
+        final double? decay = (worn as num?)?.toDouble();
         final exact = args['engine'] ?? engine.installed;
         final kind = path == null ? '' : Schemas.forPath(path);
         final field = (
@@ -389,8 +394,11 @@ class McpWorkspace {
             -9007199254740991,
             9007199254740991,
           );
+          if (decay != null && pack.read(path)['layout'] is! Json) {
+            throw const FormatException('Only a layout can decay.');
+          }
           final replay = JigReplay.read(
-            await engine.assemble(pack, seed, path, layout),
+            await engine.assemble(pack, seed, path, layout, decay: decay),
           );
           meta.addAll({
             'source': 'Iris',
@@ -403,9 +411,12 @@ class McpWorkspace {
             throw FormatException('No placements. ${replay.outcome}');
           }
           final last = replay.steps.length - 1;
+          final bool underground = replay.floors.isNotEmpty;
+          if (underground) meta['floors'] = replay.floors;
           if (args['alternate'] == true) {
-            return picture(replay.draw(last).png(), meta);
+            return picture(replay.draw(last, level: underground ? 0 : null).png(), meta);
           }
+          if (underground) roof = replay.cut(0);
           model = replay.model(pack, last);
         } else if (exact &&
             const ['expressions', 'image-maps', 'generators'].contains(kind)) {
@@ -446,8 +457,8 @@ class McpWorkspace {
             },
           );
         } else if (exact && path.startsWith('procedural/')) {
-          final request = ModelTool(path, args['seed']);
-          final key = (pack, path, request.previewSeed);
+          final request = ModelTool(path, args['seed'], decay: decay);
+          final key = (pack, path, request.previewSeed, request.decay);
           if (_modelsKey != key) {
             _models = await engine.models(request.snapshot(pack), request.key);
             _modelsKey = key;
@@ -496,7 +507,7 @@ class McpWorkspace {
         final selected = volume.limits.parse(args['bounds']);
         final range = selected.along(axis);
         final cut = args['cut'] == null
-            ? (axis == 'Y' && args['bounds'] == null ? roof : null)
+            ? (axis == 'Y' && args['bounds'] == null ? roof?.clamp(range.$1, range.$2) : null)
             : integer('cut', 0, range.$1, range.$2);
         final section = args['section'] == true;
         final plane =

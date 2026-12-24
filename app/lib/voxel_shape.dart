@@ -11,7 +11,6 @@ class VoxelShape {
   final bool crossed, wet;
   final List<_Surface> _planes;
   late final _Rays _rays = _Rays(_planes);
-  VoxelShape(this.boxes, this.crossed, this.wet) : _planes = const [];
   VoxelShape._(this.boxes, this.crossed, this.wet, this._planes);
 
   bool get hasPlanes => _planes.isNotEmpty;
@@ -227,57 +226,6 @@ extension ModelGeometry on Atlas {
 
   /// Full cubes stay on the fast path. Read partial shapes from the same
   /// block state and multipart models as the sprite browser.
-  VoxelShape? shape(String name, Map<String, String> state) {
-    if (!blocks.contains(name)) return null;
-    final geometry = _geometry(name, state);
-    if (geometry != null) return geometry.shape;
-    final boxes = <VoxelBox>[];
-    var crossed = false;
-    for (final spec in models(name, state)) {
-      final model = _read('models/${spec["model"].split(":").last}');
-      _Point position(List point) =>
-          _Point.read(point)
-              .rotate('x', -(spec['x'] ?? 0))
-              .rotate('y', -(spec['y'] ?? 0));
-      for (final element in model['elements']) {
-        if (element['rotation'] case final Json rotation) {
-          if (rotation['axis'] == 'y' &&
-              rotation['angle'].abs() == 45 &&
-              element['from'][2] == 8 &&
-              element['to'][2] == 8) {
-            crossed = true;
-            continue;
-          }
-          return null;
-        }
-        final a = position(element['from']), b = position(element['to']);
-        double unit(double v) => (v + 8).round().clamp(0, 16) / 16;
-        final box = VoxelBox(
-          unit(math.min(a.x, b.x)),
-          unit(math.min(a.y, b.y)),
-          unit(math.min(a.z, b.z)),
-          unit(math.max(a.x, b.x)),
-          unit(math.max(a.y, b.y)),
-          unit(math.max(a.z, b.z)),
-        );
-        if (box.x0 == 0 &&
-            box.y0 == 0 &&
-            box.z0 == 0 &&
-            box.x1 == 1 &&
-            box.y1 == 1 &&
-            box.z1 == 1) {
-          return null;
-        }
-        if (box.x0 < box.x1 && box.y0 < box.y1 && box.z0 < box.z1) {
-          boxes.add(box);
-        }
-      }
-    }
-    if (boxes.isEmpty && !crossed) return null;
-    return VoxelShape(
-      boxes,
-      crossed,
-      Atlas.containsWater(name, state['waterlogged']),
-    );
-  }
+  VoxelShape? shape(String name, Map<String, String> state) =>
+      knows(name) ? _geometry(name, state).shape : null;
 }

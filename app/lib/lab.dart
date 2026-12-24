@@ -104,6 +104,27 @@ class _DrawnState extends State<_Drawn> {
         );
 }
 
+/// A picture that can be pressed, with its name under it.
+Widget _thumbnail(
+  String name,
+  String caption,
+  Widget image,
+  void Function()? open, {
+  bool active = false,
+  String? tip,
+}) => Expanded(
+  child: _Press(
+    name,
+    open,
+    fill: true,
+    height: 108,
+    active: active,
+    padding: 3,
+    tip: tip,
+    child: stack([image, Center(child: label(caption, size: 11, muted: !active))], gap: 1),
+  ),
+);
+
 class _ObjectState {
   final _objects = <Uint8List, FixedObject>{};
   final Map<(Uint8List, Atlas), Pixels> _icons = <(Uint8List, Atlas), Pixels>{};
@@ -170,8 +191,9 @@ extension _Lab on _Studio {
     String resource,
     Report report, {
     int? previewSeed,
+    double? decay,
   }) {
-    final request = ModelTool(resource, previewSeed);
+    final request = ModelTool(resource, previewSeed, decay: decay);
     return renderTool(
       request,
       report,
@@ -179,16 +201,16 @@ extension _Lab on _Studio {
     );
   }
 
-  void generateModels({int? previewSeed}) {
+  void generateModels({int? previewSeed, double? decay}) {
     final resource = path;
     final procedural = fileType == 'procedural';
     generateView<List<Model>>(
-      (report) => sampleModels(resource, report, previewSeed: previewSeed),
+      (report) => sampleModels(resource, report, previewSeed: previewSeed, decay: decay),
       (result) {
         if (path != resource ||
             result.isEmpty ||
             procedural &&
-                (designer.previewSeed != previewSeed || designer.isolated)) {
+                (designer.previewSeed != previewSeed || designer.decay != decay || designer.isolated)) {
           return;
         }
         galleryPath = resource;

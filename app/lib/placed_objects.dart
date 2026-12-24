@@ -71,6 +71,7 @@ class PlacementRule {
   bool get hangs => mode == 'CEILING_HANG';
   int get separation =>
       numberOr(_row['separation'], IrisObjectPlacement.separation).round().clamp(0, IrisObjectPlacement.MAX_SEPARATION);
+  bool get mirrored => _row['mirror'] == 'RANDOM';
   bool get underwater => flagOr(_row['underwater'], IrisObjectPlacement.underwater);
   bool get afloat => flagOr(_row['onwater'], IrisObjectPlacement.onwater);
   bool get waterloggable => flagOr(_row['waterloggable'], IrisObjectPlacement.waterloggable);
@@ -157,6 +158,11 @@ class PlacedModel {
   static PlacedModel? _of(List<Voxel> voxels, int height, {bool grown = false}) =>
       voxels.isEmpty ? null : PlacedModel._(voxels, height, grown);
 
+  /// The same object with its left on its right.
+  PlacedModel get flipped => PlacedModel._(<Voxel>[
+    for (final Voxel cell in voxels) (x: left + right - cell.x, y: cell.y, z: cell.z, block: flippedBlock(cell.block)),
+  ], height, grown);
+
   /// The same object at another size. Each block is the one nearest to it.
   PlacedModel? scaled(double size) {
     final int middle = anchorLayer(bottom: false);
@@ -180,12 +186,12 @@ class PlacedModels {
   final Pack pack;
   final Map<String, Uint8List> files;
   final Map<String, Recipe> _recipes = <String, Recipe>{};
-  final Map<(String, int, double), PlacedModel?> _made = <(String, int, double), PlacedModel?>{};
+  final Map<(String, int, double, bool), PlacedModel?> _made = <(String, int, double, bool), PlacedModel?>{};
   final Set<String> _broken = <String>{};
   PlacedModels(this.pack, this.files);
 
-  /// One variant of [name], or null for an object that is not there.
-  PlacedModel? load(String name, math.Random random, [double size = 1]) {
+  /// One variant of [name], or null for an object that is not there. One that is [mirrored] is flipped half the time.
+  PlacedModel? load(String name, math.Random random, {double size = 1, bool mirrored = false}) {
     if (_broken.contains(name)) return null;
     final String key = name.split('#').first, path = '$key.json';
     try {
@@ -195,13 +201,21 @@ class PlacedModels {
         variant = name.contains('#') ? int.tryParse(name.split('#').last) ?? -1 : random.nextInt(recipe.variants);
         if (variant < 0 || variant >= recipe.variants) return null;
       }
-      return _made.putIfAbsent((key, variant, size),
-          () => size == 1 ? _build(key, variant) : _made.putIfAbsent((key, variant, 1), () => _build(key, variant))?.scaled(size));
+      return _model(key, variant, size, mirrored && random.nextBool());
     } on FormatException {
       _broken.add(name);
       return null;
     }
   }
+
+  PlacedModel? _model(String key, int variant, double size, bool flipped) => _made.putIfAbsent(
+    (key, variant, size, flipped),
+    () => size != 1
+        ? _model(key, variant, 1, flipped)?.scaled(size)
+        : flipped
+        ? _model(key, variant, 1, false)?.flipped
+        : _build(key, variant),
+  );
 
   PlacedModel? _build(String key, int variant) {
     if (_recipes[key] case final Recipe recipe?) {

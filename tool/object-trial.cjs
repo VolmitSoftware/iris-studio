@@ -56,6 +56,8 @@ async function check() {
     await page.setViewportSize({width:390,height:844});
     await canvas.waitFor();
     await shot('phone');
+    await button('RANDOM').scrollIntoViewIfNeeded();
+    await shot('phone-mirror');
     assert.equal(await field('Spacing').inputValue(),'24','Resizing reset the placement');
     await status(/changed blocks.*columns/);
     await page.setViewportSize({width:1440,height:940});
@@ -66,7 +68,12 @@ async function check() {
     await field('Chance per chunk').fill('0.5');
     await field('Spacing').fill('24');
     await field('Y offset').fill('3');
+    await click('RANDOM');
     await click('STILT');
+    await click('Original');
+    await status(/changed blocks.*columns/);
+    await click('Placed');
+    await shot('mirror');
     await click('Add placement');
     await click('Views');
     await click('Object designer');
@@ -89,14 +96,17 @@ async function check() {
       await field(name).fill(value);
       await field(name).press('Enter');
     }
+    await click('Choose Object 1 mirror');
+    await click('RANDOM');
     await shot('row');
     await click('Export dimension');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
     await (await download).saveAs('build/trial-export.zip');
-    const biome=JSON.parse(execFileSync('unzip',['-p','build/trial-export.zip','*/biomes/starter.json'],{encoding:'utf8'}));
-    const {chance,density,translate}=biome.objects[0];
-    assert.deepEqual([chance,density,translate.y],[.4,3,-2]);
+    const read=file=>JSON.parse(execFileSync('unzip',['-p','build/trial-export.zip','*/'+file],{encoding:'utf8'}));
+    const {chance,density,translate,mirror}=read('biomes/starter.json').objects[0];
+    assert.deepEqual([chance,density,translate.y,mirror],[.4,3,-2,'RANDOM']);
+    assert.equal(read('regions/starter.json').objects[0].mirror,'RANDOM');
     assert.deepEqual(errors,[]);
     console.log('Fixed and procedural trials, comparison, focus, validation, cancellation and export passed.');
   } catch(e) {
