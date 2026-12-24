@@ -259,7 +259,9 @@ extension _World on _Studio {
         'Jigsaw replay',
         'Image maps',
         'Hydrology',
-      }.contains(view);
+      }.contains(view) &&
+      // A layout has no picture without Iris, so its toolbar names the way to one.
+      (canSampleTools || !index.layouts.contains(path));
 
   Widget previewConnection({bool compact = false, bool maps = false}) {
     final icon = compact ? ArcaneIcon.link : null;

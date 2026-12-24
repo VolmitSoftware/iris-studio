@@ -381,8 +381,10 @@ extension _WorkspaceTools on _Studio {
       result.open();
     }
 
+    // The name of such a file says where it stands, not what it is.
+    final Set<String> layouts = index.layouts.toSet();
     _SearchResult fileResult(String name) => _SearchResult(
-      name.split('/').last,
+      layouts.contains(name) ? name.split('/').reversed.take(2).toList().reversed.join('/') : name.split('/').last,
       name,
       () => fileIcon(name),
       () => returnToEditor(name),

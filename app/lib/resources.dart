@@ -500,6 +500,32 @@ class ResourceIndex {
     for (final String path in byType['caves'] ?? const <String>[])
       if (_facts[path]?.passages ?? false) path,
   };
+  /// The structures that Iris plans by a layout, such as castles and dungeons.
+  late final List<String> layouts = <String>[
+    for (final String path in byType['structures'] ?? const <String>[])
+      if (_facts[path]?.layout ?? false) path,
+  ];
+
+  /// The structures that place the object or recipe at [path], also through snippets,
+  /// other recipes and jigsaw pieces.
+  List<String> structuresWith(String path) {
+    final Set<String> found = <String>{}, seen = <String>{path};
+    final List<String> open = <String>[path];
+    while (open.isNotEmpty) {
+      for (final Link link in usedBy[open.removeLast()] ?? const <Link>[]) {
+        final String from = link.from;
+        if (from.startsWith('structures/')) {
+          found.add(from);
+        } else if (_partsOfStructures.contains(from.split('/').first) && seen.add(from)) {
+          open.add(from);
+        }
+      }
+    }
+    return found.toList()..sort();
+  }
+
+  static const Set<String> _partsOfStructures = <String>{'snippet', 'procedural', 'jigsaw-pieces', 'jigsaw-pools'};
+
   late final Map<String, SettingLocation> _blindPassages = <String, SettingLocation>{
     for (final (String path, ResourceFacts facts) in _findings)
       if (objectOrEmpty(facts._water?['underground'])['passages'] case final String cave when cave.trim().isNotEmpty)

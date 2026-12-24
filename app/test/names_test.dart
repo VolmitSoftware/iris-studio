@@ -2,6 +2,7 @@ import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/choices.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/file_groups.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';

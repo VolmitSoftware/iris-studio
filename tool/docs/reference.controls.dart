@@ -8,7 +8,8 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/studio.dart' show importName, resourceName, words;
+import 'package:iris_studio/file_groups.dart' show words;
+import 'package:iris_studio/studio.dart' show importName, resourceName;
 
 import 'reference.dart';
 

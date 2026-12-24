@@ -28,6 +28,9 @@ class ResourceFacts {
 
   /// Whether this is a cave with a tunnel or a cavern.
   bool passages = false;
+
+  /// Whether this is a structure that Iris plans, and not one made of jigsaw pieces.
+  bool layout = false;
   // These are set for a dimension only.
   Json? _height, _water;
   MapBindings? _bindings;
@@ -229,6 +232,7 @@ extension on PackInspector {
       if (doc is Json && type == 'caves') {
         facts.passages = doc['tunnel'] != null || doc['cavern'] != null;
       }
+      if (doc is Json && type == 'structures') facts.layout = doc['layout'] is Json;
       if (doc is Json && const <String>{'dimensions', 'regions', 'biomes'}.contains(type)) {
         if (doc['hydrologyPolicy'] case final Json policy) {
           facts.waterPolicy = policy;

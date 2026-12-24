@@ -89,7 +89,7 @@ extension _Panes on _Studio {
     if (tab == 'Tool' && view == 'Hydrology') return 'Hydrology/$path';
     final key=modelKey;
     if (key!=null && (modelWindows.containsKey(key) || view=='Palettes' ||
-        (fileType=='structures' ? jigUI.textured : jigUI.model))) {
+        (fileType=='structures' ? jigTextured : jigUI.model))) {
       return key;
     }
     return path;

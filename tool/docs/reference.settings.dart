@@ -6,13 +6,13 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
+import 'package:iris_studio/file_groups.dart' show words;
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart' show curveShapes;
 import 'package:iris_studio/iris_release.dart' show minecraftVersion;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/setting_options.dart';
-import 'package:iris_studio/studio.dart' show words;
 
 import 'reference.controls.dart';
 import 'reference.dart';

@@ -2,14 +2,21 @@ part of 'studio.dart';
 
 /// A structure takes its objects from a start pool or from one kind of layout.
 extension _LayoutEditor on _Studio {
-  /// The kinds of layout Iris has: the settings of a layout that are only an object.
-  List<String> get layoutKinds {
-    final Schemas schemas = widget.schemas;
-    final Setting layout = schemas.resolve(schemas.at('structures', null, <dynamic>['layout']));
-    return <String>[
-      for (final MapEntry<String, dynamic> setting in (layout['properties'] as Json).entries)
-        if (schemas.forms(setting.value as Json) case <Setting>[final Setting only] when only['type'] == 'object') setting.key,
-    ];
+  String layoutAbout(String kind) =>
+      Setting(widget.schemas.at('structures', null, <dynamic>['layout', kind])).doc;
+
+  /// A new structure with a layout of [kind] that Iris can plan at once.
+  Json layoutStructure(String kind) => <String, dynamic>{
+    'layout': <String, dynamic>{kind: _startLayout(kind)},
+  };
+
+  Json _startLayout(String kind) {
+    final String? building = firstBuilding(pack, index.byType['procedural'] ?? const <String>[]);
+    return startLayout(
+      widget.schemas,
+      kind,
+      (String folder) => folder == 'objects' && building != null ? building : index.firstKey(folder),
+    );
   }
 
   /// Builds the structure with a layout of [kind], or from a start pool without one.
@@ -18,38 +25,41 @@ extension _LayoutEditor on _Studio {
     if (kind == null) {
       structure.remove('layout');
     } else {
+      final List<String> kinds = layoutKinds(widget.schemas);
       structure.remove('startPool');
       final Json layout = <String, dynamic>{...?structure['layout'] as Json?}
-        ..removeWhere((String key, _) => key != kind && layoutKinds.contains(key));
-      layout[kind] ??= widget.schemas.initial(
-        widget.schemas.at('structures', null, <dynamic>['layout', kind]),
-        reference: index.firstKey,
-      );
+        ..removeWhere((String key, _) => key != kind && kinds.contains(key));
+      layout[kind] ??= _startLayout(kind);
       structure['layout'] = layout;
     }
     jigUI.tab = 'Structure';
     change(() => history!.edit(pack.write(path, structure)));
   }
 
-  Widget structureSource(Json doc) {
-    final Json? layout = doc['layout'] as Json?;
-    String about(String key) => Setting(widget.schemas.at('structures', null, <dynamic>['layout', key])).doc;
-    return bar(<Widget>[
-      tool('Start pool', () => buildStructure(null), active: layout == null, tab: true, padding: 7),
-      for (final String kind in layoutKinds)
-        tool(
-          words(kind),
-          () => buildStructure(kind),
-          active: layout != null && layout.containsKey(kind),
-          tab: true,
-          padding: 7,
-          tip: about(kind),
-        ),
-    ], gap: 2);
-  }
+  Widget structureSource(Json doc) => sourceTabs(
+    switch (doc['layout']) {
+      final Json layout => layoutKinds(widget.schemas).firstWhere(layout.containsKey, orElse: () => ''),
+      _ => null,
+    },
+    buildStructure,
+  );
+
+  /// Where a structure takes its objects from: a [kind] of layout, or a start pool without one.
+  Widget sourceTabs(String? kind, void Function(String?) choose) => bar(<Widget>[
+    tool('Start pool', () => choose(null), active: kind == null, tab: true, padding: 7),
+    for (final String name in layoutKinds(widget.schemas))
+      tool(
+        words(name),
+        () => choose(name),
+        active: name == kind,
+        tab: true,
+        padding: 7,
+        tip: layoutAbout(name),
+      ),
+  ], gap: 2);
 
   Widget layoutSettings(Json doc) {
-    final List<String> kinds = layoutKinds;
+    final List<String> kinds = layoutKinds(widget.schemas);
     final Json layout = doc['layout'] as Json;
     return stack(<Widget>[
       for (final String kind in kinds)

@@ -174,8 +174,9 @@ class ResourceRenderer {
         );
         if (replay.placed.isEmpty) {
           throw FormatException(
-            replay.diagnostics.firstOrNull ??
-                'No pieces placed. Check the pool or try another seed.',
+            doc['layout'] is Json
+                ? 'Open Design to see this layout.'
+                : replay.diagnostics.firstOrNull ?? 'No pieces placed. Check the pool or try another seed.',
           );
         }
         final last = replay.steps.length - 1;

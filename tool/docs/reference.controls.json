@@ -880,6 +880,7 @@
         "Select resource": "Shows the files that this view can edit, to pick one.",
         "References": "Shows which files use this one, and which ones it uses.",
         "Settings": "Opens the file with all its settings.",
+        "Edit in Pack": "Opens the shown file in **Pack** on its **Design** tab. You change it there.",
         "Manage resource": "Opens a window to rename, copy, save or delete the file."
       }
     },
@@ -892,6 +893,7 @@
         "Create structure": "Writes the structure with its pools, pieces and objects into the pack and opens it here.",
         "Missing  …": "A pool or piece that the structure names but the pack does not have.",
         "Save structure image": "Saves the picture of the structure at the current step as a PNG on your disk.",
+        "Pair desktop preview": "Links the browser with the desktop app on this computer. A layout needs it, because only Iris can build one.",
         "Assemble": "Builds the structure with the assembly seed. Iris does it in the desktop app or through a linked one, otherwise Studio draws a sketch.",
         "Assembly seed": "The number that decides which pieces the preview draws. It does not change the file.",
         "Next seed": "Adds one to the assembly seed, which gives another layout of the same structure.",

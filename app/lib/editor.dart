@@ -435,6 +435,7 @@ extension _Editor on _Studio {
     var folder = type ?? resourceType;
     var name = suggestedKey;
     bool defaults = true;
+    String? kind;
     final types = [
       ...widget.schemas.types,
       'objects',
@@ -481,7 +482,7 @@ extension _Editor on _Studio {
             if (view=='Cave explorer') caveUI.region=false;
             selectToolFile(dest);
           } else {
-            openResource(dest);
+            openResource(dest, section: kind == null ? 'Settings' : 'Design');
           }
         }
       }
@@ -500,6 +501,7 @@ extension _Editor on _Studio {
                   () => setState(() {
                     folder = t;
                     resourceType = t;
+                    kind = null;
                   }),
                   active: folder == t,
                   child: Row(
@@ -542,7 +544,9 @@ extension _Editor on _Studio {
             hint(
               pack.files.containsKey(dest) ? 'A file already uses this key.' : 'Use lowercase letters, digits, underscores, hyphens and / between folders.',
             ),
-          if (ext == 'json')
+          if (folder == 'structures' && initial == null)
+            sourceTabs(kind, (String? next) => setState(() => kind = next)),
+          if (ext == 'json' && kind == null)
             bar([
               tool(
                 initial == null
@@ -566,7 +570,9 @@ extension _Editor on _Studio {
                   ? null
                   : () {
                       if (ext == 'json') {
-                        final doc = defaults
+                        final doc = kind != null
+                            ? layoutStructure(kind!)
+                            : defaults
                             ? initial ?? starterResource(folder, name)
                             : widget.schemas.initial(
                                 widget.schemas.root(folder),

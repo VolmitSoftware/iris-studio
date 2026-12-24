@@ -60,6 +60,7 @@ import 'water.dart';
 import 'water_map.dart';
 import 'image_preview.dart';
 import 'expression.dart';
+import 'file_groups.dart';
 import 'file_tree.dart';
 import 'schema.dart';
 import 'setting_options.dart';
@@ -68,6 +69,7 @@ import 'setting_guide.dart';
 import 'resources.dart';
 import 'ruler.dart';
 import 'resource_render.dart';
+import 'structure_layouts.dart';
 import 'studio_icons.dart';
 import 'studio_theme.dart';
 import 'surface.dart';
@@ -300,6 +302,7 @@ class _Studio extends State<Studio> {
   int _requestId = 0;
   int _writeRevision = 0;
   Set<String> folders = const <String>{'dimensions'};
+  _FileGroups fileGrouping = _FileGroups();
   final ListTop _treeTop = ListTop();
   late final visits = _Visits();
   final editors = <String, _Location>{};
@@ -603,6 +606,7 @@ class _Studio extends State<Studio> {
     recentEditors.clear();
     expandedSettings.clear();
     folders = const <String>{'dimensions'};
+    fileGrouping = _FileGroups();
     scheduleMicrotask(() {
       if (mounted && history?.current == input && tab == 'Maps') renderMap();
     });

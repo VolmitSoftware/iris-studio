@@ -107,8 +107,7 @@ extension _ToolModels on _Studio {
   String? get modelKey {
     if (tab != 'Tool') return null;
     if (view == 'Palettes') return 'Palettes/$path';
-    if (view.startsWith('Jigsaw') &&
-        (fileType == 'structures' || fileType == 'jigsaw-pieces')) {
+    if (fileType == 'structures' || fileType == 'jigsaw-pieces') {
       return 'Jigsaw/$path';
     }
     return null;

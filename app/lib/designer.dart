@@ -545,6 +545,8 @@ extension _Designer on _Studio {
               r.doc['seed'] = math.Random().nextInt(2147483647);
             }),
           ),
+          ?usedBy(index.structuresWith(path)),
+          if (tab == 'Tool') editInPack(),
         ]),
         if (viewError.isNotEmpty) hint(viewError),
         for (final error in recipe.issues.take(8)) hint(error),

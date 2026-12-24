@@ -267,23 +267,6 @@ Widget searchBox(
   ),
 );
 
-final RegExp _count = RegExp(r'([a-z])(\d+D)(?![a-z])'),
-    _capitals = RegExp(r'([a-z]|\d(?!D(?![a-z])))([A-Z]+)(?![a-z])'),
-    _hump = RegExp(r'([a-zA-Z0-9])([A-Z])(?=[a-z])'),
-    _joints = RegExp('[_-]');
-
-/// "Terrain 3D" for terrain3D and "World Y range" for worldYRange.
-String words(String key) {
-  final String spaced = key
-      .replaceAllMapped(_count, (Match m) => '${m[1]} ${m[2]}')
-      .replaceAllMapped(_capitals, (Match m) => '${m[1]} ${m[2]}')
-      .replaceAllMapped(_hump, (Match m) => '${m[1]} ${m[2]!.toLowerCase()}')
-      .replaceAll(_joints, ' ');
-  return spaced.isEmpty
-      ? spaced
-      : '${spaced[0].toUpperCase()}${spaced.substring(1)}';
-}
-
 /// What one file of [folder] holds, such as "image map".
 String resourceName(String folder) {
   final String name = words(folder.split('/').last).toLowerCase();

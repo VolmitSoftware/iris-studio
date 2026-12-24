@@ -73,7 +73,7 @@ extension _Inspector on _Studio {
     double w,
     double h,
     Widget scene,
-    Widget inspector, {
+    Widget? inspector, {
     double width = 326,
     String? id,
     double minScene = 320,
@@ -83,7 +83,7 @@ extension _Inspector on _Studio {
     final key = id ?? '$view-$path';
     final maxSide = w - minScene;
     final side = paneWidth('Design controls',math.min(width,w*.49),302,maxSide);
-    final controls=inspector;
+    final controls=inspector ?? const SizedBox.shrink();
     if (previewDetached && !keepScene) {
       return stack([
         if (tab == 'Tool') ...[previewTools(w, tabs: tabs), rule()],
@@ -99,6 +99,7 @@ extension _Inspector on _Studio {
         scroll(scene,math.max(1,height-_editorRow),id:'scene-$key'),
       ],gap:0);
     }
+    if (inspector == null) return viewer(w, h);
     if (maxSide < 302) {
       return scroll(
         stack([
@@ -131,8 +132,20 @@ extension _Inspector on _Studio {
 
   List<String> get toolFiles => [
     for (final type in _toolTypes[view] ?? const <String>[])
-      ...?index.byType[type],
+      if (type == 'structures' && view == 'Procedural')
+        ...index.layouts
+      else
+        ...?index.byType[type],
   ];
+
+  /// The types a view has a button for. Structures with a layout are made in Pack.
+  List<String> get newToolTypes => [
+    for (final type in _toolTypes[view]!)
+      if (!type.contains('/') && !(type == 'structures' && view == 'Procedural')) type,
+  ];
+
+  /// Leads from a view, which shows a file, to the place that changes it.
+  Widget editInPack() => action('Edit in Pack', () => openResource(path, section: 'Design'));
 
   void selectToolFile(String file) {
     if (generating) cancelGeneration();
@@ -150,16 +163,20 @@ extension _Inspector on _Studio {
     });
   }
 
-  Widget toolBrowser(double w, double h) =>
-      part((index.tree, view, query, path, h), () => _toolBrowser(h));
+  void _pickToolFile(String file) {
+    if (dialogName == 'Select resource') closePanel();
+    if (view == 'Cave explorer') caveUI.region = false;
+    selectToolFile(file);
+  }
+
+  Widget toolBrowser(double w, double h) => part((
+    index.tree, view, query, path, h, //
+    view == 'Procedural' ? (Object.hashAll(index.layouts), fileGrouping.changes) : null,
+  ), () => _toolBrowser(h));
 
   Widget _toolBrowser(double h) {
-    final files = toolFiles
-        .where(
-          (file) => file.toLowerCase().contains(query.trim().toLowerCase()),
-        )
-        .toList();
-    final types = _toolTypes[view]!.where((t) => !t.contains('/')).toList();
+    final files = toolFiles.where((file) => matchesPath(file, query)).toList();
+    final types = newToolTypes;
     void create() {
       if (types.length == 1) {
         newResource(type: types.first);
@@ -182,14 +199,19 @@ extension _Inspector on _Studio {
             child: searchBox(
               'Search $view',
               query,
-              (s) => setState(() => query = s),
+              (s) => setState(() {
+                query = s;
+                fileGrouping.found.clear();
+              }),
             ),
           ),
           tool('New in $view', create, icon: ArcaneIcon.plus),
         ],
       )),
       rule(),
-      if (files.isNotEmpty)
+      if (files.isNotEmpty && view == 'Procedural')
+        groupedFiles(files, math.max(1, h - 66))
+      else if (files.isNotEmpty)
         ListView.builder(
           key: ValueKey('files-$view-$query'),
           height: math.max(1, h - 66),
@@ -199,11 +221,7 @@ extension _Inspector on _Studio {
             final file = files[i];
             return part((file, path == file), () => inset(rowItem(
               file,
-              () {
-                if(dialogName=='Select resource') closePanel();
-                if(view=='Cave explorer') caveUI.region=false;
-                selectToolFile(file);
-              },
+              () => _pickToolFile(file),
               active: path == file,
               text:
                   view == 'Entities and loot' ||

@@ -10,7 +10,7 @@ const _toolTypes = {
   ],
   'Objects': ['objects'],
   'Blocks and mods': ['blocks', 'mods'],
-  'Procedural': ['procedural'],
+  'Procedural': ['structures', 'procedural'],
   'Noise': ['generators', 'expressions'],
   'Entities and loot': ['spawners', 'entities', 'loot', 'markers'],
   'Hydrology': ['dimensions', 'regions', 'biomes'],
@@ -119,14 +119,14 @@ extension _Design on _Studio {
                 ),
               ]),
             bar([
-              for (final type in types.where((t) => !t.contains('/')))
+              for (final type in newToolTypes)
                 action(
                   type == 'objects' || type == 'images'
                       ? importName(type)
                       : 'New ${resourceName(type)}',
                   () => newResource(type: type),
                 ),
-              if (types.contains('structures'))
+              if (newToolTypes.contains('structures'))
                 action('Structure templates', createKit, primary: true),
               if (types.contains('caves')) action('Cave templates', createCave),
               if (types.contains('procedural'))
