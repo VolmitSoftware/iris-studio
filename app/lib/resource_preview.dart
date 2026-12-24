@@ -266,7 +266,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
               tool(
                 'Expand preview',
                 () => app.setState(() => app.pane = 'Preview'),
-                icon: ArcaneIcon.maximize,
+                icon: ArcaneIcon.maximize2,
               ),
             ],
             if (detached)

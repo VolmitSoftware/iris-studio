@@ -1,9 +1,13 @@
 import 'dart:math' as math;
 
 import 'atlas.dart';
+import 'cave_styles.dart';
+import 'expression.dart' show Sample;
 import 'iris_values.dart';
+import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
 import 'preview.dart';
+import 'water_config.dart' show numberOr;
 
 /// A suggested layer stack, from the visible surface down. The tuples are
 /// (minimum thickness, maximum thickness, material weights).
@@ -175,28 +179,31 @@ Json? resolveMaterial(Pack pack, dynamic item) {
   return null;
 }
 
-/// Deterministic illustrative cross-section. Actual slope and style sampling
-/// are handled by the native Studio palette inspector.
+/// A cross-section of the layers of a palette [channel], without their slopes.
 class PaletteSample {
-  final model = Model();
-  final Map<String, int> counts = {};
-  final unresolved = <String>{};
+  final Model model = Model();
+  final Map<String, int> counts = <String, int>{};
+  final Set<String> unresolved = <String>{};
   PaletteSample(
     Pack pack,
-    List layers,
+    List<dynamic> layers,
     int seed, {
     int? isolate,
     int Function(int, int)? relief,
+    NoiseAtlas? noise,
+    String channel = 'layers',
   }) {
-    final prepared = <({int min, int max, List<(int, String)> blocks})>[];
-    for (final (i, entry) in layers.indexed) {
+    final CaveStyles styles = CaveStyles.seeded(pack, noise, seed);
+    final List<({int min, int max, CaveField blocks, Sample? thickness, List<(int, String)> rows})> prepared =
+        <({int min, int max, CaveField blocks, Sample? thickness, List<(int, String)> rows})>[];
+    for (final (int i, Object? entry) in layers.indexed) {
       if (isolate != null && isolate != i) continue;
-      final layer = resolveMaterial(pack, entry);
+      final Json? layer = resolveMaterial(pack, entry);
       if (layer == null || layer['palette'] is! List) {
         unresolved.add(entry.toString());
         continue;
       }
-      final min = layer['minHeight'] is int
+      final int min = layer['minHeight'] is int
           ? (layer['minHeight'] as int)
                 .clamp(
                   IrisBiomePaletteLayer.minHeightRange.min,
@@ -204,7 +211,7 @@ class PaletteSample {
                 )
                 .toInt()
           : IrisBiomePaletteLayer.minHeight;
-      final max = layer['maxHeight'] is int
+      final int max = layer['maxHeight'] is int
           ? (layer['maxHeight'] as int)
                 .clamp(
                   IrisBiomePaletteLayer.maxHeightRange.min,
@@ -212,36 +219,42 @@ class PaletteSample {
                 )
                 .toInt()
           : IrisBiomePaletteLayer.maxHeight;
-      var total = 0;
-      final blocks = <(int, String)>[];
-      for (final raw in layer['palette']) {
-        final item = resolveMaterial(pack, raw);
+      int total = 0;
+      final List<(int, String)> rows = <(int, String)>[];
+      for (final Object? raw in layer['palette']) {
+        final Json? item = resolveMaterial(pack, raw);
         if (item == null) {
           unresolved.add('$raw');
           continue;
         }
-        final resolved = resolveBlock(pack, blockWithState(item));
+        final BlockAppearance resolved = resolveBlock(pack, blockWithState(item));
         if (resolved.cyclic) unresolved.add(resolved.id);
         total += weightOf(item);
-        blocks.add((total, resolved.key));
+        rows.add((total, resolved.key));
       }
-      if (blocks.isNotEmpty) {
-        prepared.add((min: min, max: math.max(min, max), blocks: blocks));
-      }
+      if (rows.isEmpty) continue;
+      prepared.add((
+        min: min,
+        max: math.max(min, max),
+        blocks: switch (channel) {
+          'rockPalette' || 'fluidPalette' => styles.column(layer['style']),
+          'slab' || 'wall' => styles.field(layer['style'], zoom: numberOr(layer['zoom'], IrisBiomePaletteLayer.zoom)),
+          'deposits' => styles.rolls.at,
+          _ => styles.layer(layer, i) ?? styles.rolls.at,
+        },
+        thickness: channel == 'deposits' ? null : styles.thickness(layer, i),
+        rows: rows,
+      ));
     }
-    final random = math.Random(seed);
-    for (var x = 0; x < 22; x++) {
-      for (var z = 0; z < 14; z++) {
-        var depth = 0;
-        final y0 = relief?.call(x, z) ?? 0;
-        for (final item in prepared) {
-          final fraction =
-              (2 + math.sin(.6 * x + seed) + math.cos(.45 * z + depth)) / 4;
-          final thickness = (item.min + (item.max - item.min) * fraction)
-              .round();
-          for (var y = 0; y < thickness && depth < 30; y++, depth++) {
-            final pick = random.nextInt(item.blocks.last.$1);
-            final block = item.blocks.firstWhere((row) => row.$1 > pick).$2;
+    for (int x = 0; x < 22; x++) {
+      for (int z = 0; z < 14; z++) {
+        int depth = 0;
+        final int y0 = relief?.call(x, z) ?? 0;
+        for (final (int i, ({int min, int max, CaveField blocks, Sample? thickness, List<(int, String)> rows}) item) in prepared.indexed) {
+          final double share = item.min == item.max ? 0 : item.thickness?.call(x.toDouble(), z.toDouble()) ?? .5;
+          final int thickness = (item.min + (item.max - item.min) * share).round();
+          for (int y = 0; y < thickness && depth < 30; y++, depth++) {
+            final String block = palettePick(item.rows, item.blocks(x, y, z, i));
             counts[block] = (counts[block] ?? 0) + 1;
             // An orbit or a layer cut can expose any column from below.
             model.voxels.add((x: x, y: y0 - depth, z: z, block: block));
@@ -251,6 +264,16 @@ class PaletteSample {
       }
     }
   }
+}
+
+/// The entry of [rows] at a share from 0 to 1. The first of a row counts the weights up to it.
+T palettePick<T>(List<(int, T)> rows, double share) {
+  // Iris rounds to the nearest entry, so the ends get half a share.
+  final int entry = share.isNaN ? 0 : (share * (rows.last.$1 - 1)).round();
+  for (final (int, T) row in rows) {
+    if (entry < row.$1) return row.$2;
+  }
+  return rows.last.$2;
 }
 
 List<dynamic> layersFor(Json doc, String channel) {

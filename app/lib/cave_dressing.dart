@@ -170,13 +170,7 @@ class CavePalette {
   int at(int x, int y, int z, int salt) {
     final CaveField? field = _field;
     if (field == null) return first;
-    final double share = field(x, y, z, salt);
-    // Iris rounds to the nearest entry, so the ends get half a share.
-    final int entry = share.isNaN ? 0 : (share * (_rows.last.$1 - 1)).round();
-    for (final (int, int) row in _rows) {
-      if (entry < row.$1) return row.$2;
-    }
-    return _rows.last.$2;
+    return palettePick(_rows, field(x, y, z, salt));
   }
 }
 

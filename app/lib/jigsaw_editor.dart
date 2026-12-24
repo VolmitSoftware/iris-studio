@@ -350,7 +350,7 @@ extension _JigsawEditor on _Studio {
             hint('Sketch   ·   ${trace.placed.length} ${trace.placed.length == 1 ? 'piece' : 'pieces'}'),
           if (layout) layoutDecay(doc['layout'] as Json),
           for (final warning in trace.diagnostics) hint(warning),
-          if (trace.omitted > 0) hint('${trace.omitted} steps omitted.'),
+          if (trace.omitted > 0) hint('${counted(trace.omitted, 'step')} omitted.'),
           if (active != null) ...[
             bar([
               jigTabs(
@@ -603,7 +603,7 @@ extension _JigsawEditor on _Studio {
           action('Loot', () => jigProperty(root, 'loot')),
         ]),
       ] else if (ui.tab == 'Graph') ...[
-        hint('${files.length} resources reachable from $start'),
+        hint('${counted(files.length, 'resource')} reachable from $start'),
         searchBox(
           'Filter graph',
           ui.query,
@@ -616,7 +616,7 @@ extension _JigsawEditor on _Studio {
                 child: group(type == 'jigsaw-pools' ? 'Pools' : 'Pieces'),
               ),
               tool(
-                'New $type',
+                'New ${resourceName(type)}',
                 () => newResource(type: type),
                 icon: ArcaneIcon.plus,
               ),
@@ -1122,6 +1122,7 @@ extension _JigsawEditor on _Studio {
             'Import .iob',
             () => newResource(
               type: 'objects',
+              recipes: false,
               linked: (next, key) {
                 final file = root.file;
                 final result = next.write(
@@ -1289,7 +1290,7 @@ extension _JigsawEditor on _Studio {
   Widget jigMatches(JigGraph graph, JigPiece owner, JigSocket socket) {
     final fits = graph.candidates(owner, socket).toList();
     return stack([
-      group('${fits.where((m) => m.issue == null).length} physical matches'),
+      group(counted(fits.where((m) => m.issue == null).length, 'physical match', 'physical matches')),
       hint('Target “${socket.target}”   ·   Channel “${socket.channel}”'),
       for (final (i, match) in fits.indexed) ...[
         if (i == 0 || fits[i - 1].pool != match.pool)

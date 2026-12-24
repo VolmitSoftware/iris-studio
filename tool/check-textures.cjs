@@ -4,6 +4,7 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const {busiest} = require('./controls.cjs');
 
 async function check(browser, download) {
   const page = await browser.newPage({offline: !download, viewport: {width: 1360, height: 906}});
@@ -17,18 +18,18 @@ async function check(browser, download) {
     await page.locator('[role=img][aria-label^="Iris region"]').first().click();
     const canvas = page.locator('canvas').first();
     await canvas.waitFor();
-    const box = await canvas.boundingBox();
-    await page.mouse.move(box.x + box.width * .489, box.y + box.height * .40);
+    await page.waitForFunction(() => document.querySelector('canvas')?.width === 1024);
+    const {x, y} = await busiest(canvas);
+    await page.mouse.move(x, y);
     await page.mouse.wheel(0, -940);
     await page.waitForFunction(() => document.querySelector('canvas')?.style.clipPath);
-    // Compare actual pixels under the redwood in the Standard Overworld. The
-    // region is drawn in plain colors when Mojang takes longer than it does.
-    const pixels = await page.waitForFunction(() => {
+    // Without the textures of Mojang the region is drawn in plain colors.
+    const pixels = await page.waitForFunction(least => {
       const detail = document.querySelector('canvas').nextElementSibling;
       if (!detail?.width) return null;
       const pixels = detail.getContext('2d').getImageData(detail.width/2-160, detail.height/2-120, 320, 240).data;
-      return new Set(new Uint32Array(pixels.buffer)).size < 300 ? null : [...pixels];
-    });
+      return new Set(new Uint32Array(pixels.buffer)).size < least ? null : [...pixels];
+    }, download ? 300 : 40);
     return pixels.jsonValue();
   };
   const initial = await sample();
@@ -38,7 +39,7 @@ async function check(browser, download) {
   await page.screenshot({path: 'build/' + folder + '-redwood.png'});
   assert.deepEqual(errors, []);
   await page.close();
-  console.log(folder + ' rendered identical textured terrain after an offline reload.');
+  console.log(folder + ' rendered identical terrain after an offline reload.');
 }
 
 (async () => {

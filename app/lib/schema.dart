@@ -123,7 +123,9 @@ class Schemas {
     }
 
     add(node);
-    return rows;
+    // A setting and the class it holds can both offer the same files.
+    final Set<String> folders = <String>{};
+    return rows.where((Setting form) => !form.snippet || folders.add(form.resource!)).toList();
   }
 
   static Setting _finish(Json form) {

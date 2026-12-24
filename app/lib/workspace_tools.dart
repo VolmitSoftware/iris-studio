@@ -81,6 +81,7 @@ class _Visits {
         app.setState(() {
           app.filter = next.filter;
           app.selectedKey = next.selected;
+          app.revealBranch = true;
         });
       } else if (next.tab == 'Maps' || next.tab == 'Tool') {
         app.showView(next.view);
@@ -295,6 +296,7 @@ extension _WorkspaceTools on _Studio {
       setState(() {
         filter = saved.filter;
         selectedKey = saved.selected;
+        revealBranch = true;
       });
     }
   }
@@ -387,15 +389,13 @@ extension _WorkspaceTools on _Studio {
     );
 
     _SearchResult settingResult(SettingMatch match) =>
-        _SearchResult('', match.file, () => fileIcon(match.file), () {
-          final List<dynamic> trail = match.hit.steps;
-          final Object? key = trail.removeLast();
-          openResource(match.file, trail: trail);
-          setState(() {
-            selectedKey = '$key';
-            filter = '$key';
-          });
-        }, setting: match.hit);
+        _SearchResult(
+          '',
+          match.file,
+          () => fileIcon(match.file),
+          () => locate(match.file, match.hit.steps),
+          setting: match.hit,
+        );
 
     List<List<_SearchResult>> actions(String query) {
       final List<List<_SearchResult>> ranked = List.generate(3, (_) => <_SearchResult>[]);
@@ -482,7 +482,6 @@ extension _WorkspaceTools on _Studio {
           );
         }
       }
-      searchRows = results.length;
     }
 
     update();

@@ -71,7 +71,7 @@ with ZipFile(Path(__file__).resolve().parent.parent / 'build/tools.zip') as arch
     assert stream['decorators'][0]['chance'] == .24
     assert stream['decorators'][0]['palette'] == [{'block': 'minecraft:sugar_cane'}]
     assert river['name'] == 'river'
-    assert major['delta'] == {'channels': 4, 'length': 90, 'spreadDegrees': 47}
+    assert major['delta'] == {'channels': 4, 'length': 120, 'spreadDegrees': 47}
     assert water['ponds']['materials']['bed']['palette'] == [{'block': 'minecraft:clay'}]
     assert water['ponds']['seeded']['density'] == 7.5
     assert water['ponds']['natural']['maxArea'] == water['lakes']['minArea'] == 49000
@@ -83,7 +83,7 @@ with ZipFile(Path(__file__).resolve().parent.parent / 'build/tools.zip') as arch
     assert policy['rainfall'] == 1.85 and policy['shoreBiomes'] == ['starter']
     assert biome['hydrologyPolicy'] == {'wetness': {'min': .45}, 'decorators': []}
     settlement = read('structures/hearth')
-    assert settlement['startPool'] == 'hearth/start' and settlement['maxDepth'] == 5
+    assert settlement['startPool'] == 'hearth/entrance' and settlement['maxDepth'] == 5
     assert settlement['themeSets'] == [{'key': 'summer', 'weight': 1}]
     assert dimension['structures'][0]['spacing'] == 42
     paths = read('jigsaw-pools/hearth/paths')

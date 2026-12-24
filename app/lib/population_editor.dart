@@ -110,7 +110,7 @@ extension _PopulationEditor on _Studio {
           else
             hint('Initial population runs once when the chunk is ready.'),
           hint(
-            'Up to ${plan.amount} per group   ·   ${plan.documents.length} new files',
+            'Up to ${plan.amount} per group   ·   ${counted(plan.documents.length, 'new file')}',
           ),
           if (plan.key.isNotEmpty && issue != null)
             Text(issue, color: TextColor.error),

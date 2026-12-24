@@ -22,13 +22,12 @@ class CaveObjects {
   /// [hosts] are the files of the biomes and the regions.
   CaveObjects(this.pack, Iterable<String> hosts, {this.ground, this.staged = false})
       : _rules = <String, List<PlacementRule>>{
-          if (flagOr(pack.read(pack.dimension)['decorate'], IrisDimension.decorate))
-            for (final String host in hosts)
-              if (pack.files.containsKey(host))
-                host: <PlacementRule>[
-                  for (final PlacementRule rule in PlacementRule.of(pack, pack.read(host)))
-                    if (rule.inCaves && rule.chance > 0) rule,
-                ],
+          for (final String host in hosts)
+            if (pack.files.containsKey(host))
+              host: <PlacementRule>[
+                for (final PlacementRule rule in PlacementRule.of(pack, pack.read(host)))
+                  if (rule.inCaves && rule.chance > 0) rule,
+              ],
         };
 
   /// Whether the picture leaves some of the objects out.

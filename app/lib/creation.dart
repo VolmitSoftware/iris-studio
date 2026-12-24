@@ -1,9 +1,12 @@
+import 'dart:collection';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'pack.dart';
 import 'caves.dart';
+import 'iris_values.dart';
 import 'jigsaw_kits.dart';
 import 'materials.dart';
 import 'landscapes.dart';
@@ -43,6 +46,9 @@ class Creation {
   // Moving both together would cancel the author's change. Keep the original
   // layer offsets so the starter and gallery retain their default terrain.
   static const _defaultSeed = 310;
+  // At zoom 1 a region or a sea is about 45 blocks wide.
+  static const int continentZoom = 6, regionZoom = 8, biomeZoom = 3;
+  num get continents => (continentZoom * scale * 1000).round() / 1000;
   String name = '', key = '', author = '', description = '';
   Foundation base;
   String surface, rock = 'stone', environment = 'NORMAL';
@@ -113,9 +119,17 @@ class Creation {
   final LandscapeCatalog? catalog;
   final habitats = <String>{};
   bool decorateHabitats = true, regionalSpawns = true, regionalLoot = true, regionalStructures = true;
-  final excludedMinerals = <String>{}, excludedRooms = <String>{};
+  final Set<String> excludedRooms = <String>{};
+  Set<String>? _excludedMinerals;
+  static final Object _bare = Creation(Foundation.blank)._land;
+
+  /// An untouched Blank project equals the starter files of Iris, which have no deposits.
+  Set<String> get excludedMinerals => UnmodifiableSetView<String>(
+    _excludedMinerals ?? (_land == _bare ? mineralBands.keys.toSet() : const <String>{}),
+  );
+  set excludedMinerals(Set<String> value) => _excludedMinerals = value;
   Map<String, List<Json>> get mineralBands =>
-      habitats.isEmpty ? {} : catalog!.minerals(edition, ceiling - floor);
+      catalog?.minerals(edition, ceiling - floor) ?? const <String, List<Json>>{};
   Iterable<Json> get regionalRooms => !caves || habitats.isEmpty
       ? const []
       : catalog!.formations(edition, selectedHabitats, floor, sea);
@@ -180,7 +194,34 @@ class Creation {
     surface = next.surface;
   }
 
-  List<String> get errors => [
+  /// Ready-made regions bring their own heights, and the starter land keeps those of its foundation.
+  bool get ownHeights => habitats.isEmpty;
+  (int, int) get heights {
+    if (ownHeights) return (low, high);
+    final Foundation kind = base == Foundation.blank ? Foundation.overworld : base;
+    return (kind.low, kind.high);
+  }
+
+  (int, int) _heightsOf(Foundation kind) {
+    final (int low, int high) = heights;
+    if (kind == Foundation.blank) return (low, high);
+    final int lift = low > kind.low ? low - kind.low : 0;
+    final int top = math.max(low, ceiling - 1 - sea);
+    return ((kind.low + lift).clamp(low, top), (kind.high + lift).clamp(low, top));
+  }
+
+  /// Flat land has steps between its heights, so any other land beside it makes all of it smooth.
+  bool get _flat =>
+      ownHeights && !coast && low == high && biomes.values.every((Foundation kind) => _heightsOf(kind) == heights);
+  String get generator => _flat ? 'flat' : 'terrain';
+
+  String? get nameIssue => name.trim().length < 2 ? 'Use at least two characters for the name.' : null;
+  String? get keyIssue =>
+      identifier.hasMatch(key) ? null : 'Use 1–64 lowercase letters, digits, underscores or hyphens for the identifier.';
+  List<String> get errors => <String>[?nameIssue, ?keyIssue, ...landErrors];
+
+  /// What keeps the design from having land, whatever its name is.
+  List<String> get landErrors => [
     if (habitats.any((id) => catalog?.regions[id]?.source != edition))
       'Choose regions from the current foundation’s dimension pack.'
     else
@@ -192,18 +233,16 @@ class Creation {
         regions.toSet().length != regions.length ||
         regions.any((id) => id == 'starter' || !identifier.hasMatch(id)))
       'Choose distinct, valid region and biome keys.',
-    if (name.trim().length < 2) 'Use at least two characters for the name.',
-    if (!identifier.hasMatch(key)) 'Use 1–64 lowercase letters, digits, underscores or hyphens for the identifier.',
     ?WorldHeight(floor, ceiling, ceiling - floor, sea).boundsIssue,
     if (sea < floor || sea >= ceiling) 'Sea level must be inside the world.',
-    if (low > high || low + sea < floor || high + sea >= ceiling)
+    if (heights case (final int low, final int high) when low > high || low + sea < floor || high + sea >= ceiling)
       'Keep terrain above the floor and below the ceiling.',
     if (sea < 0 || sea > 1024) 'Iris sea level must be between Y 0 and 1024.',
     if (base == Foundation.skylands &&
         (skyBottom < 0 ||
             skyTop < skyBottom ||
             skyTop + 24 >= ceiling ||
-            skyBottom - 24 <= sea + high))
+            skyBottom - 24 <= sea + heights.$2))
       'Leave room for islands above the terrain and below the ceiling.',
     if (landShare != null && (landShare! < 0 || landShare! > 1))
       'Land chance must be between 0 and 1.',
@@ -216,7 +255,8 @@ class Creation {
       'Choose a landmark from the catalog.',
     if (hasStructures && (spacing <= 8 || spacing > 4096))
       'Use structure spacing between 9 and 4096 chunks.',
-    if (scale > 512) 'Terrain scale must be at most 512.',
+    if (continents > IrisDimension.continentZoomRange.max)
+      'Terrain scale must be at most ${IrisDimension.continentZoomRange.max ~/ continentZoom}.',
     if (footprint < 0 || footprint > 1) 'Use an island threshold from 0 to 1.',
     if (rivers &&
         (!waterDensity.isFinite || waterDensity < 0 || waterDensity > 1))
@@ -252,12 +292,9 @@ class Creation {
   ];
 
   /// A cache key for the live wizard. Imported bytes are immutable.
-  Object get fingerprint => (
+  Object get fingerprint => (_land, name, key, author, description, _excludedMinerals?.join(','));
+  Object get _land => (
     base,
-    name,
-    key,
-    author,
-    description,
     floor,
     ceiling,
     sea,
@@ -278,7 +315,6 @@ class Creation {
     regionalSpawns,
     regionalLoot,
     regionalStructures,
-    excludedMinerals.join(','),
     excludedRooms.join(','),
     biomes.toString(),
     assignments.toString(),
@@ -352,31 +388,42 @@ class Creation {
 
   Pack build() {
     if (errors.isNotEmpty) throw FormatException(errors.first);
+    return _build(name.trim(), key);
+  }
+
+  /// The pack before it has a valid name.
+  Pack sketch() {
+    if (landErrors.isNotEmpty) throw FormatException(landErrors.first);
+    return _build(nameIssue == null ? name.trim() : base.title, keyIssue == null ? key : 'preview');
+  }
+
+  Pack _build(String name, String key) {
     final files = <String, Uint8List>{};
     void add(String path, Json data) =>
         files['$path.json'] = encodeDocument(data);
-    final flat = low == high;
-    final gen = flat ? 'flat' : 'terrain';
+    final bool flat = _flat;
+    final String gen = generator;
     final starter = base == Foundation.blank;
+    final varied = !starter || coast || biomes.isNotEmpty || regions.isNotEmpty || habitats.isNotEmpty;
     final land = ['starter', ...biomes.keys];
-    final altGen = flat && (coast || biomes.values.any((b) => b.low != b.high));
     final regionKeys = ['starter', ...regions];
     final rooms = [
       for (final room in regionalRooms)
         if (!excludedRooms.contains(room['id'])) room,
     ];
+    final Set<String> hidden = excludedMinerals;
     final deposits = [
       for (final group in mineralBands.entries)
-        if (!excludedMinerals.contains(group.key)) ...group.value,
+        if (!hidden.contains(group.key)) ...group.value,
     ];
     add('dimensions/$key', {
       if (habitats.isNotEmpty) ...{
         'blockFallbacks': catalog!.fallbacks(edition),
         if (regionalLoot) 'loot': catalog!.loot(edition),
         if (rooms.isNotEmpty) 'subterrainFeatures': rooms,
-        if (deposits.isNotEmpty) 'deposits': deposits,
       },
-      'name': name.trim(),
+      if (deposits.isNotEmpty) 'deposits': deposits,
+      'name': name,
       'version': 1,
       'mode': {'type': 'OVERWORLD'},
       'regions': [
@@ -399,7 +446,11 @@ class Creation {
         },
       },
       if (fluid != 'water') 'fluidPalette': palette(fluid),
-      if (scale != 1) 'continentZoom': scale,
+      if (varied) ...{
+        'continentalStyle': {'style': 'NOWHERE_CELLULAR'},
+        'continentZoom': continents,
+        'regionZoom': regionZoom,
+      },
       if (rock != 'stone' || rockState.isNotEmpty)
         'rockPalette': palette(rock, rockState),
       if (rivers) 'hydrology': _hydrology(),
@@ -441,6 +492,10 @@ class Creation {
         'landBiomes': assigned(region, i, land),
         'seaBiomes': [coast ? 'coast/sea' : 'starter'],
         'shoreBiomes': [coast ? 'coast/shore' : 'starter'],
+        if (varied) ...{
+          'landBiomeZoom': biomeZoom,
+          'seaBiomeZoom': biomeZoom,
+        },
         if (coast) 'shoreMinimumWidth': shoreWidth,
         if (regionClimates[region] case final climate?)
           'hydrologyPolicy': climatePolicy(climate)
@@ -450,6 +505,7 @@ class Creation {
     }
     for (final entry in {'starter': base, ...biomes}.entries) {
       final primary = entry.key == 'starter', kind = entry.value;
+      final (int low, int high) = primary ? heights : _heightsOf(kind);
       add('biomes/${entry.key}', {
         'name': primary ? (starter ? 'Starter Plains' : base.title) : entry.key,
         ...kind.biomeFeatures,
@@ -462,13 +518,7 @@ class Creation {
         if (primary && base == Foundation.skylands)
           'floatingChildBiomes': [floating],
         'generators': [
-          {
-            'generator': !primary && altGen && kind.low != kind.high
-                ? 'terrain'
-                : gen,
-            'min': primary ? low : kind.low,
-            'max': primary ? high : kind.high,
-          },
+          {'generator': gen, 'min': low, 'max': high},
         ],
         'derivative': 'minecraft:${kind.derivative}',
         'vanillaDerivative': 'minecraft:${kind.derivative}',
@@ -498,20 +548,8 @@ class Creation {
       });
     }
     if (coast) {
-      // Flat land still needs a varying seabed to span the depth range.
-      add('biomes/coast/sea', seaBiome('terrain'));
-      add('biomes/coast/shore', shoreBiome('terrain'));
-    }
-    if (altGen) {
-      add('generators/terrain', {
-        'seed': seed + 1,
-        'composite': [
-          {
-            'seed': _defaultSeed + 1,
-            'style': {'style': 'SIMPLEX'},
-          },
-        ],
-      });
+      add('biomes/coast/sea', seaBiome(gen));
+      add('biomes/coast/shore', shoreBiome(gen));
     }
     add('generators/$gen', {
       'interpolator': {

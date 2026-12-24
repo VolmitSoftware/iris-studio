@@ -1,6 +1,7 @@
 // Connects to a server of the same Iris version, another one and none, and to one without a catalog.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const {press,quiet}=require('./controls.cjs');
 const {open,close,studio}=require('./fake-iris.cjs');
 
 async function rename(page,name) {
@@ -69,6 +70,48 @@ async function withoutCatalog(browser,width) {
   await close(visit);
 }
 
+// The panel closes over the pack list and leaves the pointer on one of its rows.
+async function quietImport(browser) {
+  const folders=['blocks','caves','entities','expressions','generators','loot','markers','mods','procedural','spawners',
+    'structures','villagers','jigsaw-pieces','jigsaw-pools','snippet/biome-palette','snippet/loot','snippet/noise','snippet/style'];
+  const files=Object.fromEntries(folders.map(folder=>[`demo/${folder}/a.json`,{}]));
+  const visit=await open(browser,1000,{files});
+  const {server,page,button,click}=visit;
+  await click('Pack');
+  await click('Server snapshot');
+  server.state.files={...files,'demo/regions/plains.json':{name:'Incoming',landBiomes:['meadow']}};
+  await click('Check for updates');
+  await button('Import selected (1)').waitFor();
+  await press(page,'Import selected (1)');
+  await button('Import selected (1)').waitFor({state:'detached'});
+  await quiet(page);
+  await close(visit);
+}
+
+// The readout under the pointer, the position and the draft state all change their width.
+async function steadyFooter(browser,width) {
+  const visit=await open(browser,width,{});
+  const {page,button,click}=visit;
+  const field=page.getByLabel('Biomes map field',{exact:true});
+  const names=['Server snapshot','Export dimension','Shortcuts'];
+  const spots=()=>Promise.all(names.map(async name=>Math.round((await button(name).boundingBox()).x)));
+  await field.waitFor();
+  await page.mouse.move(1,1);
+  const before=await spots();
+  const box=await field.boundingBox();
+  for(const part of [.2,.5,.8]) {
+    await page.mouse.move(box.x+box.width*part,box.y+box.height*part,{steps:4});
+    await page.getByText(/   X -?\d+   Z -?\d+/).waitFor();
+    assert.deepEqual(await spots(),before,`Footer buttons moved at ${width}px`);
+  }
+  await page.screenshot({path:`build/footer-${width}.png`});
+  await click('Zoom in');
+  await field.press('ArrowLeft');
+  await rename(page,'Local Highlands');
+  assert.deepEqual(await spots(),before,`Footer buttons moved at ${width}px`);
+  await close(visit);
+}
+
 async function main() {
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
   try {
@@ -78,6 +121,9 @@ async function main() {
       await withoutCatalog(browser,width);
       console.log(`Connected at ${width}px with the same, another and no Iris version, and without a catalog.`);
     }
+    await quietImport(browser);
+    for(const width of [1440,700]) await steadyFooter(browser,width);
+    console.log('Footer buttons stay in place.');
   } finally {
     await browser.close();
   }

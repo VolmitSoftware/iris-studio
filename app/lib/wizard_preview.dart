@@ -8,11 +8,54 @@ class _WizardState {
   Model? model;
   RegionVolume? caves;
   int? cut;
-  late final cameras = <int, _ModelPreview>{};
+  /// The camera of each model, with its cut. Structures have several models in one step.
+  final Map<(int, Object?), _ModelPreview> cameras = <(int, Object?), _ModelPreview>{};
+  Object? subject;
   late final placement = _PlacementState();
+  /// Whether an invalid name shows. An empty one waits until the author moves on.
+  bool named = false;
+
+  /// The region the views open with, and the design and seed it was found for.
+  (int, int) home = (0, 0);
+  Object? _homeOf;
+  MapWorker? _homing;
+  bool _searching = false;
+
+  /// Finds [home] while the camera is untouched. False until it is known.
+  bool settle(_Studio app, Creation draft) {
+    if (_camera != null) return true;
+    final Object place = (draft.base, app.seed);
+    if (_homeOf == place) return !_searching;
+    _homeOf = place;
+    home = (0, 0);
+    _searching = true;
+    _homing?.cancel();
+    _homing ??= app.host.createMapWorker();
+    unawaited(_search(app, pack!, app.seed, _homing).then(((int, int) found) {
+      if (!app.mounted || _homeOf != place) return;
+      app.setState(() {
+        home = found;
+        _searching = false;
+      });
+    }));
+    return false;
+  }
+
+  static Future<(int, int)> _search(_Studio app, Pack source, int seed, MapWorker? worker) async {
+    try {
+      return openingRegion(
+        source,
+        await (worker?.map(source, seed, nearbyLand) ??
+            app.sketches.map(source, seed, nearbyLand, overrides: const <String, Json>{}).result),
+      );
+    } catch (_) {
+      return (0, 0);
+    }
+  }
+
   _FieldArea? _camera;
   _FieldArea camera(int step) =>
-      _camera ?? (x: 256, z: 256, span: step == 7 ? 512.0 : 3072.0);
+      _camera ?? (x: home.$1 * 512 + 256, z: home.$2 * 512 + 256, span: step == 7 ? 512.0 : 3072.0);
   void move(_FieldArea area) {
     _camera = area;
     selection = null;
@@ -37,7 +80,10 @@ class _WizardState {
   // The wizard rebuilds its scroll pane for each step. Keep one stream and
   // its two cameras with the draft while the user compares the same MCA.
   late final terrain = _DraftTerrain(retain: true);
-  void releaseTerrain() => terrain.release();
+  void release() {
+    _homing?.cancel();
+    terrain.release();
+  }
 
   final terrainSteps = <int>{};
   String biomeLayer = 'BIOME_LAND';
@@ -56,7 +102,7 @@ class _WizardState {
       return;
     }
     if (key == version) return;
-    pack = draft.build();
+    pack = draft.sketch();
     version = key;
     final report = app.inspector.index(pack!);
     issues = report.exportErrors.toList();
@@ -77,6 +123,7 @@ class _WizardState {
     error = '';
     description = 'Terrain sketch';
     final source = pack;
+    subject = null;
     model = null;
     caves = null;
     cut = null;
@@ -92,10 +139,10 @@ class _WizardState {
         description = 'Vertical section   ·   world Y';
         image = heightDiagram(d);
       } else if (step == 6) {
-        final material = PaletteSample(source, biome['layers'], d.seed);
+        final material = PaletteSample(source, biome['layers'], d.seed, noise: app.noiseAtlas);
         model = material.model;
         description =
-            'Surface layers   ·   ${material.counts.length} materials';
+            'Surface layers   ·   ${counted(material.counts.length, 'material')}';
       } else if (step == 8 && d.caves) {
         caves = kept;
         cut = level;
@@ -112,29 +159,26 @@ class _WizardState {
           app.setState(() {
             caves = null;
             image = diagram();
-            error = problem is FormatException ? problem.message : '$problem';
+            error = problemText(problem);
           });
         });
       } else if (step == 9 && d.trees) {
         final recipe = Recipe(source.read('procedural/trees/canopy.json'));
         model = Growth(source, recipe, d.seed, 0).model();
-        description = 'Tree sketch   ·   ${d.branches} branches';
+        description = 'Tree sketch   ·   ${counted(d.branches, 'branch', 'branches')}';
       } else if (step == 10 && landmark != null) {
         final item = landmark!;
+        subject = item.id;
         model = app.objectUI.fixed(item.variants.first).model;
         description = '${item.name}   ·   ${item.variants.length} in pool';
       } else if (step == 10 && d.kit != null) {
-        final first = source.files.keys.firstWhere(
-          (s) =>
-              s.startsWith('structures/') &&
-              !s.startsWith('structures/wild/') &&
-              s != 'structures/landmark.json',
-        );
-        final trace = JigGraph(source).sketch(source.read(first), app.seed);
+        subject = d.kit;
+        final JigReplay trace = JigGraph(source).sketch(source.read(source.placedKit), app.seed);
         model = trace.model(source, trace.steps.length - 1);
         cut = d.kit == jigsawTemplates.last ? null : 1;
-        description = '${d.kit}   ·   sketch of ${trace.placed.length} pieces';
+        description = '${d.kit}   ·   sketch of ${counted(trace.placed.length, 'piece')}';
       } else if (step == 10 && d.model != null) {
+        subject = d.model;
         model = app.objectUI.fixed(d.model!).model;
         description = 'Imported landmark';
       } else {
@@ -152,6 +196,7 @@ class _WizardState {
     int y(int level) =>
         401 -
         ((level - d.floor) * 367 / (d.ceiling - d.floor)).round().clamp(0, 367);
+    final (int low, int high) = d.heights;
     void stripe(int from, int to, int color) {
       final start = y(to), end = y(from);
       if (start > end) return;
@@ -159,10 +204,10 @@ class _WizardState {
     }
 
     stripe(d.floor, d.ceiling, 0x506883);
-    stripe(d.floor, d.sea + d.low, 0x686264);
-    stripe(d.sea + d.low, d.sea + d.high, 0x60a265);
+    stripe(d.floor, d.sea + low, 0x686264);
+    stripe(d.sea + low, d.sea + high, 0x60a265);
     if (d.base.roof) {
-      stripe(d.ceiling - (d.sea + d.low - d.floor), d.ceiling, 0x686264);
+      stripe(d.ceiling - (d.sea + low - d.floor), d.ceiling, 0x686264);
     }
     if (d.base == Foundation.skylands) stripe(d.skyBottom, d.skyTop, 0x8fca7c);
     stripe(d.sea, d.sea, d.fluid == 'lava' ? 0xff6935 : 0x55aafa);
@@ -170,8 +215,8 @@ class _WizardState {
       ('Floor', d.floor),
       ('Ceiling', d.ceiling),
       ('Sea level', d.sea),
-      ('High', d.sea + d.high),
-      ('Low', d.sea + d.low),
+      ('High', d.sea + high),
+      ('Low', d.sea + low),
       if (d.base == Foundation.skylands) ('Islands', d.skyTop),
     ]..sort((a, b) => b.$2.compareTo(a.$2));
     int previous = 0;
@@ -232,7 +277,10 @@ extension _WizardPreview on _Studio {
     final in3D =
         ui.terrainSteps.contains(step) || caveRegion || step == 8 && !d.caves;
     final landscape =
-        step == 11 || in3D || step == 9 && !(d.trees && ui.singleTree);
+        step == 11 ||
+        in3D ||
+        step == 9 && !(d.trees && ui.singleTree) ||
+        step == 10 && ui.landmark == null && d.kit == null && d.model == null;
     final live =
         ready &&
         ui.pack != null &&
@@ -243,7 +291,7 @@ extension _WizardPreview on _Studio {
         (!stream.ready ||
             stream.input?.pack != ui.pack ||
             stream.input?.seed != seed)) {
-      ui.releaseTerrain();
+      ui.terrain.release();
     }
     final area = ui.camera(step);
     if (!sample && !live) ui.draw(this, d, step);
@@ -331,14 +379,16 @@ extension _WizardPreview on _Studio {
           ui.singleTree ? 'Tree' : 'Region',
           (s) => ui.singleTree = s == 'Tree',
         ),
-      if (live && landscape)
+      if (live && !ui.settle(this, d))
+        _RegionLoader('Sampling…', sceneHeight)
+      else if (live && landscape)
         _DraftWorld(
           this,
           source!,
           seed,
           ui.rx,
           ui.rz,
-          d.base.roof && !caveRegion ? d.sea + d.high + 2 : null,
+          d.base.roof && !caveRegion ? d.sea + d.heights.$2 + 2 : null,
           cavities: caveRegion,
           height: sceneHeight,
           caption: switch (step) {
@@ -350,6 +400,7 @@ extension _WizardPreview on _Studio {
             8 =>
               caveRegion ? 'Underground region caves' : 'Underground terrain',
             9 => 'Vegetation region',
+            10 => 'Structure region',
             _ => 'Review region',
           },
         )
@@ -392,7 +443,7 @@ extension _WizardPreview on _Studio {
           )
         else if (ui.model case final model?)
           ui.cameras
-              .putIfAbsent(step, _ModelPreview.new)
+              .putIfAbsent((step, ui.subject), _ModelPreview.new)
               .show(this, model, ui.description, sceneHeight, initial: ui.cut)
         else if (preview != null)
           TerrainFrame.still(
@@ -419,7 +470,7 @@ extension _WizardPreview on _Studio {
           'dimensions/${d.key.isEmpty ? "…" : d.key}.json',
           'regions/starter.json',
           'biomes/starter.json',
-          'generators/${d.low == d.high ? "flat" : "terrain"}.json',
+          'generators/${d.generator}.json',
         ])
           Row(
             spacing: 6,

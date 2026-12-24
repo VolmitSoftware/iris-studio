@@ -4,6 +4,7 @@ const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const marked = require('./marked.cjs');
 const {picture,readPicture,until}=require('./pixels.cjs');
 
 async function main() {
@@ -13,7 +14,8 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     def write(path, **values):
         archive.writestr('coast/'+path+'.json',json.dumps(values))
     write('dimensions/coast',regions=['first'],terrainSamplingStep=3,continentZoom=12)
-    write('regions/first',landBiomes=['dunes'])
+    write('regions/first',landBiomes=['dunes'],name='First',rarity=1,shoreHeightMin=1,shoreHeightMax=3,shoreHeightZoom=3,
+        shoreMinimumWidth=0,landBiomeZoom=1,shoreBiomeZoom=1,seaBiomeZoom=1,caveMode='ADD',caveBiomeZoom=2)
     write('biomes/dunes',generators=[dict(generator='sand',min=2,max=21)])
     write('generators/sand',composite=[dict(style=dict(style='SIMPLEX',zoom=1),offsetX=4)])
 `]);
@@ -41,13 +43,31 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     await click('Export dimension');
     assert.equal(await button('Save ZIP').count(),0);
     await page.getByText(/terrainSamplingStep must be one of/).last().click();
-    assert.equal(await field('Find a setting').inputValue(),'terrainSamplingStep');
+    await marked(page,'terrainSamplingStep');
     assert.equal(await slider.count(),0);
     await click('Set terrainSamplingStep to 4');
     assert.equal(await button('Guided').count(),0);
     assert.equal(await button('Advanced').count(),0);
     await page.getByText('/terrainSamplingStep',{exact:true}).waitFor();
     await shot('advanced');
+    const find = async (text,kind)=>{
+      await click('Search everywhere');
+      const search = field('Search files, settings and actions');
+      await search.waitFor();
+      await click(kind);
+      await search.fill(text);
+      await page.getByText(text,{exact:true}).last().waitFor();
+      await search.press('Enter');
+      await search.waitFor({state:'hidden'});
+    };
+    await page.setViewportSize({width:1360,height:480});
+    await find('caveBiomeZoom','Settings');
+    await marked(page,'caveBiomeZoom');
+    await find('biomes/dunes.json','Files');
+    await click('Switch to regions/first.json');
+    await marked(page,'caveBiomeZoom');
+    await click('Switch to dimensions/coast.json');
+    await page.setViewportSize({width:1360,height:906});
     await filter('continentZoom');
     assert.equal(await slider.getAttribute('max'),'512');
     assert.equal(await field('continentZoom').inputValue(),'12');

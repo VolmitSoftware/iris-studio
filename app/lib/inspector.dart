@@ -26,10 +26,12 @@ extension _Inspector on _Studio {
     num? max,
     double width = 98,
     bool inline = true,
+    bool live = false,
   }) {
     final field = _Scalar(
       key: ValueKey('$path/$name'),
       name: name,
+      placeholder: title,
       value: value,
       schema: {
         'type': decimal ? 'number' : Schemas.kind(value),
@@ -37,6 +39,7 @@ extension _Inspector on _Studio {
         'maximum': ?max,
       },
       write: write,
+      live: live,
     );
     final caption = label(title ?? name, size: 12, muted: true);
     if (!inline) return stack([caption, field], gap: 3);
@@ -59,7 +62,7 @@ extension _Inspector on _Studio {
     selected,
     Choices.of([
       for (final file in choices)
-        Choice(file, '${index.usedBy[file]?.length ?? 0} references', file),
+        Choice(file, counted(index.usedBy[file]?.length ?? 0, 'reference'), file),
     ]),
     onSelect,
   );

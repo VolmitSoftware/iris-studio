@@ -49,7 +49,7 @@ const session=page=>{
     },
     rename:async value=>{await name.fill(value);await name.press('Enter');},
     dimension:async()=>{await it.ready();await page.keyboard.press('Control+e');await name.waitFor();},
-    rows:page.getByText('valley',{exact:true}),
+    rows:page.getByText(/^valley( \(\d+\))?$/),
     open:async(index=0)=>{await it.rows.nth(index).click();await it.dimension();},
     export:async()=>{
       await click('Export dimension');
@@ -122,8 +122,8 @@ open('text.zip','w').write('not an archive')
       await context.addInitScript(script);
       const it=session(await open(context,home));
       for(const [file,message] of [
-        ['crc.zip','FormatException: zip: CRC32 of valley/biomes/meadow.json does not match'],
-        ['text.zip','FormatException: zip: end of central directory not found'],
+        ['crc.zip','zip: CRC32 of valley/biomes/meadow.json does not match'],
+        ['text.zip','zip: end of central directory not found'],
       ]){
         await it.import(file);
         await it.page.getByText(message).first().waitFor();
@@ -276,7 +276,7 @@ print(len(z.namelist()))`);
       await denied.import('small.zip');
       await denied.dimension();
       await denied.click('Unsaved');
-      await denied.page.getByText(/Draft storage unavailable/).first().waitFor();
+      await denied.page.getByText(/^The browser refused to open the draft storage\.$/).first().waitFor();
       const [download]=await Promise.all([denied.page.waitForEvent('download'),denied.click('Save recovery ZIP')]);
       const recovered=await download.path();
       assert.match(execFileSync('unzip',['-Z1',recovered],{encoding:'utf8'}),/valley\/dimensions\/valley\.json/);

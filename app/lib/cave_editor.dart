@@ -838,15 +838,7 @@ extension _CaveEditor on _Studio {
               ? 'Iris${ui.channel == 'Blocks' ? ' shape, sketched blocks' : ''}   ·   ${ui.together ? "Combined carving" : loadKey(path)}   ·   seed ${cube.seed}'
               : 'Shape sketch · approximate spacing, openings and fluids. Sample in Iris for generated caves.',
         ),
-        for (final link in index.usedBy[path] ?? const <Link>[])
-          rowItem(
-            link.from,
-            () => openResource(
-              link.from,
-              trail: link.trail.take(link.trail.length - 1).toList(),
-            ),
-            leading: fileIcon(link.from),
-          ),
+        for (final Link link in index.usedBy[path] ?? const <Link>[]) linkRow(link),
       ], gap: 6),
     );
     return splitView(

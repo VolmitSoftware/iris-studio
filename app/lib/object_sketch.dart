@@ -44,8 +44,10 @@ Future<Map<int, List<int>>> _placeObjects(
   int top,
   int worldFloor,
   Map<int, int> dryMaterials,
-  void Function()? onSampled,
-) async {
+  void Function()? onSampled, [
+  IslandSheet? islands,
+  List<double> shrinks = const <double>[],
+]) async {
   final columns = <int, List<int>>{};
   if (placements.values.every((rows) => rows.isEmpty)) return columns;
   final pack = source.pack;
@@ -95,7 +97,15 @@ Future<Map<int, List<int>>> _placeObjects(
   for (int x = 0; x < 512; x += 16) {
     for (int z = 0; z < 512; z += 16) {
       final i = (z + 8) * 512 + x + 8;
-      for (final id in [surface[i], if (regions[i] != surface[i]) regions[i]]) {
+      final Map<int, List<int>> aloft = <int, List<int>>{};
+      if (islands != null) {
+        for (int k = 0; k < 256; k++) {
+          final int column = (z + k ~/ 16) * 512 + x + k % 16, kind = islands.kinds[column];
+          if (kind != 0) (aloft[kind] ??= <int>[]).add(column);
+        }
+      }
+      for (final id in islands != null ? aloft.keys : [surface[i], if (regions[i] != surface[i]) regions[i]]) {
+        final List<int>? spots = aloft[id];
         final rows = placements[id];
         if (rows == null) continue;
         for (final (index, rule) in rows.indexed) {
@@ -127,8 +137,15 @@ Future<Map<int, List<int>>> _placeObjects(
               if (!active()) throw const FormatException('Estimate cancelled');
               clock.reset();
             }
-            final u = x + random.nextInt(16) + rule.dx,
-                v = z + random.nextInt(16) + rule.dz;
+            int u, v;
+            if (spots == null) {
+              u = x + random.nextInt(16) + rule.dx;
+              v = z + random.nextInt(16) + rule.dz;
+            } else {
+              final int spot = spots[random.nextInt(spots.length)];
+              u = spot % 512;
+              v = spot ~/ 512;
+            }
             if (u < 0 || u >= 512 || v < 0 || v >= 512) continue;
             final base = ground(u, v), wet = water[v * 512 + u];
             if (mode != 'FLOATING' &&
@@ -148,8 +165,18 @@ Future<Map<int, List<int>>> _placeObjects(
               rule.names[random.nextInt(rule.names.length)],
               random,
               mirrored: rule.mirrored,
+              size: spots == null ? 1 : shrinks[id - 1],
             );
             if (object == null) continue;
+            // Iris wants the whole object over one island that is nearly flat below it.
+            if (spots != null &&
+                object.stand.columns.any(((int, int) part) {
+                  final int a = u + part.$1, b = v + part.$2;
+                  if (a < 0 || a >= 512 || b < 0 || b >= 512) return true;
+                  return islands!.kinds[b * 512 + a] != id || (ground(a, b) - base).abs() > 4;
+                })) {
+              continue;
+            }
             final cost = object.voxels.length;
             final span =
                 math.min(512, object.right - object.left + 1) *
@@ -165,7 +192,7 @@ Future<Map<int, List<int>>> _placeObjects(
                 ? math.max(ground(a, b), water[b * 512 + a])
                 : ground(a, b);
             var anchor = height(u, v);
-            if (footing != Footing.center) {
+            if (spots == null && footing != Footing.center) {
               for (
                 int bx = math.max(0, u + object.left);
                 bx <= math.min(511, u + object.right);
@@ -183,14 +210,18 @@ Future<Map<int, List<int>>> _placeObjects(
                 }
               }
             }
-            final offset = rule.dy + object.raised;
+            if (spots != null) {
+              u -= object.stand.x;
+              v -= object.stand.z;
+            }
+            final offset = spots == null ? rule.dy + object.raised : 1 - object.stand.low;
             if (mode == 'FLOATING') {
               anchor = -worldFloor;
             } else if (under && anchor + offset + object.high >= wet) {
               continue;
             }
             if (separation > 0) anchors.add((u, v, separation));
-            final stilt = mode.endsWith('STILT');
+            final stilt = spots == null && mode.endsWith('STILT');
             final List<Voxel> voxels = object.voxels;
             final Int32List resolved = materials.putIfAbsent(
               object,
@@ -299,4 +330,31 @@ void _overlayObject(
       );
     }
   }
+}
+
+/// Puts an island into the runs of its column. [paint] lays its blocks from the
+/// bottom up and returns the plant on it, which only grows in open air at [end].
+void _raise(List<int> runs, int end, int top, int Function(void Function(int y, int id) lay) paint) {
+  final List<int> island = <int>[];
+  final int plant = paint((int y, int id) => island.add(y << 16 | id));
+  if (island.isEmpty) return;
+  int above = 0;
+  for (final int run in runs) {
+    if (run >> 16 <= end) above = run & 65535;
+  }
+  int close = end;
+  if (above == 0 && plant != 0 && end <= top) {
+    island.add(end << 16 | plant);
+    close++;
+  }
+  final List<int> higher = <int>[
+    for (final int run in runs)
+      if (run >> 16 > close) run,
+  ];
+  if (close <= top) island.add(close << 16 | above);
+  final int low = island.first >> 16;
+  runs
+    ..removeWhere((int run) => run >> 16 >= low)
+    ..addAll(island)
+    ..addAll(higher);
 }

@@ -81,6 +81,20 @@ void main() {
     expect(pack(own, caves: <String>['galleries', 'fog']).cavernOf('biomes/den.json')?.$1, 'caves/galleries.json');
   });
 
+  test('a cavern that reaches below the world is shown between its floor and its ceiling', () {
+    for (final int depth in <int>[-148, -400]) {
+      final Pack source = pack(_cavern(size: 62, height: 14, coverage: .074)..['depth'] = _between(depth, 16));
+      final CaveScene scene = CaveBuild(source, noise, 1337, null, home: (biome: 'den', region: '')).dress();
+      final List<int> open = <int>[
+        for (int y = 0; y < CaveScene.size; y++)
+          Iterable<int>.generate(CaveScene.size * CaveScene.size).where((int i) => scene.block(i % CaveScene.size, y, i ~/ CaveScene.size) == 'minecraft:air').length,
+      ];
+      expect(open.first, 0, reason: 'from $depth the floor lies under the room');
+      expect(open.where((int count) => count > 0).length, greaterThanOrEqualTo(12), reason: '$depth');
+      expect(scene.roof, inInclusiveRange(open.indexWhere((int count) => count > 0) + 4, open.lastIndexWhere((int count) => count > 0)));
+    }
+  });
+
   test('a biome without a cavern gets the room that any biome fits in', () {
     final CaveVolume stage = caveStage(7);
     for (final List<String> caves in <List<String>>[<String>[], <String>['fog'], <String>['missing']]) {

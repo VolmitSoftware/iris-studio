@@ -145,6 +145,7 @@ class _Cursor {
           app.filter = app.selectedKey = '';
           app.allKeys = true;
         }
+        if (enter || !has(key) && value is List) app.revealBranch = true;
       },
     );
   }
@@ -173,6 +174,22 @@ class _Cursor {
       app.selectedKey = '${i + 1}';
     },
   );
+}
+
+/// The offset at which a list shows its rows [from] to [to]. It stays where it
+/// is when they are on the screen, and otherwise begins above [branch].
+double revealRows(
+  double offset, {
+  required double height,
+  required double extent,
+  required int branch,
+  required int from,
+  required int to,
+}) {
+  if (from * extent >= offset && (to + 1) * extent <= offset + height) return offset;
+  final double top = math.max(0, branch - 2) * extent;
+  if ((from + 1) * extent <= top + height) return top;
+  return math.max(0, from - height ~/ extent ~/ 2) * extent;
 }
 
 /// What a row takes from the width of its list.
@@ -217,6 +234,7 @@ extension _Properties on _Studio {
 
   void descend(_Cursor c, dynamic key) => setState(() {
     final next = [...c.trail, key];
+    revealBranch = filter.isNotEmpty;
     if (expanded.remove(jsonEncode(next))) {
       activateBranch(c.trail);
       selectedKey = '$key';
@@ -540,11 +558,27 @@ extension _Properties on _Studio {
     }
     append(q.isEmpty ? _Cursor(this, doc, []) : c);
     final tall = w < 525;
-    if (revealBranch || q.isNotEmpty) {
-      final first = rows.indexWhere((r)=>jsonEncode(r.$1.trail)==jsonEncode(crumbs));
-      branchOffset = math.max(0,first-2) * (tall ? 68.0 : 36.0);
-      revealBranch = false;
+    final double extent = tall ? 68 : 36;
+    final area = math.max(1.0, h - _filterHeight);
+    if (revealBranch && q.isEmpty) {
+      final String here = jsonEncode(crumbs);
+      bool inBranch((_Cursor, dynamic) row) => jsonEncode(row.$1.trail) == here;
+      final int first = rows.indexWhere(inBranch);
+      final int at = selectedKey.isEmpty
+          ? -1
+          : rows.indexWhere((r) => '${r.$2}' == selectedKey && inBranch(r));
+      if (first >= 0) {
+        branchOffset = revealRows(
+          branchOffset,
+          height: area,
+          extent: extent,
+          branch: first,
+          from: at < 0 ? first : at,
+          to: at < 0 ? rows.lastIndexWhere(inBranch) : at,
+        );
+      }
     }
+    revealBranch = false;
     final add = list ? 'Add item' : 'Add property';
     final allowed =
         !list || c.value.length < (c.schema['maxItems'] ?? double.infinity);
@@ -565,7 +599,7 @@ extension _Properties on _Studio {
 
     final String place = crumbs.isEmpty
         ? words(fileType)
-        : crumbs.map((k) => k is int ? '#${k + 1}' : '$k').join(' › ');
+        : trailLabel(crumbs);
     final bool inside = crumbs.isNotEmpty;
     Widget crumbBar() => Row(
       children: [
@@ -576,6 +610,7 @@ extension _Properties on _Studio {
               expanded.remove(jsonEncode(crumbs));
               selectedKey = '${crumbs.removeLast()}';
               filter = '';
+              revealBranch = true;
             }),
             icon: ArcaneIcon.arrowUp,
           ),
@@ -586,6 +621,7 @@ extension _Properties on _Studio {
               crumbs.clear();
               expanded.clear();
               filter = selectedKey = '';
+              branchOffset = 0;
             }),
           ),
 
@@ -610,19 +646,26 @@ extension _Properties on _Studio {
           child: searchBox(
             'Find a setting',
             filter,
-            (s) => setState(() => filter = s),
+            (s) => setState(() {
+              filter = s;
+              branchOffset = 0;
+              revealBranch = s.isEmpty;
+            }),
           ),
         ),
         if (!list && absent.isNotEmpty) ...[
           tool(
             'All ${keys.length + absent.length}',
-            () => setState(() => allKeys = true),
+            () => setState(() => allKeys = revealBranch = true),
             active: allKeys,
             padding: 6,
           ),
           tool(
             'Set ${keys.length}',
-            () => setState(() => allKeys = false),
+            () => setState(() {
+              allKeys = false;
+              revealBranch = true;
+            }),
             active: !allKeys,
             padding: 6,
           ),
@@ -634,7 +677,6 @@ extension _Properties on _Studio {
           ),
       ],
     );
-    final area = math.max(1.0, h - _filterHeight);
     final _RowShape shape = (
       tall: tall,
       wide: w > 430,
@@ -685,7 +727,8 @@ extension _Properties on _Studio {
                 key: ValueKey('$path-$q-$allKeys'),
                 itemCount: rows.length,
                 scrollTop: branchOffset,
-                itemExtent: tall ? 68 : 36,
+                onScroll: (double top) => branchOffset = top,
+                itemExtent: extent,
                 height: area,
                 itemBuilder: (_, i) {
                   final (branch, key) = rows[i];
@@ -701,7 +744,7 @@ extension _Properties on _Studio {
                         ? 'Empty'
                         : 'Available settings   ·   ${possible.length}';
                     return part((text, pad, tall), () => Container(
-                      height: tall ? 68 : 36,
+                      height: extent,
                       alignment: Alignment.centerLeft,
                       padding: EdgeInsets.only(left: pad),
                       child: label(text, size: 12, muted: true),
@@ -1313,6 +1356,9 @@ class _Scalar extends StatefulWidget {
   final void Function(dynamic) write;
   final void Function()? focus;
   final String? placeholder;
+
+  /// Writes each valid value while it is typed, for a draft that a button takes.
+  final bool live;
   const _Scalar({
     super.key,
     required this.name,
@@ -1321,6 +1367,7 @@ class _Scalar extends StatefulWidget {
     required this.schema,
     required this.write,
     this.focus,
+    this.live = false,
   });
   @override
   State<_Scalar> createState() => _ScalarState();
@@ -1329,21 +1376,36 @@ class _Scalar extends StatefulWidget {
 class _ScalarState extends State<_Scalar> {
   bool focused = false;
   String? text, error;
+
+  /// The value before the typing began.
+  Object? before;
   @override
   void didUpdateWidget(_Scalar oldWidget) {
-    if (oldWidget.name != widget.name || oldWidget.value != widget.value) {
+    if (oldWidget.name != widget.name ||
+        oldWidget.value != widget.value && !(widget.live && (typed ?? before) == widget.value)) {
       text = error = null;
+    }
+  }
+
+  Object parse(String text) => Schemas.parse(
+    text,
+    widget.schema['type'] ?? Schemas.kind(widget.value),
+    widget.schema,
+  );
+
+  /// The value of the text in the field, unless it is not one yet.
+  Object? get typed {
+    try {
+      return text == null ? null : parse(text!);
+    } on FormatException {
+      return null;
     }
   }
 
   void save() {
     if (text == null) return;
     try {
-      final parsed = Schemas.parse(
-        text!,
-        widget.schema['type'] ?? Schemas.kind(widget.value),
-        widget.schema,
-      );
+      final Object parsed = parse(text!);
       text = null;
       error = null;
       if (parsed != widget.value) widget.write(parsed);
@@ -1367,10 +1429,15 @@ class _ScalarState extends State<_Scalar> {
             size: ComponentSize.sm,
             fullWidth: true,
             value: text ?? '${widget.value is num ? plain(widget.value as num) : widget.value}',
-            onChanged: (s) => setState(() {
-              text = s;
-              error = null;
-            }),
+            onChanged: (s) {
+              if (text == null) before = widget.value;
+              setState(() {
+                text = s;
+                error = null;
+              });
+              if (!widget.live) return;
+              if (typed ?? before case final Object value when value != widget.value) widget.write(value);
+            },
             onSubmitted: (_) => save(),
             onFocus: () {
               if (mounted) setState(() => focused = true);
@@ -1385,7 +1452,7 @@ class _ScalarState extends State<_Scalar> {
           focused: focused,
         ),
       ),
-      if (text != null && error == null) tool('Set', save, active: true),
+      if (text != null && error == null && !widget.live) tool('Set', save, active: true),
       if (error != null)
         _Press(
           'Reset',

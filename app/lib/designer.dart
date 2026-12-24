@@ -31,7 +31,7 @@ extension _Designer on _Studio {
       '',
       Choices.of([
         for (final name in recipeTemplates)
-          Choice(name, '${recipeTemplate(name)["variants"]} variations'),
+          Choice(name, counted(recipeTemplate(name)['variants'], 'variation')),
       ]),
       (name) => newResource(type: 'procedural', initial: recipeTemplate(name)),
     );
@@ -173,15 +173,15 @@ extension _Designer on _Studio {
   }
 
   void savePart(Recipe recipe, RecipePart selected) {
-    var name = '';
-    panel(
-      'Save part',
-      (w, h) => scroll(
+    String text = '';
+    panel('Save part', (double w, double h) {
+      final String name = text.trim();
+      return scroll(
         stack([
           TextInput(
             label: 'Part name',
-            value: name,
-            onChanged: (v) => setState(() => name = v.trim()),
+            value: text,
+            onChanged: (String v) => setState(() => text = v),
           ),
           if (designer.saved.containsKey(name)) hint('Choose a new name.'),
           bar([
@@ -203,8 +203,8 @@ extension _Designer on _Studio {
           ]),
         ]),
         h,
-      ),
-    );
+      );
+    });
   }
 
   void movePart(Recipe recipe, RecipePart selected) {
@@ -470,7 +470,7 @@ extension _Designer on _Studio {
         children: [
           Expanded(
             child: label(
-              '${ui.exact ? "Iris" : "Sketch"} · ${models.length} variants',
+              '${ui.exact ? "Iris" : "Sketch"} · ${counted(models.length, 'variant')}',
               size: 12,
               bold: true,
             ),
@@ -560,7 +560,7 @@ extension _Designer on _Studio {
             children: [
               Expanded(
                 child: label(
-                  '${models[modelIndex].voxels.length} blocks · #$modelIndex',
+                  '${counted(models[modelIndex].voxels.length, 'block')} · #$modelIndex',
                   size: 12,
                   muted: true,
                 ),

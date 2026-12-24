@@ -17,13 +17,13 @@ import 'package:test/test.dart';
 import 'object_fixture.dart' as objects;
 import 'render_scene.dart';
 
-/// Recorded from the estimates before they were optimised. The assignment and
+/// Recorded from estimates in the scale of Iris. The assignment and
 /// the terrain hold a RIVER map, whose labels are the feature codes of Iris.
 const Map<String, String> recorded = <String, String>{
-  'assignment': 'de728f12ee7a61cb815a',
-  'focus': '483ea4faf0f5e7b94085',
-  'terrain': 'b6b14cd8726f8bc87b82',
-  'volumes': '9ee209ff0a305d8c0ba7',
+  'assignment': '89d75a86438c22eb51fd',
+  'focus': '2e16ed5dd815f9f974d8',
+  'terrain': '94bc48075ccb96b0fc3a',
+  'volumes': '50563f28e08e45ce9998',
 };
 
 void main() {

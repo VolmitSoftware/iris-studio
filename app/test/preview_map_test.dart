@@ -58,7 +58,7 @@ void main() {
       final data = PreviewMap.options(grid);
       expect(PreviewMap.request(pack, data).matches(grid), isTrue);
       for (final layer in mapLayers.values) {
-        final other = MapRequest(layer, size: 640, scale: 64);
+        final other = MapRequest(layer, size: 640, scale: .25 * 448 / 640);
         expect(
           PreviewMap.request(pack, PreviewMap.options(other)).matches(other),
           isTrue,

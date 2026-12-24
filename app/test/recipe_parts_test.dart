@@ -409,7 +409,7 @@ void main() {
     }))..graft(null, template);
     expect(<Object?>[for (final Json param in other.params) param['name']], <String>['size', 'size-2']);
     expect(Recipe(other.doc).issues, isEmpty);
-    expect(tall(Growth(pack, Recipe(other.doc), 1, 0).model('parts.1').voxels), 7);
+    expect(tall(Growth(pack, Recipe(other.doc), 1, 0).model('parts.1').voxels), 6);
   });
 
   test('single blocks stand around their spot, turned with the part', () {

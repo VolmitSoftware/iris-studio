@@ -364,6 +364,9 @@ abstract class StudioHost implements RegionWorker {
   bool get canDetachRegion => false;
   RegionWindow? createRegionWindow() => null;
   bool Function(String key, bool command, bool shift)? onKey;
+
+  /// Whether the up and down keys of a text field move through a list.
+  bool Function()? fieldSteps;
   void focusProjectSearch() {}
   void Function()? onAppearance;
 

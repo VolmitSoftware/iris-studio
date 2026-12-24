@@ -127,11 +127,11 @@ class WorldHeight {
   String? get boundsIssue {
     if (rangeError != null) return rangeError;
     const int step = IrisDimensionType.HEIGHT_STEP;
+    const int top = IrisDimensionType.MAX_MIN_Y - IrisDimensionType.MAX_MIN_Y % step;
     if (floor < IrisDimensionType.MIN_MIN_Y ||
-        floor > IrisDimensionType.MAX_MIN_Y ||
+        floor > top ||
         floor % step != 0) {
-      return 'Choose a floor from ${IrisDimensionType.MIN_MIN_Y} to '
-              '${IrisDimensionType.MAX_MIN_Y} in steps of $step.'
+      return 'Choose a floor from ${IrisDimensionType.MIN_MIN_Y} to $top in steps of $step.'
           .replaceFirst('-', '−');
     }
     if (span < IrisDimensionType.MIN_HEIGHT ||

@@ -464,11 +464,12 @@ double caveNumber(dynamic value, Object fallback) {
   return (floor.toDouble(), top.toDouble());
 }
 
-/// The height that a sample of [design] is taken around.
+/// The height that a sample of [design] is taken around: the middle of the depths that the world has.
 int caveMiddle(Json design, WorldHeight world) => _middle(design['depth'], design['noise'], world).round();
 
 double _middle(Object? depth, Object? noise, WorldHeight world) {
-  final (double low, double high) = caveHeights(depth, noise, world.floor, world.ceiling);
+  final (double from, double to) = caveHeights(depth, noise, world.floor, world.ceiling);
+  final double low = math.max(from, world.floor.toDouble()), high = math.max(low, math.min(to, world.ceiling.toDouble()));
   return (low + (noise is Map || depth == null ? math.min(high, sketchGround(world)) : high)) / 2;
 }
 

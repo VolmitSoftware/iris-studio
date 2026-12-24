@@ -41,6 +41,18 @@ class DraftCommit {
   });
 }
 
+/// The name of each draft by its id. Later drafts of the same pack get a number.
+Map<String, String> draftNames(Map<String, String> labels) {
+  final Map<String, int> drafts = <String, int>{};
+  final Map<String, String> names = <String, String>{};
+  for (final String id in labels.keys.toList()..sort()) {
+    final String key = labels[id]!.split('  ·  ').first;
+    final int count = drafts.update(key, (int count) => count + 1, ifAbsent: () => 1);
+    names[id] = count == 1 ? key : '$key ($count)';
+  }
+  return names;
+}
+
 class StoredDraft {
   final Pack pack;
   final String token;

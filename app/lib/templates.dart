@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'file_tree.dart';
+import 'navigation.dart' show trailLabel;
 import 'pack.dart';
 import 'resources.dart';
 import 'schema.dart';
@@ -13,7 +14,7 @@ class TemplateField {
   final Json schema;
   TemplateField(this.trail, this.value, this.schema);
   String get id => jsonEncode(trail);
-  String get label => trail.map((s) => s is int ? '#${s + 1}' : s).join(' › ');
+  String get label => trailLabel(trail);
 
   Object parse(String input) {
     if (value is String) return input;

@@ -2,6 +2,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:iris_studio/drafts.dart';
+import 'package:iris_studio/problem.dart';
+import 'package:iris_studio/sketches.dart' show SketchStopped;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/revisions.dart';
 import 'package:test/test.dart';
@@ -35,6 +37,23 @@ class _Failing extends MemoryDrafts {
 }
 
 void main() {
+  test('drafts of one project are numbered by age', () {
+    expect(
+      draftNames(<String, String>{
+        'pack-30': 'amber-hills  ·  2026-12-24 02:00',
+        'pack-20': 'caves  ·  2026-12-24 04:00',
+        'pack-10': 'amber-hills  ·  2026-12-24 03:00',
+      }),
+      <String, String>{'pack-10': 'amber-hills', 'pack-20': 'caves', 'pack-30': 'amber-hills (2)'},
+    );
+  });
+
+  test('a failure reads as a sentence', () {
+    expect(problemText(StateError('The browser is full.')), 'The browser is full.');
+    expect(problemText(const FormatException('Invalid pack identifier')), 'Invalid pack identifier');
+    expect(problemText(const SketchStopped()), 'The sketch stopped. Change a setting or reload the page.');
+  });
+
   draftChecks.forEach((
     String name,
     Future<void> Function(DraftStore Function() open) check,

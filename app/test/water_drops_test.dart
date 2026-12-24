@@ -17,16 +17,14 @@ void main() {
       {'waterfallMinDrop': 4},
       HydrologyFeatures.river,
       2,
-      1,
     );
     final lower = water.column(
       {},
       {'waterfallMinDrop': 8},
       HydrologyFeatures.majorRiver,
       3,
-      2,
     );
-    final lake = water.column({}, {}, HydrologyFeatures.lake, 6, 1);
+    final lake = water.column({}, {}, HydrologyFeatures.lake, 6);
     expect(dropFeature(upper, lower, 1), lower.feature);
     expect(dropFeature(upper, lower, 2), HydrologyFeatures.cascade);
     expect(dropFeature(upper, lower, 4), HydrologyFeatures.waterfall);

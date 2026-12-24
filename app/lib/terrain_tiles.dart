@@ -20,6 +20,9 @@ class _TerrainTile {
     for (int i = 0; i < features.length; i++) {
       features[i] = grid.courses[i]?.feature.code ?? -1;
     }
+    grid.hidden.forEach((int i, int feature) {
+      if (features[i] < 0) features[i] = feature;
+    });
     grid.falls.forEach((i, fall) {
       features[i] = fall.feature.code;
       water[i] = fall.top;
@@ -88,6 +91,9 @@ Future<_KeptTile> _tile(
   );
 }
 
+/// In JavaScript `>> 9` turns a negative coordinate into a large positive one.
+int _region(int block) => (block / 512).floor();
+
 /// A cropped basin has a different low point. Resolve each complete MCA
 /// once, then look up the same block the hover readout and 3D volume use.
 Future<_TerrainTile> _mapTile(
@@ -128,15 +134,15 @@ Future<_TerrainTile> _mapTile(
   late final indices = request.layer == 'RIVER' ? ByteData(n * n * 2) : null;
   _TerrainTile? window;
   for (int z0 = 0; z0 < n;) {
-    final rz = zs[z0] >> 9;
+    final rz = _region(zs[z0]);
     int z1 = z0 + 1;
-    while (z1 < n && zs[z1] >> 9 == rz) {
+    while (z1 < n && _region(zs[z1]) == rz) {
       z1++;
     }
     for (int x0 = 0; x0 < n;) {
-      final rx = xs[x0] >> 9;
+      final rx = _region(xs[x0]);
       int x1 = x0 + 1;
-      while (x1 < n && xs[x1] >> 9 == rx) {
+      while (x1 < n && _region(xs[x1]) == rx) {
         x1++;
       }
       final _KeptTile kept = await _tile(

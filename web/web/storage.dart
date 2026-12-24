@@ -37,7 +37,7 @@ class BrowserStorage implements DraftStore {
     try {
       request = web.window.indexedDB.open('iris-studio', _version);
     } catch (_) {
-      fail('Draft storage unavailable');
+      fail('The browser refused to open the draft storage.');
       return ready.future;
     }
     request.onupgradeneeded = ((web.Event _) {
@@ -70,12 +70,12 @@ class BrowserStorage implements DraftStore {
       Timer(
         const Duration(seconds: 5),
         () => fail(
-          'Close the other Iris Studio windows to update the draft storage',
+          'Close the other Iris Studio windows to update the draft storage.',
         ),
       );
     }).toJS;
     request.onerror =
-        ((web.Event _) => fail('Draft storage unavailable')).toJS;
+        ((web.Event _) => fail('The browser refused to open the draft storage.')).toJS;
     return ready.future;
   }
 

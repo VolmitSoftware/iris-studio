@@ -121,6 +121,17 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     }
     await click('Projects');
     await page.getByText('ridge',{exact:true}).first().waitFor();
+    // The layout is written behind the start page. A reload would cut it off.
+    await page.waitForFunction(async()=>{
+      const answer=request=>new Promise(done=>{request.onsuccess=()=>done(request.result);});
+      for(const {name} of await indexedDB.databases()) {
+        const base=await answer(indexedDB.open(name));
+        const keys=base.objectStoreNames.contains('drafts') ? await answer(base.transaction('drafts').objectStore('drafts').getAllKeys()) : [];
+        base.close();
+        if(keys.some(key=>String(key).startsWith('workspace-'))) return true;
+      }
+      return false;
+    });
     await page.reload();
     await page.getByText('ridge',{exact:true}).first().click();
     await ruler.waitFor();

@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
@@ -47,6 +50,43 @@ void main() {
         expect(chunk.block(0, chunk.surface(0, null)), isNotEmpty);
       }
     }
+  });
+  test('fresh projects and components open without warnings', () {
+    final Map<String, Pack> packs = <String, Pack>{
+      for (final Foundation kind in Foundation.values) kind.title: start(kind).build(),
+      for (final String source in <String>['overworld', 'underworld']) source: catalog.components(source),
+    };
+    for (final MapEntry<String, Pack> entry in packs.entries) {
+      final ResourceIndex index = inspector.index(entry.value);
+      expect(index.warnings, isEmpty, reason: entry.key);
+      expect(index.unrecognized, isEmpty, reason: entry.key);
+    }
+  });
+  test('object placements keep the forced placement of their source', () {
+    final Pack pack = catalog.components('overworld');
+    final List<Json> placements = <Json>[
+      for (final MapEntry<String, Uint8List> file in pack.files.entries)
+        if (file.key.startsWith('biomes/'))
+          for (final Object? placed in pack.read(file.key)['objects'] as List<dynamic>? ?? const <dynamic>[])
+            if (placed is Json) placed,
+    ];
+    expect(placements.where((Json placed) => placed['forcePlace'] == true), isNotEmpty);
+    expect(placements.where((Json placed) => placed.containsKey('force')), isEmpty);
+  });
+  test('only the land of a region can lack vegetation', () {
+    final Pack pack = start(Foundation.blank).build();
+    final Pack sea = pack.edit(<String, Uint8List?>{
+      'biomes/sea.json': utf8.encode(jsonEncode(<String, dynamic>{'name': 'Sea'})),
+      'regions/starter.json': utf8.encode(
+        jsonEncode(<String, dynamic>{
+          ...pack.read('regions/starter.json'),
+          'seaBiomes': <String>['sea'],
+        }),
+      ),
+    });
+    final ResourceIndex index = inspector.index(sea);
+    expect(index.designNotes, <String>{'biomes/starter.json has no vegetation'});
+    expect(index.warnings, isEmpty);
   });
   test(
     'all curated landscapes ship with complete editable resource graphs',
@@ -176,7 +216,7 @@ void main() {
       expect(r['worldYRange']['max'], lessThan(d.sea));
       expect(r['allowedRegions'], isNotEmpty);
     }
-    d.excludedMinerals.add('minecraft:diamond_ore');
+    d.excludedMinerals = <String>{'minecraft:diamond_ore'};
     final filtered = d.build().read(p.dimension)['deposits'] as List;
     expect(filtered, hasLength(15));
     expect(
@@ -185,7 +225,7 @@ void main() {
     );
     d.floor = 48;
     expect(d.regionalRooms, isEmpty);
-    d.excludedMinerals.addAll(d.mineralBands.keys);
+    d.excludedMinerals = d.mineralBands.keys.toSet();
     final shallow = d.build();
     expect(shallow.read(shallow.dimension), isNot(contains('deposits')));
     expect(inspector.index(shallow).exportErrors, isEmpty);

@@ -13,10 +13,10 @@ extension _SettingForms on _Studio {
     String? owner,
   }) {
     final _Cursor c = _Cursor(this, doc, trail);
-    return stack(<Widget>[
+    return settingsArea(stack(<Widget>[
       for (final Object key in names ?? c.available.keys)
         if (!without.contains(key)) ..._FormRow(this, c, key, 0, owner: owner).build(),
-    ], gap: 1);
+    ], gap: 1));
   }
 
   void openSettings(Iterable<List<dynamic>> trails) => setState(() => expanded.addAll(trails.map(jsonEncode)));
@@ -26,15 +26,16 @@ extension _SettingForms on _Studio {
 
   /// Asks for a name that is not among [taken].
   void namePanel(String title, String field, String initial, Iterable<Object?> taken, void Function(String) save) {
-    String name = initial;
+    String text = initial;
     panel(title, (double w, double h) {
+      final String name = text.trim();
       final bool used = taken.contains(name);
       return stack(<Widget>[
         TextInput(
           label: field,
           autofocus: true,
-          value: name,
-          onChanged: (String s) => setPanel(() => name = s.trim()),
+          value: text,
+          onChanged: (String s) => setPanel(() => text = s),
         ),
         if (used && name != initial) hint('This name is already in use.'),
         bar(<Widget>[
@@ -152,7 +153,7 @@ class _FormRow {
   void edit() => app.curveEditor(name, value ?? form['default'] ?? (form.unset is num ? form.unset : null) ?? 1, put, params: params);
 
   void create() {
-    put(app.widget.schemas.initial(forms.first, reference: app.index.firstKey));
+    put(app.widget.schemas.initial(form, reference: app.index.firstKey));
     app.openSettings(<List<dynamic>>[trail]);
   }
 
@@ -290,7 +291,7 @@ class _FormRow {
     }
     if (list != null || form['type'] == 'object') {
       final bool given = app._defaultText(form).isNotEmpty;
-      return link(given ? 'Defaults of $name' : 'Add $name', list == null ? create : append, given ? 'Defaults' : 'Add');
+      return link(given ? 'Defaults of $name' : 'Add $name', given || list == null ? create : append, given ? 'Defaults' : 'Add');
     }
     return field(value, form, fallback, put);
   }

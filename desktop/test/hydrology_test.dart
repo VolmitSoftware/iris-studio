@@ -187,17 +187,21 @@ void main() {
       await tester.enterText(find.byType(EditableText).first, 'Highlands');
       await wait();
       await choose('Geography');
-      final first = host.requests.single;
-      final r = first.grid;
-      expect(
-        (r.layer, r.size, r.x, r.z, r.scale, r.shading),
-        ('HEIGHT', 512, 256, 256, 6.0, true),
-      );
       final pack =
           (Creation(Foundation.blank)
                 ..key = 'highlands'
                 ..name = 'Highlands')
               .build();
+      final nearby = host.requests.single;
+      expect(nearby.grid.layer, 'BIOME');
+      nearby.response.complete(sketch(pack, nearby.grid, nearby.seed));
+      await wait();
+      final first = host.requests.last;
+      final r = first.grid;
+      expect(
+        (r.layer, r.size, r.x, r.z, r.scale, r.shading),
+        ('HEIGHT', 512, 256, 256, 6.0, true),
+      );
       first.response.complete(sketch(pack, r, first.seed));
       await wait();
       final rect = tester.getRect(find.byKey(key));

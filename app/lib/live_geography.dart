@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'cave_water.dart';
+import 'counted.dart';
 import 'host.dart';
 import 'kept_sketches.dart';
 import 'live_region.dart';
 import 'live_water.dart';
 import 'materials.dart';
+import 'noise.dart' show NoiseAtlas;
 import 'sketches.dart';
 import 'pack.dart';
 import 'preview.dart';
@@ -30,6 +32,8 @@ typedef GeographyArea = ({int x, int z, double span});
 class LiveGeography {
   final RegionWorker worker;
   final Sketches sketches;
+  final NoiseAtlas? noise;
+  int? _tiles;
   SketchJob<WorldMap>? _job;
   final String path;
   final Duration delay;
@@ -57,6 +61,7 @@ class LiveGeography {
     int cx,
     int cz, {
     required this.sketches,
+    this.noise,
     this.delay = const Duration(milliseconds: 220),
   }) : layer = path.startsWith('biomes/')
            ? GeographyLayer.terrain
@@ -101,7 +106,10 @@ class LiveGeography {
 
   /// An [underground] biome is shown as a room of its own.
   void follow(Pack draft, int worldSeed, {String? region, bool underground = false}) {
-    if (draft == _draft && worldSeed == seed && region == _region && underground == _underground) return;
+    if (draft == _draft && worldSeed == seed && region == _region && underground == _underground) {
+      if (layer == GeographyLayer.layers && _tiles != noise?.revision) _queue();
+      return;
+    }
     final first = _draft == null;
     if (region != _region || underground != _underground) {
       _region = region;
@@ -183,16 +191,17 @@ class LiveGeography {
     if (layer == GeographyLayer.layers) {
       pending = false;
       materialLayers = null;
+      _tiles = noise?.revision;
       try {
         final layers = layersFor(source.read(path), 'layers');
-        final sample = PaletteSample(source, layers, currentSeed);
+        final sample = PaletteSample(source, layers, currentSeed, noise: noise);
         if (sample.model.voxels.isEmpty) {
           throw const FormatException(
             'Add a surface layer to preview materials.',
           );
         }
         materialLayers = sample.model;
-        status = '${layers.length} layers · ${sample.counts.length} materials';
+        status = '${counted(layers.length, 'layer')} · ${counted(sample.counts.length, 'material')}';
       } on FormatException catch (e) {
         error = e.message;
       }

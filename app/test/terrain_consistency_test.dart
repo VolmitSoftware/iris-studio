@@ -1,10 +1,10 @@
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/terrain_grid.dart';
 import 'package:test/test.dart';
 
@@ -46,10 +46,12 @@ void main() {
       () => true,
       noise: noise,
     );
-    final rivers = sketch(
+    final rivers = await estimateTerrainMap(
       pack,
-      const MapRequest('RIVER', x: -256, z: 256, size: 512, scale: 1),
       1337,
+      const MapRequest('RIVER', x: -256, z: 256, size: 512, scale: 1),
+      () => true,
+      noise: noise,
     );
     final volume = await estimateRegion(
       (pack: pack, x: -32, z: 0, seed: 1337),
@@ -66,7 +68,7 @@ void main() {
       if (base == 'minecraft:air' || base == 'minecraft:water') {
         fail('Missing bed at $x $z Y $y');
       }
-      final mapped = rivers.at(x, z) != null;
+      final mapped = rivers.waterMaterials![i] != null;
       if (mapped) wet++;
       if (cover != (mapped ? 'minecraft:water' : 'minecraft:air')) {
         fail(
@@ -111,7 +113,13 @@ void main() {
         ..regionClimates['starter'] = 'Tropical'
         ..rivers = true
         ..waterDensity = 1;
-      final p = Pack.unzip(design.build().zip());
+      // Small continents, so one region has coasts and inland water.
+      Pack build() {
+        final Pack pack = design.build();
+        return pack.write(pack.dimension, pack.read(pack.dimension)..['continentZoom'] = 1.5);
+      }
+
+      final p = Pack.unzip(build().zip());
       final rivers = await frame(p, 'RIVER');
       final surface = await frame(p, 'BIOME');
       final heights = (await frame(p, 'HEIGHT')).heights!;
@@ -120,14 +128,22 @@ void main() {
         () => true,
         noise: noise,
       );
-      int ocean = 0, fresh = 0, beach = 0;
+      int ocean = 0, fresh = 0, mouths = 0, beach = 0;
       for (int i = 0; i < heights.length; i++) {
         final x = i % 512, z = i ~/ 512, h = heights[i];
         final cover = volume.block(x, z, h + 1);
-        final mapped = rivers.at(x, z) != null;
-        if (mapped != (cover == 'minecraft:water')) {
+        final mapped = rivers.waterMaterials![i] != null;
+        // Where a river meets the sea, it holds the fluid of the sea, and a waterfall can drop into it.
+        final int? feature = mapped ? rivers.at(x, z)?.id : null;
+        final bool tidal = <int>{HydrologyFeatures.mouth.code, HydrologyFeatures.seaInlet.code, HydrologyFeatures.grotto.code}.contains(feature);
+        final Set<String> fluids = <String>{
+          if (mapped && !tidal) 'minecraft:water',
+          if (tidal || feature == HydrologyFeatures.waterfall.code || feature == HydrologyFeatures.cascade.code) 'minecraft:lava',
+        };
+        if (mapped ? !fluids.contains(cover) : cover == 'minecraft:water') {
           fail('River mismatch at $x $z Y $h, got $cover');
         }
+        if (tidal) mouths++;
         if (mapped) {
           fresh++;
           continue;
@@ -151,13 +167,13 @@ void main() {
           }
         }
       }
-      expect([ocean, fresh, beach], everyElement(greaterThan(100)));
+      expect([ocean, fresh - mouths, mouths, beach], everyElement(greaterThan(100)));
       expect(
-        rivers.shares.fold<double>(0, (s, row) => s + row.fraction),
+        rivers.waterMaterials!.indices.buffer.asUint16List().where((int id) => id != 0).length / 262144,
         closeTo(fresh / 262144, 1e-10),
       );
       design.beachWidth = 0;
-      final narrow = await frame(design.build(), 'BIOME');
+      final narrow = await frame(build(), 'BIOME');
       double shore(WorldMap m) => m.shares
           .singleWhere((s) => s.subject.path == 'biomes/coast/shore.json')
           .fraction;

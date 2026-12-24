@@ -80,7 +80,10 @@ extension _GeographyEditor on _Studio {
           TextInput(
             label: 'Region name',
             value: name,
-            onChanged: (s) => setState(() => name = s),
+            onChanged: (s) => setState(() {
+              if (key == slug(name)) key = slug(s);
+              name = s;
+            }),
           ),
           TextInput(
             label: 'Region key',
@@ -272,7 +275,10 @@ extension _GeographyEditor on _Studio {
         TextInput(
           label: 'Biome name',
           value: plan.name,
-          onChanged: (s) => setState(() => plan.name = s),
+          onChanged: (s) => setState(() {
+            if (plan.id == slug(plan.name)) plan.id = slug(s);
+            plan.name = s;
+          }),
         ),
         TextInput(
           label: 'Biome key',
@@ -300,6 +306,7 @@ extension _GeographyEditor on _Studio {
                 'Elevation shift',
                 plan.heightShift,
                 (n) => setState(() => plan.heightShift = n.toInt()),
+                live: true,
               ),
             ),
             if (neighbor != null)
@@ -476,7 +483,7 @@ extension _GeographyEditor on _Studio {
                 action('Cancel', closePanel),
                 Expanded(
                   child: label(
-                    '${plan.files.length} new files   ·   ${plan.region}',
+                    '${counted(plan.files.length, 'new file')}   ·   ${plan.region}',
                     size: 12,
                     muted: true,
                   ),
@@ -554,6 +561,7 @@ extension _GeographyEditor on _Studio {
               y,
               (n) => change(n.toInt()),
               width: 78,
+              live: true,
             ),
           ),
           tool(
@@ -621,6 +629,7 @@ extension _GeographyEditor on _Studio {
               sea,
               (v) => setState(() => sea = v.toInt()),
               width: 100,
+              live: true,
             ),
             if (canSetSea && value.minSea < value.maxSea)
               Slider(
@@ -647,7 +656,7 @@ extension _GeographyEditor on _Studio {
                 ]),
             ] else
               hint(
-                'Water surface at Y $sea   ·   ${ceiling - sea - 1} blocks above',
+                'Water surface at Y $sea   ·   ${counted(ceiling - sea - 1, 'block')} above',
               ),
             rule(),
             _switch(
@@ -666,6 +675,7 @@ extension _GeographyEditor on _Studio {
                 logical = v.toInt();
               }),
               width: 110,
+              live: true,
             ),
             hint(
               'Logical height counts blocks from the floor. It can range from 0 to $span.',

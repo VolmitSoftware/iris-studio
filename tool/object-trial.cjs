@@ -53,6 +53,12 @@ async function check() {
     await field('Y offset').fill('5');
     await click('STILT');
     await status(/changed blocks.*columns/);
+    // Clicking the mode in use and going back to an earlier one compare again.
+    for (const mode of ['STILT','MAX_HEIGHT','STILT']) {
+      await click(mode);
+      await page.waitForTimeout(700);
+      await status(/changed blocks.*columns/);
+    }
     await page.setViewportSize({width:390,height:844});
     await canvas.waitFor();
     await shot('phone');
@@ -80,14 +86,13 @@ async function check() {
     await click('New template');
     await click('Branching oak');
     await field('Resource key').fill('trees/crown');
-    await click('Create procedural');
+    await click('Create procedural object');
     await click('Variant 2');
     await click('Placement');
     await click('Place #2');
     await click('biomes/starter.json');
-    await click('Original');
-    await status(/changed blocks.*columns/);
     await click('Focus changed blocks');
+    await status(/changed blocks.*columns/);
     await shot('procedural');
     await click('Add placement');
     await click('Design');

@@ -13,35 +13,118 @@ typedef _Handed = ({String role, bool joined});
 /// What a part covers, for a roof on it.
 typedef _Footing = ({int minX, int minZ, int maxX, int maxZ, int top});
 
+/// What a setting is worth along a part, from its base (0) to its tip (1).
+typedef _Curve = double Function(double t);
+
+/// Degrees from one copy to the next, so that none of them line up.
+const double _golden = 137.50776405003785;
+
+/// How many blocks a sketch looks at before it stops.
+const int _mostSamples = 1250000;
+
+/// How many seeds there are for the noise of a part.
+const int _seeds = 1 << 16;
+
+/// The block that a point is in, as Iris rounds it.
+int _nearest(double n) => (n + .5).floor();
+
 const List<(int, int)> _sides = <(int, int)>[(1, 0), (-1, 0), (0, 1), (0, -1)];
 
 class _Vector {
   final double x, y, z;
   const _Vector(this.x, this.y, this.z);
   _Vector operator +(_Vector v) => _Vector(x + v.x, y + v.y, z + v.z);
+  _Vector operator -(_Vector v) => _Vector(x - v.x, y - v.y, z - v.z);
   _Vector times(double n) => _Vector(x * n, y * n, z * n);
   double dot(_Vector v) => x * v.x + y * v.y + z * v.z;
+  _Vector cross(_Vector v) => _Vector(y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x);
+  double get length => math.sqrt(dot(this));
+
+  /// The same way with a length of 1, or [usual] when it goes nowhere.
+  _Vector unitOr(_Vector usual) => length < 1e-9 ? usual : times(1 / length);
+
+  /// An azimuth of 0 is south and one of 90 east.
   static _Vector heading(double pitch, double azimuth) {
     final a = azimuth * math.pi / 180, p = pitch * math.pi / 180;
     return _Vector(
-      math.cos(a) * math.cos(p),
-      math.sin(p),
       math.sin(a) * math.cos(p),
+      math.sin(p),
+      math.cos(a) * math.cos(p),
     );
   }
 
-  _BlockPoint get key => (x.round(), y.round(), z.round());
+  double get azimuth => math.atan2(x, z) * 180 / math.pi;
+  double get pitch => math.asin(y.clamp(-1, 1)) * 180 / math.pi;
+  bool get isUpright => y.abs() > .999;
 
-  /// The same point at the height of its block.
-  _Vector get level => _Vector(x, y.roundToDouble(), z);
+  /// The way at a right angle to this one that is nearest to [way]. Any, when the two are in line.
+  _Vector across(_Vector way) {
+    final _Vector flat = way - times(way.dot(this));
+    if (flat.length > 1e-6) return flat.unitOr(_up);
+    final _Vector other = x.abs() < .9 ? const _Vector(1, 0, 0) : const _Vector(0, 0, 1);
+    return (other - times(other.dot(this))).unitOr(_up);
+  }
+
+  _Vector tilted(double azimuth, double degrees) {
+    final double angle = degrees * math.pi / 180;
+    return (times(math.cos(angle)) + across(heading(0, azimuth)).times(math.sin(angle))).unitOr(this);
+  }
+
+  _BlockPoint get key => (_nearest(x), _nearest(y), _nearest(z));
 }
 
-class _Axis {
-  final List<_Vector> points;
-  final double pitch, yaw, length;
+const _Vector _up = _Vector(0, 1, 0);
+
+/// A place on a part and the way it goes on from there.
+class _Spot {
+  final _Vector at, heading;
+
+  /// The azimuth away from the middle, if there is a middle.
+  final double? outward;
+
+  /// How far along the part it is, and how long that is.
+  final double t, length;
+  const _Spot(this.at, this.heading, {this.outward, this.t = 0, this.length = 0});
+  _Spot movedBy(_Vector step) => _Spot(at + step, heading, outward: outward, t: t, length: length);
+}
+
+/// What others can grow from.
+class _Host {
+  final _Spot Function(double t) spotAt;
+  final double length;
+
+  /// Where others sit when they do not say.
+  final double usual;
   final _Footing? footing;
-  const _Axis(this.points, this.pitch, this.yaw, this.length, [this.footing]);
-  _Vector at(double t) => points[(t.clamp(0, 1) * (points.length - 1)).round()];
+  const _Host(this.spotAt, this.length, [this.footing]) : usual = ProceduralPart.at;
+  _Host.spot(_Spot spot) : spotAt = ((_) => spot), length = 0, usual = 0, footing = null;
+}
+
+/// Where a part grows: on [parent], at a [spot] that was [picked] along [host].
+class _Place {
+  final _Host parent, host;
+  final _Spot spot, picked;
+
+  /// Whether what grows on the part stays at the spot when the part has no shape.
+  final bool isOwn;
+  const _Place(this.parent, this.spot, this.host, this.picked, {this.isOwn = true});
+  _Place.on(this.host, this.spot) : parent = _Host.spot(spot), picked = spot, isOwn = true;
+
+  _Place movedBy(_Vector step) => _Place(parent, spot.movedBy(step), host, picked);
+
+  /// The same place elsewhere on the host, as far off it and with any heading it was given.
+  _Place slidTo(double at) {
+    final _Spot next = host.spotAt(at);
+    final bool turned = (spot.heading - picked.heading).length > 0;
+    final _Spot slid = _Spot(
+      next.at + spot.at - picked.at,
+      turned ? spot.heading : next.heading,
+      outward: turned ? spot.outward : next.outward,
+      t: next.t,
+      length: next.length,
+    );
+    return _Place(identical(parent, host) ? host : _Host.spot(slid), slid, host, next);
+  }
 }
 
 /// Interactive construction sketch. The exact gallery comes from Iris.
@@ -73,6 +156,9 @@ class Growth {
   Json? theme;
   double _worn = 0;
 
+  /// Where the patterns of materials and decorations start.
+  late final int _grain;
+
   /// [decay] stands in for the decay of the recipe.
   Growth(this.pack, this.recipe, int seed, int variant, {double? decay, this._owners = const <String>[]})
     : _random = math.Random(seed + variant * 65537) {
@@ -93,11 +179,12 @@ class Growth {
     if (_materials.isEmpty) return;
     final Object? wear = recipe.doc['wear'];
     _worn = (decay ?? (wear is Json ? _v(wear['decay'], ProceduralWear.decay) : 0)).clamp(0, 1).toDouble();
-    const origin = _Axis([_Vector(0, 0, 0)], 90, 0, 0);
+    _grain = _random.nextInt(_seeds);
+    final _Host origin = _Host.spot(const _Spot(_Vector(0, 0, 0), _up));
     final _Handed usual = (role: _materials.keys.first, joined: flagOr(recipe.doc['joined'], ProceduralObject.joined));
     for (final root in recipe.nodes.where((n) => n.parent == null)) {
       for (final Json part in _parts(root.entry)) {
-        _grow(part, root.key, origin, usual, 0);
+        _growChild(part, root.key, origin, usual, 0);
       }
     }
     if (_cells.values.any((_Cell cell) => cell.middle != null)) {
@@ -110,6 +197,9 @@ class Growth {
   }
   double _v(dynamic n, num fallback, [double t = 0]) =>
       recipeValue(n, t, random: _random, fallback: fallback, params: params);
+
+  /// A setting that Iris takes the middle of when it is a range.
+  double _middleOf(Object n, double t) => recipeValue(n, t, fallback: 0, params: params);
 
   /// The value of a setting that stands for something else when it is left out.
   double? _given(Object? n, double t) => n == null ? null : _v(n, 0, t);
@@ -164,25 +254,23 @@ class Growth {
   /// [middle] is the point on the middle of the part that the block is drawn from.
   void _place(
     _Brush brush,
-    _Vector point,
+    _BlockPoint at,
     double along,
     double edge, {
     _Vector? middle,
     String? as,
     String? block,
   }) {
-    final Json part = brush.part;
-    final _BlockPoint loc = point.key;
-    if (part['mode'] == 'CARVE') {
-      _cells.remove(loc);
+    final double chance = brush.falloff > 0
+        ? brush.density * math.pow(math.max(0, 1 - edge), brush.falloff)
+        : brush.density;
+    if (!_passes(brush.part['pattern'], chance, brush.scale, at, brush.seed)) return;
+    if (brush.part['mode'] == 'CARVE') {
+      _cells.remove(at);
       return;
     }
-    if (part['mode'] == 'FILL' && _cells.containsKey(loc)) return;
-    double chance = _v(part['density'], ProceduralPart.density);
-    final double falloff = _v(part['falloff'], ProceduralPart.falloff);
-    if (falloff > 0) chance *= math.pow(math.max(0, 1 - edge), falloff);
-    if (!_passes(part, chance, loc)) return;
-    _cells[loc] = (
+    if (brush.part['mode'] == 'FILL' && _cells.containsKey(at)) return;
+    _cells[at] = (
       role: as ?? brush.handed.role,
       part: brush.key,
       along: along,
@@ -190,7 +278,7 @@ class Growth {
       fixed: block != null || brush.node.isBuilt,
       middle: brush.handed.joined ? middle : null,
     );
-    _cleared.remove(loc);
+    _cleared.remove(at);
   }
 
   /// A spot turned clockwise by quarters, seen from above.
@@ -201,41 +289,11 @@ class Growth {
     _ => (x, z),
   };
 
-  bool _passes(Json item, double chance, _BlockPoint at) {
+  bool _passes(Object? pattern, double chance, double scale, _BlockPoint at, int seed) {
     if (chance >= 1) return true;
     if (chance <= 0) return false;
-    return switch (item['pattern']) {
-          'PATCHES' => _patches(
-            at,
-            math.max(1, _v(item['scale'], ProceduralPart.scale)),
-          ),
-          _ => _random.nextDouble(),
-        } <
-        chance;
-  }
-
-  double _patches(_BlockPoint at, double scale) {
     final (int x, int y, int z) = at;
-    double corner(int x, int y, int z) {
-      final double v = math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
-      return v - v.floorToDouble();
-    }
-
-    (int, double) split(int n) {
-      final double at = n / scale, t = at - at.floorToDouble();
-      return (at.floor(), t * t * (3 - 2 * t));
-    }
-
-    double blend(double a, double b, double t) => a + (b - a) * t;
-    final (int x0, double u) = split(x);
-    final (int y0, double v) = split(y);
-    final (int z0, double w) = split(z);
-    double plane(int z) => blend(
-      blend(corner(x0, y0, z), corner(x0 + 1, y0, z), u),
-      blend(corner(x0, y0 + 1, z), corner(x0 + 1, y0 + 1, z), u),
-      v,
-    );
-    return ((blend(plane(z0), plane(z0 + 1), w) - .5) * 1.8 + .5).clamp(0, 1);
+    return (pattern == 'PATCHES' ? _patches(x, y, z, math.max(1, scale), seed) : _hash(x, y, z, seed)) < chance;
   }
 
   bool _open(Object? face, _BlockPoint at) {
@@ -295,13 +353,19 @@ class Growth {
       }
       final double height = (entry.key.$2 - low) / math.max(1, high - low);
       Json chosen = material!;
-      for (final Json rule in material['rules'] is List
+      for (final (int i, Json rule) in (material['rules'] is List
           ? (material['rules'] as List).whereType<Json>()
-          : const <Json>[]) {
+          : const <Json>[]).indexed) {
         if (_within(rule['height'], height) &&
             _within(rule['along'], entry.value.along) &&
             _open(rule['face'], entry.key) &&
-            _passes(rule, _v(rule['chance'], MaterialRule.chance, height), entry.key)) {
+            _passes(
+              rule['pattern'],
+              _v(rule['chance'], MaterialRule.chance, height),
+              _v(rule['scale'], MaterialRule.scale),
+              entry.key,
+              _grain + i,
+            )) {
           chosen = rule;
           break;
         }
@@ -330,213 +394,98 @@ class Growth {
   }
 
   bool get _full {
-    if (_samples > 1250000 || _remaining <= 0 ||
+    if (_samples > _mostSamples || _remaining <= 0 ||
         math.max(_cells.length, _blocks.length) > 130000) {
       clipped = true;
     }
     return clipped;
   }
 
+  _Vector _step(Object? offset) => offset is Json
+      ? _Vector(_v(offset['x'], PartOffset.x), _v(offset['y'], PartOffset.y), _v(offset['z'], PartOffset.z))
+      : const _Vector(0, 0, 0);
+
+  /// Grows a part where its own 'at' and 'offset' say.
+  void _growChild(Json part, String key, _Host host, _Handed handed, int depth) {
+    final Object? at = part['at'], offset = part['offset'];
+    final _Spot picked = host.spotAt(at == null ? host.usual : _v(at, ProceduralPart.at));
+    final _Place place =
+        _Place(host, picked.movedBy(_step(offset)), host, picked, isOwn: at != null || offset != null);
+    _grow(part, key, place, handed, depth);
+  }
+
+  /// Grows a copy or an option at a place that was picked for it, moved by its own 'at' and 'offset'.
+  _Host? _growPlaced(Json part, String key, _Place place, _Handed handed, int depth, {Json? repeat, int remaining = 0}) {
+    final Object? at = part['at'], offset = part['offset'];
+    _Place own = at == null ? place : place.slidTo(_v(at, ProceduralPart.at));
+    if (offset != null) own = own.movedBy(_step(offset));
+    return _grow(part, key, own, handed, depth, repeat: repeat, remaining: remaining);
+  }
+
   /// Grows a part with all that is on it, and gives what others can grow from.
-  _Axis? _grow(
+  _Host? _grow(
     Json part,
     String key,
-    _Axis parent,
+    _Place place,
     _Handed inherited,
     int depth, {
-    _Vector? origin,
-    double? heading,
-    double? bearing,
-    double? at,
     Json? repeat,
     int remaining = 0,
   }) {
     if (_full || depth > PackLimits.MAX_PROCEDURAL_PART_DEPTH || !_holds(part['when'])) return null;
     _remaining--;
-    if (part.containsKey('chance') && _random.nextDouble() >= _v(part['chance'], ProceduralPart.chance, at ?? 0)) {
-      return null;
-    }
+    final _Spot spot = place.spot;
+    final double chance = _v(part['chance'], ProceduralPart.chance, spot.t);
+    if (chance < 1 && _random.nextDouble() >= chance) return null;
     final _Handed handed = (
       role: part['role'] is String ? part['role'] as String : inherited.role,
       joined: flagOr(part['joined'], inherited.joined),
     );
-    final double end = parent.points.length == 1 ? 0 : ProceduralPart.at;
-    final t = at ?? _v(part['at'], end);
-    var start = origin ?? parent.at(t);
-    final shift = part['offset'];
-    if (shift is Map) {
-      start = start + _Vector(_v(shift['x'], PartOffset.x), _v(shift['y'], PartOffset.y), _v(shift['z'], PartOffset.z));
-    }
     final RecipePart node = RecipePart(part, const <dynamic>[], null, depth);
-    final String kind = node.kind;
-    final Json shape = node.shape;
-    double read(String name, num fallback) => _v(shape[name], fallback, t);
-    final double radius = switch (kind) {
-      'stem' => read('radius', PartStem.radius),
-      'blob' => read('radius', PartBlob.radius).clamp(0.0, PackLimits.MAX_PROCEDURAL_BLOB_RADIUS.toDouble()),
-      _ => 0.0,
-    }.clamp(.05, double.infinity);
-    final randomYaw = _random.nextDouble() * 360;
-    final yaw = read('azimuth', bearing ?? parent.yaw);
-    final pitch = read('pitch', heading ?? parent.pitch);
-    final facing = read('facing', bearing ?? randomYaw);
-    final bool ownSpot = origin != null || part['at'] != null || shift != null;
-    _Axis? axis = ownSpot ? _Axis(<_Vector>[start], parent.pitch, bearing ?? parent.yaw, 0, parent.footing) : parent;
     final int quarters = node.isBuilt ? (_v(part['turn'], ProceduralPart.turn) / 90).round() % 4 : 0;
-    final _Brush brush = _Brush(this, node, handed, key, start, t, quarters);
-    final rough = read('roughness', kind == 'stem' ? PartStem.roughness : PartBlob.roughness).clamp(0, 1);
-    final jitter = read('jitter', kind == 'stem' ? PartStem.jitter : PartBlob.jitter).clamp(0, 1);
-    void section(
-      _Vector center,
-      double r,
-      double position, {
-      bool blob = false,
-      double shell = 0,
-    }) {
-      if (_full) return;
-      final double reach = PackLimits.MAX_PROCEDURAL_REACH.toDouble();
-      final rx = (r * read('stretchX', PartBlob.stretchX)).abs().clamp(.05, reach);
-      final rz = (r * read('stretchZ', PartBlob.stretchZ)).abs().clamp(.05, reach);
-      for (var x = -rx.floor(); x <= rx.floor(); x++) {
-        for (var z = -rz.floor(); z <= rz.floor(); z++) {
-          _samples++;
-          final a = (x / rx).abs(), b = (z / rz).abs();
-          final edge = switch (shape['section']) {
-            'SQUARE' => math.max(a, b),
-            'DIAMOND' => a + b,
-            'HEX' => math.max(a * .866 + b * .5, b),
-            'ROUND' || _ => math.sqrt(a * a + b * b),
-          };
-          if (edge > 1 - rough * _random.nextDouble() * .23) continue;
-          if (shell > 0 &&
-              edge < 1 - shell / r &&
-              position > .03 &&
-              position < .97) {
-            continue;
-          }
-          if (jitter > 0 && _random.nextDouble() < jitter) continue;
-          _place(
-            brush,
-            center + _Vector(x.toDouble(), 0, z.toDouble()),
-            position,
-            edge,
-            middle: blob ? center.level : center,
-          );
-        }
-      }
-    }
-
-    switch (kind) {
+    final _Brush brush = _Brush(this, node, handed, key, spot, quarters);
+    _Host? host = place.isOwn ? _Host.spot(spot) : place.parent;
+    switch (node.kind) {
       case 'stem':
-        final fraction = read('lengthScale', PartStem.lengthScale);
-        final length =
-            (fraction > 0 && parent.length > 0
-                    ? parent.length * fraction
-                    : read('length', PartStem.length))
-                .clamp(1.0, PackLimits.MAX_PROCEDURAL_STEM_LENGTH.toDouble());
-        final n = (length * 1.6).ceil();
-        final lean = read('lean', PartStem.lean),
-            bend = read('bend', PartStem.bend),
-            droop = read('droop', PartStem.droop),
-            wave = read('wave', PartStem.wave),
-            sway = read('sway', PartStem.sway);
-        final points = <_Vector>[];
-        var center = start;
-        for (int i = 0; i <= n && !_full; i++) {
-          final progress = i / n;
-          final tilt =
-              lean * _given(shape['leanCurve'] ?? PartStem.leanCurve, progress)! +
-              bend * _given(shape['bendCurve'] ?? PartStem.bendCurve, progress)!;
-          final headingYaw = (pitch.abs() > 89) ? facing : yaw;
-          final slope = pitch - tilt;
-          if (i > 0) {
-            center =
-                center + _Vector.heading(slope, headingYaw).times(length / n);
-          }
-          final lateral =
-              wave * math.sin(2 * math.pi * read('wavePeriods', PartStem.wavePeriods) * progress) +
-              sway * math.sin(math.pi * progress);
-          final point =
-              center +
-              _Vector(0, -droop * length * progress * progress, 0) +
-              _Vector.heading(0, headingYaw + 90).times(lateral) +
-              _Vector.heading(
-                0,
-                facing + 360 * progress * read('helixTurns', PartStem.helixTurns),
-              ).times(_v(shape['helixRadius'], PartStem.helixRadius, progress));
-          points.add(point);
-          final r = math.max(.05, radius * _v(shape['taper'], PartStem.taper, progress));
-          section(point, r, progress);
-        }
-        if (points.isNotEmpty) {
-          axis = _Axis(points, pitch - bend - lean, yaw, length);
-          final _Vector end = points.last;
-          final _Vector step = points.length > 1
-              ? end + points[points.length - 2].times(-1)
-              : _Vector.heading(pitch, yaw);
-          final double size = math.sqrt(
-            step.x * step.x + step.y * step.y + step.z * step.z,
-          );
-          _tips.add((end.key, step.times(size == 0 ? 0 : 1 / size), handed.role));
-        }
+        host = _stem(brush);
       case 'blob':
-        final double most = PackLimits.MAX_PROCEDURAL_BLOB_RADIUS.toDouble();
-        final double up = read('height', radius).clamp(0.0, most), down = read('depth', up).clamp(0.0, most);
-        final shell = read('shell', PartBlob.shell);
-        final centers = <_Vector>[];
-        for (var y = -down.floor(); y <= up.floor() && !_full; y++) {
-          final p = (y + down) / math.max(.01, up + down);
-          final k = y == 0 ? 0 : y / (y < 0 ? down : up);
-          final r =
-              radius *
-              _v(shape['profile'], math.sqrt(math.max(0, 1 - k * k)), p);
-          final point = start + _Vector(0, y.toDouble(), 0);
-          centers.add(point);
-          section(point, r, p, blob: true, shell: shell);
-        }
-        if (centers.isNotEmpty) axis = _Axis(centers, pitch, yaw, up + down);
+        host = _blob(brush);
+      case 'colony':
+        host = _colony(brush, depth);
+      case 'field':
+        host = _field(brush);
+      case 'object':
+        host = _embed(brush);
+      case 'box':
+        host = _box(brush);
+      case 'wall':
+        host = _wall(brush);
+      case 'roof':
+        host = _roof(brush, place.parent.footing);
+      case 'steps':
+        host = _steps(brush);
+      case 'building':
+        host = _building(brush);
+      case 'blocks':
+        host = _single(brush);
       case 'branches':
+        final int times = brush.read('depth', PartBranches.depth).round();
         _branch(
-          shape,
+          node.shape,
           key,
-          parent,
+          place.parent,
           handed,
           depth,
-          read('depth', PartBranches.depth)
-              .round()
-              .clamp(PartBranches.depthRange.min.toInt(), PartBranches.depthRange.max.toInt()),
+          times.clamp(PartBranches.depthRange.min.toInt(), PartBranches.depthRange.max.toInt()),
         );
       case 'cluster':
-        final Json? copy = _part(shape['part']);
-        for (final (_Vector spot, double u, double pitch, double bearing) in _copies(brush, start)) {
-          if (copy == null || _full) break;
-          _grow(copy, '$key.cluster.part', parent, handed, depth + 1,
-              origin: spot, at: u, heading: pitch, bearing: bearing);
+        final Json? copy = _part(node.shape['part']);
+        if (copy == null) break;
+        for (final _Spot at in _copies(brush)) {
+          if (_full) break;
+          final _Place own = _Place(_Host.spot(at), at, place.host, place.picked);
+          _growPlaced(copy, '$key.cluster.part', own, handed, depth + 1);
         }
-      case 'colony':
-        final (_Axis grown, List<(_Vector, double)> tips) = _colony(brush, start, pitch, yaw, facing);
-        axis = grown;
-        final Json? tip = _part(shape['part']);
-        for (final (_Vector spot, double u) in tips) {
-          if (tip == null || _full) break;
-          _grow(tip, '$key.colony.part', axis, handed, depth + 1, origin: spot, at: u, heading: 90, bearing: yaw);
-        }
-      case 'field':
-        axis = _field(brush, start, facing);
-      case 'object':
-        axis = _embed(brush, start, bearing == null && shape['facing'] == null ? 0 : read('facing', bearing ?? 0));
-      case 'box':
-        axis = _box(brush, start);
-      case 'wall':
-        axis = _wall(brush, start);
-      case 'roof':
-        axis = _roof(brush, start, parent.footing);
-      case 'steps':
-        axis = _steps(brush, start);
-      case 'building':
-        axis = _building(brush, start);
-      case 'blocks':
-        axis = _single(brush, start);
       case 'choose':
         final List<(int, Json, Json)> open = <(int, Json, Json)>[
           for (final (int i, Object? option) in node.options.indexed)
@@ -544,75 +493,79 @@ class Growth {
               if (_part(option['part']) case final Json inner when _holds(inner['when'])) (i, option, inner),
         ];
         final Json? chosen = _weighted(<Json>[for (final (int _, Json option, Json _) in open) option]);
-        axis = null;
+        host = null;
         for (final (int i, Json option, Json inner) in open) {
           if (!identical(option, chosen)) continue;
           // Without a shape or children it leaves the spot empty.
           if (inner['children'] == null && RecipePart(inner, const <dynamic>[], null, depth).shapes.isEmpty) break;
-          axis = _grow(inner, '$key.choose.$i.part', parent, handed, depth + 1,
-              origin: start, heading: heading, bearing: bearing, at: t);
+          host = _growPlaced(inner, '$key.choose.$i.part', place, handed, depth + 1);
         }
     }
-    if (axis == null) return null;
+    if (host == null) return null;
     if (part['children'] is List) {
       for (final (i, child) in (part['children'] as List).indexed) {
         for (final Json part in _parts(child)) {
-          _grow(part, '$key.children.$i', axis, handed, depth + 1);
+          _growChild(part, '$key.children.$i', host, handed, depth + 1);
         }
       }
     }
     if (repeat != null && remaining > 0) {
-      _branch(repeat, key, axis, handed, depth, remaining);
+      _branch(repeat, key, host, handed, depth, remaining);
     }
-    return axis;
+    return host;
   }
 
-  void _branch(
-    Json shape,
-    String key,
-    _Axis parent,
-    _Handed handed,
-    int depth,
-    int remaining,
-  ) {
+  /// Where the copies of a branching sit along what they grow on.
+  List<double> _positions(Json shape, double length) {
+    final Object? along = shape['along'];
+    double end(String name, num usual) => along is Json ? _v(along[name], usual) : usual.toDouble();
+    final double from = end('from', ProceduralSpan.from), to = end('to', ProceduralSpan.to);
+    final double low = math.min(from, to), high = math.max(from, to);
+    const int most = PackLimits.MAX_PROCEDURAL_COPIES;
+    if (shape['chance'] != null) {
+      final double blocks = math.max(1, length);
+      return <double>[
+        for (int block = (math.max(0, low) * blocks).ceil(); block <= (math.min(1, high) * blocks).floor(); block++)
+          if (_random.nextDouble() < _middleOf(shape['chance'], math.min(1, block / blocks))) math.min(1, block / blocks),
+      ].take(most).toList();
+    }
+    final int count = _nearest(_v(shape['count'], PartBranches.count)).clamp(0, most);
+    return <double>[
+      for (int i = 0; i < count; i++)
+        high - low < 1e-9 ? low : low + (high - low) * (i + .25 + _random.nextDouble() / 2) / count,
+    ];
+  }
+
+  void _branch(Json shape, String key, _Host host, _Handed handed, int depth, int remaining) {
     final Json? branch = _part(shape['part']);
     if (branch == null) return;
-    final along = shape['along'];
-    final from = along is Map ? _v(along['from'], ProceduralSpan.from) : ProceduralSpan.from,
-        to = along is Map ? _v(along['to'], ProceduralSpan.to) : ProceduralSpan.to;
-    final count =
-        (shape['chance'] == null ? _v(shape['count'], PartBranches.count) : parent.length)
-            .round()
-            .clamp(0, PackLimits.MAX_PROCEDURAL_COPIES);
-    for (int i = 0; i < count && !_full; i++) {
-      final t = from + (to - from) * ((i + .5) / count);
-      if (_given(shape['chance'], t) case final double chance when _random.nextDouble() > chance) continue;
-      final a =
-          _v(shape['azimuthOffset'], PartBranches.azimuthOffset) +
+    final List<double> positions = _positions(shape, host.length);
+    final double offset = _v(shape['azimuthOffset'], PartBranches.azimuthOffset);
+    final bool relative = flagOr(shape['relative'], PartBranches.relative);
+    for (final (int i, double t) in positions.indexed) {
+      if (_full) break;
+      final _Spot on = host.spotAt(t);
+      final double around = on.heading.isUpright ? on.outward ?? on.heading.azimuth : on.heading.azimuth;
+      final double azimuth = offset +
+          (relative || shape['azimuth'] == 'FAN' ? around : 0) +
           switch (shape['azimuth']) {
-            'GOLDEN' => 137.507764 * i,
-            'EVEN' => 360.0 * i / count,
+            'GOLDEN' => _golden * i,
+            'EVEN' => 360.0 * i / positions.length,
             'ALTERNATE' => 180.0 * i,
             'WHORL' => 360.0 * i / math.max(1, _v(shape['whorl'], PartBranches.whorl)),
-            'FAN' => (_v(shape['fan'], PartBranches.fan)) * (i - (count - 1) / 2),
+            'FAN' => _middleOf(shape['fan'] ?? PartBranches.fan, t) * (i - (positions.length - 1) / 2),
             'RANDOM' || _ => _random.nextDouble() * 360,
           };
-      final pitch =
-          _v(shape['pitch'], PartBranches.pitch, t) +
-          (flagOr(shape['relative'], PartBranches.relative) ? parent.pitch : 0);
-      _grow(
-        branch,
-        '$key.branches.part',
-        parent,
-        handed,
-        depth + 1,
-        at: t,
-        origin: parent.at(t),
-        heading: pitch,
-        bearing: a,
-        repeat: shape,
-        remaining: remaining - 1,
+      final double pitch = _v(shape['pitch'], PartBranches.pitch, t) + (relative ? on.heading.pitch : 0);
+      final _Spot spot = _Spot(
+        on.at,
+        _Vector.heading(pitch.clamp(-90, 90), azimuth),
+        outward: azimuth,
+        t: t,
+        length: host.length,
       );
+      _growPlaced(branch, '$key.branches.part', _Place(host, spot, host, on), handed, depth + 1,
+          repeat: shape, remaining: remaining - 1);
     }
   }
 

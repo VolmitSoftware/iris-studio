@@ -22,9 +22,9 @@ async function main(){
     await click('Open ZIP');
     await (await pick).setFiles(resolve('build/amber-hills.zip'));
     await click('Blocks and mods');
-    await click('New blocks');
+    await click('New block');
     await fill('Resource key','stair');
-    await click('Create blocks');
+    await click('Create block');
     await click('Edit block and states');
     await fill('Find a block','oak_stairs');
     await click('oak_stairs');
@@ -39,7 +39,7 @@ async function main(){
     await page.screenshot({path:'build/block-design.png'});
     await click('New block');
     await fill('Resource key','upper');
-    await click('Create blocks');
+    await click('Create block');
     await click('Edit block and states');
     await click('Pack blocks (2)');
     assert.equal(await page.getByRole('button',{name:'stone',exact:true}).count(),0);
@@ -55,7 +55,7 @@ async function main(){
     await click('New in Blocks and mods');
     await click('mods');
     await fill('Resource key','season');
-    await click('Create mods');
+    await click('Create mod');
     await submit('overrideFluidHeight','71');
     await click('Add biomeReplacers');
     // Large template libraries virtualize rows outside the visible choices.

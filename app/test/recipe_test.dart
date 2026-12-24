@@ -90,9 +90,9 @@ void main() {
     Json stem(num length) => <String, dynamic>{
       'stem': <String, dynamic>{'length': length, 'radius': .4},
     };
-    expect(reach(stem(200)), closeTo(200, 1));
-    expect(reach(stem(400)), closeTo(PackLimits.MAX_PROCEDURAL_STEM_LENGTH, 1));
-    expect(reach(stem(.1)), 1);
+    expect(reach(stem(200)), 199);
+    expect(reach(stem(400)), PackLimits.MAX_PROCEDURAL_STEM_LENGTH - 1);
+    expect(reach(stem(.1)), 0);
     expect(
       reach(<String, dynamic>{
         'cluster': <String, dynamic>{'count': 4, 'layout': 'RING', 'radius': 60, 'part': stem(1)},

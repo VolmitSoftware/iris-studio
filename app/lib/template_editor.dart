@@ -106,8 +106,8 @@ extension _Templates on _Studio {
           label(file, bold: true, wrap: true),
           hint(
             project
-                ? 'Includes the whole project (${paths.length} files).'
-                : 'Includes ${paths.length - 1} linked files. Each use creates a separate copy.',
+                ? 'Includes the whole project (${counted(paths.length, 'file')}).'
+                : 'Includes ${counted(paths.length - 1, 'linked file')}. Each use creates a separate copy.',
           ),
           if (missing.isNotEmpty)
             Text('Missing ${missing.join(", ")}', color: TextColor.error),
@@ -377,7 +377,7 @@ extension _Templates on _Studio {
                                 child: stack([
                                   label(name, bold: true),
                                   label(
-                                    '${meta["root"]}   ·   ${meta["count"]} files',
+                                    '${meta["root"]}   ·   ${counted(meta['count'], 'file')}',
                                     size: 11,
                                     muted: true,
                                   ),
@@ -725,7 +725,7 @@ extension _Templates on _Studio {
                 ),
             if (error.isNotEmpty) Text(error, color: TextColor.error),
             if (entries.isNotEmpty) ...[
-              group('${paths.length} files'),
+              group(counted(paths.length, 'file')),
               ListView.builder(
                 itemCount: entries.length,
                 itemExtent: 28,

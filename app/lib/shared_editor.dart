@@ -87,15 +87,7 @@ extension _SharedEditor on _Studio {
             hint(
               'Choose this key from the block browser to use it in a material.',
             ),
-          for (final link in links.take(12))
-            rowItem(
-              '${link.from}   /   ${link.trail.join(" › ")}',
-              () => openResource(
-                link.from,
-                trail: link.trail.take(link.trail.length - 1).toList(),
-              ),
-              leading: fileIcon(link.from),
-            ),
+          for (final Link link in links.take(12)) linkRow(link),
           if (links.length > 12)
             action(
               'All references',

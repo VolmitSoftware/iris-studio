@@ -82,12 +82,12 @@ class _Reach {
       for (final Link link in uses[path] ?? const <Link>[]) {
         if (link.type == 'blocks' && visiting.contains(link.to)) {
           final String detail =
-              '$path  /  ${link.trail.join(" › ")} creates a circular block reference to ${link.to}';
+              '$path  /  ${trailLabel(link.trail)} creates a circular block reference to ${link.to}';
           errors.add(detail);
           locations[detail] = (file: path, trail: link.trail);
         } else if (!pack.files.containsKey(link.to)) {
           final String message =
-              '$path  /  ${link.trail.join(" › ")} needs ${link.to}';
+              '$path  /  ${trailLabel(link.trail)} needs ${link.to}';
           broken[message] = link;
           errors.add(message);
         } else {
@@ -162,7 +162,7 @@ class _WaterUse {
               : const <String>[];
           final String context = missing.isEmpty ? '' : ' Check ${missing.join(", ")}.';
           final String detail =
-              '$path  /  ${issue.trail.join(" › ")}   ${issue.message}$context';
+              '$path  /  ${trailLabel(issue.trail)}   ${issue.message}$context';
           if (locations.containsKey(detail)) continue;
           errors.add(detail);
           locations[detail] = (file: path, trail: issue.trail);

@@ -276,8 +276,8 @@ void main() {
       'dimensions/inland.json',
     )['hydrology'];
     final sketch = WaterSketch(h);
-    final lava = sketch.column({}, {'fluid': 'lava'}, HydrologyFeatures.stream, 1, 1);
-    final pond = sketch.column({}, {}, HydrologyFeatures.pond, 1, 1);
+    final lava = sketch.column({}, {'fluid': 'lava'}, HydrologyFeatures.stream, 1);
+    final pond = sketch.column({}, {}, HydrologyFeatures.pond, 1);
     final cells = List<WaterColumn?>.filled(16, null)
       ..[3] = lava
       ..[4] = lava
@@ -306,8 +306,8 @@ void main() {
       'dimensions/inland.json',
     )['hydrology'];
     final sketch = WaterSketch(h);
-    final l = sketch.column({}, {'fluid': 'lava'}, HydrologyFeatures.stream, 1, 1);
-    final w = sketch.column({}, {}, HydrologyFeatures.pond, 1, 1);
+    final l = sketch.column({}, {'fluid': 'lava'}, HydrologyFeatures.stream, 1);
+    final w = sketch.column({}, {}, HydrologyFeatures.pond, 1);
     final cells = List<WaterColumn?>.filled(64, null);
     cells[0] = w;
     cells[7] = l;

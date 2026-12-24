@@ -214,6 +214,7 @@ extension _Library on _Studio {
     final wide=side > 0 && usable >= 698;
     final templatesWidth=paneWidth('Foundations',284,230,usable-418);
     final chosen = Foundation.values[templateIndex];
+    final Map<String, String> drafts = draftNames(recent);
     final recentList = stack([
       group('Project'),
       rowItem(
@@ -258,7 +259,7 @@ extension _Library on _Studio {
           children: [
             Expanded(
               child: _Press(
-                e.value,
+                '${drafts[e.key]}  ·  ${e.value.split('  ·  ').last}',
                 busy
                     ? null
                     : () => run(() => reopenDraft(e.key)),
@@ -266,13 +267,13 @@ extension _Library on _Studio {
                 height: 48,
                 padding: 8,
                 child: stack([
-                  label(e.value.split('  ·  ').first),
+                  label(drafts[e.key]!),
                   label(e.value.split('  ·  ').last, muted: true, size: 11),
                 ], gap: 2),
               ),
             ),
             tool(
-              'Duplicate ${e.value.split('  ·  ').first}',
+              'Duplicate ${drafts[e.key]}',
               busy
                   ? null
                   : () => run(() async {
@@ -623,7 +624,7 @@ extension _Library on _Studio {
     final top = bar([
       tool('Back', back),
       heading(widget.atlas.sourceLabel),
-      label('${matches.length} blocks', size: 12, muted: true),
+      label(counted(matches.length, 'block'), size: 12, muted: true),
       if (local > 0)
         tool(
           'Pack blocks ($local)',

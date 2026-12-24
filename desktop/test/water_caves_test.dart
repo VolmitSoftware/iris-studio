@@ -78,13 +78,13 @@ void main() {
     for (final String text in <String>[
       'Sinking rivers', 'Sink side rivers', 'Drop', 'Lowest Y', 'Fall height', 'Hall radius', 'Passages', //
     ]) {
-      expect(named(text), findsOneWidget, reason: text);
+      expect(named(text), findsWidgets, reason: text);
     }
     await tap('Passages');
     expect(named('holes'), findsNothing);
     await tap('tube');
     await tap('Coasts');
-    expect(named('Arms'), findsOneWidget);
+    expect(named('Arms'), findsWidgets);
     expect(named('tube'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

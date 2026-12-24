@@ -102,6 +102,29 @@ async function main() {
     await page.map('Rivers').waitFor();
     const drawn=await page.trace();
     assert(drawn.some(e=>e.from===1 && e.op==='done'),'The worker drew nothing');
+    // At one block per pixel a map is put together from regions. Wider maps are drawn in one go.
+    for(const at of [-768,768]) {
+      const shades=[];
+      for(const scale of [1,1.02]) {
+        const old=await readPicture(page.map('Rivers'));
+        await page.press('Position');
+        for(const [name,value] of [['Block X',at],['Block Z',at],['Blocks per pixel',scale]]) await page.getByLabel(name,{exact:true}).last().fill(String(value));
+        await page.press('Go to position');
+        await until(page.map('Rivers'),now=>now.pixels!==old.pixels,'The map stayed where it was');
+        await page.waitForTimeout(1500);
+        shades.push(await page.map('Rivers').evaluate(node=>{
+          const small=document.createElement('canvas');
+          small.width=small.height=24;
+          const pen=small.getContext('2d');
+          pen.imageSmoothingQuality='high';
+          pen.drawImage(node,0,0,24,24);
+          return [...pen.getImageData(0,0,24,24).data];
+        }));
+      }
+      const apart=shades[0].reduce((sum,shade,i)=>sum+Math.abs(shade-shades[1][i]),0)/shades[0].length;
+      console.log('Rivers at',at,'differ by',apart.toFixed(1));
+      assert(apart<4,`Rivers at ${at} shows other land at one block per pixel`);
+    }
     await page.press('Export dimension');
     const download=page.waitForEvent('download');
     await page.press('Save ZIP');

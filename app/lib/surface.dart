@@ -90,6 +90,11 @@ class EditorTabSurface {
 
 const editorTabSlot = Slot<EditorTabSurface>('iris.studio.editorTab');
 
+/// Holds the plain keys back that would open another view.
+const Slot<Widget> settingsSlot = Slot<Widget>('iris.studio.settings');
+Widget settingsArea(Widget child) =>
+    PlatformSlot(settingsSlot, child, fallback: child);
+
 const surfaceSlot = Slot<Surface>('iris.studio.surface');
 Widget resizeEdge(void Function(double) resize,{String label='Resize sidebar'}) =>
     Surface(null, 6, 0, label, resize: resize).widget();
@@ -200,8 +205,29 @@ class TurnGesture {
   }
 }
 
+/// The zoom and the middle of a terrain view, for when it opens again.
+class TerrainLens {
+  double zoom = 1, _x = .5, _y = .5;
+
+  void fit() {
+    zoom = 1;
+    _x = _y = .5;
+  }
+
+  void keep(double w, double h, double scale, double dx, double dy) {
+    if (w <= 0 || h <= 0) return;
+    zoom = scale;
+    _x = (w / 2 - dx) / (w * scale);
+    _y = (h / 2 - dy) / (h * scale);
+  }
+
+  (double, double) shift(double w, double h) =>
+      (w / 2 - _x * w * zoom, h / 2 - _y * h * zoom);
+}
+
 class TerrainFrame {
   final Raster source;
+  final TerrainLens? lens;
 
   /// Set while the host paints. [source] is an older frame then.
   final LiveCamera? live;
@@ -253,12 +279,13 @@ class TerrainFrame {
     this.grab,
     this.walkKey,
     this.pick,
+    this.lens,
   }) : still = false, hover = null;
 
   // The camera belongs to the resource, independently of the image revision.
   TerrainFrame.still(this.source, this.height, this.label, this.camera,
       {this.pick, this.hover,this.rotate}) :
-      still=true, live=null, focus=false, zoom=_ignore, patch=null, viewport=null, model=false, orbit=null, grab=null, walkKey=null,
+      still=true, live=null, lens=null, focus=false, zoom=_ignore, patch=null, viewport=null, model=false, orbit=null, grab=null, walkKey=null,
       widthUnits=source.width,
       heightUnits=source.height;
   static void _ignore(double scale) {}

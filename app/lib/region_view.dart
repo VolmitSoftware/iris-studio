@@ -315,6 +315,9 @@ class _TerrainView extends StatefulWidget {
   final bool example;
   final void Function(Uint8List) save;
 
+  /// Set in a panel that opens to save a picture.
+  final void Function()? close;
+
   /// Gets the settled picture, which is drawn when someone asks for it.
   final void Function(Pixels Function() frame)? capture;
 
@@ -337,6 +340,7 @@ class _TerrainView extends StatefulWidget {
     this.initial,
     required this.example,
     required this.save,
+    this.close,
     this.capture,
   }) : assert(model != null || (area == null) != (chunk == null));
   @override
@@ -384,6 +388,7 @@ class _TerrainState extends State<_TerrainView> {
     walking = null;
     camera = null;
     zoom = 1;
+    _lens?.fit();
     fit++;
     refreshFrame();
   }
@@ -417,6 +422,9 @@ class _TerrainState extends State<_TerrainView> {
         : widget.area ?? RegionVolume.chunk(widget.chunk!);
     return _frames[source] = _Kept(widget.atlas, area.renderer(widget.atlas));
   }
+
+  static final Expando<Map<String, TerrainLens>> _lenses = Expando<Map<String, TerrainLens>>();
+  TerrainLens? _lens;
 
   _Aim _aimed(RegionOrbit scene) => (
     region: scene.region,
@@ -593,6 +601,13 @@ class _TerrainState extends State<_TerrainView> {
     }
     region = kept.region;
     _hold(region);
+    final LiveRegion? live = widget.live;
+    _lens = live == null
+        ? null
+        : (_lenses[live] ??= <String, TerrainLens>{}).putIfAbsent(
+            widget.sideView ? 'side' : caves ? 'caves' : 'land',
+            TerrainLens.new,
+          );
     final next = area.limits;
     final saved =
         widget.savedCamera ??
@@ -619,6 +634,8 @@ class _TerrainState extends State<_TerrainView> {
         plane = saved.level;
         bounds = saved.bounds.adapt(saved.limits, next);
         pivot = saved.pivot?.adapt(saved.limits, next);
+      } else {
+        _lens?.fit();
       }
     }
     limits = next;
@@ -1151,6 +1168,7 @@ class _TerrainState extends State<_TerrainView> {
       pick: placing ? (u, v) => enterWalk(u, v) : null,
       patch: patch,
       live: gpu.camera,
+      lens: _lens,
     );
     Widget side(String a) => _Part(_parts, axis: a, () => SizedBox(
       width: barWidth(a),
@@ -1320,6 +1338,13 @@ class _TerrainState extends State<_TerrainView> {
     ], gap: 2);
     if (widget.minimal || widget.model != null) return canvas;
     final detached = widget.dock != null;
+    final String saveName = example
+        ? 'Save sample PNG'
+        : large
+        ? 'Save region PNG'
+        : 'Save screenshot';
+    final void Function()? saveNow =
+        widget.live?.ready == false ? null : saveVisible;
     final controls = Row(
       spacing: 6,
       children: [
@@ -1368,15 +1393,8 @@ class _TerrainState extends State<_TerrainView> {
               muted: true,
             )),
           ),
-        tool(
-          example
-              ? 'Save sample PNG'
-              : large
-              ? 'Save region PNG'
-              : 'Save screenshot',
-          widget.live?.ready == false ? null : saveVisible,
-          icon: ArcaneIcon.download,
-        ),
+        if (widget.close == null)
+          tool(saveName, saveNow, icon: ArcaneIcon.download),
         ?widget.dock,
       ],
     );
@@ -1395,6 +1413,11 @@ class _TerrainState extends State<_TerrainView> {
     return stack([
       canvas,
       SizedBox(height: 32, child: controls),
+      if (widget.close case final void Function() close)
+        bar([
+          action(saveName, saveNow, primary: true),
+          action('Cancel', close),
+        ]),
       if (!example && widget.live == null)
         SizedBox(width: 174, child: _Part(_parts, _levelInput)),
       if (widget.caption.isNotEmpty)

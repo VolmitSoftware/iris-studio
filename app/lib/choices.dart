@@ -3,8 +3,11 @@ import 'dart:math' as math;
 /// One value a setting can take.
 class Choice {
   final String key, detail;
-  final String? file;
-  const Choice(this.key, [this.detail = '', this.file]);
+  final String? file, _name;
+  const Choice(this.key, [this.detail = '', this.file, this._name]);
+
+  /// What the list shows, where the value alone says too little.
+  String get name => _name ?? key;
 }
 
 final RegExp _separator = RegExp(r'[ _\-]');
@@ -81,7 +84,7 @@ class Choices {
   ];
 
   static _Entry _entry(Choice choice) {
-    final (String? scope, String name) = _split(choice.key);
+    final (String? scope, String name) = _split(choice.name);
     return _Entry(choice, scope ?? '', name, choice.detail.toLowerCase());
   }
 

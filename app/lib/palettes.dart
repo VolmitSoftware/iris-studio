@@ -2,7 +2,7 @@ part of 'studio.dart';
 
 const _biomeChannels = {
   'layers': 'Surface',
-  'seaLayers': 'Sea floor',
+  'seaLayers': 'Sea water',
   'caveCeilingLayers': 'Cave ceiling',
   'wall': 'Walls',
   'slab': 'Slabs',
@@ -141,6 +141,7 @@ extension _Palettes on _Studio {
       seed,
       ui.salt,
       if (ui.solo) layerIndex,
+      noiseAtlas.revision,
     ]);
     if (ui.signature != signature || ui.pack != pack) {
       ui.pack = pack;
@@ -150,6 +151,8 @@ extension _Palettes on _Studio {
         layers,
         seed + ui.salt,
         isolate: ui.solo ? layerIndex : null,
+        noise: noiseAtlas,
+        channel: channel,
       );
     }
     final monitor = toolModel;
@@ -157,7 +160,7 @@ extension _Palettes on _Studio {
     final model = ui.sample!.model;
     monitor.bind(pack,seed,'Palette cross-section',model,(source,worldSeed) {
       final stack=layersFor(source.read(target),channel);
-      return PaletteSample(source,stack,worldSeed+salt,isolate:solo).model;
+      return PaletteSample(source,stack,worldSeed+salt,isolate:solo,noise:noiseAtlas,channel:channel).model;
     });
     void editLayer(void Function(Json target) write) {
       mutate((root) {

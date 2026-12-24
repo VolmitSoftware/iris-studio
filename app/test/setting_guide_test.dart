@@ -43,7 +43,7 @@ void main() {
     expect(scale('fluidHeight', advanced: true)!.high, 1024);
     final zoom = scale('continentZoom')!;
     expect(zoom.suggested, isTrue);
-    expect(zoom.examples['Continental'], Foundation.continental.scale);
+    expect(zoom.examples['Continental'], Creation(Foundation.continental).continents);
     expect(zoom.display(1.5), '1.5×');
     expect(scale('continentZoom', advanced: true)!.high, 512);
     expect(numericIssue(field('continentZoom'), 64), isNull);

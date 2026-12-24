@@ -335,7 +335,7 @@ class _DraftFieldState extends State<_DraftField> {
       if (!frame.complete && pending && rows.isNotEmpty)
         hint('Partial coverage'),
       if (measurement != null)
-        hint('Selection · ${measurement!.box.samples} samples'),
+        hint('Selection · ${counted(measurement!.box.samples, 'sample')}'),
       if (river && rows.isEmpty && !pending && frame.complete && error == null)
         hint('No planned water here'),
       if (levels.isNotEmpty) ...[

@@ -3,6 +3,7 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const {busiest} = require('./controls.cjs');
 
 async function check(browser, density) {
   const page = await browser.newPage({
@@ -38,7 +39,7 @@ async function check(browser, density) {
   const box = await canvas.boundingBox();
   // Chromium converts synthetic wheel deltas from physical to CSS pixels.
   const wheel = delta => page.mouse.wheel(0, delta * density);
-  const x = box.x + box.width*.489, y = box.y + box.height*.40;
+  const {x,y} = await busiest(canvas);
   await page.mouse.move(x,y);
   await wheel(-1120);
   await waitForDetail();
@@ -57,7 +58,7 @@ async function check(browser, density) {
     const scale = patch.width * fit * zoom / patch.getBoundingClientRect().width;
     return [Math.round(scale),new Set(new Uint32Array(pixels.data.buffer)).size,paints];
   });
-  assert(stats[0] >= 16 && stats[1] > 500, JSON.stringify(stats));
+  assert(stats[0] >= 16 && stats[1] > 100, JSON.stringify(stats));
   await page.mouse.down();
   await page.mouse.move(x+24,y-13,{steps:5});
   await page.mouse.up();

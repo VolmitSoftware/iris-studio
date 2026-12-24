@@ -1,23 +1,27 @@
+import 'dart:convert' show jsonEncode;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'bound_maps.dart';
 import 'expression.dart' show Sample;
 import 'host.dart';
 import 'iris_data.dart';
 import 'iris_options.dart';
 import 'iris_values.dart';
+import 'materials.dart' show layersFor, resolveMaterial;
 import 'noise.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'placement.dart';
 import 'resources.dart';
+import 'sketch_noise.dart';
 import 'terrain_source.dart';
 import 'water.dart';
+import 'water_plan.dart';
 import 'water_sketch.dart';
 
-/// The water on an estimated map, by its code. The other features of Iris
-/// follow from the flow that only Iris computes.
+/// The water on an estimated map, by its code. Dams follow from the flow that only Iris computes.
 final Map<int, MapSubject> waterFeatures = <int, MapSubject>{
   for (final HydrologyFeature feature in HydrologyFeatures.values)
     if (const <HydrologyFeature>{
@@ -26,9 +30,13 @@ final Map<int, MapSubject> waterFeatures = <int, MapSubject>{
       HydrologyFeatures.majorRiver,
       HydrologyFeatures.cascade,
       HydrologyFeatures.waterfall,
+      HydrologyFeatures.mouth,
       HydrologyFeatures.pond,
       HydrologyFeatures.lake,
+      HydrologyFeatures.seaInlet,
       HydrologyFeatures.cavePool,
+      HydrologyFeatures.grotto,
+      HydrologyFeatures.sinkingRiver,
     }.contains(feature))
       feature.code: feature.subject,
 };
@@ -83,14 +91,37 @@ int _caveColor(int order) {
   return channel(0) << 16 | channel(4) << 8 | channel(2);
 }
 
+/// The load of [biome] as Iris measures it for a load view.
+double _load(Pack pack, String layer, Json biome) {
+  double sum(String list, double Function(Json row) weight) => layersFor(biome, list)
+      .fold(0, (double total, dynamic entry) => switch (resolveMaterial(pack, entry)) { final Json row => total + weight(row), null => total });
+  return switch (layer) {
+    'OBJECT_LOAD' => sum('objects', (Json row) =>
+        (numberOr(row['density'], IrisObjectPlacement.density) * numberOr(row['chance'], IrisObjectPlacement.chance)).toDouble()),
+    'DECORATOR_LOAD' => sum('decorators', (Json row) =>
+        (math.max(1, numberOr(row['stackMax'], IrisDecorator.stackMax)) * numberOr(row['chance'], IrisDecorator.chance)).toDouble()),
+    _ => layersFor(biome, biome['layers'] == null ? '' : 'layers').length.toDouble(),
+  };
+}
+
+const List<int> _loadColors = <int>[0x344151, 0x388a74, 0xc2954b, 0xc64b50];
+
+/// The colour of a [share] of the heaviest biome.
+int _loadColor(double share) {
+  final double at = share.clamp(0, 1) * (_loadColors.length - 1);
+  final int from = math.min(at.floor(), _loadColors.length - 2), low = _loadColors[from], high = _loadColors[from + 1];
+  int channel(int shift) => ((low >> shift & 255) + ((high >> shift & 255) - (low >> shift & 255)) * (at - from)).round();
+  return channel(16) << 16 | channel(8) << 8 | channel(0);
+}
+
 /// Offline assignment sketch. Uses the draft's linked regions, weights,
-/// biome colours, generator ranges and layer counts. It does not execute Iris.
+/// biome colours, generator ranges and loads. It does not execute Iris.
 WorldMap sketch(
   Pack pack,
   MapRequest r,
   int seed, {
   Map<String, Json> overrides = const {},
-  // Gives the cave map the noise of its styles.
+  // Divides the land by the noise of the styles, as Iris does.
   NoiseAtlas? styles,
   void Function(int index, int biome, double altitude, WaterColumn? water)?
   sample,
@@ -98,6 +129,8 @@ WorldMap sketch(
   int Function(int index)? groundOffset,
   double Function(int index)? groundSlope,
   ({double x, double z})? sampleOrigin,
+  // The blocks from a place to the sea.
+  WaterColumn? Function(int index, Json scope)? courseAt,
   Map<String, Json>? sampleCache,
   // Terrain does not depend on names and colours, so its grids skip them.
   bool described = true,
@@ -177,12 +210,18 @@ WorldMap sketch(
         : dimension['regions'],
   );
   if (regions.isEmpty) regions.add(record(pack.dimension), 1);
+  final BoundMaps? maps = r.region == null && !hasFocus ? BoundMaps.of(pack, dimension) : null;
+  Map<String, int> placed(String kind, Iterable<String> keys) => <String, int>{
+        for (final String key in keys)
+          if (pack.files.containsKey('$kind/$key.json')) key: record('$kind/$key.json'),
+      };
+  final Map<String, int> mappedRegions = maps == null || regionKey != null ? const <String, int>{} : placed('regions', maps.regions);
   final land = <int, _AssignmentPool>{},
       sea = <int, _AssignmentPool>{},
       shore = <int, _AssignmentPool>{},
       cave = <int, _AssignmentPool>{};
   final scales = <int, Map<String, double>>{};
-  for (final id in regions.ids.toSet()) {
+  for (final id in <int>{...regions.ids, ...mappedRegions.values}) {
     final doc = read(labels[id]!.path);
     scales[id] = {
       for (final (String key, num fallback, ({num min, num max}) range)
@@ -201,64 +240,84 @@ WorldMap sketch(
   }
   double number(dynamic value, double fallback) =>
       value is num ? value.toDouble() : fallback;
-  // The rooms a cave biome is divided into. Only maps that show caves read them.
+  final Map<String, int> mappedBiomes = maps == null ? const <String, int>{} : placed('biomes', maps.biomes);
   final Map<int, ({_AssignmentPool pool, Sample? pick, double shrink})> rooms =
       <int, ({_AssignmentPool pool, Sample? pick, double shrink})>{};
-  final bool showsCaves = r.layer == 'CAVE_LAND' || r.structure != null;
-  Set<int> parents = <int>{if (showsCaves) for (final _AssignmentPool pool in cave.values) ...pool.ids};
-  for (int hop = 0; hop < IrisBiome.CHILD_HOPS; hop++) {
-    final Set<int> next = <int>{};
-    for (final int id in parents) {
-      final Json doc = read(labels[id]!.path);
-      final Object? children = doc['children'];
-      final _AssignmentPool pool = links('biomes', children);
-      if (pool.isEmpty) continue;
-      if (!(children as List<dynamic>).any((dynamic child) => child is Json)) {
-        pool.add(id, 1 / numberOr(doc['rarity'], IrisBiome.rarity).clamp(IrisBiome.rarityRange.min, IrisBiome.rarityRange.max));
+  // Finds the children that the biomes of [pools] divide into.
+  Set<int> family(Iterable<_AssignmentPool> pools) {
+    Set<int> parents = <int>{for (final _AssignmentPool pool in pools) ...pool.ids};
+    final Set<int> all = <int>{...parents};
+    for (int hop = 0; hop < IrisBiome.CHILD_HOPS; hop++) {
+      final Set<int> next = <int>{};
+      for (final int id in parents) {
+        final Json doc = read(labels[id]!.path);
+        final Object? children = doc['children'];
+        final _AssignmentPool pool = links('biomes', children);
+        if (pool.isEmpty) continue;
+        if (!(children as List<dynamic>).any((dynamic child) => child is Json)) {
+          pool.add(id, 1 / numberOr(doc['rarity'], IrisBiome.rarity).clamp(IrisBiome.rarityRange.min, IrisBiome.rarityRange.max));
+        }
+        final Object style = doc['childStyle'] ?? IrisBiome.childStyle;
+        rooms[id] = (
+          pool: pool,
+          pick: _choice(pack, styles, seed + 123, style),
+          shrink: style is Json && style['seed'] != null ? 1 : number(doc['childShrinkFactor'], IrisBiome.childShrinkFactor),
+        );
+        next.addAll(pool.ids.where(all.add));
       }
-      final Object style = doc['childStyle'] ?? IrisBiome.childStyle;
-      rooms[id] = (
-        pool: pool,
-        pick: styles == null ? null : NoiseSketch.choice(pack, styles, seed + 123, style),
-        shrink: style is Json && style['seed'] != null ? 1 : number(doc['childShrinkFactor'], IrisBiome.childShrinkFactor),
-      );
-      next.addAll(pool.ids.where((int child) => !rooms.containsKey(child)));
+      parents = next;
     }
-    parents = next;
+    return all;
   }
-  if (showsCaves) {
-    final Set<int> shown = <int>{
-      for (final _AssignmentPool pool in cave.values) ...pool.ids,
-      for (final ({_AssignmentPool pool, Sample? pick, double shrink}) inside in rooms.values) ...inside.pool.ids,
-    };
-    for (final (int i, int id) in shown.indexed) {
-      final MapSubject subject = labels[id]!;
-      if (read(subject.path)['color'] == null) labels[id] = MapSubject(id, _caveColor(i), subject.path, subject.name);
+
+  // The views of one pool show the biomes that a region lists.
+  final bool divided = !const <String>{'CAVE_LAND', 'BIOME_LAND', 'BIOME_SEA', 'REGION', 'CONTINENT'}.contains(r.layer);
+  if (divided) family(land.values.followedBy(sea.values).followedBy(shore.values));
+  final bool weighs = r.layer.endsWith('_LOAD');
+  if (r.layer == 'CAVE_LAND' || r.structure != null || weighs) {
+    final Set<int> shown = family(cave.values);
+    if (!weighs) {
+      for (final (int i, int id) in shown.indexed) {
+        final MapSubject subject = labels[id]!;
+        if (read(subject.path)['color'] == null) labels[id] = MapSubject(id, _caveColor(i), subject.path, subject.name);
+      }
     }
   }
-  final Sample? families = !showsCaves || styles == null
-      ? null
-      : NoiseSketch.choice(pack, styles, seed + 3, dimension['caveBiomeStyle'] ?? IrisDimension.caveBiomeStyle, ranked: true);
-  final zoom = number(dimension['continentZoom'], IrisDimension.continentZoom)
-      .clamp(IrisDimension.continentZoomRange.min, IrisDimension.continentZoomRange.max)
-      .toDouble();
+  double zoomOf(String key, num fallback, ({num min, num max}) range) =>
+      number(dimension[key], fallback.toDouble()).clamp(range.min, range.max).toDouble();
+  final double continents = zoomOf('continentZoom', IrisDimension.continentZoom, IrisDimension.continentZoomRange);
+  final double provinces = zoomOf('regionZoom', IrisDimension.regionZoom, IrisDimension.regionZoomRange);
+  final double biomes = zoomOf('biomeZoom', IrisDimension.biomeZoom, IrisDimension.biomeZoomRange);
+  final _Choice regionChoice = _Choice(pack, styles, seed, 1, dimension['regionStyle'] ?? IrisDimension.regionStyle);
+  final _Choice continentChoice = _Choice(pack, styles, seed, 2, dimension['continentalStyle'] ?? IrisDimension.continentalStyle);
+  final Map<String, ({_Choice choice, double zoom})> biomeChoices = <String, ({_Choice choice, double zoom})>{
+    'landBiomeZoom': (
+      choice: _Choice(pack, styles, seed, 4, dimension['landBiomeStyle'] ?? IrisDimension.landBiomeStyle, ranked: true),
+      zoom: biomes * zoomOf('landZoom', IrisDimension.landZoom, IrisDimension.landZoomRange),
+    ),
+    'seaBiomeZoom': (
+      choice: _Choice(pack, styles, seed, 5, dimension['seaBiomeStyle'] ?? IrisDimension.seaBiomeStyle, ranked: true),
+      zoom: biomes * zoomOf('seaZoom', IrisDimension.seaZoom, IrisDimension.seaZoomRange),
+    ),
+    'shoreBiomeZoom': (
+      choice: _Choice(pack, styles, seed, 6, dimension['shoreBiomeStyle'] ?? IrisDimension.shoreBiomeStyle, ranked: true),
+      zoom: biomes,
+    ),
+    'caveBiomeZoom': (
+      choice: _Choice(pack, styles, seed, 3, dimension['caveBiomeStyle'] ?? IrisDimension.caveBiomeStyle, ranked: true),
+      zoom: biomes,
+    ),
+  };
   final hydro = objectOrEmpty(dimension['hydrology']);
   final waterDensity = numberOr(
     hydro['density'],
     IrisHydrology.density,
   ).clamp(IrisHydrology.densityRange.min, IrisHydrology.densityRange.max).toDouble();
   final rainfall = flagOr(hydro['enabled'], IrisHydrology.enabled) && waterDensity > 0;
-  late final plan = WaterSketch(hydro);
-  final climate = objectOrEmpty(hydro['climate']);
-  final dry = numberOr(climate['dryness'], IrisHydrologyClimate.dryness).toDouble();
-  final dryRain = numberOr(climate['dryRainfall'], IrisHydrologyClimate.dryRainfall).toDouble();
-  final transition = numberOr(climate['transition'], IrisHydrologyClimate.transition).toDouble();
-  final style = objectOr(climate['style'], IrisHydrologyClimate.style);
-  final scale = math.max(
-    IrisGeneratorStyle.zoomRange.min,
-    numberOr(style['zoom'], IrisGeneratorStyle.zoom),
-  ).toDouble();
+  late final WaterRaster currents = WaterCourses(pack, seed, dimension, <String, Json>{pack.dimension: dimension}, styles, x0, z0, n * r.scale).raster(x0, z0, r.scale, n);
   final scopes = <(int, int), Json>{};
+  Json scope = const <String, dynamic>{};
+  int scopeRegion = -1, scopeBiome = -1;
   final focused = hasFocus ? record('biomes/$focus.json') : null;
   // Inland banks can reference a biome outside the land, sea and shore
   // pools. Register it after normal assignments so their IDs remain stable.
@@ -273,9 +332,7 @@ WorldMap sketch(
     }
   }
   final threshold = number(dimension['landChance'], IrisDimension.landChance);
-  int length(dynamic v) => v is List ? v.length : 0;
   final heights = <int, (double, double)>{};
-  final load = <int, int>{};
   for (final entry in labels.entries) {
     final doc = read(entry.value.path);
     final gen = doc['generators'];
@@ -286,59 +343,57 @@ WorldMap sketch(
       number(g['min'], IrisBiomeGeneratorLink.min.toDouble()),
       number(g['max'], IrisBiomeGeneratorLink.max.toDouble()),
     );
-    load[entry.key] = length(
-      doc[{
-        'OBJECT_LOAD': 'objects',
-        'DECORATOR_LOAD': 'decorators',
-        'LAYER_LOAD': 'layers',
-      }[r.layer]],
-    );
   }
-  double point(double i, double j, int salt) {
-    final double wave =
-        math.sin(i * 12.9898 + j * 78.233 + (seed + salt) * .731) *
-        43758.5453;
-    return wave - wave.floorToDouble();
-  }
+  final Map<int, double> loads = <int, double>{
+    if (weighs)
+      for (final MapEntry<int, MapSubject>(key: int id, value: MapSubject subject) in labels.entries)
+        if (subject.path.startsWith('biomes/')) id: _load(pack, r.layer, read(subject.path)),
+  };
+  final double heaviest = loads.values.fold(0, math.max);
+  final SketchNoise noise = SketchNoise(seed);
 
-  // Neighbouring pixels share a lattice cell. Keep its corners per salt.
-  final Float64List lattice = Float64List(88 * 6)..fillRange(0, 88 * 6, double.nan);
-  double noise(double x, double z, int salt) {
-    final double i = x.floorToDouble(), j = z.floorToDouble();
-    final int k = salt * 6;
-    if (lattice[k] != i || lattice[k + 1] != j) {
-      lattice[k] = i;
-      lattice[k + 1] = j;
-      lattice[k + 2] = point(i, j, salt);
-      lattice[k + 3] = point(i + 1, j, salt);
-      lattice[k + 4] = point(i, j + 1, salt);
-      lattice[k + 5] = point(i + 1, j + 1, salt);
+  int settle(int biome, double blockX, double blockZ, double u, double v) {
+    for (int hop = 0; hop < IrisBiome.CHILD_HOPS; hop++) {
+      final ({_AssignmentPool pool, Sample? pick, double shrink})? inside = rooms[biome];
+      if (inside == null) break;
+      final double shrink = inside.shrink;
+      final int room = inside.pool.pick(inside.pick?.call(blockX * shrink, blockZ * shrink) ??
+          noise(u * _standIn * shrink, v * _standIn * shrink, 11));
+      if (room == biome) break;
+      biome = room;
     }
-    final double u = x - i, v = z - j;
-    final double a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
-    return (lattice[k + 2] * (1 - a) + lattice[k + 3] * a) * (1 - b) +
-        (lattice[k + 4] * (1 - a) + lattice[k + 5] * a) * b;
+    return biome;
   }
 
-  final regionScale = number(dimension['regionZoom'], IrisDimension.regionZoom)
-      .clamp(IrisDimension.regionZoomRange.min, IrisDimension.regionZoomRange.max)
-      .toDouble();
-  final biomeScale = number(dimension['biomeZoom'], IrisDimension.biomeZoom)
-      .clamp(IrisDimension.biomeZoomRange.min, IrisDimension.biomeZoomRange.max)
-      .toDouble();
+  int pickBiome(_AssignmentPool pool, int region, String key, double blockX, double blockZ, double u, double v) {
+    if (pool.ids.length == 1) return pool.ids.first;
+    final (:_Choice choice, :double zoom) = biomeChoices[key]!;
+    final double size = zoom * scales[region]![key]!;
+    return pool.pick(choice.at(blockX / size, blockZ / size) ?? noise(u * _standIn / size, v * _standIn / size, 3));
+  }
+
   (double, double, int, int, double, bool) assignment(
-    double x,
-    double z,
+    double blockX,
+    double blockZ,
     String layer,
   ) {
-    final detail = noise(x * 6, z * 6, 5);
-    final u = x + .38 * noise(x * 2, z * 2, 4) + .06 * detail;
-    final v = z + .31 * noise(x * 2, z * 2, 7) + .08 * detail;
-    final region = regions.pick(
-      noise(u * .69 / regionScale, v * .69 / regionScale, 1),
-    );
-    final t = noise(u, v, 0);
-    final seaPool = focused == null && t > threshold;
+    final double x = blockX / waterCell, z = blockZ / waterCell;
+    final (double u, double v, double detail) = noise.bend(x, z);
+    // A noise tile is coarser than a block, so its borders are frayed here.
+    final int thread = (blockZ.floor() & _fringe - 1) * _fringe + (blockX.floor() & _fringe - 1);
+    final double wildX = blockX + _frayX[thread], wildZ = blockZ + _frayZ[thread];
+    final int region = mappedRegions[maps?.region(blockX, blockZ)] ?? (regions.ids.length == 1
+        ? regions.ids.first
+        : regions.pick(regionChoice.at(wildX / provinces, wildZ / provinces) ??
+              noise(u * _standIn / provinces, v * _standIn / provinces, 1)));
+    final bool seaPool = focused == null &&
+        (continentChoice.at(wildX / continents, wildZ / continents) ??
+                noise(u * _standIn / continents, v * _standIn / continents, 0)) >=
+            threshold;
+    if (mappedBiomes.isNotEmpty && divided) {
+      final int? mapped = mappedBiomes[maps!.biome(blockX, blockZ)];
+      if (mapped != null) return (u, v, region, mapped, detail, seaPool);
+    }
     final candidates = switch (layer) {
       'BIOME_LAND' => land[region]!,
       'BIOME_SEA' => sea[region]!,
@@ -346,32 +401,19 @@ WorldMap sketch(
       _ => seaPool ? sea[region]! : land[region]!,
     };
     final pool = candidates.isEmpty ? land[region]! : candidates;
-    final scaleKey = identical(pool, sea[region])
-        ? 'seaBiomeZoom'
-        : identical(pool, cave[region])
-        ? 'caveBiomeZoom'
-        : 'landBiomeZoom';
-    final localScale = biomeScale * scales[region]![scaleKey]!;
     final bool caves = layer == 'CAVE_LAND' && identical(pool, cave[region]);
-    final double blockX = x * 340 * zoom, blockZ = z * 340 * zoom;
     int biome = layer == 'REGION' && r.region == null
         ? region
         : focused ??
               (pool.isEmpty
                   ? region
-                  : pool.pick(caves && families != null
-                      ? families(blockX / localScale, blockZ / localScale)
-                      : noise(u * 1.5 / localScale, v * 1.5 / localScale, 3)));
-    if (caves) {
-      for (int hop = 0; hop < IrisBiome.CHILD_HOPS; hop++) {
-        final ({_AssignmentPool pool, Sample? pick, double shrink})? inside = rooms[biome];
-        if (inside == null) break;
-        final double shrink = inside.shrink;
-        final int room = inside.pool.pick(inside.pick?.call(blockX * shrink, blockZ * shrink) ??
-            noise(u * 1.5 * shrink, v * 1.5 * shrink, 11));
-        if (room == biome) break;
-        biome = room;
-      }
+                  : pickBiome(pool, region, identical(pool, sea[region])
+                      ? 'seaBiomeZoom'
+                      : caves || identical(pool, cave[region])
+                      ? 'caveBiomeZoom'
+                      : 'landBiomeZoom', caves ? blockX : wildX, caves ? blockZ : wildZ, u, v));
+    if ((caves || divided) && biome != region && focused == null) {
+      biome = settle(biome, caves ? blockX : wildX, caves ? blockZ : wildZ, u, v);
     }
     return (u, v, region, biome, detail, seaPool);
   }
@@ -379,7 +421,7 @@ WorldMap sketch(
   // Apply the shore band to the generated surface, before cutting inland
   // channels. Keep submerged wetlands and explicit biome focus intact.
   late final bands = {
-    for (final region in regions.ids)
+    for (final int region in <int>{...regions.ids, ...mappedRegions.values})
       region: (
         min: numberOr(read(labels[region]!.path)['shoreHeightMin'], IrisRegion.shoreHeightMin).toDouble(),
         max: numberOr(read(labels[region]!.path)['shoreHeightMax'], IrisRegion.shoreHeightMax).toDouble(),
@@ -401,19 +443,18 @@ WorldMap sketch(
     int region,
     int biome,
     bool oceanPool,
+    double blockX,
+    double blockZ,
     double u,
     double v,
     int height,
   ) {
     final floor = heights[biome]!.$1;
-    if (focused != null || !oceanPool && floor < 0 && height >= floor) {
+    if (focused != null || mappedBiomes.isNotEmpty && mappedBiomes[maps!.biome(blockX, blockZ)] != null || !oceanPool && floor < 0 && height >= floor) {
       return biome;
     }
     int pick(_AssignmentPool pool, String key) {
-      if (pool.isEmpty) return biome;
-      if (pool.ids.length == 1) return pool.ids.first;
-      final zoom = biomeScale * scales[region]![key]!;
-      return pool.pick(noise(u * 1.5 / zoom, v * 1.5 / zoom, 3));
+      return pool.isEmpty ? biome : settle(pickBiome(pool, region, key, blockX, blockZ, u, v), blockX, blockZ, u, v);
     }
 
     if (height < -1) {
@@ -448,18 +489,17 @@ WorldMap sketch(
   for (int j = 0; j < n; j++) {
     int left = -1;
     for (int i = 0; i < n; i++) {
-      final x = (x0 + i * r.scale) / (340 * zoom);
-      final z = (z0 + j * r.scale) / (340 * zoom);
+      final double blockX = x0 + i * r.scale, blockZ = z0 + j * r.scale;
       final (u, v, region, initial, detail, seaPool) = assignment(
-        x,
-        z,
+        blockX,
+        blockZ,
         r.layer,
       );
       final index = j * n + i;
       final offset = groundOffset?.call(index);
       final biome = offset == null
           ? initial
-          : resolveCoast(index, region, initial, seaPool, u, v, offset);
+          : resolveCoast(index, region, initial, seaPool, blockX, blockZ, u, v, offset);
       ids.setInt16(2 * index, biome);
       final (min, max) = heights[initial]!;
       final altitude =
@@ -472,36 +512,16 @@ WorldMap sketch(
           (r.layer == 'RIVER' || r.layer == 'BIOME' && r.water) &&
           r.scale <= 16 &&
           !ocean) {
-        final scope = scopes.putIfAbsent(
-          (region, biome),
-          () => <String, dynamic>{
+        if (region != scopeRegion || biome != scopeBiome) {
+          scopeRegion = region;
+          scopeBiome = biome;
+          scope = scopes[(region, biome)] ??= <String, dynamic>{
             ...objectOrEmpty(dimension['hydrologyPolicy']),
             ...objectOrEmpty(read(labels[region]!.path)['hydrologyPolicy']),
             ...objectOrEmpty(read(labels[biome]!.path)['hydrologyPolicy']),
-          },
-        );
-        final limits = objectOrEmpty(scope['wetness']);
-        final min = numberOr(limits['min'], IrisHydrologyWetness.min).clamp(IrisHydrologyWetness.MIN_WETNESS, IrisHydrologyWetness.MAX_WETNESS),
-            max = numberOr(limits['max'], IrisHydrologyWetness.max).clamp(min, IrisHydrologyWetness.MAX_WETNESS);
-        final wet =
-            !flagOr(climate['enabled'], IrisHydrologyClimate.enabled) ||
-                scope['climateZones'] == false
-            ? 1.0
-            : zoneWetness(
-                noise(x * 18 / scale, z * 18 / scale, 29),
-                dry,
-                transition,
-                dryRain,
-              ).clamp(min, max);
-        // A lake keeps one surface even when a channel crosses its footprint.
-        // Otherwise the higher channel splits the basin into two pools.
-        if (noise(x * 2, z * 2, 33) < waterDensity) {
-          course = plan.basin(scope, noise(u * 4, v * 4, 57), wet);
+          };
         }
-        if (course == null && noise(x * 1.8, z * 1.8, 39) < waterDensity) {
-          final band = (noise(u * 1.22, v * 1.22, 13) - .5).abs();
-          course = plan.channel(scope, band * 340 * zoom, detail, wet);
-        }
+        course = courseAt == null ? currents.column(index, scope) : courseAt(index, scope);
       }
       if (sample != null) {
         sampleRegion?.call(j * n + i, region);
@@ -524,14 +544,7 @@ WorldMap sketch(
             ? 0xa2906b
             : 0x598354;
       } else if (r.layer.endsWith('_LOAD')) {
-        final k = load[biome] ?? 0;
-        color = k == 0
-            ? 0x344151
-            : k < 4
-            ? 0x388a74
-            : k < 10
-            ? 0xc2954b
-            : 0xc64b50;
+        color = heaviest <= 0 ? _loadColors.first : _loadColor((loads[biome] ?? 0) / heaviest);
       } else if (r.layer == 'RIVER') {
         ids.setInt16(2 * (j * n + i), feature);
         color = waterFeatures[feature]?.color ?? 0x1c1f26;
@@ -599,7 +612,7 @@ WorldMap sketch(
             [pack.dimension, ...records.keys.where((f) => f != pack.dimension)],
             read,
             (bx, bz) {
-              final x = bx / (340 * zoom), z = bz / (340 * zoom);
+              final double x = bx.toDouble(), z = bz.toDouble();
               final (_, _, region, biome, _, _) = assignment(x, z, 'BIOME');
               final caveId = cave[region]!.isEmpty
                   ? null
@@ -613,6 +626,72 @@ WorldMap sketch(
           ),
     exact: false,
   );
+}
+
+/// The blocks after which the frayed edge of a patch repeats.
+const int _fringe = 128;
+final Float32List _frayX = _fray(5), _frayZ = _fray(8);
+
+Float32List _fray(int salt) {
+  final Float32List offsets = Float32List(_fringe * _fringe);
+  final math.Random random = math.Random(salt);
+  for (final (int cell, double reach) in const <(int, double)>[(32, 10), (8, 3)]) {
+    final int count = _fringe ~/ cell;
+    final List<double> corners = <double>[for (int i = 0; i < count * count; i++) (random.nextDouble() * 2 - 1) * reach];
+    double corner(int i, int j) => corners[j % count * count + i % count];
+    for (int k = 0; k < offsets.length; k++) {
+      final int x = k % _fringe, z = k ~/ _fringe, i = x ~/ cell, j = z ~/ cell;
+      final double u = x % cell / cell, v = z % cell / cell;
+      final double a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+      offsets[k] += (corner(i, j) * (1 - a) + corner(i + 1, j) * a) * (1 - b) +
+          (corner(i, j + 1) * (1 - a) + corner(i + 1, j + 1) * a) * b;
+    }
+  }
+  return offsets;
+}
+
+/// How many patches fit in [waterCell] at zoom 1, where the noise of the
+/// styles is not loaded.
+const double _standIn = 3.4;
+
+/// The noise that picks a region, a continent or a biome. Null where the
+/// styles are not loaded.
+class _Choice {
+  final Pack _pack;
+  final NoiseAtlas? _styles;
+  final int _seed;
+  final Object _style;
+  final bool _ranked;
+  _Choice(this._pack, this._styles, int seed, int salt, this._style, {this._ranked = false}) : _seed = seed + salt;
+
+  late final Sample? _field = _kept();
+
+  // One grid is drawn in many tiles, and ranking a style reads thousands of places.
+  static final Expando<Map<(int, bool, String), Sample?>> _fields = Expando<Map<(int, bool, String), Sample?>>();
+  static final Expando<(NoiseAtlas, int)> _drawn = Expando<(NoiseAtlas, int)>();
+
+  Sample? _kept() {
+    final NoiseAtlas? styles = _styles;
+    if (styles == null || styles.names.isEmpty) return null;
+    if (_drawn[_pack] != (styles, styles.revision)) {
+      _drawn[_pack] = (styles, styles.revision);
+      _fields[_pack] = <(int, bool, String), Sample?>{};
+    }
+    return _fields[_pack]!.putIfAbsent((_seed, _ranked, jsonEncode(_style)),
+        () => _choice(_pack, styles, _seed, _style, ranked: _ranked));
+  }
+
+  double? at(double x, double z) => _field?.call(x, z);
+}
+
+/// The noise that picks from a pool, or null for a style that only Iris can sample.
+Sample? _choice(Pack pack, NoiseAtlas? styles, int seed, Object style, {bool ranked = false}) {
+  if (styles == null) return null;
+  try {
+    return NoiseSketch.choice(pack, styles, seed, style, ranked: ranked);
+  } on FormatException {
+    return null;
+  }
 }
 
 class _AssignmentPool {

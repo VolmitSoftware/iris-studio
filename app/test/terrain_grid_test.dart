@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
@@ -43,7 +44,6 @@ void main() {
         },
         HydrologyFeatures.stream,
         3,
-        1,
       );
       final cells = List<WaterColumn?>.filled(size * size, null);
       for (int i = 0; i < size; i++) {
@@ -79,6 +79,64 @@ void main() {
     },
   );
 
+  test('the land has its slopes at each zoom', () async {
+    final Pack pack = (Creation(Foundation.standard)
+          ..name = 'Zoom study'
+          ..key = 'study')
+        .build();
+    for (final bool rivers in const <bool>[true, false]) {
+      final Json dimension = pack.read(pack.dimension);
+      final Pack drawn = pack.write(pack.dimension, <String, dynamic>{
+        ...dimension,
+        'hydrology': <String, dynamic>{...?(dimension['hydrology'] as Json?), 'enabled': rivers},
+      });
+      for (final double scale in const <double>[.25, .5, 1, 2, 4, 8, 16, 32, 64]) {
+        final TerrainGrid grid = await sampleTerrainGrid(drawn, 1337, MapRequest('BIOME', x: 256, z: -256, size: 128, scale: scale), WorldHeight.read(drawn.read(drawn.dimension), drawn),
+            drawn.read(drawn.dimension), () => true, noise: noise);
+        expect(grid.heights.length, 128 * 128, reason: 'scale $scale, rivers $rivers');
+      }
+    }
+  });
+
+  test('no thin line of beach follows the steps of nearly level land', () async {
+    final Pack pack = (draft()
+          ..low = 1
+          ..high = 9
+          ..landShare = .6
+          ..customCoast = true)
+        .build();
+    final Json dimension = pack.read(pack.dimension);
+    int thin = 0, beach = 0;
+    for (final int seed in const <int>[1337, 42, 7]) {
+      final TerrainGrid grid = await sampleTerrainGrid(pack, seed, const MapRequest('BIOME', x: 256, z: 256, size: 512, scale: 1),
+          WorldHeight.read(dimension, pack), dimension, () => true, noise: noise);
+      bool shore(int i) => grid.subjects[grid.surface[i]]!.path == 'biomes/coast/shore.json';
+      for (int i = 0; i < 512 * 512; i++) {
+        final int x = i % 512, z = i ~/ 512;
+        if (x < 4 || z < 4 || x > 507 || z > 507 || !shore(i)) continue;
+        beach++;
+        if (!shore(i - 4) && !shore(i + 4) || !shore(i - 4 * 512) && !shore(i + 4 * 512)) thin++;
+      }
+    }
+    expect(beach, greaterThan(3000));
+    expect(thin / beach, lessThan(.075));
+  });
+
+  test('neighbouring regions agree on the ground along their border', () async {
+    final Pack pack = draft().build();
+    final Json dimension = pack.read(pack.dimension);
+    Future<TerrainGrid> at(int x) => sampleTerrainGrid(pack, 1337, MapRequest('HEIGHT', x: x, z: 256, size: 512, scale: 1),
+        WorldHeight.read(dimension, pack), dimension, () => true, noise: noise);
+    final TerrainGrid west = await at(256), east = await at(768), across = await at(512);
+    for (int z = 0; z < 512; z++) {
+      for (int x = 0; x < 512; x++) {
+        final int here = across.heights[z * 512 + x];
+        final int there = x < 256 ? west.heights[z * 512 + x + 256] : east.heights[z * 512 + x - 256];
+        if (here != there) fail('Height $here is $there in its own region at ${x + 256} $z');
+      }
+    }
+  });
+
   test(
     'fractional zoom aligns the tiled terrain with Rivers at every seam',
     () async {
@@ -89,10 +147,13 @@ void main() {
           'enabled': true,
           'density': 1,
           'climate': {'enabled': false},
+          'underground': {
+            for (final name in ['seaInlets', 'grottos', 'sinkingRivers']) name: {'enabled': false},
+          },
         },
       });
       const r = MapRequest('RIVER', x: -256, z: 256, size: 256, scale: 1.45);
-      final rivers = sketch(pack, r, 1337);
+      final rivers = sketch(pack, r, 1337, styles: noise);
       final dim = pack.read(pack.dimension);
       final grid = await sampleTerrainGrid(
         pack,

@@ -324,6 +324,8 @@ extension _World on _Studio {
 
   bool get _waterView => view == 'Rivers' || view == 'Hydrology';
   double get _maxMapScale => _waterView ? 16 : 64;
+  /// The samples across a map that [mapScale] counts, whatever draws it.
+  int get _mapSamples => _waterView ? 512 : 448;
   bool get _nativeMap => host.hasEngine && (useBundledMaps || _waterView);
   bool get canRenderMaps => _nativeMap || previewLink?.supportsMaps == true;
 
@@ -370,6 +372,7 @@ extension _World on _Studio {
     final width = math.max(1.0,winWidth - inspectorWidth(winWidth) - side);
     final height = math.max(1.0, winHeight - 64);
     final size = math.max(height, width)*_mapMargin;
+    final int samples = type == 'RIVER' ? 512 : canRenderMaps ? 640 : 448;
     return MapRequest(
       type,
       visibleWidth: type == 'RIVER' ? 1 : width / size,
@@ -378,8 +381,8 @@ extension _World on _Studio {
       highlight: highlighted,
       x: mapX,
       z: mapZ,
-      scale: mapScale.clamp(.25, _maxMapScale),
-      size: type == 'RIVER' ? 512 : canRenderMaps ? 640 : 448,
+      scale: mapScale.clamp(.25, _maxMapScale) * _mapSamples / samples,
+      size: samples,
       shading: shading,
       borders: borders,
       water: water,
@@ -409,7 +412,7 @@ extension _World on _Studio {
       }
       force = true;
     }
-    mapScale = mapScale.clamp(.25, _maxMapScale);
+    mapScale = (mapScale.clamp(.25, _maxMapScale) * 1000).round() / 1000;
     final request = mapRequest(type);
     final previous=world?.request;
     if(previous==null || previous.x!=request.x || previous.z!=request.z ||
@@ -466,7 +469,7 @@ extension _World on _Studio {
         x: mapX,
         z: mapZ,
         size: 320,
-        scale: mapScale * 2,
+        scale: request.scale * request.size / 320,
         shading: shading,
         borders: borders,
         water: water,
@@ -652,11 +655,11 @@ extension _World on _Studio {
               (area){
                 mapX=area.x;
                 mapZ=area.z;
-                mapScale=(area.span/map.request.size).clamp(.25,_maxMapScale);
+                mapScale=area.span/_mapSamples;
                 renderMap();
               },
-              size:map.request.size,grid:grid,overscan:river ? 1 : _mapMargin,
-              minSpan:map.request.size*.25,maxSpan:map.request.size*_maxMapScale,
+              size:map.request.size,grid:grid,overscan:river ? 1 : _mapMargin,handle:mapHandle,
+              minSpan:_mapSamples*.25,maxSpan:_mapSamples*_maxMapScale,
               select:(box){
                 setState((){
                   measured=box==null ? null : map.measure(box);
@@ -773,14 +776,12 @@ extension _World on _Studio {
                   if (totalWidth<940 && width>450) tool('Refresh', () => renderMap(force:true),icon:ArcaneIcon.refreshCw),
                   if (!_waterView && host.hasEngine && width>390) tool('Use bundled Iris',(){
                     useBundledMaps=!useBundledMaps;
-                    mapScale*=useBundledMaps ? 448/640 : 640/448;
-                    mapScale=mapScale.clamp(.25,64.0);
                     renderMap();
                   },active:useBundledMaps,icon:ArcaneIcon.cpu,
                     tip:'Use bundled Iris for local map samples. No server required.'),
                   if (width > 570)
                     label(
-                      '   ${map.request.scale.toStringAsFixed(2)} blocks/px  ',
+                      '   ${(map.request.scale * map.request.size / _mapSamples).toStringAsFixed(2)} blocks/px  ',
                       size: 11,
                       muted: true,
                     ),
@@ -960,7 +961,7 @@ extension _World on _Studio {
         chunk = result;
         if (batch) {
           message =
-              'Generated $count isolated chunks in ${watch.elapsed.inSeconds}s. Showing the center.';
+              'Generated ${counted(count, 'isolated chunk')} in ${watch.elapsed.inSeconds}s. Showing the center.';
         }
       },
     );
@@ -1044,7 +1045,7 @@ extension _World on _Studio {
           else
             action(
               batch
-                  ? 'Generate ${math.pow(batchRadius * 2 + 1, 2).toInt()} chunks'
+                  ? 'Generate ${counted(math.pow(batchRadius * 2 + 1, 2).toInt(), 'chunk')}'
                   : 'Generate chunk',
               invalid.isEmpty ? () => generateChunk(batch: batch) : null,
               primary: true,
@@ -1075,7 +1076,7 @@ extension _World on _Studio {
         else if (current != null) ...[
           chunkView(current, math.max(250.0, height - 320), pack.key),
           heading(
-            'Chunk ${current.x}, ${current.z}  ·  Seed ${current.seed}  ·  ${current.height} levels  ·  ${current.palette.length} blocks',
+            'Chunk ${current.x}, ${current.z}  ·  Seed ${current.seed}  ·  ${current.height} levels  ·  ${counted(current.palette.length, 'block')}',
           ),
           bar([
             for (final key in current.palette)

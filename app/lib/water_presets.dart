@@ -35,8 +35,8 @@ const waterTemplates = <String, Json>{
     'tiers': [
       {
         'name': 'major',
-        'estuary': {'length': 100, 'flare': 2.8},
-        'delta': {'channels': 3, 'spreadDegrees': 40, 'length': 90},
+        'estuary': {'length': 100, 'flare': 1.2},
+        'delta': {'channels': 3, 'spreadDegrees': 70, 'length': 120},
         'bankStyle': 'SMOOTH',
       },
     ],

@@ -3,8 +3,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'bound_maps.dart';
 import 'cave_region.dart';
+import 'cave_styles.dart';
 import 'cave_water.dart';
+import 'floating_islands.dart';
 import 'host.dart';
 import 'iris_values.dart';
 import 'kept_sketches.dart';
@@ -17,9 +20,12 @@ import 'preview_inputs.dart';
 import 'preview_link.dart';
 import 'region.dart';
 import 'sketches.dart';
+import 'surface_layers.dart';
 import 'terrain_grid.dart';
 import 'turn.dart';
 import 'water.dart';
+import 'water_plan.dart';
+import 'water_sketch.dart';
 
 export 'terrain_source.dart';
 
@@ -326,6 +332,38 @@ class LiveRegion {
   }
 }
 
+/// Opens the caves of [grid] that hold water and returns the lowest and the highest open block of each. A column of [dug] stands for four by four blocks.
+Map<int, (int, int)> _flood(TerrainGrid grid, Map<int, List<(int, int)>> dug, Pack pack, Json dimension, double west, double north, int Function(String block) register) {
+  const int n = 128;
+  final WaterPlan? plan = grid.plan;
+  if (plan == null || plan.caves.isEmpty) return const <int, (int, int)>{};
+  final Map<int, (int, int)> opened = <int, (int, int)>{};
+  final Map<Object?, String> fluids = <Object?, String>{
+    for (final (Object? name, Object? palette) in <(Object?, Object?)>[
+      (seaFluid, dimension['fluidPalette']),
+      for (final Json profile in waterRows(objectOrEmpty(dimension['hydrology']), 'fluids')) (profile['name'] ?? IrisFluidProfile.name, profile['palette']),
+    ])
+      if (resolveMaterial(pack, layersFor(resolveMaterial(pack, palette) ?? const <String, dynamic>{}, 'palette').firstOrNull) case final Json block when block['block'] is String)
+        name: resolveBlock(pack, blockWithState(block)).key,
+  };
+  for (final WaterCave cave in plan.caves) {
+    final String fluid = fluids[ofTheSea(cave.feature) ? seaFluid : cave.section['fluid'] ?? IrisHydrologyTier.fluid] ?? 'minecraft:water';
+    final int still = register(fluid), falling = register(isWaterSource(fluid) || fluid.endsWith('lava') ? '${fluid.split('[').first}[level=8]' : fluid);
+    cave.cut(west, north, 4, n, plan.noise, (int i, int low, int level, int high, int spill) {
+      final int column = (i ~/ n * 4 + 1) * 512 + i % n * 4 + 1;
+      if (grid.heights[column] < math.min(level, plan.sea) && grid.courses[column] == null) return;
+      final int from = math.max(1, low), roof = math.max(high, spill);
+      opened[i] = (from, roof);
+      dug[i] = hollowed(dug[i] ?? const <(int, int)>[], from, roof, <(int, int)>[
+        if (from <= level) (from, still),
+        if (spill > level) (math.max(from, level + 1), falling),
+        if (roof > math.max(level, spill)) (math.max(from, math.max(level, spill) + 1), 0),
+      ]);
+    });
+  }
+  return opened;
+}
+
 /// Approximate the linked biome surfaces locally. Java is authoritative for
 /// noise, cave carving, decoration, structure placement and final block states.
 Future<RegionVolume> estimateRegion(
@@ -339,6 +377,7 @@ Future<RegionVolume> estimateRegion(
   final PackTrace pack = PackTrace.of(source.pack, noise);
   source = (pack: pack, seed: source.seed, x: source.x, z: source.z);
   final dimension = pack.read(pack.dimension);
+  final bool decorated = flagOr(dimension['decorate'], IrisDimension.decorate);
   final bounds = WorldHeight.read(dimension, pack);
   if (bounds.boundsIssue case final issue?) throw FormatException(issue);
   const n = 128;
@@ -360,9 +399,7 @@ Future<RegionVolume> estimateRegion(
     noise: noise,
     includeMaterials: true,
     paintBank: (index, palette, depth) => banks[index] = (palette, depth),
-    shorePlants: dimension['decorate'] == false
-        ? null
-        : (index, rows) => shores[index] = rows,
+    shorePlants: decorated ? (index, rows) => shores[index] = rows : null,
   );
   final surface = grid.surface, regions = grid.regions, docs = grid.docs;
   final water = grid.water, heights = grid.heights, courses = grid.courses;
@@ -370,9 +407,10 @@ Future<RegionVolume> estimateRegion(
   final names = <String, int>{'minecraft:air': 0};
   int register(String key) => names.putIfAbsent(key, () => names.length);
   final rng = math.Random(source.seed ^ source.x * 65537 ^ source.z);
-  int Function() material(dynamic raw, String fallback) {
-    final palette = resolveMaterial(pack, raw)?['palette'];
-    final choices = <(int, int)>[];
+  final CaveStyles styles = CaveStyles.seeded(pack, noise, source.seed);
+  BlockPick material(Object? raw, String fallback, [CaveField? pattern]) {
+    final Object? palette = resolveMaterial(pack, raw)?['palette'];
+    final List<(int, int)> choices = <(int, int)>[];
     int total = 0;
     if (palette is List) {
       for (final item in palette) {
@@ -387,9 +425,10 @@ Future<RegionVolume> estimateRegion(
     }
     if (choices.length < 2) {
       final id = choices.isEmpty ? register(fallback) : choices.first.$2;
-      return () => id;
+      return (int x, int y, int z) => id;
     }
-    return () {
+    if (pattern != null) return (int x, int y, int z) => palettePick(choices, pattern(x, y, z, 0));
+    return (int x, int y, int z) {
       final roll = rng.nextInt(total);
       for (final pair in choices) {
         if (roll < pair.$1) return pair.$2;
@@ -398,13 +437,32 @@ Future<RegionVolume> estimateRegion(
     };
   }
 
-  final rock = material(dimension['rockPalette'], 'minecraft:stone');
-  final fluid = material(dimension['fluidPalette'], 'minecraft:water');
-  final layers = <int, List<(int, int, int Function())>>{};
-  final cover = <int, List<(num, int Function())>>{};
+  // Iris reads the rock and the fluid without their zoom, and other palettes with it.
+  CaveField? plain(Object? raw) => styles.pattern(resolveMaterial(pack, raw)?['style']);
+  BlockPick coat(Json palette, String fallback) => material(palette, fallback,
+      styles.pattern(palette['style'], zoom: numberOr(palette['zoom'], IrisMaterialPalette.zoom)));
+  final BlockPick rock = material(dimension['rockPalette'], 'minecraft:stone', plain(dimension['rockPalette']));
+  final BlockPick fluid = material(dimension['fluidPalette'], 'minecraft:water', plain(dimension['fluidPalette']));
+  final Map<int, SurfaceLayers> layers = <int, SurfaceLayers>{};
+  final Map<int, List<GroundCover>> cover = <int, List<GroundCover>>{};
   final Map<int, List<PlacementRule>> placements = <int, List<PlacementRule>>{};
-  final bool decorated = dimension['decorate'] != false;
-  void collect(int id, Json doc) => placements[id] = decorated ? PlacementRule.of(pack, doc) : const <PlacementRule>[];
+  SurfaceLayers strata(Json doc) => SurfaceLayers(pack, doc, dimension, styles, top,
+      (Object? layer, CaveField? pattern) => material(layer, 'minecraft:stone', pattern));
+  bool Function(int x, int z) sown(Json row) {
+    final num chance = numberOr(row['chance'], IrisDecorator.chance);
+    final Object? style = row['style'];
+    // Iris divides by the zoom of the style once more here.
+    final CaveField? pattern = styles.pattern(style,
+        zoom: numberOr(resolveMaterial(pack, style)?['zoom'], IrisGeneratorStyle.zoom), seed: 41 + (row['palette'] as List<dynamic>).length);
+    return pattern == null ? (int x, int z) => rng.nextDouble() < chance : (int x, int z) => pattern(x, 0, z, 0) <= chance;
+  }
+
+  List<GroundCover> growth(Json doc) => <GroundCover>[
+        for (final Object? item in layersFor(doc, 'decorators'))
+          if (resolveMaterial(pack, item) case final Json row when row['palette'] is List)
+            if ((row['partOf'] ?? IrisDecorator.partOf) == IrisDecorator.partOf) (grows: sown(row), pick: material(row, 'minecraft:air')),
+      ];
+  void collect(int id, Json doc) => placements[id] = PlacementRule.of(pack, doc);
 
   for (final id in regions.toSet()) {
     final path = grid.subjects[id]!.path;
@@ -412,38 +470,12 @@ Future<RegionVolume> estimateRegion(
   }
   for (final id in docs.keys) {
     final doc = docs[id]!;
-    final raw = doc['layers'];
-    final decorators = cover[id] = [];
     collect(id, doc);
-    if (dimension['decorate'] != false) {
-      for (final item in layersFor(doc, 'decorators')) {
-        final row = resolveMaterial(pack, item);
-        if (row == null || row['palette'] is! List) continue;
-        if ((row['partOf'] ?? IrisDecorator.partOf) != IrisDecorator.partOf) continue;
-        decorators.add((
-          numberOr(row['chance'], IrisDecorator.chance),
-          material(row, 'minecraft:air'),
-        ));
-      }
-    }
-    final stack = layers[id] = [];
-    if (raw is List) {
-      for (final layer in raw.take(12)) {
-        final row = resolveMaterial(pack, layer);
-        final min = numberOr(
-          row?['minHeight'],
-          IrisBiomePaletteLayer.minHeight,
-        ).round().clamp(1, top);
-        final max = numberOr(
-          row?['maxHeight'],
-          IrisBiomePaletteLayer.maxHeight,
-        ).round().clamp(min, top);
-        stack.add((min, max, material(layer, 'minecraft:stone')));
-      }
-    }
+    cover[id] = decorated ? growth(doc) : const <GroundCover>[];
+    layers[id] = strata(doc);
   }
   // Register channel palettes before freezing the region palette.
-  final beds = <Json, int Function()>{};
+  final Map<Json, BlockPick> beds = <Json, BlockPick>{};
   final waterMaterials = grid.waterMaterials;
   final fluids = [
     0,
@@ -465,9 +497,9 @@ Future<RegionVolume> estimateRegion(
   for (final course in courses) {
     if (course == null) continue;
     if (course.bed case final palette?) {
-      beds.putIfAbsent(palette, () => material(palette, 'minecraft:gravel'));
+      beds.putIfAbsent(palette, () => coat(palette, 'minecraft:gravel'));
     }
-    if (dimension['decorate'] != false && course.decorators != null) {
+    if (decorated && course.decorators != null) {
       final rows = course.decorators!;
       vegetation.putIfAbsent(
         rows,
@@ -475,9 +507,19 @@ Future<RegionVolume> estimateRegion(
       );
     }
   }
-  final coatings = <Json, int Function()>{};
+  final Map<Json, BlockPick> coatings = <Json, BlockPick>{};
   for (final (palette, _) in banks.values) {
-    coatings.putIfAbsent(palette, () => material(palette, 'minecraft:stone'));
+    coatings.putIfAbsent(palette, () => coat(palette, 'minecraft:stone'));
+  }
+  // The blocks that an image map lays on the ground.
+  Int32List? painted;
+  if (BoundMaps.of(pack, dimension) case final BoundMaps maps when maps.paintsBlocks) {
+    final Map<String?, int> marks = <String?, int>{null: -1};
+    painted = Int32List(heights.length);
+    for (int i = 0; i < painted.length; i++) {
+      final String? block = maps.block(source.x * 16.0 + i % 512, source.z * 16.0 + i ~/ 512);
+      painted[i] = marks[block] ??= register(resolveBlock(pack, block!).key);
+    }
   }
   int ground(int u, int v) => heights[v * 512 + u];
 
@@ -486,12 +528,23 @@ Future<RegionVolume> estimateRegion(
       models: models,
       ground: (int x, int z) => ground(x - source.x * 16, z - source.z * 16) + bounds.floor,
       onSampled: onSampled);
-  final Map<int, List<(int, int)>> dug = caves?.runs(register) ?? const <int, List<(int, int)>>{};
+  final Map<int, List<(int, int)>> dug = caves?.runs(register) ?? <int, List<(int, int)>>{};
+  final Map<int, (int, int)> opened = _flood(grid, dug, pack, dimension, source.x * 16 + 1.5, source.z * 16 + 1.5, register);
   final dryMaterials = <int, int>{};
+  final FloatingIslands? islands = await FloatingIslands.sample(
+      pack, source.seed, source.x * 16, source.z * 16, bounds, noise, surface, docs, active);
+  // Decorate does not reach the islands.
+  final List<IslandSkin> skins = <IslandSkin>[
+    for (final IslandKind kind in islands?.kinds ?? const <IslandKind>[])
+      IslandSkin(kind, strata, register('minecraft:stone'), flagOr(kind.row['inheritDecorators'], IrisFloatingChildBiomes.inheritDecorators) ? growth(kind.biome) : const <GroundCover>[]),
+  ];
+  final Map<int, List<PlacementRule>> onIslands = <int, List<PlacementRule>>{
+    for (final (int i, IslandKind kind) in (islands?.kinds ?? const <IslandKind>[]).indexed) i + 1: kind.objects(pack),
+  };
   final Map<String, Uint8List> files = models == null
       ? pack.files
       : await models(PlacementRule.files(<PlacementRule>[
-          for (final List<PlacementRule> rules in placements.values)
+          for (final List<PlacementRule> rules in placements.values.followedBy(onIslands.values))
             for (final PlacementRule rule in rules)
               if (rule.onSurface) rule,
         ]));
@@ -511,10 +564,17 @@ Future<RegionVolume> estimateRegion(
     dryMaterials,
     onSampled,
   );
-  if (decorated && caves != null) {
+  for (final IslandSheet sheet in islands?.sheets ?? const <IslandSheet>[]) {
+    final Map<int, List<int>> more = await _placeObjects(source, files, active, onIslands, surface, regions, Int32List(water.length),
+        (int u, int v) => sheet.high[v * 512 + u], register, top, bounds.floor, dryMaterials, onSampled,
+        sheet, <double>[for (final IslandKind kind in islands!.kinds) kind.shrink]);
+    more.forEach((int column, List<int> cells) => props[column] = <int>[...?props[column], ...cells]..sort());
+  }
+  if (caves != null) {
     final Set<int> changed = <int>{};
     caves.contents((int u, int y, int v, String block) {
-      if (y + _surfaceDepth >= ground(u, v)) return;
+      final (int, int)? hall = opened[(v >> 2) * n + (u >> 2)];
+      if (y + _surfaceDepth >= ground(u, v) || hall != null && y >= hall.$1 && y <= hall.$2) return;
       final int column = v * 512 + u;
       (props[column] ??= <int>[]).add(y << 16 | register(block));
       changed.add(column);
@@ -523,7 +583,6 @@ Future<RegionVolume> estimateRegion(
       props[column]!.sort();
     }
   }
-  final starts = Int32List(12);
   final waterIds = <int>{
     for (final entry in names.entries)
       if (entry.key.split('[').first.split(':').last == 'water') entry.value,
@@ -540,6 +599,12 @@ Future<RegionVolume> estimateRegion(
         (column % 512 == 511 || calm(column + 1));
   }
 
+  // Iris measures over three blocks to the east and the south.
+  double slope(int u, int v) {
+    final int here = ground(u, v), east = ground(math.min(511, u + 3), v) - here, south = ground(u, math.min(511, v + 3)) - here;
+    return math.sqrt(east * east + south * south);
+  }
+
   final groundRuns = <int>[];
   void record(int y, int id) => groundRuns.add(y << 16 | id);
   final volume = await RegionVolume.estimate(
@@ -550,28 +615,22 @@ Future<RegionVolume> estimateRegion(
     names.keys.toList(),
     (u, v, output) {
       final cells = props[v * 512 + u];
-      final emit = cells == null ? output : record;
+      final bool aloft = islands != null && islands.over(v * 512 + u);
+      final emit = cells == null && !aloft ? output : record;
       final i = (v >> 2) * n + (u >> 2), h = ground(u, v);
-      final stack = layers[surface[v * 512 + u]]!;
-      final column = v * 512 + u;
+      final int column = v * 512 + u, wx = source.x * 16 + u, wz = source.z * 16 + v;
+      final SurfaceLayers stack = layers[surface[column]]!;
       final course = courses[column];
       final bed = beds[course?.bed];
       final bank = banks[column];
       final coating = bed ?? coatings[bank?.$1];
       final thickness = bank?.$2 ?? 1;
-      final base = coating == null ? h + 1 : math.max(0, h + 1 - thickness);
-      int y = base, count = 0;
-      while (count < stack.length && y > 0) {
-        final layer = stack[count];
-        final extra = layer.$2 - layer.$1;
-        y = (y - layer.$1 - (extra > 0 ? rng.nextInt(extra + 1) : 0)).clamp(
-          0,
-          top,
-        );
-        starts[count++] = y;
-      }
+      final int drawn = painted?[column] ?? -1, crest = drawn < 0 ? h + 1 : h;
+      final int base = coating == null ? crest : math.min(crest, math.max(0, h + 1 - thickness));
+      int count = stack.lay(wx, wz, h, stack.sloped ? slope(u, v) : 0);
+      final int y = math.min(base, count == 0 ? crest : stack.starts[count - 1]);
       if (y > 0) {
-        final stone = rock();
+        final int stone = rock(wx, 0, wz);
         emit(0, stone);
         for (final (int from, int id) in dug[i] ?? const <(int, int)>[]) {
           if (from >= y) break;
@@ -580,19 +639,20 @@ Future<RegionVolume> estimateRegion(
       }
       while (count > 0) {
         count--;
-        emit(starts[count], stack[count].$3());
+        if (stack.starts[count] < base) emit(stack.starts[count], stack.blocks[count]);
       }
       if (coating != null) {
-        for (int layer = base; layer <= h; layer++) {
-          emit(layer, coating());
+        for (int layer = base; layer < crest; layer++) {
+          emit(layer, coating(wx, layer + bounds.floor, wz));
         }
       }
+      if (drawn >= 0) emit(h, drawn);
       final wet = water[column];
       var air = (wet > h ? wet : h) + 1;
       if (wet > h) {
         final id = waterMaterials?.indices.getUint16(column * 2) ?? 0;
         final fall = grid.falls[column];
-        final liquid = id == 0 ? fluid() : fluids[fall?.base ?? id];
+        final liquid = id == 0 ? fluid(wx, 0, wz) : fluids[fall?.base ?? id];
         final plants = course == null || !sources.contains(liquid)
             ? null
             : vegetation[course.decorators];
@@ -617,18 +677,35 @@ Future<RegionVolume> estimateRegion(
             ) ??
             air;
         if (air == h + 1) {
-          for (final (chance, pick) in cover[surface[column]]!) {
-            if (rng.nextDouble() >= chance) continue;
-            emit(air++, pick());
+          for (final (:grows, :pick) in cover[surface[column]]!) {
+            if (!grows(wx, wz)) continue;
+            emit(air++, pick(wx, air, wz));
             break;
           }
         }
       }
       if (air <= top) emit(air, 0);
+      if (aloft) {
+        final int wetTop = course == null ? -1 : wet;
+        for (final (IslandSkin skin, int low, int high) in islands.at(column, skins)) {
+          if (high <= wetTop) continue;
+          _raise(groundRuns, high + 1, top, (void Function(int y, int id) lay) {
+            skin.paint(wx, wz, math.max(low, wetTop + 1), high, skin.sloped ? slope(u, v) : 0, lay);
+            for (final GroundCover plant in skin.cover) {
+              if (plant.grows(wx, wz)) return plant.pick(wx, high + 1, wz);
+            }
+            return 0;
+          });
+        }
+      }
       if (cells != null) {
         _overlayObject(groundRuns, cells, top, output, waterIds, dryMaterials);
-        groundRuns.clear();
+      } else if (aloft) {
+        for (final int run in groundRuns) {
+          output(run >> 16, run & 65535);
+        }
       }
+      groundRuns.clear();
     },
     active,
   );

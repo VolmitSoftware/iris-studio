@@ -60,7 +60,7 @@ extension _Picks on _Studio {
       'Preview a region',
       regionPreview ?? '',
       Choices.of([
-        const Choice('', 'Use the dimension’s region distribution'),
+        Choice('', '', pack.dimension, 'Whole dimension'),
         for (final file in regions) Choice(loadKey(file), file, file),
       ]),
       (value) {
@@ -117,7 +117,7 @@ extension _Picks on _Studio {
       ),
       Tooltip(
         message:
-            '${chart.samples} samples. The width of each band comes from the configured weight. Bar height shows how often the noise falls there.',
+            '${counted(chart.samples, 'sample')}. The width of each band comes from the configured weight. Bar height shows how often the noise falls there.',
         child: picture(
           _histogram(chart),
           alt: chart.title,
@@ -314,7 +314,7 @@ extension _Picks on _Studio {
     Widget summary()=>inset(stack([
       if(selection)...[
         Row(children:[
-          Expanded(child:label('Selection   ·   ${box.samples} samples',bold:true,size:12)),
+          Expanded(child:label('Selection   ·   ${counted(box.samples, 'sample')}',bold:true,size:12)),
           tool('Clear selection',()=>setState(()=>measured=null),icon:ArcaneIcon.x,
             height:24,tip:'Clear selection · Right-click the map'),
         ]),

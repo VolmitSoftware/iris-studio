@@ -1,10 +1,7 @@
-import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
-import 'package:iris_studio/iris_data.dart';
-import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/iris_values.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
@@ -75,35 +72,6 @@ void main() {
       expect(zoneWetness(.49, .5, 0, .2), .2);
       expect(zoneWetness(.5, .5, 0, .2), 1);
       expect(zoneWetness(0, 0, .2, 0), 1);
-    },
-  );
-
-  test(
-    'only contiguous basins share a head, with no wrapping across a row',
-    () async {
-      final plan = WaterSketch({});
-      WaterColumn cell(HydrologyFeature kind) =>
-          plan.column({}, {}, kind, 2, 1);
-      final water = Int32List.fromList([8, 12, 11, 6, 4, 5, 0, 2, 0]);
-      final ground = Int32List.fromList([6, 10, 9, 4, 2, 3, 0, 0, 0]);
-      await levelBasins(
-        [
-          cell(HydrologyFeatures.lake),
-          cell(HydrologyFeatures.pond),
-          cell(HydrologyFeatures.pond),
-          cell(HydrologyFeatures.river),
-          cell(HydrologyFeatures.stream),
-          cell(HydrologyFeatures.majorRiver),
-          null,
-          cell(HydrologyFeatures.pond),
-          null,
-        ],
-        water,
-        ground,
-        () => true,
-      );
-      expect(water, [8, 8, 8, 6, 4, 5, 0, 2, 0]);
-      expect(ground, [6, 6, 6, 4, 2, 3, 0, 0, 0]);
     },
   );
 

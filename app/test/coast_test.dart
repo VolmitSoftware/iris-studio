@@ -49,8 +49,8 @@ void main() {
         materialLayers('Sandstone'),
       );
       expect(
-        pack.files.keys,
-        containsAll(['generators/flat.json', 'generators/terrain.json']),
+        pack.files.keys.where((String path) => path.startsWith('generators/')),
+        <String>['generators/terrain.json'],
       );
       design.removeRegion('west');
       expect(design.regionClimates, isEmpty);

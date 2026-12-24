@@ -205,7 +205,13 @@ extension _GrownDecorations on Growth {
         if (_full || most > 0 && placed == most) break;
         if (spot.$2 < _ground ||
             decay != null && !(_beside(spot, support)?._isWhole(support.across) ?? true) ||
-            !_passes(decoration, (decay ?? 1) * _v(decoration['chance'], ProceduralDecoration.chance), spot)) {
+            !_passes(
+              decoration['pattern'],
+              (decay ?? 1) * _v(decoration['chance'], ProceduralDecoration.chance),
+              _v(decoration['scale'], ProceduralDecoration.scale),
+              spot,
+              _grain + index,
+            )) {
           continue;
         }
         if (_hang(decoration, material, at, spot, support, '$key.$index')) placed++;

@@ -306,7 +306,8 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     ExportRequest request, {
     Report? report,
   }) => _request(source, null, '', report, (dir, bytes) async {
-    final data = jsonDecode(utf8.decode(bytes)) as Json;
+    // Iris words its messages for a server.
+    final data = jsonDecode(utf8.decode(bytes).replaceAll('on this server', 'in Studio')) as Json;
     final successful = (data['errors'] as List).isEmpty;
     final product = successful && request.kind != ExportKind.validate
         ? await File('$dir/product').readAsBytes()

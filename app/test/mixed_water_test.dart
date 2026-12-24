@@ -17,12 +17,12 @@ void main() {
       final rivers = await estimateTerrainMap(
         pack,
         1337,
-        const MapRequest('RIVER', x: -256, z: 256, size: 512, scale: 1),
+        const MapRequest('RIVER', x: -768, z: 256, size: 512, scale: 1),
         () => true,
         noise: noise,
       );
       final volume = await estimateRegion(
-        (pack: pack, seed: 1337, x: -32, z: 0),
+        (pack: pack, seed: 1337, x: -64, z: 0),
         () => true,
         noise: noise,
       );
@@ -57,8 +57,8 @@ void main() {
         var y = heights[i] + 1;
         final base = volume.block(x, z, y);
         final profile = rivers.waterMaterials![i];
-        if (rivers.at(x, z) == null) {
-          if (profile != null || base != 'minecraft:air') {
+        if (profile == null) {
+          if (base != 'minecraft:air') {
             fail('Unexpected $base at ${x - 512}, $z Y $y');
           }
           continue;

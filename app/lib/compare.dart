@@ -196,7 +196,7 @@ extension _Compare on _Studio {
             ? 'Iris'
             : 'Sketch';
         final summary =
-            '${info.dimensions}   ·   ${model.voxels.length} blocks';
+            '${info.dimensions}   ·   ${counted(model.voxels.length, 'block')}';
         footer = Row(
           spacing: 4,
           children: [
@@ -220,7 +220,7 @@ extension _Compare on _Studio {
                 message: summary,
                 child: label(
                   width < (isProc ? 310 : 220)
-                      ? '${model.voxels.length} blocks'
+                      ? counted(model.voxels.length, 'block')
                       : summary,
                   size: 12,
                   muted: true,
@@ -291,7 +291,7 @@ extension _Compare on _Studio {
             const SizedBox(width: 10),
             Expanded(
               child: label(
-                '${blocks.length} block states',
+                counted(blocks.length, 'block state'),
                 bold: true,
                 size: 12,
               ),

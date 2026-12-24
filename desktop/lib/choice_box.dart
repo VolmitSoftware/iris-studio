@@ -141,7 +141,7 @@ class _NativeChoicesState extends State<_NativeChoices> {
       container: true,
       excludeSemantics: true,
       selected: _cursor.isSelected(choice),
-      label: choice.key.isEmpty ? 'Empty string' : choice.key,
+      label: choice.name,
       value: _cursor.unlisted(choice) ? 'Unknown' : choice.detail,
       onTap: () => _box.pick(choice.key),
       child: MouseRegion(

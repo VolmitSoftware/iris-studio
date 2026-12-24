@@ -30,6 +30,9 @@ class _CaveRoomState extends State<_CaveRoom> {
   CaveScene? _scene;
   String _problem = '';
 
+  // Each room is as high as the cavern of its biome, so the cut of one hides another.
+  String get _camera => '${widget.camera}/${widget.home.biome}';
+
   @override
   void initState() {
     super.initState();
@@ -75,8 +78,8 @@ class _CaveRoomState extends State<_CaveRoom> {
     return _TerrainView(
       area: scene.volume,
       initial: scene.volume.floor + scene.roof,
-      savedCamera: app.resourceCameras[widget.camera],
-      saveCamera: (SliceCamera camera) => app.resourceCameras[widget.camera] = camera,
+      savedCamera: app.resourceCameras[_camera],
+      saveCamera: (SliceCamera camera) => app.resourceCameras[_camera] = camera,
       atlas: app.widget.atlas,
       height: widget.height,
       caption: widget.name,

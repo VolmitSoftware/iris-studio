@@ -3,6 +3,7 @@ const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const marked = require('./marked.cjs');
 
 async function main() {
   // Use a small imported pack so the test can also run in a clean checkout.
@@ -44,8 +45,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await click('Show ignored (1)');
     await click('Restore warning');
     await page.getByText(/has no listed state facing=sideways/).last().click();
-    await page.locator('input[name="Find a setting"]').waitFor();
-    assert.equal(await page.locator('input[name="Find a setting"]').first().inputValue(),'facing');
+    await marked(page,'facing');
     await click('Export dimension');
     await blocked();
     await click('Review issues');
@@ -53,7 +53,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await click('Repair');
     await click('Create missing resource');
     assert.equal(await page.getByLabel('Resource key',{exact:true}).last().inputValue(),'coast/lost');
-    await click('Create biomes');
+    await click('Create biome');
     await click('Export dimension');
     await button('Save ZIP').waitFor();
     await click('Undo');
@@ -75,8 +75,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await click('Redo');
     await click('Block compatibility (1)');
     await page.getByText(/has no listed state facing=sideways/).last().click();
-    await page.locator('input[name="Find a setting"]').waitFor();
-    assert.equal(await page.locator('input[name="Find a setting"]').first().inputValue(),'facing');
+    await marked(page,'facing');
     await click('Export dimension');
     const download = page.waitForEvent('download');
     await click('Save ZIP');

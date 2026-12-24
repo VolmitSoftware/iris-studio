@@ -32,8 +32,8 @@ extension _PropertySearch on _Studio {
             ..clear()
             ..addAll(trail);
           selectedKey = entry.key;
-          allKeys = true;
-          filter = entry.key;
+          allKeys = revealBranch = true;
+          filter = '';
           pane = 'Settings';
           if (entry.buildsParents) {
             message =
@@ -60,7 +60,7 @@ extension _PropertySearch on _Studio {
           children: [
             Expanded(
               child: label(
-                '${found.length} matches in ${start.isEmpty ? path : start.join(" › ")}',
+                '${counted(found.length, 'match', 'matches')} in ${start.isEmpty ? path : trailLabel(start)}',
                 size: 12,
                 muted: true,
               ),

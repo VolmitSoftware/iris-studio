@@ -46,6 +46,18 @@ async function check() {
     await click('Add path hydrology › climate › enabled');
     await page.locator('label',{has:page.getByRole('switch',{name:'enabled',exact:true})}).getByText('True').click();
     await click('Root');
+    // The switch keeps the focus. The history has to work from there.
+    await find('requireAllContent');
+    await click('Add requireAllContent');
+    const all = checked => page.getByRole('switch',{name:'requireAllContent',exact:true,checked}).waitFor();
+    await page.locator('label',{has:page.getByRole('switch',{name:'requireAllContent',exact:true})}).getByText('True').click();
+    await all(true);
+    await page.keyboard.press('Control+z');
+    await all(false);
+    await page.keyboard.press('Control+y');
+    await all(true);
+    await click('Undo');
+    await click('Undo');
     await find('regions');
     await click('Edit regions');
     await click('Format #1');
@@ -55,9 +67,9 @@ async function check() {
     await click('Up one level');
     await click('Add item');
     await click('Reference');
-    await click('Create regions');
+    await click('Create region');
     await fill('Resource key','coast');
-    await click('Create regions');
+    await click('Create region');
     await click('Open regions/coast.json');
     await find('color');
     await click('Add color');
@@ -69,9 +81,9 @@ async function check() {
     await click('Add item');
     await click('Weighted entry');
     await click('Edit biome');
-    await click('Create biomes');
+    await click('Create biome');
     await fill('Resource key','coastal/hill');
-    await click('Create biomes');
+    await click('Create biome');
     if (await button('Add weight').count()) await click('Add weight');
     await enter('weight','3');
     await click('Open biomes/coastal/hill.json');
@@ -84,9 +96,9 @@ async function check() {
     await click('layers');
     await click('Format #1');
     await click('Snippet');
-    await click('Create snippet/biome-palette');
+    await click('Create biome palette');
     await fill('Resource key','custom');
-    await click('Create snippet/biome-palette');
+    await click('Create biome palette');
     await click('Inline copy');
     await click('palette');
     await click('Edit #1');

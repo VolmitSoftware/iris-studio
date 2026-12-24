@@ -29,7 +29,7 @@ import 'watched_pack.dart';
 
 /// The classes and names that one piece of code asks for though only some of its objects have them.
 const Set<String> shared = <String>{
-  'regions layers', 'regions generators', 'regions decorators', //
+  'regions generators',
   'spawners palette', 'loot palette', 'entities palette',
   'markers palette', 'snippet/procedural-theme palette', 'snippet/procedural-part palette',
   'snippet/procedural-room palette', 'snippet/procedural-furniture palette',
@@ -38,11 +38,6 @@ const Set<String> shared = <String>{
   'irisstructurelayout place', 'irissitelayout place',
   'irismaterialpalette minHeight', 'irismaterialpalette maxHeight',
   'proceduralmaterial data', 'proceduraldecoration data', 'materialrule data',
-  'partstem stretchX', 'partstem stretchZ',
-  'partbranches roughness', 'partbranches jitter', 'partbranches facing',
-  'partblob pitch', 'partblob facing', 'partblob azimuth',
-  'partcluster pitch', 'partcluster azimuth', 'partcluster roughness', 'partcluster jitter',
-  'partcolony roughness', 'partcolony jitter', 'proceduralpart group',
   'cavevalue share',
 };
 

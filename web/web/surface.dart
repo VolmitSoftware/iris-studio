@@ -75,7 +75,7 @@ Component browserEditorTab(EditorTabSurface tab, Component child) =>
 
 // Pointer events may carry fractional CSS pixels (for example on a scaled
 // canvas). Reading those coordinates through integer getters fails in JS.
-extension type _Coordinates(JSObject _) implements JSObject {
+extension type Coordinates(JSObject _) implements JSObject {
   external double get clientX;
   external double get clientY;
   external double get offsetX;
@@ -344,7 +344,7 @@ class _SurfaceState extends State<BrowserSurface> {
 
   void move(web.PointerEvent event) {
     final s = component.surface;
-    final point = _Coordinates(event);
+    final point = Coordinates(event);
     if (!dragging &&
         (point.clientX - startX).abs() + (point.clientY - startY).abs() >= 4) {
       dragging = true;
@@ -412,7 +412,7 @@ class _SurfaceState extends State<BrowserSurface> {
         if (s.clearSelection!=null) 'contextmenu':(e)=>e.preventDefault(),
         'pointerdown': (e) {
           final event = e as web.PointerEvent;
-          final point = _Coordinates(event);
+          final point = Coordinates(event);
           if(pointer!=null) return;
           if(event.button==2) {s.clearSelection?.call();return;}
           panning=event.button==1 && (s.pan!=null || s.shiftRange!=null);
@@ -430,7 +430,7 @@ class _SurfaceState extends State<BrowserSurface> {
         },
         'pointermove': (e) {
           final event = e as web.PointerEvent;
-          final point = _Coordinates(event);
+          final point = Coordinates(event);
           if (pointer != null && pointer != event.pointerId) return;
           if(pointer!=null && panning) {
             s.shiftRange?.call(point.offsetX,point.offsetY,false);
@@ -453,11 +453,11 @@ class _SurfaceState extends State<BrowserSurface> {
           final event = e as web.PointerEvent;
           if (pointer != event.pointerId) return;
           if(panning) {
-            final p=_Coordinates(event);
+            final p=Coordinates(event);
             s.shiftRange?.call(p.offsetX,p.offsetY,false);
             pointer=null;panning=false;return;
           }
-          final point = _Coordinates(event);
+          final point = Coordinates(event);
           move(event);
           pointer = null;
           if (dragging) {
@@ -473,7 +473,7 @@ class _SurfaceState extends State<BrowserSurface> {
           e.preventDefault();
           final delta=(e as web.WheelEvent).deltaY;
           s.wheel?.call(delta);
-          s.wheelAt?.call(_Coordinates(e).offsetX,_Coordinates(e).offsetY,
+          s.wheelAt?.call(Coordinates(e).offsetX,Coordinates(e).offsetY,
             delta*(e.deltaMode==1 ? 16 : e.deltaMode==2 ? s.height : 1));
         },
       },
@@ -509,14 +509,15 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
   LiveCamera? _live;
   RegionCrop? _crop;
   Pixels? _copy;
-  bool _stale = false;
+  bool _stale = false, _opening = false;
+  (double, double)? _size;
   Object? _camera;
   double travel = 0;
   void point(web.Event e,bool click) {
     final view = component.data;
     if (click ? view.pick == null : view.hover == null) return;
     final box = (e.currentTarget as web.Element).getBoundingClientRect();
-    final pos = _Coordinates(e);
+    final pos = Coordinates(e);
     view.point(click,(pos.clientX-box.left-dx)/scale,
         (pos.clientY-box.top-dy)/scale,box.width,box.height);
   }
@@ -540,13 +541,36 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
     if (component.data.live != null) _ask();
   }
 
+  /// Returns to the zoom from before the view was closed.
+  void _reopen(web.HTMLDivElement viewport) {
+    if (!_opening) return;
+    final web.DOMRect box = viewport.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return;
+    _opening = false;
+    scale = component.data.lens!.zoom;
+    _size = null;
+    move();
+  }
+
   void _place({bool report = false}) {
-    canvas.style.transform = transform;
     final view = component.data;
     final node = _viewport.currentNode;
-    if (node == null) return;
+    if (node == null) {
+      canvas.style.transform = transform;
+      return;
+    }
     final box = node.getBoundingClientRect();
     final w = box.width, h = box.height, ratio = _window.devicePixelRatio;
+    if (view.lens case final TerrainLens lens? when !_opening && w > 0 && h > 0) {
+      if (_size != (w, h)) {
+        final (double x, double y) = lens.shift(w, h);
+        dx = x;
+        dy = y;
+        _size = (w, h);
+      }
+      lens.keep(w, h, scale, dx, dy);
+    }
+    canvas.style.transform = transform;
     final backing = math.min(w / canvas.width, h / canvas.height);
     canvas.style.setProperty(
       'image-rendering',
@@ -593,7 +617,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
     e.preventDefault();
     if(component.data.walkKey!=null) return;
     final box = (e.currentTarget as web.Element).getBoundingClientRect();
-    final point = _Coordinates(e);
+    final point = Coordinates(e);
     final unit = switch (event.deltaMode) {
       1 => 16,
       2 => box.height,
@@ -641,6 +665,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
     final viewport = _viewport.currentNode;
     if (viewport == null) return;
     if (canvas.parentNode != viewport) viewport.appendChild(canvas);
+    _reopen(viewport);
     if (_resize == null) {
       // An observer stays silent while the page of its window is idle.
       final JSFunction observer = _window.getProperty<JSFunction>('ResizeObserver'.toJS);
@@ -757,6 +782,8 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
   Component build(BuildContext context) {
     final view = component.data;
     if (_camera != view.camera) {
+      _opening = _camera == null && view.lens != null;
+      if (!_opening) view.lens?.fit();
       turn.end();
       _camera = view.camera;
       if(view.walkKey!=null || view.focus && _shown==null) {
@@ -814,25 +841,25 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
             event.preventDefault();
             (event.currentTarget as web.Element).setPointerCapture(event.pointerId);
             final box=(event.currentTarget as web.Element).getBoundingClientRect();
-            final point=_Coordinates(event);
+            final point=Coordinates(event);
             view.grabAt((point.clientX-box.left-dx)/scale,(point.clientY-box.top-dy)/scale,
               box.width,box.height,scale*web.window.devicePixelRatio);
-            turn.begin(event.pointerId,_Coordinates(event).clientX,(d)=>component.data.rotate?.call(d),
-                y:_Coordinates(event).clientY,orbit:view.orbit);
+            turn.begin(event.pointerId,Coordinates(event).clientX,(d)=>component.data.rotate?.call(d),
+                y:Coordinates(event).clientY,orbit:view.orbit);
             return;
           }
           if(event.button!=0) return;
           pointer = event.pointerId;
           travel = 0;
           (e.currentTarget as web.Element).setPointerCapture(event.pointerId);
-          final point = _Coordinates(event);
+          final point = Coordinates(event);
           lastX = point.clientX;
           lastY = point.clientY;
         },
         'pointermove': (e) {
           final event = e as web.PointerEvent;
           if(turn.pointer==event.pointerId) {
-            turn.move(event.pointerId,_Coordinates(event).clientX,view.rotate,y:_Coordinates(event).clientY);
+            turn.move(event.pointerId,Coordinates(event).clientX,view.rotate,y:Coordinates(event).clientY);
             return;
           }
           if (pointer == null) {
@@ -840,7 +867,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
             return;
           }
           if (pointer != event.pointerId) return;
-          final point = _Coordinates(event);
+          final point = Coordinates(event);
           travel += (point.clientX-lastX).abs()+(point.clientY-lastY).abs();
           dx += point.clientX - lastX;
           dy += point.clientY - lastY;

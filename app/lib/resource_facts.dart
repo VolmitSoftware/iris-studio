@@ -56,7 +56,7 @@ class ResourceFacts {
   static Iterable<_Finding> _problems(Registries registries, String path, _PlacedBlock placed) sync* {
     final (:String block, :Json? data, :List<dynamic> trail) = placed;
     _Finding warn(String text, List<dynamic> steps) => (
-      text: '$path  /  ${trail.join(" › ")}   $text',
+      text: '$path  /  ${trailLabel(trail)}   $text',
       at: (file: path, trail: <dynamic>[...trail, ...steps]),
     );
     final Map<String, List<String>>? states = registries.states(block.split('[').first);
@@ -166,7 +166,7 @@ extension on PackInspector {
     final Json schema = schemas.root(type, doc);
     final List<dynamic> trace = <dynamic>[];
     void report(List<String> list, String text) {
-      final String issue = '$path  /  ${trace.join(" › ")} $text';
+      final String issue = '$path  /  ${trailLabel(trace)} $text';
       list.add(issue);
       facts.locations[issue] = (file: path, trail: List.of(trace));
     }
@@ -245,7 +245,7 @@ extension on PackInspector {
           facts._water = hydro;
           facts.fillingFluids = activeFluids(hydro);
           for (final WaterProblem issue in waterProblems(hydro, objectOrEmpty(doc['hydrologyPolicy']))) {
-            final String detail = '$path  /  ${issue.trail.join(" › ")}   ${issue.message}';
+            final String detail = '$path  /  ${trailLabel(issue.trail)}   ${issue.message}';
             facts.issues.add(detail);
             facts.locations[detail] = (file: path, trail: _written(doc, issue.trail));
           }

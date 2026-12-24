@@ -82,7 +82,7 @@ extension _Wizard on _Studio {
   Widget wizard(double width, double height) {
     final d = draft!;
     void cancel() => setState(() {
-      wizardUI.releaseTerrain();
+      wizardUI.release();
       draft = null;
     });
     if (!d.hasStructures) {
@@ -90,11 +90,18 @@ extension _Wizard on _Studio {
       invalid.remove('Spacing in chunks');
       numbers.remove('Spacing in chunks');
     }
-    final errors = [...d.errors, for (final field in invalid) 'Check $field'];
-    final ui = wizardUI;
-    ui.prepare(this, d, errors.isEmpty);
-    errors.addAll(ui.issues);
-    final ready = errors.isEmpty;
+    if (!d.ownHeights) {
+      const List<String> offsets = <String>['Low offset', 'High offset'];
+      invalid.removeAll(offsets);
+      offsets.forEach(numbers.remove);
+    }
+    final List<String> landErrors = <String>[...d.landErrors, for (final String field in invalid) 'Check $field'];
+    final _WizardState ui = wizardUI;
+    ui.prepare(this, d, landErrors.isEmpty);
+    landErrors.addAll(ui.issues);
+    final List<String> errors = <String>[?d.nameIssue, ?d.keyIssue, ...landErrors];
+    final bool ready = errors.isEmpty;
+    if (step > 0 || d.nameIssue == null) ui.named = true;
     final review = step == _steps.length - 1;
     const previewPane = 'Wizard preview';
     final maxSide = width - 232 - 410;
@@ -102,7 +109,7 @@ extension _Wizard on _Studio {
     final sceneHeight = width >= 1020
         ? math.min(side - 42, math.max(288.0, height - 267))
         : math.min(420.0, width - 36).clamp(240.0, 420.0);
-    final preview = wizardPreview(d, ready, sceneHeight);
+    final Widget preview = wizardPreview(d, landErrors.isEmpty, sceneHeight);
     final fields = stack([
       Row(
         children: [
@@ -117,6 +124,7 @@ extension _Wizard on _Studio {
             label: 'Dimension name',
             value: d.name,
             placeholder: 'River Valley',
+            error: ui.named ? d.nameIssue : null,
             onChanged: (v) => setState(() {
               if (d.key.isEmpty || d.key == slug(d.name)) d.key = slug(v);
               d.name = v;
@@ -125,6 +133,7 @@ extension _Wizard on _Studio {
           TextInput(
             label: 'Identifier',
             value: d.key,
+            error: ui.named || d.key.isNotEmpty ? d.keyIssue : null,
             onChanged: (v) => setState(() => d.key = v),
           ),
           TextInput(
@@ -193,12 +202,15 @@ extension _Wizard on _Studio {
           ]),
         ],
         3 => [
-          hint(
-            'Set terrain offsets in blocks above sea level. Negative values put land underwater.',
-          ),
+          if (d.ownHeights)
+            hint(
+              'Set terrain offsets in blocks above sea level. Negative values put land underwater.',
+            ),
           bar([
-            number('Low offset', d.low, (v) => d.low = v.toInt()),
-            number('High offset', d.high, (v) => d.high = v.toInt()),
+            if (d.ownHeights) ...[
+              number('Low offset', d.low, (v) => d.low = v.toInt()),
+              number('High offset', d.high, (v) => d.high = v.toInt()),
+            ],
             number(
               'Terrain scale',
               d.scale,
@@ -329,7 +341,7 @@ extension _Wizard on _Studio {
             data: d.surfaceState,
           ),
           material('Base rock', d.rock, (v) => d.rock = v, data: d.rockState),
-          if (d.habitats.isNotEmpty) mineralPicker(d),
+          if (d.mineralBands.isNotEmpty) mineralPicker(d),
         ],
         7 => [
           group('Inland water'),
@@ -595,7 +607,7 @@ extension _Wizard on _Studio {
               height: 122,
             ),
             hint(
-              '${objectUI.fixed(d.model!).model.voxels.length} visible blocks',
+              counted(objectUI.fixed(d.model!).model.voxels.length, 'visible block'),
             ),
             action('Remove model', () => setState(() => d.model = null)),
             _switch(
@@ -651,7 +663,7 @@ extension _Wizard on _Studio {
         ],
         _ => [
           if (ready) ...[
-            heading('${ui.pack!.files.length} files ready'),
+            heading('${counted(ui.pack!.files.length, 'file')} ready'),
             hint(
               'Resource references checked. Create the project to save your draft locally.',
             ),
@@ -675,7 +687,7 @@ extension _Wizard on _Studio {
         ],
       },
       if (review || step == 2 || step == 3 || step == 7)
-        for (final error in errors) Text(error, color: TextColor.warning),
+        for (final String error in review ? errors : landErrors) Text(error, color: TextColor.warning),
       bar([
         if (step > 0) action('Back', () => setState(() => step--)),
         if (!review)
@@ -691,7 +703,8 @@ extension _Wizard on _Studio {
                     await assets.project(created);
                     if (!mounted) return;
                     load(created);
-                    if (ui._camera != null || d.rivers || d.hasStructures) {
+                    final bool close = ui._camera != null || d.rivers || d.hasStructures;
+                    if (close || ui.home != (0, 0)) {
                       cx = ui.rx * 32;
                       cz = ui.rz * 32;
                       mapX = ui.selectedRegion == null
@@ -700,9 +713,11 @@ extension _Wizard on _Studio {
                       mapZ = ui.selectedRegion == null
                           ? ui.camera(7).z
                           : ui.rz * 512 + 256;
-                      mapScale = ui.selectedRegion == null
-                          ? ui.camera(7).span / 512
-                          : 1;
+                      if (close) {
+                        mapScale = ui.selectedRegion == null
+                            ? ui.camera(7).span / 512
+                            : 1;
+                      }
                     }
                   })
                 : null,
@@ -831,13 +846,6 @@ extension _Wizard on _Studio {
       hint(
         'Tidal caves need a coastline. Enable dedicated ocean and shore biomes below.',
       ),
-    if (!host.hasEngine &&
-        d.waterStyles.any(
-          const {'Tidal caves', 'Sinking rivers', 'Underground river', 'River delta'}.contains,
-        ))
-      hint(
-        'Open this pack in Studio desktop to inspect deltas, inlets and underground water in Iris.',
-      ),
     group('Biome water policies'),
     stack([
       for (final id in ['starter', ...d.biomes.keys])
@@ -942,23 +950,20 @@ extension _Wizard on _Studio {
 
 extension _Habitats on _Studio {
   Widget mineralPicker(Creation d) {
-    final minerals = d.mineralBands;
-    final hidden = d.excludedMinerals;
+    final Map<String, List<Json>> minerals = d.mineralBands;
+    final Set<String> hidden = d.excludedMinerals;
+    void hide(Iterable<String> ids) => setState(() => d.excludedMinerals = ids.toSet());
     return stack([
       group('${words(d.edition)} deposits'),
       hint(
         'Select the materials to generate. Height bands follow the world limits.',
       ),
       bar([
-        tool(
-          'All deposits',
-          () => setState(() => hidden.removeAll(minerals.keys)),
-        ),
-        tool('No deposits', () => setState(() => hidden.addAll(minerals.keys))),
+        tool('All deposits', () => hide(const <String>[])),
+        tool('No deposits', () => hide(minerals.keys)),
       ]),
       for (final e in minerals.entries)
         detailChoice(
-          e.key,
           words(e.key.split(':').last),
           e.key,
           e.value
@@ -975,7 +980,8 @@ extension _Habitats on _Studio {
               })
               .toSet()
               .join('   ·   '),
-          hidden,
+          !hidden.contains(e.key),
+          () => hide(hidden.contains(e.key) ? hidden.where((String id) => id != e.key) : hidden.followedBy(<String>[e.key])),
         ),
     ], gap: 4);
   }
@@ -987,28 +993,27 @@ extension _Habitats on _Studio {
     ),
     for (final room in d.regionalRooms)
       detailChoice(
-        room['id'],
         words(room['id']),
         room['accent'] ?? room['solid'],
         'Y ${room["worldYRange"]["min"]}…${room["worldYRange"]["max"]}   ·   ${[for (final r in d.selectedHabitats)
           if (room["allowedRegions"].contains(r.key)) r.name].join(", ")}',
-        d.excludedRooms,
+        !d.excludedRooms.contains(room['id']),
+        () => setState(() {
+          if (!d.excludedRooms.add(room['id'] as String)) d.excludedRooms.remove(room['id']);
+        }),
       ),
   ], gap: 4);
 
   Widget detailChoice(
-    String id,
     String title,
     String block,
     String description,
-    Set<String> hidden,
+    bool enabled,
+    void Function() toggle,
   ) {
-    final enabled = !hidden.contains(id);
     return _Press(
       'Toggle $title',
-      () => setState(() {
-        if (!hidden.add(id)) hidden.remove(id);
-      }),
+      toggle,
       active: enabled,
       fill: true,
       height: 46,

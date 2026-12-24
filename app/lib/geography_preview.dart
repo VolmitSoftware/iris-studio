@@ -18,6 +18,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       widget.app.cx,
       widget.app.cz,
       sketches: widget.app.sketches,
+      noise: widget.app.noiseAtlas,
     ),
   );
   bool get layers => preview.layer == GeographyLayer.layers;
@@ -123,7 +124,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
                 .map((s) => '${s.subject.name} ${_percent(s.fraction)}')
                 .join('   ');
       if (selection != null) {
-        return 'Selection · ${stats.box.samples} samples   $detail   ·   ${preview.status}';
+        return 'Selection · ${counted(stats.box.samples, 'sample')}   $detail   ·   ${preview.status}';
       }
       return '${preview.status}   ·   $detail   ·   X ${frame!.request.x}   Z ${frame.request.z}   ·   Seed ${preview.seed + preview.variation}';
     }
@@ -255,7 +256,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
           tool(
             'Expand preview',
             () => app.setState(() => app.pane = 'Preview'),
-            icon: ArcaneIcon.scan,
+            icon: ArcaneIcon.maximize2,
             padding: 4,
           ),
         if (widget.detached)

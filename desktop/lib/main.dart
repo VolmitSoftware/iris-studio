@@ -111,6 +111,8 @@ Future<void> main() async {
     ..registerLayout(previewCanvasSlot, (canvas, render) =>
         NativePreviewCanvas(canvas.label, child: render(canvas.child)))
     ..registerLayout(choiceSlot, nativeChoices)
+    ..registerLayout(settingsSlot, (settings, render) =>
+        KeyArea(KeyArea.plain, render(settings)))
     ..registerLayout(partSlot, NativePart.new)
     ..register(surfaceSlot, desktopSurface)
     ..register(pictureSlot, nativePicture)
@@ -119,23 +121,20 @@ Future<void> main() async {
   WidgetsBinding.instance.addObserver(host);
   HardwareKeyboard.instance.addHandler((event) {
     if (event is! KeyDownEvent) return false;
-    if (FocusManager.instance.primaryFocus?.debugLabel=='Iris walk') return false;
-    final key = event.logicalKey.keyLabel.toUpperCase();
-    final context = FocusManager.instance.primaryFocus?.context;
+    final String key = event.logicalKey.keyLabel.toUpperCase().replaceAll('ARROW ', 'ARROW');
+    final BuildContext? context = FocusManager.instance.primaryFocus?.context;
+    final keyboard = HardwareKeyboard.instance;
+    final bool command = keyboard.isMetaPressed || keyboard.isControlPressed;
+    if (KeyArea.kept(context, key, command)) return false;
+    final bool steps = (key == 'ARROWUP' || key == 'ARROWDOWN') &&
+        (host.fieldSteps?.call() ?? false);
     if (key != 'ESCAPE' &&
-        key != 'ARROW UP' &&
-        key != 'ARROW DOWN' &&
+        !steps &&
         (context?.widget is EditableText ||
             context?.findAncestorWidgetOfExactType<EditableText>() != null)) {
       return false;
     }
-    final keyboard = HardwareKeyboard.instance;
-    return host.onKey?.call(
-          key,
-          keyboard.isMetaPressed || keyboard.isControlPressed,
-          keyboard.isShiftPressed,
-        ) ??
-        false;
+    return host.onKey?.call(key, command, keyboard.isShiftPressed) ?? false;
   });
   final capture = GlobalKey();
   final visual = check == 'ui' || check == 'pack' || check == 'gallery' || check == 'water';

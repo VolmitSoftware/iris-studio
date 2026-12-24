@@ -135,7 +135,7 @@ extension StructureKits on Pack {
       'weight': weight,
       'chance': 1,
     };
-    add('jigsaw-pools/$id/start', {
+    add('jigsaw-pools/$id/entrance', {
       'pieces': [weighted('start', 1)],
     });
     add('jigsaw-pools/$id/paths', {
@@ -151,7 +151,7 @@ extension StructureKits on Pack {
       'pieces': [weighted('end', 1)],
     });
     add('structures/$id', {
-      'startPool': '$id/start',
+      'startPool': '$id/entrance',
       'maxDepth': settlement ? 4 : 3,
       'maxSizeChunks': 8,
       'cellSize': {'x': 15, 'y': 9, 'z': 15},
@@ -214,6 +214,9 @@ extension StructureKits on Pack {
     });
     return write(host, owner);
   }
+
+  /// The structure that [placeKit] placed last in the dimension.
+  String get placedKit => 'structures/${read(dimension)['structures'].last['structures'].single}.json';
 }
 
 Uint8List _constructPiece(

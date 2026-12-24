@@ -66,7 +66,7 @@ void main() {
     final Map<String, Json> overrides = <String, Json>{pack.dimension: doc};
     expect(Parcel.mapRequest(1, request, overrides: overrides).toOverrides(), overrides);
     expect((await sketches.map(pack, 1, request, overrides: overrides).result).image.pixels().rgba,
-        sketch(pack, request, 1, overrides: overrides).image.pixels().rgba);
+        sketch(pack, request, 1, overrides: overrides, styles: sketches.atlas).image.pixels().rgba);
   });
 
   test('a shaded field matches the one drawn in place', () async {

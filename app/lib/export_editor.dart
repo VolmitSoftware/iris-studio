@@ -11,7 +11,7 @@ extension _ExportEditor on _Studio {
     final (:int errors, warnings: int count) = issues;
     if (errors == 0 && count == 0) return const SizedBox.shrink();
     return _Press('Project issues', reviewIssues,
-      tip: '$errors errors · $count warnings',
+      tip: '${counted(errors, 'error')} · ${counted(count, 'warning')}',
       padding: 6,
       child: issueIcon(errors != 0),
     );
@@ -37,7 +37,7 @@ extension _ExportEditor on _Studio {
       return stack([
         searchBox('Filter results', term, (s) => setPanel(() => term = s)),
         bar([
-          label('${errors.length} errors · ${warnings.length - ignored} warnings'),
+          label('${counted(errors.length, 'error')} · ${counted(warnings.length - ignored, 'warning')}'),
           if (ignored > 0)
             tool(showIgnored ? 'Hide ignored' : 'Show ignored ($ignored)',
               () => setPanel(() => showIgnored = !showIgnored)),
@@ -90,15 +90,7 @@ extension _ExportEditor on _Studio {
                 editBuildLimits(dimension);
                 return;
               }
-              openResource(
-                path,
-                trail: trail.isEmpty
-                    ? []
-                    : trail.take(trail.length - 1).toList(),
-              );
-              if (trail.lastOrNull is String) {
-                setState(() => selectedKey = filter = trail.last);
-              }
+              locate(path, trail);
             }
           : () => panel(
               'Issue',
@@ -140,11 +132,11 @@ extension _ExportEditor on _Studio {
           group('Used by'),
           for (final e in edits.take(12))
             label(
-              '${e.from}   /   ${e.trail.map((s) => s is int ? "#${s + 1}" : s).join(" › ")}',
+              '${e.from}   /   ${trailLabel(e.trail)}',
               wrap: true,
             ),
           if (edits.length > 12)
-            hint('And ${edits.length - 12} more references'),
+            hint('And ${counted(edits.length - 12, 'more reference')}'),
           rule(),
           if (replacement != null) ...[
             group('Replacement'),
@@ -206,7 +198,7 @@ extension _ExportEditor on _Studio {
         hint(
           matches.isEmpty
               ? 'No matches. Clear the filter to see every issue.'
-              : '${matches.length} results. Select a file to inspect its settings.',
+              : '${counted(matches.length, 'result')}. Select a file to inspect its settings.',
         ),
         if (matches.isNotEmpty)
           ListView.builder(
@@ -228,7 +220,7 @@ extension _ExportEditor on _Studio {
         stack([
           heading('${source.key}.bundle'),
           hint(
-            'Create a local Git bundle with ${source.files.length} files at the repository root. It contains one snapshot on main, committed as Iris Studio <studio@localhost>. Draft history stays on this device.',
+            'Create a local Git bundle with ${counted(source.files.length, 'file')} at the repository root. It contains one snapshot on main, committed as Iris Studio <studio@localhost>. Draft history stays on this device.',
           ),
           label(
             'git clone ${source.key}.bundle ${source.key}',
@@ -293,7 +285,7 @@ extension _ExportEditor on _Studio {
       final input = session.input!;
       final region = 'r.${input.x ~/ 32}.${input.z ~/ 32}';
       final area = session.area;
-      final size = math.max(96.0, height - 96);
+      final size = math.max(96.0, height - 132);
       return stack([
         bar([
           label(region, bold: true),
@@ -314,6 +306,7 @@ extension _ExportEditor on _Studio {
             caption: '',
             live: session,
             example: false,
+            close: closePanel,
             save: (bytes) => run(() async {
               if (!session.ready || session.input != input) {
                 throw const FormatException('Wait for the current region to finish.');
@@ -376,7 +369,7 @@ extension _ExportEditor on _Studio {
           ] else ...[
             heading('${source.key}.iris'),
             hint(
-              '${source.files.length} resource files selected from ${pack.files.length}. Includes linked resources, snippets and libraries with indirect lookups. Keeps original object keys.',
+              '${counted(source.files.length, 'resource file')} selected from ${pack.files.length}. Includes linked resources, snippets and libraries with indirect lookups. Keeps original object keys.',
             ),
             _switch(
               label: 'Minify JSON',
@@ -431,63 +424,65 @@ extension _ExportEditor on _Studio {
           '${row["severity"]}   ${row["limit"]}   ${row["resource"]}\n${row["message"]}',
       ];
       var limit = 24;
-      panel(
-        'Iris report',
-        (w, h) => scroll(
-          stack([
-            heading(
-              errors.isNotEmpty
-                  ? 'Build stopped'
-                  : product == null
-                  ? 'Iris validation passed'
-                  : name,
-            ),
-            if (product != null)
-              hint(
-                '${result.report["entries"]} archive entries   ·   ${product.length} bytes',
+      panel('Iris report', (w, h) {
+        final double foot = w < 430 ? 62 : 28;
+        return stack([
+          scroll(
+            stack([
+              heading(
+                errors.isNotEmpty
+                    ? 'Build stopped'
+                    : product == null
+                    ? 'Iris validation passed'
+                    : name,
               ),
-            hint(
-              '${errors.length} blocking errors   ·   ${result.warnings.length} validation warnings   ·   ${result.diagnostics.length} exporter messages',
-            ),
-            for (final (i, line) in diagnostics.take(limit).indexed)
-              label(
-                line,
-                color: i < errors.length ? paint.problem : null,
-                wrap: true,
-                selectable: true,
-                size: 12,
-              ),
-            if (diagnostics.length > limit)
-              action('Show more messages', () => setState(() => limit += 24)),
-            bar([
               if (product != null)
-                action(
-                  'Save $name',
-                  busy
-                      ? null
-                      : () => run(() async {
-                          if (await host.save(name, product) && mounted) {
-                            closePanel();
-                          }
-                        }),
-                  primary: true,
+                hint(
+                  '${counted(result.report['entries'], 'archive entry', 'archive entries')}   ·   ${counted(product.length, 'byte')}',
                 ),
-              action(
-                'Save report',
-                () => run(() async {
-                  await host.save(
-                    '${input.key}-report.json',
-                    encodeDocument(result.report),
-                  );
-                }),
+              hint(
+                '${counted(errors.length, 'blocking error')}   ·   ${counted(result.warnings.length, 'validation warning')}   ·   ${counted(result.diagnostics.length, 'exporter message')}',
               ),
-              action('Close', closePanel),
+              for (final (i, line) in diagnostics.take(limit).indexed)
+                label(
+                  line,
+                  color: i < errors.length ? paint.problem : null,
+                  wrap: true,
+                  selectable: true,
+                  size: 12,
+                ),
+              if (diagnostics.length > limit)
+                action('Show more messages', () => setState(() => limit += 24)),
             ]),
+            math.max(1, h - foot - 12),
+            id: 'export-review',
+          ),
+          bar([
+            if (product != null)
+              action(
+                'Save $name',
+                busy
+                    ? null
+                    : () => run(() async {
+                        if (await host.save(name, product) && mounted) {
+                          closePanel();
+                        }
+                      }),
+                primary: true,
+              ),
+            action(
+              'Save report',
+              () => run(() async {
+                await host.save(
+                  '${input.key}-report.json',
+                  encodeDocument(result.report),
+                );
+              }),
+            ),
+            action('Close', closePanel),
           ]),
-          h,
-          id: 'export-review',
-        ),
-      );
+        ]);
+      });
     });
   }
 }

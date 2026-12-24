@@ -215,7 +215,7 @@ extension _ImageEditor on _Studio {
             fillWidth: true,
           ),
           hint(
-            '${src.width} × ${src.height}   ${src.depth}-bit ${src.layout}. This changes ${index.usedBy[image]?.length ?? 0} linked maps.',
+            '${src.width} × ${src.height}   ${src.depth}-bit ${src.layout}. This changes ${counted(index.usedBy[image]?.length ?? 0, 'linked map')}.',
           ),
           bar([
             action('Replace in draft', () {
@@ -443,7 +443,7 @@ extension _ImageEditor on _Studio {
             rule(),
             if (field.categorical)
               hint(
-                '${field.legend.length} legend entries   ·   ${field.unknown} unknown pixels   ·   ${field.conflicts} ambiguous',
+                '${counted(field.legend.length, 'legend entry', 'legend entries')}   ·   ${counted(field.unknown, 'unknown pixel')}   ·   ${field.conflicts} ambiguous',
               )
             else if (field.heights)
               hint(
@@ -461,8 +461,10 @@ extension _ImageEditor on _Studio {
               ),
           ],
           if (doc == null)
-            for (final ref in index.usedBy[raw] ?? const <Link>[])
-              rowItem(ref.from, () => revealImage(ref.from)),
+            for (final String map in <String>{
+              for (final Link link in index.usedBy[raw] ?? const <Link>[]) link.from,
+            })
+              rowItem(map, () => revealImage(map)),
         ],
       ], gap: 8),
     );

@@ -12,6 +12,7 @@ async function main(){
   page.setDefaultTimeout(6500);
   const click=name=>page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const fill=(name,v)=>page.getByLabel(name,{exact:true}).last().fill(v);
+  const key=async(name,v)=>assert.equal(await page.getByLabel(name,{exact:true}).last().inputValue(),v);
   const submit=async(name,v)=>{
     const input=page.locator('input[name="'+name+'"]').first();
     await input.fill(v);
@@ -40,7 +41,10 @@ async function main(){
     assert.equal(await page.evaluate(()=>window.mounted),1,'Geography builds its fields more than once');
     await click('Create region');
     await fill('Region name','Northern range');
+    await key('Region key','northern-range');
     await fill('Region key','north');
+    await fill('Region name','Northern reaches');
+    await key('Region key','north');
     await click('Polar');
     await click('Add region');
     await click('Create biome');
@@ -80,6 +84,7 @@ async function main(){
     await click('Create biome');
     await click('Meadow');
     await fill('Biome name','Amber meadow');
+    await key('Biome key','amber-meadow');
     await fill('Biome key','amber');
     await click('Create biome');
     await click('regions/north.json');
@@ -87,6 +92,23 @@ async function main(){
     await click('dimensions/amber-hills.json');
     await submit('regions 7 weight','2');
     await page.screenshot({path:'build/dimension-landscape.png'});
+    await click('Edit build limits');
+    // An empty field has no value, so the one from before the typing stays.
+    const sea=page.getByLabel('Sea level',{exact:true}).last(), usual=await sea.inputValue();
+    await sea.click();
+    await sea.press('End');
+    for(const _ of usual) await sea.press('Backspace');
+    assert.equal(await sea.inputValue(),'');
+    assert.equal(await page.getByRole('button',{name:'Apply limits',exact:true}).count(),0,'a half deleted number can be applied');
+    await sea.press('Tab');
+    await click('Reset');
+    assert.equal(await sea.inputValue(),usual);
+    await fill('Sea level','70');
+    await click('Apply limits');
+    await page.getByRole('button',{name:'Apply limits',exact:true}).waitFor({state:'detached'});
+    await click('Regions');
+    await click('Preview region');
+    await click('Whole dimension');
     await click('Export dimension');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
@@ -95,6 +117,7 @@ async function main(){
     const dim=read('dimensions/amber-hills');
     assert.equal(dim.regionZoom,1.4);
     assert.equal(dim.focus,undefined);
+    assert.equal(dim.fluidHeight,70);
     assert.deepEqual(dim.regions,['starter','wild/orchards','wild/redwoods','wild/marsh','wild/summits','wild/rainforest',{region:'north',weight:2}]);
     assert.deepEqual(read('regions/north').landBiomes,['starter','amber',{biome:'pines',weight:4}]);
     assert.equal(read('regions/north').hydrologyPolicy.rainfall,.4);

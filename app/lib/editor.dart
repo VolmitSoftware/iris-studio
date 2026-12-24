@@ -78,12 +78,44 @@ extension _Editor on _Studio {
     });
   }
 
+  /// Opens the settings of [file] with the setting at [trail] marked.
+  void locate(String file, List<dynamic> trail) {
+    final int parent = math.max(0, trail.length - 1);
+    openResource(file, trail: trail.take(parent).toList());
+    if (trail.isEmpty || path != file || crumbs.length != parent) return;
+    setState(() {
+      selectedKey = '${trail.last}';
+      revealBranch = true;
+    });
+  }
+
+  Widget linkRow(Link link) => _Press(
+    'Edit ${link.from} ${trailLabel(link.trail)}',
+    () => locate(link.from, link.trail),
+    fill: true,
+    height: 42,
+    padding: 8,
+    child: Row(
+      spacing: 8,
+      children: [
+        fileIcon(link.from),
+        Expanded(
+          child: stack([
+            label(link.from),
+            label(trailLabel(link.trail), size: 11, muted: true),
+          ], gap: 2),
+        ),
+      ],
+    ),
+  );
+
   void up() {
     if (crumbs.isNotEmpty) {
       setState(() {
         expanded.remove(jsonEncode(crumbs));
         selectedKey = '${crumbs.removeLast()}';
         filter = '';
+        revealBranch = true;
       });
     } else if (backStack.isNotEmpty) {
       final previous = backStack.removeLast();
@@ -183,7 +215,7 @@ extension _Editor on _Studio {
                   hint(
                     selected
                         ? 'Read only   ·   Formatted selection'
-                        : 'Read only   ·   ${bytes.length} bytes',
+                        : 'Read only   ·   ${counted(bytes.length, 'byte')}',
                   ),
                 ]),
                 if (steps.isNotEmpty)
@@ -214,7 +246,7 @@ extension _Editor on _Studio {
         }
         if (current == 'References') return references(w, height);
         if (current == 'Design' && doc is Json) return design(w, height, pack.read(path));
-        if (isJson) return properties(w, height, doc, preview:preview && !previewDetached);
+        if (isJson) return settingsArea(properties(w, height, doc, preview:preview && !previewDetached));
         if (isModel) return fixedView(w, height);
         if (fileType == 'images' && path.endsWith('.png')) {
           return imageEditor(w, height, null);
@@ -223,7 +255,7 @@ extension _Editor on _Studio {
           inset(
             stack([
               heading(path),
-              hint('${bytes.length} bytes'),
+              hint(counted(bytes.length, 'byte')),
               if (parseError != null)
                 Text('Cannot read JSON. $parseError', color: TextColor.error),
               if (path.endsWith('.png'))
@@ -396,6 +428,7 @@ extension _Editor on _Studio {
   void newResource({
     String? type,
     Json? initial,
+    bool recipes = true,
     String suggestedKey = '',
     void Function(Pack next, String key)? linked,
   }) {
@@ -455,7 +488,7 @@ extension _Editor on _Studio {
 
       return scroll(
         stack([
-          if (type == null || type == 'objects') ...[
+          if (type == null || type == 'objects' && recipes) ...[
             heading('Resource type'),
             bar([
               for (final t
@@ -494,7 +527,7 @@ extension _Editor on _Studio {
                 ),
               ]),
           ] else
-            heading(folder),
+            heading(words(resourceName(folder))),
           TextInput(
             label: 'Resource key',
             value: name,
@@ -528,7 +561,7 @@ extension _Editor on _Studio {
             ]),
           bar([
             action(
-              ext == 'json' ? 'Create $folder' : 'Import .$ext',
+              ext == 'json' ? 'Create ${resourceName(folder)}' : importName(folder),
               !valid || busy
                   ? null
                   : () {
@@ -539,6 +572,9 @@ extension _Editor on _Studio {
                                 widget.schemas.root(folder),
                                 reference: index.firstKey,
                               )!;
+                        if (!defaults && folder == 'procedural') {
+                          (doc as Json)['parts'] = <dynamic>[];
+                        }
                         add(doc);
                       } else {
                         run(() async {
@@ -593,7 +629,7 @@ extension _Editor on _Studio {
             ),
             label(dest, mono: true, size: 12),
             if (links.isNotEmpty && !copy)
-              hint('Rename updates ${links.length} references in this draft.'),
+              hint('Rename updates ${counted(links.length, 'reference')} in this draft.'),
             bar([
               action(
                 copy ? 'Duplicate' : 'Rename',
@@ -644,7 +680,7 @@ extension _Editor on _Studio {
           ] else ...[
             heading('Delete from the draft?'),
             if (links.isNotEmpty)
-              hint('This will leave ${links.length} broken references.'),
+              hint('This will leave ${counted(links.length, 'broken reference')}.'),
             bar([
               action('Delete resource', () {
                 closePanel();
@@ -655,15 +691,7 @@ extension _Editor on _Studio {
             ]),
           ],
           if (links.isNotEmpty) group('Used by'),
-          for (final e in links)
-            rowItem(
-              e.from,
-              () => openResource(
-                e.from,
-                trail: e.trail.take(e.trail.length - 1).toList(),
-              ),
-              leading: fileIcon(e.from),
-            ),
+          for (final Link link in links) linkRow(link),
         ]),
         h,
       );
@@ -699,7 +727,7 @@ extension _Editor on _Studio {
         ),
         hint(
           global
-              ? '${links.length} links in this pack'
+              ? '${counted(links.length, 'link')} in this pack'
               : '${incoming.length} incoming  ·  ${outgoing.length} outgoing',
         ),
         if (links.isEmpty)
@@ -718,16 +746,13 @@ extension _Editor on _Studio {
                 children: [
                   Expanded(
                     child: _Press(
-                      'Edit ${link.from} ${link.trail.join("/")}',
-                      () => openResource(
-                        link.from,
-                        trail: link.trail.take(link.trail.length - 1).toList(),
-                      ),
+                      'Edit ${link.from} ${trailLabel(link.trail)}',
+                      () => locate(link.from, link.trail),
                       fill: true,
                       height: 50,
                       child: stack([
                         label(link.from),
-                        label(link.trail.join(' › '), size: 11, muted: true),
+                        label(trailLabel(link.trail), size: 11, muted: true),
                       ], gap: 2),
                     ),
                   ),
@@ -875,7 +900,7 @@ extension _Editor on _Studio {
               );
             }, leading: ArcaneIcon.folderClosed(size: IconSize.sm)),
           hint(
-            '${index.reachable.length} linked files. Minecraft ${assets.server?.minecraft ?? minecraftVersion} reference catalog. Verify generation against the Iris and Minecraft versions you plan to use.',
+            '${counted(index.reachable.length, 'linked file')}. Minecraft ${assets.server?.minecraft ?? minecraftVersion} reference catalog. Verify generation against the Iris and Minecraft versions you plan to use.',
           ),
         ], gap: 8),
         x: 18,

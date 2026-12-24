@@ -400,6 +400,7 @@ Model biomeSketch(Pack pack, Json doc, int seed, {NoiseAtlas? noise}) {
     layers,
     seed,
     relief: noise == null ? null : biomeRelief(pack, doc, noise, seed),
+    noise: noise,
   ).model;
   final surface = <(int, int), int>{};
   for (final v in ground.voxels) {

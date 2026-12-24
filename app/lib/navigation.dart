@@ -4,6 +4,10 @@ import 'atlas.dart';
 import 'schema.dart';
 import 'setting_options.dart';
 
+/// The place of a setting as a person reads it, where lists start at one.
+String trailLabel(Iterable<Object?> steps) =>
+    steps.map((Object? step) => step is int ? '#${step + 1}' : '$step').join(' › ');
+
 /// A literal path through the current JSON document. An absent list uses
 /// its first slot. Existing lists keep every actual slot, including repeats.
 class SettingPath {
@@ -30,7 +34,7 @@ class SettingPath {
       : '';
 
   String get key => '${steps.last}';
-  String get label => steps.map((s) => s is int ? '#${s + 1}' : s).join(' › ');
+  String get label => trailLabel(steps);
   bool get buildsParents => firstMissing < steps.length - 1;
   static final RegExp _between = RegExp(r'[\s._/\-›]+');
   static String _flat(String query) =>

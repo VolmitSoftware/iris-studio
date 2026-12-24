@@ -4,6 +4,7 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/jigsaw.dart';
 import 'package:iris_studio/jigsaw_kits.dart';
+import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -34,6 +35,30 @@ void main() {
     expect(() => encodeFixedObject(0, 2, 2, []), throwsFormatException);
   });
 
+  test('each kit of a new pack shows its own building between the structures of its regions', () {
+    final LandscapeCatalog catalog = LandscapeCatalog(repositoryBundle('..', 'landscapes'));
+    const Map<String, String> names = <String, String>{
+      'Basic dungeon': 'Entry hall',
+      'Branching tunnels': 'Shaft',
+      'Modular settlement': 'Village square',
+    };
+    int crowded = 0;
+    for (final Foundation base in Foundation.values) {
+      for (final String kit in jigsawTemplates) {
+        final Pack world = (Creation(base, catalog: catalog)
+              ..name = 'Kits'
+              ..key = 'kits'
+              ..kit = kit)
+            .build();
+        crowded += world.files.keys.where((String file) => file.startsWith('structures/')).length > 1 ? 1 : 0;
+        final JigReplay trace = JigGraph(world).sketch(world.read(world.placedKit), 1);
+        final JigStep first = trace.steps[trace.placed.first];
+        expect(world.read(first.path!)['displayName'], names[kit], reason: '${base.title}, $kit');
+      }
+    }
+    expect(crowded, greaterThan(0));
+  });
+
   test('a kit is an atomic, portable set of linked resources', () {
     final inspector = PackInspector(
       Schemas(repositoryBundle('..', 'iris/editor')),
@@ -45,7 +70,7 @@ void main() {
       expect(placement['anchor'], i == 2 ? 'SURFACE' : 'HEIGHT_BAND');
       expect(placement['structures'], ['route/$i']);
       final map = JigGraph(copy);
-      final paths = map.closure('route/$i/start');
+      final paths = map.closure('route/$i/entrance');
       expect(
         paths.toSet(),
         copy.files.keys.where((k) => k.startsWith('jigsaw-')).toSet(),
@@ -134,7 +159,7 @@ void main() {
       expect(matches.first.degrees, 90);
       expect(matches.last.issue, contains('Fallback loop'));
       expect(matches[matches.length - 2].issue, 'Ends branch');
-      expect(source.closure('ruins/start'), hasLength(8));
+      expect(source.closure('ruins/entrance'), hasLength(8));
     },
   );
   test(

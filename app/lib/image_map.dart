@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
+import 'counted.dart';
 import 'iris_values.dart';
 import 'pack.dart';
 import 'png.dart';
@@ -289,7 +290,7 @@ class ImageField {
       _values = _decode();
     }
     if (transparent > 0 && alpha == 'ERROR') {
-      diagnostics.add('$transparent pixels have transparency.');
+      diagnostics.add('${counted(transparent, 'pixel has', 'pixels have')} transparency.');
     }
   }
   factory ImageField.load(Pack pack, String key, [PngSource? source]) {
@@ -376,14 +377,14 @@ class ImageField {
       }
     }
     if (unknown > 0 && unknownColor == 'ERROR') {
-      diagnostics.add('$unknown pixels have no target.');
+      diagnostics.add('${counted(unknown, 'pixel has', 'pixels have')} no target.');
     }
     if (conflicts > 0) {
-      diagnostics.add('$conflicts pixels match multiple legend colors.');
+      diagnostics.add('${counted(conflicts, 'pixel matches', 'pixels match')} multiple legend colors.');
     }
     if (partial > 0) {
       diagnostics.add(
-        '$partial pixels have partial alpha. MASK requires binary alpha.',
+        '${counted(partial, 'pixel has', 'pixels have')} partial alpha. MASK requires binary alpha.',
       );
     }
   }

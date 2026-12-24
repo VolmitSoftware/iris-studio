@@ -155,6 +155,29 @@ class PlacedModel {
     }
   }
 
+  /// The columns it covers around its tallest one, and where that one starts.
+  late final ({int x, int z, int low, List<(int, int)> columns}) stand = () {
+    final Map<(int, int), (int, int)> found = <(int, int), (int, int)>{};
+    for (final (int i, Voxel cell) in voxels.indexed) {
+      if (empty[slots[i]]) continue;
+      final (int count, int least) = found[(cell.x, cell.z)] ?? (0, cell.y);
+      found[(cell.x, cell.z)] = (count + 1, math.min(least, cell.y));
+    }
+    (int, int) tallest = (0, 0);
+    int most = 0, foot = low;
+    found.forEach(((int, int) column, (int, int) stats) {
+      if (stats.$1 < most || stats.$1 == most && stats.$2 >= foot) return;
+      tallest = column;
+      (most, foot) = stats;
+    });
+    return (
+      x: tallest.$1,
+      z: tallest.$2,
+      low: foot,
+      columns: <(int, int)>[for (final (int x, int z) in found.keys) (x - tallest.$1, z - tallest.$2)],
+    );
+  }();
+
   static PlacedModel? _of(List<Voxel> voxels, int height, {bool grown = false}) =>
       voxels.isEmpty ? null : PlacedModel._(voxels, height, grown);
 

@@ -305,7 +305,7 @@ void main() {
         overrides: <String, Json>{overworld.dimension: doc},
       );
       final String drawn = mapDigest(await job.result);
-      expect(drawn, mapDigest(sketch(overworld.write(overworld.dimension, doc), request, 9)));
+      expect(drawn, mapDigest(sketch(overworld.write(overworld.dimension, doc), request, 9, styles: noise)));
       expect(drawn, isNot(mapDigest(await sketches.map(overworld, 9, request, overrides: const <String, Json>{}).result)));
       expect(job.inputs!.paths, isNot(contains(overworld.dimension)));
     });

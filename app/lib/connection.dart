@@ -208,7 +208,7 @@ extension _Connection on _Studio {
             if (status.validated case final checked?) ...[
               group('Last server validation'),
               label(
-                '${status.errors} errors   ·   ${status.warnings} warnings',
+                '${counted(status.errors, 'error')}   ·   ${counted(status.warnings, 'warning')}',
               ),
               hint(checked.toString().substring(0, 19)),
             ] else
@@ -225,7 +225,7 @@ extension _Connection on _Studio {
                     : "Running"}   ·   ${(task.fraction * 100).toStringAsFixed(1)}%',
               ),
               label(
-                '${task.generated} of ${task.total} chunks   ·   ${task.pending} in flight   ·   ${task.failed} failed',
+                '${task.generated} of ${counted(task.total, 'chunk')}   ·   ${task.pending} in flight   ·   ${task.failed} failed',
                 wrap: true,
               ),
               label(

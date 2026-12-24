@@ -2,8 +2,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'bound_maps.dart';
 import 'cave_water.dart';
-import 'expression.dart';
+import 'height_fields.dart';
 import 'host.dart';
 import 'iris_data.dart';
 import 'iris_options.dart';
@@ -16,6 +17,7 @@ import 'preview_inputs.dart';
 import 'sketch.dart';
 import 'turn.dart';
 import 'water.dart';
+import 'water_plan.dart';
 import 'water_sketch.dart';
 
 part 'terrain_tiles.dart';
@@ -35,13 +37,17 @@ typedef TerrainGrid = ({
   List<WaterColumn?> courses,
   WaterMaterials? waterMaterials,
   Map<int, _FallingColumn> falls,
+  WaterPlan? plan,
+
+  /// The caves that hold water under dry ground, by their feature.
+  Map<int, int> hidden,
 });
 
 // Weighted palettes must make the same choice at a block on the map and
 // in 3D, independent of how many decorators or layers were sampled first.
 WaterMaterials _waterMaterials(
   Pack pack,
-  Json hydro,
+  Json dimension,
   List<WaterColumn?> courses,
   MapRequest request,
   int seed,
@@ -54,9 +60,9 @@ WaterMaterials _waterMaterials(
   final palette = <String, int>{};
   int encode(String key) => palette.putIfAbsent(key, () => palette.length + 1);
   final profiles = <String, List<(int, int)>>{};
-  for (final profile in waterRows(hydro, 'fluids')) {
-    final rows = resolveMaterial(pack, profile['palette'])?['palette'];
-    if (rows is! List) continue;
+  void add(String name, Object? fluid) {
+    final rows = resolveMaterial(pack, fluid)?['palette'];
+    if (rows is! List) return;
     final choices = <(int, int)>[];
     var total = 0;
     for (final item in rows) {
@@ -66,7 +72,12 @@ WaterMaterials _waterMaterials(
       total += weightOf(block);
       choices.add((total, encode(key)));
     }
-    if (choices.isNotEmpty) profiles['${profile["name"] ?? IrisFluidProfile.name}'] = choices;
+    if (choices.isNotEmpty) profiles[name] = choices;
+  }
+
+  add(seaFluid, dimension['fluidPalette']);
+  for (final Json profile in waterRows(objectOrEmpty(dimension['hydrology']), 'fluids')) {
+    add('${profile["name"] ?? IrisFluidProfile.name}', profile['palette']);
   }
   int material(int i, String fluid) {
     final choices = profiles[fluid];
@@ -97,6 +108,9 @@ WaterMaterials _waterMaterials(
   return WaterMaterials(ids, palette.keys.toList());
 }
 
+/// The most blocks per sample at which inlets, deltas and caves are laid out.
+const double _planned = 4;
+
 Future<TerrainGrid> sampleTerrainGrid(
   Pack pack,
   int seed,
@@ -116,16 +130,28 @@ Future<TerrainGrid> sampleTerrainGrid(
   final n = width ~/ 4;
   final x0 = request.x - request.scale * width / 2;
   final z0 = request.z - request.scale * width / 2;
-  final elevation = Float32List(n * n);
-  final anchors = Uint16List(n * n);
-  final regionAnchors = Uint16List(n * n);
-  final courses = List<WaterColumn?>.filled(width * width, null);
-  final sea = bounds.sea - bounds.floor, top = bounds.span - 1;
+  // Neighbouring biomes often use very different generator ranges. Feather
+  // the estimates across these boundaries before interpolating block heights.
+  // Keep the smoothing radius in world blocks, independent of the camera.
+  final radius = (4 / request.scale).round().clamp(0, 16);
   final hydrology = objectOrEmpty(dimension['hydrology']);
   final inland =
       request.scale <= 16 &&
       flagOr(hydrology['enabled'], IrisHydrology.enabled) &&
       numberOr(hydrology['density'], IrisHydrology.density) > 0;
+  // A margin lets the next grid smooth and cut the same ground along the border.
+  final bool meets = inland && width * request.scale <= 512;
+  final int skirt = meets ? (bankRunout / request.scale).ceil() : 0;
+  // Iris widens beaches using the local rise over a three-block run.
+  final int run = math.max(1, (3 / request.scale).round());
+  final int margin = radius + 1 + (math.max(skirt, run) + 3) ~/ 4, span = n + 2 * margin;
+  int anchor(int u, int v) => ((v + 4 * margin) >> 2) * span + ((u + 4 * margin) >> 2);
+  final double cell = 4 * request.scale, westX = x0 - margin * cell, northZ = z0 - margin * cell;
+  final elevation = Float32List(span * span);
+  final anchors = Uint16List(span * span);
+  final regionAnchors = Uint16List(span * span);
+  final courses = List<WaterColumn?>.filled(width * width, null);
+  final sea = bounds.sea - bounds.floor, top = bounds.span - 1;
   // Only sample generators every four blocks. Resolve water and shore
   // assignments at block resolution once the blended land heights are known.
   final cache = <String, Json>{pack.dimension: dimension};
@@ -133,11 +159,12 @@ Future<TerrainGrid> sampleTerrainGrid(
   if (!active()) throw const FormatException('Estimate cancelled');
   final map = sketch(
     pack,
-    MapRequest('BIOME', size: n, scale: request.scale * 4, water: false),
+    MapRequest('BIOME', size: span, scale: cell, water: false, region: request.region),
     seed,
+    styles: noise,
     described: false,
     sampleCache: cache,
-    sampleOrigin: (x: x0, z: z0),
+    sampleOrigin: (x: westX, z: northZ),
     sampleRegion: (i, region) => regionAnchors[i] = region,
     sample: (i, biome, altitude, _) {
       anchors[i] = biome;
@@ -145,30 +172,12 @@ Future<TerrainGrid> sampleTerrainGrid(
     },
   );
   final docs = <int, Json>{};
-  final samplers = <String, Sample>{};
-  final shapes = <int, List<(Sample, num, num)>>{};
-  final noiseSketch = noise == null ? null : NoiseSketch(pack, noise, seed);
+  final Map<int, List<HeightField>> shapes = <int, List<HeightField>>{};
+  final HeightFields? fields = noise == null ? null : HeightFields(pack, noise, seed);
   for (final id in anchors.toSet()) {
     final path = map.subjects[id]!.path;
     final doc = docs[id] = cache[path] ?? {};
-    final fields = shapes[id] = [];
-    if (noiseSketch == null) continue;
-    for (final raw in layersFor(doc, 'generators')) {
-      final g = resolveMaterial(pack, raw);
-      if (g == null) continue;
-      final file = 'generators/${g["generator"]}.json';
-      if (!pack.files.containsKey(file)) continue;
-      try {
-        final sample = samplers.putIfAbsent(
-          file,
-          () => noiseSketch.sampler(file),
-        );
-        final low = numberOr(g['min'], IrisBiomeGeneratorLink.min);
-        fields.add((sample, low, numberOr(g['max'], IrisBiomeGeneratorLink.max) - low));
-      } on FormatException {
-        // Engine-only styles retain the biome's range estimate.
-      }
-    }
+    shapes[id] = fields?.of(doc) ?? const <HeightField>[];
   }
   for (int i = 0; i < anchors.length; i++) {
     if (i % 2048 == 0) {
@@ -177,27 +186,18 @@ Future<TerrainGrid> sampleTerrainGrid(
     }
     final fields = shapes[anchors[i]]!;
     if (fields.isEmpty) continue;
-    final x = x0 + (i % n) * 4 * request.scale,
-        z = z0 + (i ~/ n) * 4 * request.scale;
-    double height = 0;
-    for (final (sample, min, range) in fields) {
-      height += min + range * sample(x, z);
-    }
+    final double height = HeightFields.at(fields, westX + (i % span) * cell, northZ + (i ~/ span) * cell);
     if (!height.isFinite) continue;
     elevation[i] = sea + height;
   }
-  // Neighbouring biomes often use very different generator ranges. Feather
-  // the estimates across these boundaries before interpolating block heights.
-  // Keep the smoothing radius in world blocks, independent of the camera.
-  final radius = (4 / request.scale).round().clamp(0, 16);
   final weight = (radius + 1) * (radius + 1);
   void blend(Float32List src, Float32List dst, int stride) {
     for (int i = 0; i < src.length; i++) {
-      final k = (i ~/ stride) % n;
+      final k = (i ~/ stride) % span;
       double sum = 0;
       for (int offset = -radius; offset <= radius; offset++) {
         sum +=
-            src[i + offset.clamp(-k, n - 1 - k) * stride] *
+            src[i + offset.clamp(-k, span - 1 - k) * stride] *
             (radius + 1 - offset.abs());
       }
       dst[i] = sum / weight;
@@ -205,20 +205,21 @@ Future<TerrainGrid> sampleTerrainGrid(
   }
 
   if (radius > 0) {
-    final row = Float32List(n * n);
+    final row = Float32List(span * span);
     blend(elevation, row, 1);
-    blend(row, elevation, n);
+    blend(row, elevation, span);
   }
-  int baseHeight(int u, int v) {
-    final i = (v >> 2) * n + (u >> 2);
-    final right = u >= width - 4 ? 0 : 1, down = v >= width - 4 ? 0 : n;
+  final BoundMaps? maps = request.region == null ? BoundMaps.of(pack, dimension) : null;
+  final BoundMaps? relief = maps != null && maps.shapesGround ? maps : null;
+  double exactHeight(int u, int v) {
+    final i = anchor(u, v);
     final a = (u & 3) * .25, b = (v & 3) * .25;
-    return ((elevation[i] * (1 - a) + elevation[i + right] * a) * (1 - b) +
-            (elevation[i + down] * (1 - a) + elevation[i + down + right] * a) *
-                b)
-        .round()
-        .clamp(0, top);
+    double height = (elevation[i] * (1 - a) + elevation[i + 1] * a) * (1 - b) + (elevation[i + span] * (1 - a) + elevation[i + span + 1] * a) * b;
+    if (relief != null) height = relief.height(x0 + u * request.scale, z0 + v * request.scale, height + bounds.floor) - bounds.floor;
+    return height;
   }
+
+  int baseHeight(int u, int v) => exactHeight(u, v).round().clamp(0, top);
 
   final heights = Int32List(width * width);
   final surface = Uint16List(heights.length),
@@ -239,22 +240,28 @@ Future<TerrainGrid> sampleTerrainGrid(
     final x = i % width, z = i ~/ width;
     heights[i] = baseHeight(x, z);
     if (!resolveSurface) {
-      final loc = (z >> 2) * n + (x >> 2);
+      final loc = anchor(x, z);
       surface[i] = anchors[loc];
       regions[i] = regionAnchors[loc];
     }
   }
+  final double blocks = width * request.scale;
+  final WaterCourses? currents = inland ? WaterCourses(pack, seed, dimension, cache, noise, x0, z0, blocks) : null;
+  // The water around the map shapes the ground along its edge.
+  final int edge = meets ? (bankReach / request.scale).ceil() : 0, wide = width + 2 * edge;
+  final double wideX = x0 - edge * request.scale, wideZ = z0 - edge * request.scale;
+  int around(int i) => (i ~/ width + edge) * wide + i % width + edge;
+  final WaterRaster? raster = currents?.raster(wideX, wideZ, request.scale, wide);
+  final WaterPlan? plan = currents == null || request.scale > _planned
+      ? null
+      : WaterPlan.of(currents, pack, seed, dimension, cache, bounds, noise, x0, z0, blocks);
+  // Coastal water follows the policy of the place that it reaches.
+  final List<Json>? policies = plan == null || plan.lines.isEmpty && plan.caves.isEmpty ? null : List<Json>.filled(width * width, const <String, dynamic>{});
   if (resolveSurface) {
-    // Iris widens beaches using the local rise over a three-block run.
-    final run = (3 / request.scale).round().clamp(1, width - 1);
     double slope(int i) {
-      final x = i % width, z = i ~/ width;
-      final left = math.min(x, run), right = math.min(width - 1 - x, run);
-      final up = math.min(z, run), down = math.min(width - 1 - z, run);
-      final dx = (heights[i + right] - heights[i - left]) / (left + right);
-      final dz =
-          (heights[i + width * down] - heights[i - width * up]) / (up + down);
-      return math.sqrt(dx * dx + dz * dz) / request.scale;
+      final int x = i % width, z = i ~/ width;
+      final double dx = exactHeight(x + run, z) - exactHeight(x - run, z), dz = exactHeight(x, z + run) - exactHeight(x, z - run);
+      return math.sqrt(dx * dx + dz * dz) / (2 * run * request.scale);
     }
 
     for (int v = 0; v < width; v += n) {
@@ -264,11 +271,19 @@ Future<TerrainGrid> sampleTerrainGrid(
         int pixel(int i) => (v + i ~/ n) * width + u + i % n;
         sketch(
           pack,
-          MapRequest('BIOME', size: n, scale: request.scale, water: inland),
+          MapRequest('BIOME', size: n, scale: request.scale, water: inland, region: request.region),
           seed,
+          styles: noise,
           described: false,
           sampleCache: cache,
           sampleOrigin: (x: x0 + u * request.scale, z: z0 + v * request.scale),
+          courseAt: raster == null
+              ? null
+              : (int i, Json scope) {
+                  final int k = pixel(i);
+                  policies?[k] = scope;
+                  return raster.column(around(k), scope);
+                },
           groundOffset: (i) => heights[pixel(i)] - sea,
           groundSlope: (i) => slope(pixel(i)),
           sampleRegion: (i, region) => regions[pixel(i)] = region,
@@ -281,25 +296,79 @@ Future<TerrainGrid> sampleTerrainGrid(
       }
     }
   }
-  bool hasBasins = false;
+  final List<int> rocks = <int>[];
   final water = Int32List(width * width)
     ..fillRange(0, width * width, sea.clamp(0, top));
   for (int i = 0; i < heights.length; i++) {
     final base = heights[i];
     final course = courses[i];
     if (course == null) continue;
-    if (isBasin(course.feature)) hasBasins = true;
-    final level = water[i] = math.max(sea, base - course.inset).clamp(1, top);
+    final int level = water[i] = (sea + raster!.levels[around(i)]).clamp(1, top);
+    if (course.rock > 0) rocks.add(i);
     heights[i] = math.min(base, level - course.depth).clamp(0, top);
   }
-  if (hasBasins) await levelBasins(courses, water, heights, active);
+  final Map<int, int> hidden = <int, int>{};
+  if (plan != null) {
+    final WaterSketch rivers = plan.courses.rivers;
+    for (final WaterLine line in plan.lines) {
+      line.cut(x0, z0, request.scale, width, (int i, double depth) {
+        if (heights[i] < sea || isBasin(courses[i]?.feature)) return;
+        courses[i] = rivers.column(policies![i], line.section, line.feature, depth);
+        water[i] = sea;
+        heights[i] = math.max(0, sea - courses[i]!.depth);
+      });
+    }
+    for (final WaterCave cave in plan.caves) {
+      cave.cut(x0, z0, request.scale, width, plan.noise, (int i, int low, int level, int high, _) {
+        final WaterColumn? course = courses[i];
+        if (heights[i] < math.min(level, sea) || isBasin(course?.feature)) return;
+        if (heights[i] > high + 1) {
+          if (course == null) hidden[i] = cave.feature.code;
+          return;
+        }
+        heights[i] = math.max(0, math.min(heights[i], low - 1));
+        if (low > level) return;
+        courses[i] = rivers.column(policies![i], cave.section, cave.feature, level - low + 1);
+        water[i] = level;
+      });
+    }
+  }
   WaterMaterials? waterMaterials;
   final falls = <int, _FallingColumn>{};
-  if (inland && courses.any((c) => c != null)) {
+  final bool wet = courses.any((WaterColumn? c) => c != null);
+  final List<WaterColumn?> shores = edge == 0 ? courses : List<WaterColumn?>.filled(wide * wide, null);
+  final Int32List levels = edge == 0 ? water : (Int32List(shores.length)..fillRange(0, shores.length, sea.clamp(0, top)));
+  bool near = wet;
+  if (currents != null && meets) {
+    final WaterLand land = plan?.land ?? currents.land;
+    for (int v = 0; v < wide; v++) {
+      for (int u = 0; u < wide; u++) {
+        if (u == edge && v >= edge && v < wide - edge) u += width;
+        final int i = v * wide + u;
+        final WaterColumn? column = raster!.near(i, land);
+        if (column == null) continue;
+        near = true;
+        shores[i] = column;
+        levels[i] = (sea + raster.levels[i]).clamp(1, top);
+      }
+    }
+    for (final WaterLine line in plan?.lines ?? const <WaterLine>[]) {
+      line.cut(wideX, wideZ, request.scale, wide, (int i, double depth) {
+        final int u = i % wide, v = i ~/ wide;
+        if (u >= edge && u < wide - edge && v >= edge && v < wide - edge || isBasin(shores[i]?.feature)) return;
+        final double x = wideX + u * request.scale, z = wideZ + v * request.scale;
+        if (land.height(x, z) < -.5) return;
+        near = true;
+        shores[i] = currents.rivers.column(land.policy(land.at(x, z)), line.section, line.feature, depth);
+        levels[i] = sea;
+      });
+    }
+  }
+  if (near) {
     final materials = request.layer == 'RIVER' || includeMaterials;
     final overlay =
         request.layer == 'BIOME' && request.water && request.display == 'PICKS';
-    if (request.scale <= 2 && (materials || overlay)) {
+    if (wet && request.scale <= 2 && (materials || overlay)) {
       final drops = !mantleWaterEnabled(dimension)
           ? const <int, WaterFall>{}
           : sketchFalls(courses, water, hydrology, scale: request.scale);
@@ -328,7 +397,7 @@ Future<TerrainGrid> sampleTerrainGrid(
         );
         waterMaterials = _waterMaterials(
           pack,
-          hydrology,
+          dimension,
           courses,
           request,
           seed,
@@ -337,12 +406,12 @@ Future<TerrainGrid> sampleTerrainGrid(
         );
       }
     }
-    final policies = {
+    final scopes = {
       for (final entry in cache.entries)
         if (entry.value['hydrologyPolicy'] case final Json policy)
           entry.key: policy,
     };
-    final hasShore = policies.values.any(
+    final hasShore = scopes.values.any(
       (policy) => numberOr(policy['shoreBiomeWidth'], 0) > 0,
     );
     // Width and biome list inherit independently at the dry bank, not at
@@ -351,9 +420,9 @@ Future<TerrainGrid> sampleTerrainGrid(
     final ids = {for (final s in map.subjects.values) s.path: s.id};
     (num, List<int>) band(int region, int biome) {
       final scope = <String, dynamic>{
-        ...?policies[pack.dimension],
-        ...?policies[map.subjects[region]!.path],
-        ...?policies[map.subjects[biome]!.path],
+        ...?scopes[pack.dimension],
+        ...?scopes[map.subjects[region]!.path],
+        ...?scopes[map.subjects[biome]!.path],
       };
       final keys = scope['shoreBiomes'];
       return (
@@ -380,17 +449,62 @@ Future<TerrainGrid> sampleTerrainGrid(
       surface[i] = choices[patch % choices.length];
     }
 
+    for (int v = 0; v < width && edge > 0; v++) {
+      shores.setRange(around(v * width), around(v * width) + width, courses, v * width);
+      levels.setRange(around(v * width), around(v * width) + width, water, v * width);
+    }
+    final int tall = width + 2 * skirt;
+    final Int32List ground = Int32List(tall * tall);
+    int inner(int i) {
+      final int u = i % tall - skirt, v = i ~/ tall - skirt;
+      return u >= 0 && v >= 0 && u < width && v < width ? v * width + u : -1;
+    }
+
+    for (int v = -skirt; v < width + skirt; v++) {
+      final int row = (v + skirt) * tall + skirt;
+      final bool crosses = v >= 0 && v < width;
+      if (crosses) ground.setRange(row, row + width, heights, v * width);
+      for (int u = -skirt; u < width + skirt; u++) {
+        if (crosses && u == 0) u = width;
+        if (u < width + skirt) ground[row + u] = baseHeight(u, v);
+      }
+    }
     await sketchBanks(
-      courses,
-      water,
-      heights,
+      shores,
+      levels,
+      ground,
       hydrology,
       active,
       scale: request.scale,
-      paint: paintBank,
-      shorePlants: shorePlants,
-      shoreBiome: hasShore ? assign : null,
+      grade: (int i) => levels[i] == (sea + raster!.levels[i]).clamp(1, top) ? sea + raster.grades[i] : levels[i].toDouble(),
+      paint: paintBank == null
+          ? null
+          : (int i, Json palette, int depth) {
+              if (inner(i) case final int k when k >= 0) paintBank(k, palette, depth);
+            },
+      shorePlants: shorePlants == null
+          ? null
+          : (int i, List<dynamic> decorators) {
+              if (inner(i) case final int k when k >= 0) shorePlants(k, decorators);
+            },
+      shoreBiome: !hasShore
+          ? null
+          : (int i, double distance) {
+              if (inner(i) case final int k when k >= 0) assign(k, distance);
+            },
     );
+    for (int v = 0; v < width; v++) {
+      heights.setRange(v * width, (v + 1) * width, ground, (v + skirt) * tall + skirt);
+    }
+    for (final int i in rocks) {
+      final WaterColumn? course = courses[i];
+      if (course == null || course.rock == 0) continue;
+      heights[i] = math.min(top, water[i] + course.rock);
+      courses[i] = null;
+      waterMaterials?.indices.setUint16(i * 2, 0);
+      falls.remove(i);
+      if (course.bank.rock ?? course.bed case final Json palette) paintBank?.call(i, palette, course.rock + course.depth);
+    }
   }
   if (resolveSurface) {
     for (final id in surface.toSet()) {
@@ -407,6 +521,8 @@ Future<TerrainGrid> sampleTerrainGrid(
     courses: courses,
     falls: falls,
     waterMaterials: waterMaterials,
+    plan: plan,
+    hidden: hidden,
   );
   if (pack is PackTrace &&
       includeMaterials &&
@@ -417,8 +533,8 @@ Future<TerrainGrid> sampleTerrainGrid(
       request.z % 512 == 256) {
     _remember((
       seed: seed,
-      x: request.x >> 9,
-      z: request.z >> 9,
+      x: _region(request.x),
+      z: _region(request.z),
       inputs: pack.inputs,
       tile: _TerrainTile(grid),
     ));

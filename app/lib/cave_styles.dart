@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'atlas.dart' show Json;
 import 'cave_dressing.dart' show CaveRolls;
 import 'expression.dart';
@@ -19,16 +21,54 @@ class CaveStyles {
   final NoiseAtlas? atlas;
   final CaveRolls rolls;
   CaveStyles(this.pack, this.atlas, this.rolls);
+  CaveStyles.seeded(this.pack, this.atlas, int seed) : rolls = CaveRolls(seed);
 
   /// [zoom] stretches the pattern on top of the style's own zoom.
-  CaveField field(Object? style, {num zoom = 1, int seed = 0}) {
+  CaveField field(Object? style, {num zoom = 1, int seed = 0}) => pattern(style, zoom: zoom, seed: seed) ?? rolls.at;
+
+  /// Null where every block rolls for itself. Iris reads a seeded style flat in blocks.
+  CaveField? pattern(Object? style, {num zoom = 1, int seed = 0}) {
     final _Solid? noise = _noise(style, rolls.seed + seed, 0);
-    if (noise == null) return rolls.at;
-    return (int x, int y, int z, int salt) => noise(x / zoom, y / zoom, z / zoom);
+    if (noise == null) return null;
+    return _seeded(style)
+        ? (int x, int y, int z, int salt) => noise(x.toDouble(), 0, z.toDouble())
+        : (int x, int y, int z, int salt) => noise(x / zoom, y / zoom, z / zoom);
   }
 
+  /// The rock and the fluid of a dimension. They take no zoom and are the same in a whole column.
+  CaveField column(Object? style, {int seed = 0}) {
+    final CaveField field = pattern(style, seed: seed) ?? rolls.at;
+    return (int x, int y, int z, int salt) => field(x, 0, z, salt);
+  }
+
+  /// The blocks of a surface layer. Iris divides by the zoom twice and rolls every depth anew.
+  CaveField? layer(Json layer, int index) {
+    final Object? style = layer['style'];
+    final _Solid? noise = _noise(style, rolls.seed + index, 0);
+    if (noise == null) return null;
+    if (_seeded(style)) return (int x, int depth, int z, int salt) => noise((x + depth).toDouble(), 0, (z - depth).toDouble());
+    final double zoom = _zoomOf(layer), scale = zoom * zoom;
+    final double step = _style(style)?['expression'] is String ? 1 / zoom : 1009;
+    return (int x, int depth, int z, int salt) => noise((x + depth) / scale, depth * step, (z - depth) / scale);
+  }
+
+  /// How far a surface layer reaches from its thinnest to its thickest, from 0 to 1.
+  Sample? thickness(Json layer, int index) {
+    final double zoom = _zoomOf(layer);
+    try {
+      final Sample? noise = atlas?.source(NoiseAtlas.signature, rolls.seed + 31 * index + 5);
+      return noise == null ? null : (double x, double z) => noise(x / zoom, z / zoom);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static double _zoomOf(Json layer) => math.max(IrisBiomePaletteLayer.zoomRange.min, numberOr(layer['zoom'], IrisBiomePaletteLayer.zoom)).toDouble();
+  Json? _style(Object? raw) => raw is Json ? raw : resolveMaterial(pack, raw);
+  bool _seeded(Object? raw) => _style(raw)?['seed'] is int;
+
   _Solid? _noise(Object? raw, int seed, int depth) {
-    final Json? style = raw is Json ? raw : resolveMaterial(pack, raw);
+    final Json? style = _style(raw);
     final NoiseAtlas? atlas = this.atlas;
     if (style == null || atlas == null || depth > 4) return null;
     try {

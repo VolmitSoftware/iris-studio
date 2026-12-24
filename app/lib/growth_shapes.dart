@@ -6,19 +6,44 @@ class _Brush {
   final RecipePart node;
   final _Handed handed;
   final String key;
-  final _Vector start;
-  final double t;
+  final _Spot from;
 
   /// How often it is turned clockwise by a quarter, seen from above.
   final int quarters;
-  const _Brush(this.growth, this.node, this.handed, this.key, this.start, this.t, this.quarters);
+  final double density, scale, falloff;
+  final int seed;
+  _Brush(this.growth, this.node, this.handed, this.key, this.from, this.quarters)
+    : density = growth._v(node.data['density'], ProceduralPart.density, from.t),
+      scale = growth._v(node.data['scale'], ProceduralPart.scale, from.t),
+      falloff = growth._v(node.data['falloff'], ProceduralPart.falloff, from.t),
+      seed = growth._random.nextInt(_seeds);
 
   Json get part => node.data;
   Json get shape => node.shape;
 
-  double read(String name, num fallback) => growth._v(shape[name], fallback, t);
+  /// The azimuth that a shape without a facing of its own takes from its spot.
+  late final double facing = given('facing') ?? from.outward ?? growth._random.nextDouble() * 360;
 
-  double? given(String name, [double? at]) => growth._given(shape[name], at ?? t);
+  /// The way it grows itself. Without an azimuth of its own it turns to [side].
+  _Vector turned(double side) {
+    final double? azimuth = given('azimuth'), pitch = given('pitch');
+    return azimuth == null && pitch == null
+        ? from.heading
+        : _Vector.heading(pitch ?? from.heading.pitch, azimuth ?? side);
+  }
+
+  double read(String name, num fallback) => growth._v(shape[name], fallback, from.t);
+  double portion(String name, num fallback) => read(name, fallback).clamp(0, 1).toDouble();
+  double? given(String name, [double? at]) => growth._given(shape[name], at ?? from.t);
+
+  /// A setting that changes along the shape. A range in it is drawn once.
+  _Curve curve(String name, Object usual) {
+    final _Drawn drawn = _Drawn(growth._random.nextDouble());
+    final Object set = shape[name] ?? usual;
+    final num fallback = usual is num ? usual : 0;
+    return (double t) => recipeValue(set, t, random: drawn, fallback: fallback, params: growth.params);
+  }
+
   int blocks(String name, num fallback) => read(name, fallback).round().clamp(1, PackLimits.MAX_BUILDING_SIZE);
   bool flag(String name, bool fallback) => flagOr(shape[name], fallback);
   bool rolls(String name, num fallback) => growth._random.nextDouble() < read(name, fallback);
@@ -30,18 +55,18 @@ class _Brush {
     return choices.isEmpty ? null : choices[growth._random.nextInt(choices.length)];
   }
 
-  _Vector spot(num x, num y, num z) {
-    final (num east, num south) = Growth._turned(x, z, quarters);
-    return start + _Vector(east.toDouble(), y.toDouble(), south.toDouble());
+  _BlockPoint spot(int x, int y, int z) {
+    final (int east, int south) = Growth._turned(x, z, quarters);
+    return _moved(from.at.key, (east, y, south));
   }
 
-  void put(num x, num y, num z, {String? as, double along = 0, double edge = 0, String? block, _Vector? middle}) {
+  void put(int x, int y, int z, {String? as, double along = 0, String? block}) {
     growth._samples++;
-    growth._place(this, spot(x, y, z), along, edge, middle: middle, as: as, block: block);
+    growth._place(this, spot(x, y, z), along, 0, as: as, block: block);
   }
 
-  void clear(num x, num y, num z) {
-    final _BlockPoint at = spot(x, y, z).key;
+  void clear(int x, int y, int z) {
+    final _BlockPoint at = spot(x, y, z);
     growth._cells.remove(at);
     growth._cleared.add(at);
   }
@@ -50,66 +75,81 @@ class _Brush {
 typedef _Wing = ({int minX, int minZ, int maxX, int maxZ, int storeys});
 
 extension _GrownShapes on Growth {
-  /// Each copy of a cluster: where it is, how far out, and its heading.
-  Iterable<(_Vector, double, double, double)> _copies(_Brush brush, _Vector start) {
-    final int count = brush.read('count', PartCluster.count).round().clamp(0, PackLimits.MAX_PROCEDURAL_COPIES);
-    double tilted(double u) => 90 - _v(brush.shape['tilt'], PartCluster.tilt, u);
-    final double? spacing = brush.given('spacing');
-    final double? given = brush.given('radius');
+  /// Where each copy of a cluster grows.
+  List<_Spot> _copies(_Brush brush) {
+    final Json shape = brush.shape;
+    final _Spot from = brush.from;
+    final int count = _nearest(_v(shape['count'], PartCluster.count)).clamp(0, PackLimits.MAX_PROCEDURAL_COPIES);
+    final double? spacing = brush.given('spacing', 0), given = brush.given('radius', 0);
     final double radius = given ?? PartCluster.radius;
-    final double facing = brush.given('facing') ?? _random.nextDouble() * 360;
-    Iterable<(_Vector, double, double, double)> around(double Function(int i) turn, double Function(double u) out) sync* {
-      for (int i = 0; i < count; i++) {
-        final double u = (i + .5) / count, heading = facing + turn(i);
-        yield (start + _Vector.heading(0, heading).times(radius * out(u)), u, tilted(u), heading);
-      }
-    }
+    final double facing = brush.given('facing', 0) ?? _random.nextDouble() * 360;
 
-    Iterable<(_Vector, double, double, double)> grid() sync* {
-      final int rows = (brush.given('rows') ?? math.sqrt(count)).round().clamp(1, math.max(1, count));
+    /// [out] is how far from the middle the copy is, where 1 is the edge.
+    _Spot copy(_Vector at, _Vector heading, double azimuth, double out, double length) => _Spot(
+      at,
+      heading.tilted(azimuth, _v(shape['tilt'], PartCluster.tilt, out)),
+      outward: azimuth,
+      t: out,
+      length: math.max(1, length),
+    );
+    List<_Spot> around(double Function(int i) turn, double Function(int i) out) => <_Spot>[
+      for (int i = 0; i < count; i++)
+        if ((facing + turn(i), out(i)) case (final double azimuth, final double share))
+          copy(from.at + _Vector.heading(0, azimuth).times(radius * share), from.heading, azimuth, radius <= 0 ? 0 : share, radius),
+    ];
+
+    /// From one end of the radius to the other, below 0 behind the middle.
+    double lane(int i) => count < 2 ? 0 : 2 * i / (count - 1) - 1;
+
+    List<_Spot> grid() {
+      final int rows = _nearest(brush.given('rows', 0) ?? math.sqrt(count)).clamp(1, math.max(1, count));
       final int columns = math.max(1, (count / rows).ceil());
       final double apart = spacing ?? 2 * radius / math.max(1, math.max(rows, columns) - 1);
       final _Vector ahead = _Vector.heading(0, facing), aside = _Vector.heading(0, facing + 90);
-      for (int i = 0; i < count; i++) {
-        final double u = (i + .5) / count;
-        final _Vector at = aside.times((i % columns - (columns - 1) / 2) * apart) +
-            ahead.times((i ~/ columns - (rows - 1) / 2) * apart);
-        yield (start + at, u, tilted(u), facing);
-      }
+      final double farthest = _Vector((rows - 1) / 2, 0, (columns - 1) / 2).length * apart;
+      return <_Spot>[
+        for (int i = 0; i < count; i++)
+          if (aside.times((i % columns - (columns - 1) / 2) * apart) + ahead.times((i ~/ columns - (rows - 1) / 2) * apart)
+              case final _Vector out)
+            copy(from.at + out, from.heading, facing, farthest <= 0 ? 0 : out.length / farthest, farthest),
+      ];
     }
 
-    Iterable<(_Vector, double, double, double)> surface() sync* {
-      final Object? on = brush.shape['on'];
+    List<_Spot> surface() {
+      final Object? on = shape['on'];
       final List<(_BlockPoint, _BlockPoint)> open = <(_BlockPoint, _BlockPoint)>[
         for (final MapEntry<_BlockPoint, _Cell> cell in _cells.entries)
           if ((on == null || on == '' || cell.value.role == on) &&
               (given == null ||
-                  math.sqrt(math.pow(cell.key.$1 - start.x, 2) + math.pow(cell.key.$3 - start.z, 2)) <= given))
-            for (final _BlockPoint side in _faces(brush.shape['face']))
-              if (!_cells.containsKey((cell.key.$1 + side.$1, cell.key.$2 + side.$2, cell.key.$3 + side.$3)))
-                (cell.key, side),
+                  math.sqrt(math.pow(cell.key.$1 - from.at.x, 2) + math.pow(cell.key.$3 - from.at.z, 2)) <= given))
+            for (final _BlockPoint side in _faces(shape['face']))
+              if (!_cells.containsKey(_moved(cell.key, side))) (cell.key, side),
       ]..shuffle(_random);
-      final List<_BlockPoint> taken = <_BlockPoint>[];
+      final List<(_BlockPoint, _BlockPoint)> taken = <(_BlockPoint, _BlockPoint)>[];
       for (final (_BlockPoint at, _BlockPoint side) in open) {
         if (taken.length >= count) break;
-        if (taken.any((_BlockPoint other) => _apart(other, at) < (spacing ?? 0))) continue;
-        taken.add(at);
-        final double u = taken.length / count, pitch = tilted(u);
-        yield (
-          _Vector((at.$1 + side.$1).toDouble(), (at.$2 + side.$2).toDouble(), (at.$3 + side.$3).toDouble()),
-          u,
-          side.$2 == 0 ? 90 - pitch : side.$2 * pitch,
-          side.$2 == 0 ? math.atan2(side.$3, side.$1) * 180 / math.pi : _random.nextDouble() * 360,
-        );
+        if (taken.any(((_BlockPoint, _BlockPoint) other) => _apart(other.$1, at) < (spacing ?? 0))) continue;
+        taken.add((at, side));
       }
+      return <_Spot>[
+        for (final (_BlockPoint at, _BlockPoint side) in taken)
+          if (_Vector(side.$1.toDouble(), side.$2.toDouble(), side.$3.toDouble()) case final _Vector out)
+            copy(
+              _Vector(at.$1.toDouble(), at.$2.toDouble(), at.$3.toDouble()) + out,
+              out,
+              out.isUpright ? _random.nextDouble() * 360 : out.azimuth,
+              _cells[at]!.along,
+              radius,
+            ),
+      ];
     }
 
-    return switch (brush.shape['layout']) {
+    return switch (shape['layout']) {
       'GRID' => grid(),
       'SURFACE' => surface(),
       'RING' => around((int i) => 360.0 * i / count, (_) => 1),
-      'LINE' => around((int i) => i < count / 2 ? 180 : 0, (double u) => (2 * u - 1).abs()),
-      'GOLDEN' => around((int i) => 137.507764 * i, math.sqrt),
+      'LINE' => around((int i) => lane(i) < 0 ? 180 : 0, (int i) => lane(i).abs()),
+      'GOLDEN' => around((int i) => _golden * i, (int i) => math.sqrt((i + .5) / count)),
       'RANDOM' || _ => around((_) => _random.nextDouble() * 360, (_) => math.sqrt(_random.nextDouble())),
     };
   }
@@ -123,151 +163,6 @@ extension _GrownShapes on Growth {
     if (face != 'UP' && face != 'DOWN')
       for (final (int x, int z) in _sides) (x, 0, z),
   ];
-
-  void _limb(_Brush brush, List<_Vector> points, double from, double to, double start, double end) {
-    double length = 0;
-    for (int i = 1; i < points.length; i++) {
-      final _Vector step = points[i] + points[i - 1].times(-1);
-      length += math.sqrt(step.x * step.x + step.y * step.y + step.z * step.z);
-    }
-    final int n = math.max(1, (length * 1.5).ceil());
-    for (int i = 0; i <= n && !_full; i++) {
-      final double t = i / n, place = t * (points.length - 1);
-      final int leg = place.floor().clamp(0, points.length - 2);
-      final _Vector at = points[leg].times(1 - (place - leg)) + points[leg + 1].times(place - leg);
-      final double r = from + (to - from) * t;
-      for (int x = -r.floor(); x <= r.floor(); x++) {
-        for (int y = -r.floor(); y <= r.floor(); y++) {
-          for (int z = -r.floor(); z <= r.floor(); z++) {
-            _samples++;
-            if (x * x + y * y + z * z > r * r) continue;
-            _place(brush, at + _Vector(x.toDouble(), y.toDouble(), z.toDouble()),
-                start + (end - start) * t, math.sqrt(x * x + y * y + z * z) / math.max(1, r), middle: at);
-          }
-        }
-      }
-    }
-  }
-
-  /// A trunk with limbs that end inside the crown, each tip with its place in it.
-  (_Axis, List<(_Vector, double)>) _colony(_Brush brush, _Vector start, double pitch, double yaw, double facing) {
-    final Json shape = brush.shape;
-    final double radius = brush.read('radius', PartColony.radius), height = brush.read('height', PartColony.height);
-    final double trunk = brush.read('trunk', PartColony.trunk);
-    final double thick = brush.read('trunkRadius', PartColony.trunkRadius);
-    final double hollow = brush.read('hollow', PartColony.hollow), flat = brush.read('flatten', PartColony.flatten);
-    final double sweep = brush.read('sweep', PartColony.sweep), droop = brush.read('droop', PartColony.droop);
-    final double gnarl = brush.read('gnarl', PartColony.gnarl);
-    final _Vector up = _Vector.heading(pitch, yaw);
-    final double lie = pitch.abs() > 89 ? facing : yaw + 90;
-    final _Vector side = _Vector.heading(0, lie);
-    final _Vector across = _Vector(
-      up.y * side.z - up.z * side.y,
-      up.z * side.x - up.x * side.z,
-      up.x * side.y - up.y * side.x,
-    ).times(1 - flat);
-    final _Vector bent = _Vector.heading(0, facing).times(sweep);
-    double width(double t) => brush.given('profile', t) ??
-        switch (shape['crown']) {
-          'DOME' => math.sqrt(1 - t * t),
-          'CONE' => 1 - t,
-          'VASE' => t,
-          'COLUMN' => 1,
-          'UMBRELLA' => t > .75 ? 1 : 0,
-          'TIERS' => t * 3 % 1 > .7 ? 1 - t / 2 : 0,
-          'ROUND' || _ => math.sqrt(1 - (2 * t - 1) * (2 * t - 1)),
-        };
-    final List<double> layers = <double>[
-      for (int i = 1; i < 40; i++)
-        if (width(i / 40) > .1) i / 40,
-    ];
-    _Vector spine(double t) =>
-        start + up.times(trunk + height * t) + bent.times(math.max(0, t));
-    final double top = layers.isEmpty ? 0 : layers.last * .8;
-    _limb(brush, <_Vector>[start, start + up.times(trunk), spine(top)], thick, .5, 0, .5);
-    final int count = layers.isEmpty
-        ? 0
-        : (brush.read('points', PartColony.points) / 5).round().clamp(3, 48);
-    final double limb = math.max(.5, thick * math.pow(1 / math.max(1, count), 1 / math.max(1, brush.read('taper', PartColony.taper))));
-    final List<(_Vector, double)> tips = <(_Vector, double)>[];
-    for (int i = 0; i < count && !_full; i++) {
-      final double t = layers[(i + .5) * layers.length ~/ count];
-      final double out = radius * width(t) * (hollow + (1 - hollow) * math.sqrt(_random.nextDouble()));
-      final double turn = (137.507764 * i + _random.nextDouble() * 20) * math.pi / 180;
-      final _Vector reach = side.times(math.cos(turn) * out) + across.times(math.sin(turn) * out);
-      final _Vector from = spine(math.min(top, math.max(-trunk / 3 / math.max(1, height), t - out / math.max(1, height))));
-      final _Vector tip = spine(t) + reach + _Vector(0, -droop * out, 0);
-      double jitter() => (_random.nextDouble() * 2 - 1) * gnarl * out / 2;
-      final _Vector middle = (from + tip).times(.5) + _Vector(jitter(), droop * out * .4 + jitter(), jitter());
-      _limb(brush, <_Vector>[from, middle, tip], limb, .5, .5, 1);
-      tips.add((tip, t));
-    }
-    return (_Axis(<_Vector>[start, start + up.times(trunk), spine(top)], pitch, yaw, trunk + height), tips);
-  }
-
-  _Axis _field(_Brush brush, _Vector start, double facing) {
-    final Json shape = brush.shape;
-    final double tall = brush.read('height', PartField.height);
-    final int layers = tall.abs().round().clamp(1, PackLimits.MAX_PROCEDURAL_STEM_LENGTH);
-    final int way = tall < 0 ? -1 : 1;
-    final double radius = brush.read('radius', PartField.radius).clamp(.5, PackLimits.MAX_PROCEDURAL_BLOB_RADIUS).toDouble();
-    final double stretch = brush.read('stretch', PartField.stretch).clamp(1, PackLimits.MAX_PROCEDURAL_FIELD_STRETCH).toDouble();
-    final _Vector along = _Vector.heading(0, facing);
-    final double lean = brush.read('lean', PartField.lean);
-    final double erosion = brush.read('erosion', PartField.erosion), scale = math.max(1, brush.read('scale', PartField.scale));
-    final double ledges = brush.read('ledges', PartField.ledges);
-    final double layer = math.max(1, _v(shape['layer'], PartField.layer.first, brush.t));
-    final double dip = math.tan(brush.read('dip', PartField.dip) * math.pi / 180);
-    final double holes = brush.read('holes', PartField.holes), pocket = math.max(1, brush.read('holeSize', PartField.holeSize));
-    final double shell = brush.read('shell', PartField.shell), step = brush.read('terraces', PartField.terraces);
-    final List<_Vector> cuts = <_Vector>[
-      for (int i = 0; i < brush.read('facets', PartField.facets).round().clamp(0, PackLimits.MAX_PROCEDURAL_FIELD_FACETS); i++)
-        _Vector.heading(_random.nextDouble() * 80 - 15, 137.507764 * i),
-    ];
-    final double undercut = brush.read('undercut', PartField.undercut).clamp(0, 1).toDouble();
-    final List<(_Vector, double)> cracks = <(_Vector, double)>[
-      for (int i = 0; i < brush.read('cracks', PartField.cracks).round().clamp(0, PackLimits.MAX_PROCEDURAL_FIELD_CRACKS); i++)
-        (_Vector.heading(0, _random.nextDouble() * 180), (_random.nextDouble() - .5) * radius),
-    ];
-    // One drawing of the noise for each part, as they share the grid.
-    final int shift = _random.nextInt(4096);
-    double noise(int x, int y, int z, double size, int layer) => _patches((x + shift, y + layer * 512, z + shift), size);
-    double width(double t) =>
-        brush.given('profile', t) ??
-        (t < .3 ? .85 + t / 2 : math.sqrt(math.max(0, 1 - math.pow((t - .3) / .7, 2))));
-    final int reach = (radius * stretch + lean.abs()).ceil() + 1;
-    final List<_Vector> middle = <_Vector>[];
-    for (int y = 0; y < layers && !_full; y++) {
-      final double t = step > 1 ? ((y / step).floor() + .5) * step / layers : (y + .5) / layers;
-      final _Vector center = along.times(lean * y / layers);
-      middle.add(start + center + _Vector(0, (y * way).toDouble(), 0));
-      for (int x = -reach; x <= reach; x++) {
-        for (int z = -reach; z <= reach; z++) {
-          _samples++;
-          final double dx = x - center.x, dz = z - center.z;
-          final double lengthwise = (dx * along.x + dz * along.z) / stretch, sideways = dx * along.z - dz * along.x;
-          final double out = math.sqrt(lengthwise * lengthwise + sideways * sideways);
-          final double wide = radius * width(math.min(1, t));
-          if (out > wide) continue;
-          double limit = wide;
-          if (ledges > 0 && ((y + x * dip) / layer).floor().isEven) limit *= 1 - ledges * .4;
-          if (t < .4) limit -= undercut * wide * .6 * math.sqrt(1 - t / .4);
-          limit -= erosion * radius * .7 * noise(x, y, z, scale, 0);
-          if (out > limit ||
-              cuts.any((_Vector cut) =>
-                  dx / radius / stretch * cut.x + (y / layers - .45) * 1.8 * cut.y + dz / radius / stretch * cut.z > .7) ||
-              cracks.any(((_Vector, double) crack) => (dx * crack.$1.x + dz * crack.$1.z - crack.$2).abs() < .5) ||
-              holes > 0 && noise(x, y, z, pocket, 1) < holes * .55 ||
-              shell > 0 && out < limit - shell && y >= shell && y < layers - shell) {
-            continue;
-          }
-          brush.put(x, y * way, z,
-              along: t.clamp(0, 1).toDouble(), edge: out / math.max(.5, wide), middle: middle.last.level);
-        }
-      }
-    }
-    return _Axis(middle, 90.0 * way, facing, layers.toDouble());
-  }
 
   /// The variants of another object, or its one model.
   List<Model> _loaded(String key) => _objects[key] ??= () {
@@ -292,14 +187,16 @@ extension _GrownShapes on Growth {
     }
   }();
 
-  _Axis? _embed(_Brush brush, _Vector start, double facing) {
+  _Host? _embed(_Brush brush) {
+    final double? facing = brush.given('facing') ?? brush.from.outward;
     final List<dynamic> place = brush.shape['place'] as List<dynamic>;
     final List<Model> models = _loaded('${place[_random.nextInt(place.length)]}');
     if (models.isEmpty) return null;
     final Model model = models[_random.nextInt(models.length)];
     if (model.voxels.isEmpty) return null;
     final int low = model.voxels.map((Voxel v) => v.y).reduce(math.min);
-    final int turns = (facing / 90).round() % 4;
+    // An azimuth counts against the clock, seen from above.
+    final int turns = facing == null ? 0 : -(facing / 90 + .5).floor() % 4;
     final bool flipped = brush.shape['mirror'] == 'RANDOM' && _random.nextBool();
     int minX = 1 << 30, minZ = 1 << 30, maxX = -minX, maxZ = -minZ, top = 0;
     for (final Voxel v in model.voxels) {
@@ -313,7 +210,7 @@ extension _GrownShapes on Growth {
       maxZ = math.max(maxZ, z);
       top = math.max(top, v.y - low);
     }
-    return _standing(brush, start, (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, top: top));
+    return _standing(brush, (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, top: top));
   }
 
   static _Footing _turnedFooting(_Footing plan, int quarters) {
@@ -328,7 +225,7 @@ extension _GrownShapes on Growth {
     );
   }
 
-  _Axis _single(_Brush brush, _Vector start) {
+  _Host _single(_Brush brush) {
     int minX = 0, minZ = 0, maxX = 0, maxZ = 0, top = 0;
     for (final Json block in (brush.part['blocks'] as List<dynamic>).whereType<Json>()) {
       int at(String name, int usual) => (block[name] as num? ?? usual).round();
@@ -348,18 +245,22 @@ extension _GrownShapes on Growth {
       maxZ = math.max(maxZ, z);
       top = math.max(top, y);
     }
-    return _standing(brush, start, (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, top: top));
+    return _standing(brush, (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, top: top));
   }
 
   /// What grows from a part that stands on its spot.
-  _Axis _standing(_Brush brush, _Vector start, _Footing plan) {
+  _Host _standing(_Brush brush, _Footing plan) {
     final _Footing own = _turnedFooting(plan, brush.quarters);
-    final (int x, int y, int z) = start.key;
-    return _Axis(
-      <_Vector>[start, brush.spot(0, own.top, 0)],
-      90,
-      0,
-      own.top.toDouble(),
+    final (int x, int y, int z) = brush.from.at.key;
+    final _Vector middle = _Vector(
+      x + ((own.minX + own.maxX + 1) / 2).floorToDouble(),
+      y.toDouble(),
+      z + ((own.minZ + own.maxZ + 1) / 2).floorToDouble(),
+    );
+    final double height = own.top + 1;
+    return _Host(
+      (double t) => _Spot(middle + _up.times(_nearest(t * height).toDouble()), _up, t: t, length: height),
+      height,
       (minX: x + own.minX, minZ: z + own.minZ, maxX: x + own.maxX, maxZ: z + own.maxZ, top: y + own.top),
     );
   }
@@ -376,7 +277,7 @@ extension _GrownShapes on Growth {
     return math.sqrt(dx * dx + dz * dz);
   }
 
-  _Axis _box(_Brush brush, _Vector start) {
+  _Host _box(_Brush brush) {
     final _Footing box = _centered(
       brush.blocks('width', PartBox.width),
       brush.blocks('depth', PartBox.depth),
@@ -413,7 +314,7 @@ extension _GrownShapes on Growth {
         }
       }
     }
-    return _standing(brush, start, (
+    return _standing(brush, (
       minX: box.minX + narrow,
       minZ: box.minZ + narrow,
       maxX: box.maxX - narrow,
@@ -422,7 +323,7 @@ extension _GrownShapes on Growth {
     ));
   }
 
-  _Axis _wall(_Brush brush, _Vector start) {
+  _Host _wall(_Brush brush) {
     final _Footing wall = _centered(
       brush.blocks('length', PartWall.length),
       brush.blocks('thickness', PartWall.thickness),
@@ -432,7 +333,7 @@ extension _GrownShapes on Growth {
     final int length = wall.maxX - wall.minX + 1;
     int crown(int x) => broken <= 0
         ? wall.top
-        : (wall.top * (1 - broken * _patches((x + brush.start.key.$1, 7, brush.start.key.$3), 3) * 1.4)).round().clamp(0, wall.top);
+        : (wall.top * (1 - broken * _patches(x + brush.from.at.key.$1, 7, brush.from.at.key.$3, 3, 0) * 1.4)).round().clamp(0, wall.top);
     for (int x = wall.minX; x <= wall.maxX; x++) {
       for (int y = 0; y <= crown(x); y++) {
         for (int z = wall.minZ; z <= wall.maxZ; z++) {
@@ -469,10 +370,10 @@ extension _GrownShapes on Growth {
         }
       }
     }
-    return _standing(brush, start, wall);
+    return _standing(brush, wall);
   }
 
-  _Axis _steps(_Brush brush, _Vector start) {
+  _Host _steps(_Brush brush) {
     final int height = brush.blocks('height', PartSteps.height), width = brush.blocks('width', PartSteps.width);
     if (brush.shape['shape'] == 'SPIRAL') {
       for (int y = 0; y < height; y++) {
@@ -482,7 +383,7 @@ extension _GrownShapes on Growth {
           brush.put((math.sin(turn) * r).round(), y, (math.cos(turn) * r).round());
         }
       }
-      return _standing(brush, start, (minX: -width, minZ: -width, maxX: width, maxZ: width, top: height - 1));
+      return _standing(brush, (minX: -width, minZ: -width, maxX: width, maxZ: width, top: height - 1));
     }
     final int left = -(width ~/ 2), right = left + width - 1;
     for (int y = 0; y < height; y++) {
@@ -498,12 +399,12 @@ extension _GrownShapes on Growth {
         }
       }
     }
-    return _standing(brush, start, (minX: left, minZ: 1 - height, maxX: right, maxZ: 0, top: height - 1));
+    return _standing(brush, (minX: left, minZ: 1 - height, maxX: right, maxZ: 0, top: height - 1));
   }
 
-  _Axis _roof(_Brush brush, _Vector start, _Footing? parent) {
+  _Host _roof(_Brush brush, _Footing? parent) {
     final Json shape = brush.shape;
-    final (int x, int y, int z) = start.key;
+    final (int x, int y, int z) = brush.from.at.key;
     int size(double? given) => (given ?? 1).round().clamp(1, PackLimits.MAX_BUILDING_SIZE);
     final double? width = brush.given('width'), depth = brush.given('depth');
     final _Footing own = _centered(size(width), size(depth), 1);
@@ -518,8 +419,8 @@ extension _GrownShapes on Growth {
             top: 0,
           ), 4 - brush.quarters)
         : own;
-    final int top = _cover(brush, plan, covers ? parent.top + 1 - y : 0, shape, brush.t, brush.flag('round', PartRoof.round));
-    return _standing(brush, start, (minX: plan.minX, minZ: plan.minZ, maxX: plan.maxX, maxZ: plan.maxZ, top: top));
+    final int top = _cover(brush, plan, covers ? parent.top + 1 - y : 0, shape, brush.from.t, brush.flag('round', PartRoof.round));
+    return _standing(brush, (minX: plan.minX, minZ: plan.minZ, maxX: plan.maxX, maxZ: plan.maxZ, top: top));
   }
 
   /// Draws a roof over [plan] and gives its highest block.
@@ -590,9 +491,9 @@ extension _GrownShapes on Growth {
   }
 
   /// Walls, floors, openings and a roof. Rooms and what stands out of the walls are left out.
-  _Axis _building(_Brush brush, _Vector start) {
+  _Host _building(_Brush brush) {
     final Json roof = brush.drawn('roofs') ?? const <String, dynamic>{};
-    final int over = roof['shape'] == 'FLAT' ? 0 : _v(roof['overhang'], PartRoof.overhang, brush.t).round().clamp(0, 4);
+    final int over = roof['shape'] == 'FLAT' ? 0 : _v(roof['overhang'], PartRoof.overhang, brush.from.t).round().clamp(0, 4);
     final _Footing all = _centered(brush.blocks('width', PartBuilding.width), brush.blocks('depth', PartBuilding.depth), 1);
     final int edge = math.min(over, (math.min(all.maxX - all.minX, all.maxZ - all.minZ) - 2) ~/ 2).clamp(0, 4);
     final int left = all.minX + edge, right = all.maxX - edge, back = all.minZ + edge, front = all.maxZ - edge;
@@ -687,7 +588,7 @@ extension _GrownShapes on Growth {
         }
       }
       final int eaves = raised + wing.storeys * tall;
-      highest = math.max(highest, _cover(brush, outline, eaves, roof, brush.t, angled, forward: !identical(wing, plan.first)));
+      highest = math.max(highest, _cover(brush, outline, eaves, roof, brush.from.t, angled, forward: !identical(wing, plan.first)));
     }
     if (door != null) {
       final int wide = (door['width'] as int? ?? BuildingDoor.width).clamp(BuildingDoor.widthRange.min, BuildingDoor.widthRange.max).toInt();
@@ -709,7 +610,7 @@ extension _GrownShapes on Growth {
       }
       highest = math.max(highest, raised + (storeys + 1) * tall);
     }
-    return _standing(brush, start, (minX: left, minZ: back, maxX: right, maxZ: front, top: highest));
+    return _standing(brush, (minX: left, minZ: back, maxX: right, maxZ: front, top: highest));
   }
 
   /// What the ground carries, by blocks that touch.
@@ -743,7 +644,7 @@ extension _GrownShapes on Growth {
     _blocks.removeWhere((_BlockPoint at, ({String block, String role, String part}) block) {
       if (keep.contains(block.role)) return false;
       final double share = (at.$2 - _ground) / math.max(1, high - _ground);
-      final double standing = 1 - decay + (_patches((at.$1, 0, at.$3), 4) - .5) * 1.4 * math.min(decay, 1 - decay);
+      final double standing = 1 - decay + (_patches(at.$1, 0, at.$3, 4, 0) - .5) * 1.4 * math.min(decay, 1 - decay);
       if (share <= standing) return false;
       if (_random.nextDouble() < rubble / 4) {
         fallen[(at.$1 + _random.nextInt(5) - 2, _ground, at.$3 + _random.nextInt(5) - 2)] = block;

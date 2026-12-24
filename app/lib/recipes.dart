@@ -16,9 +16,13 @@ import 'setting_options.dart' show Setting;
 import 'water_config.dart' show flagOr;
 
 part 'growth.dart';
+part 'growth_colony.dart';
 part 'growth_decorations.dart';
+part 'growth_field.dart';
 part 'growth_joins.dart';
+part 'growth_noise.dart';
 part 'growth_shapes.dart';
+part 'growth_solids.dart';
 
 /// The shapes by their name. A part has one of them at most.
 final Map<String, PartShape> shapesByName = <String, PartShape>{for (final PartShape shape in partShapes) shape.id: shape};

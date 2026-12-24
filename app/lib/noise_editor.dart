@@ -377,11 +377,13 @@ extension _NoiseEditor on _Studio {
               'Minimum offset',
               low,
               (v) => setState(() => low = v),
+              live: true,
             ),
             inspectorField(
               'Maximum offset',
               high,
               (v) => setState(() => high = v),
+              live: true,
             ),
             hint(
               low > high
@@ -1236,13 +1238,13 @@ extension _NoiseEditor on _Studio {
               children: [
                 Expanded(
                   child: rowItem(
-                    'Open $field $i',
+                    'Open $field ${i + 1}',
                     () => jump([field, i]),
                     text: v is Json ? '${v["name"]}' : '$v',
                   ),
                 ),
                 tool(
-                  'Remove $field $i',
+                  'Remove $field ${i + 1}',
                   () => remove(field, i),
                   icon: ArcaneIcon.x,
                 ),
@@ -1318,15 +1320,7 @@ extension _NoiseEditor on _Studio {
       ],
       if (targets.isNotEmpty) ...[
         group('Used by ${targets.length}'),
-        for (final link in targets.take(12))
-          rowItem(
-            link.from,
-            () => openResource(
-              link.from,
-              trail: link.trail.take(link.trail.length - 1).toList(),
-            ),
-            leading: fileIcon(link.from),
-          ),
+        for (final Link link in targets.take(12)) linkRow(link),
       ],
     ], gap: 5);
     final inspector = formula ? expressionInspector(doc) : noiseControls(graph);

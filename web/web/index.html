@@ -42,7 +42,9 @@
     transform:translateY(-1px) rotate(-45deg)
   }
   .arcane-ui .check input:disabled {opacity:.55}
-  .arcane-ui input[type=search]::-webkit-search-cancel-button {appearance:none}
+  .arcane-ui input[type=search]::-webkit-search-cancel-button {display:none}
+  /* The range input of a slider has a layer of its own, above panels too. */
+  .arcane-ui [data-meter] {isolation:isolate}
   .arcane-ui input:is([type=text],[type=search],[type=password]):focus-visible {
     outline:none
   }

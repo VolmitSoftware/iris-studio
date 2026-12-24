@@ -209,7 +209,7 @@ async function check(browser, name) {
     assert.equal(await button('Use inland').count(),0);
     await shot('footer');
     // A dialog that follows the picker keeps the keyboard to itself.
-    await click('Create regions');
+    await click('Create region');
     await tab.getByLabel('Resource key',{exact:true}).waitFor();
     await settled();
     await key('Enter');

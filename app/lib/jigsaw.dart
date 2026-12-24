@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
+import 'counted.dart';
 import 'iob.dart';
 import 'iris_values.dart';
 import 'jigsaw_kits.dart';
@@ -796,7 +797,7 @@ extension JigSketch on JigGraph {
     int omitted = 0, placed = 0;
     JigReplay finish([String? issue]) => JigReplay(
       steps,
-      'Sketch · $placed pieces',
+      'Sketch · ${counted(placed, 'piece')}',
       omitted: omitted,
       diagnostics: [?issue],
     );
@@ -1123,7 +1124,7 @@ extension _LayoutSketch on JigGraph {
             );
           }(),
       ],
-      'Sketch · ${objects.length} objects',
+      'Sketch · ${counted(objects.length, 'object')}',
       planned: true,
       omitted: math.max(0, keys.length - _most),
     );

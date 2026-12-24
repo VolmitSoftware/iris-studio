@@ -46,6 +46,8 @@ async function check() {
     await enter('Weight 1','11');
     await enter('Maximum thickness','3');
     await click('Add block');
+    await fill('Find a block','dragon_egg');
+    await page.getByText('1 block',{exact:true}).waitFor();
     await fill('Find a block','oak_log');
     await click('oak_log');
     await click('x');
@@ -56,7 +58,7 @@ async function check() {
     await click('Remove layer');
     await click('Layer 1');
     await shot('palette');
-    await click('Sea floor');
+    await click('Sea water');
     await click('Material templates');
     await click('Append Reef bed');
     await click('Only this layer');
@@ -97,7 +99,7 @@ async function check() {
     await click('New template');
     await click('Branching oak');
     await fill('Resource key','trees/larch');
-    await click('Create procedural');
+    await click('Create procedural object');
     await shot('designer');
     const sections = ['Parts','Materials','Params','Themes','Variants','Placement'];
     for (const width of [1500,1360]) {
@@ -153,8 +155,8 @@ async function check() {
     await click('Reset decay');
     await page.getByText('0%',{exact:true}).waitFor();
     await click('Edit Length');
-    await enter('Minimum value','11');
-    await enter('Maximum value','15');
+    await field('Minimum value').fill('11');
+    await field('Maximum value').fill('15');
     await click('Apply Length');
     await click('Edit Taper');
     await click('Add midpoint');
@@ -162,6 +164,11 @@ async function check() {
     await shot('curve');
     await click('Apply Taper');
     await click('Add child');
+    const covered = await page.evaluate(()=>[...document.querySelectorAll('input[type=range]')].map(input=>{
+      const {x,y,width,height} = input.getBoundingClientRect();
+      return document.elementFromPoint(x+width/2,y+height/2);
+    }).filter(node=>node && !node.closest('[data-meter]')).length);
+    assert(covered>0,'A slider lies over the open panel');
     await click('Add blob');
     await click('Add Offset');
     await enter('Offset x','3');
@@ -171,7 +178,7 @@ async function check() {
     await shot('subtree');
     await click('Whole model');
     await click('Save part');
-    await fill('Part name','small crown');
+    await page.getByLabel('Part name',{exact:true}).first().pressSequentially('small crown');
     await click('Save to library');
     await click('Select parts.0');
     await click('Add child');
@@ -237,12 +244,13 @@ async function check() {
     await click('2D');
     await click('Use in biome');
     await click('biomes/starter.json');
-    await enter('Minimum offset','4');
-    await enter('Maximum offset','54');
+    await field('Minimum offset').fill('4');
+    await field('Maximum offset').fill('54');
     await click('Update terrain band');
+    assert.equal(await button('Update terrain band').count(),0);
     await click('New expression');
     await fill('Resource key','island');
-    await click('Create expressions');
+    await click('Create expression');
     await click('Island');
     await click('Add variables');
     await fill('Variable name','radius');
@@ -276,7 +284,7 @@ async function check() {
       await click('Import PNG');
       await fill('Resource key',name);
       const picker=page.waitForEvent('filechooser');
-      await click('Import .png');
+      await click('Import PNG');
       await (await picker).setFiles(resolve(file));
       await click('Create image map');
       await click(type);
@@ -327,7 +335,7 @@ async function check() {
     await click('Cave templates');
     await click('Flooded chambers');
     await fill('Resource key','pools');
-    await click('Create caves');
+    await click('Create cave');
     await enter('Cavern size','72');
     await click('Add pillars');
     await enter('Pillars spacing','19');

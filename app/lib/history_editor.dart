@@ -58,11 +58,11 @@ extension _HistoryEditor on _Studio {
     Uint8List? b,
   ) sync* {
     if (a == null) {
-      yield 'Added   ·   ${b!.length} bytes';
+      yield 'Added   ·   ${counted(b!.length, 'byte')}';
       return;
     }
     if (b == null) {
-      yield 'Removed   ·   ${a.length} bytes';
+      yield 'Removed   ·   ${counted(a.length, 'byte')}';
       return;
     }
     if (selected.endsWith('.json')) {
@@ -80,7 +80,7 @@ extension _HistoryEditor on _Studio {
         /* A malformed document is still recoverable. */
       }
     }
-    yield '${a.length} → ${b.length} bytes';
+    yield '${a.length} → ${counted(b.length, 'byte')}';
   }
 
   List<Widget> comparisonDetails(
@@ -339,6 +339,6 @@ extension _HistoryEditor on _Studio {
     }
     return paths.length == 1
         ? paths.first
-        : '${paths.length} files   ·   ${paths.first}';
+        : '${counted(paths.length, 'file')}   ·   ${paths.first}';
   }
 }

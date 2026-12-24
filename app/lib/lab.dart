@@ -247,18 +247,7 @@ extension _Lab on _Studio {
       ]),
       if (links.isNotEmpty) ...[
         group('Used by ${links.length}'),
-        for (final link in links.take(8))
-          rowItem(
-            link.from,
-            () => openResource(
-              link.from,
-              trail: link.trail
-                  .take(math.max(0, link.trail.length - 1))
-                  .toList(),
-            ),
-            leading: fileIcon(link.from),
-            tip: link.trail.join(' / '),
-          ),
+        for (final Link link in links.take(8)) linkRow(link),
         if (links.length > 8)
           tool(
             'All references',
@@ -274,7 +263,7 @@ extension _Lab on _Studio {
     final q = objectUI.materialQuery.toLowerCase();
     final matches = blocks.where((e) => e.key.toLowerCase().contains(q));
     return stack([
-      group('${blocks.length} block states'),
+      group(counted(blocks.length, 'block state')),
       if (blocks.length > 8)
         searchBox(
           'Filter materials',
@@ -406,7 +395,7 @@ extension _Lab on _Studio {
         muted: true,
       ),
       hint(
-        '${model.voxels.length} visible blocks · ${fixed.tiles} tile records',
+        '${counted(model.voxels.length, 'visible block')} · ${counted(fixed.tiles, 'tile record')}',
       ),
       bar([
         tool('Import .iob', () => newResource(type: 'objects')),

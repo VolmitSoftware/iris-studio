@@ -219,7 +219,7 @@ void main() {
       'parts': <Json>[
         <String, dynamic>{
           'role': 'wood',
-          'stem': <String, dynamic>{'length': 2, 'radius': .4},
+          'stem': <String, dynamic>{'length': 3, 'radius': .4},
         },
       ],
     });

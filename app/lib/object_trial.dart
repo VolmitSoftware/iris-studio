@@ -42,7 +42,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
   RegionDifference? difference;
   int revision = 0, fit = 0;
   SliceCamera? camera;
-  bool comparing = false;
+  bool comparing = false, focusing = false;
   bool get stale => app.history?.current != source;
 
   @override
@@ -62,9 +62,19 @@ class _ObjectTrialState extends State<_ObjectTrial> {
   LiveRegion worker() =>
       LiveRegion(app.host.createBiomeWorker(), refresh, app.sketches);
 
+  void sampleOriginal() {
+    (before ??= worker()).follow(original!, worldSeed, cx, cz);
+    settle();
+  }
+
   void refresh() {
     if (!mounted) return;
     setState(() {});
+    settle();
+  }
+
+  /// Compares the regions once both are there. A region that was seen before arrives without a refresh.
+  void settle() {
     if (!comparing &&
         difference == null &&
         before?.ready == true &&
@@ -84,7 +94,9 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         after!.area!,
         current,
       );
-      if (current()) setState(() => difference = result);
+      if (!current()) return;
+      setState(() => difference = result);
+      if (focusing) focus();
     } on FormatException catch (error) {
       if (current()) setState(() => issue = error.message);
     } finally {
@@ -125,6 +137,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         mirror: mirror,
       );
       (after ??= worker()).follow(trial!.preview, worldSeed, cx, cz);
+      settle();
     } on FormatException catch (e) {
       trial = null;
       issue = e.message;
@@ -132,6 +145,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
   }
 
   void edit(void Function() write) => setState(() {
+    focusing = false;
     write();
     tab = 'Placed';
     update();
@@ -146,6 +160,14 @@ class _ObjectTrialState extends State<_ObjectTrial> {
   }
 
   void focus() {
+    if (difference == null) {
+      setState(() {
+        focusing = true;
+        sampleOriginal();
+      });
+      return;
+    }
+    focusing = false;
     final point = difference?.nearest;
     final area = after?.area;
     if (point == null || area == null) return;
@@ -347,12 +369,12 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         : result != null
         ? result.blocks == 0
               ? 'No blocks changed in this region'
-              : '${result.blocks} changed blocks  ·  ${result.columns} columns'
+              : '${counted(result.blocks, 'changed block')}  ·  ${counted(result.columns, 'column')}'
         : comparing
         ? 'Comparing blocks…'
         : before == null
-        ? 'Choose Original to compare blocks'
-        : 'Waiting for both regions…';
+        ? 'Not compared with the original'
+        : before!.error ?? 'Waiting for both regions…';
     return stack([
       Row(
         children: [
@@ -365,9 +387,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
               name,
               () => setState(() {
                 tab = name;
-                if (name == 'Original') {
-                  (before ??= worker()).follow(original!, worldSeed, cx, cz);
-                }
+                if (name == 'Original') sampleOriginal();
               }),
               tab: true,
               active: tab == name,
@@ -388,14 +408,17 @@ class _ObjectTrialState extends State<_ObjectTrial> {
               }),
               icon: ArcaneIcon.refreshCw,
             ),
-          if (point != null)
-            tool(
-              'Focus changed blocks',
-              focus,
-              icon: ArcaneIcon.focus,
-              tip:
-                  'Inspect changed terrain at X ${point.x}   Y ${point.y}   Z ${point.z}',
-            ),
+          tool(
+            'Focus changed blocks',
+            original == null || issue != null || result != null && point == null
+                ? null
+                : focus,
+            icon: ArcaneIcon.focus,
+            active: focusing,
+            tip: point == null
+                ? null
+                : 'Changed blocks at X ${point.x}   Y ${point.y}   Z ${point.z}',
+          ),
           tool(
             'Fit region',
             () => setState(() {

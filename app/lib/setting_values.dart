@@ -263,7 +263,7 @@ class SettingValues {
     final int slash = path.indexOf('/');
     final List<String> steps = path.substring(slash + 1).split('.');
     Choices names(Iterable<String> Function() build) =>
-        Choices(() => build().toSet().map(Choice.new), open: open);
+        Choices(() => build().toSet().where((String name) => name.isNotEmpty).map(Choice.new), open: open);
     if (path == 'materials[].role') return _roles(names(() => _around(steps, at, document, index)), document);
     if (slash < 0) return names(() => _around(steps, at, document, index));
     final String folder = path.substring(0, slash);

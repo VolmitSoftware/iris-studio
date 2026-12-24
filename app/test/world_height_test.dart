@@ -157,6 +157,15 @@ void main() {
     expect(doc['dimensionHeight'], 'snippet/range/flat');
     expect(inspector.index(p.write(p.dimension, doc)).exportErrors, isEmpty);
   });
+
+  test('the floor problem names the lowest and the highest floor that work', () {
+    final String issue = WorldHeight(2031, 2047, 0, 0).boundsIssue!;
+    expect(issue, 'Choose a floor from −2032 to 2016 in steps of 16.');
+    for (final int floor in <int>[-2032, 2016]) {
+      expect(WorldHeight(floor, floor + 16, 0, 0).boundsIssue, isNull);
+    }
+    expect(WorldHeight(2032, 2048, 0, 0).boundsIssue, issue);
+  });
   test(
     'one revision retains unknown values and reverses all limits together',
     () {

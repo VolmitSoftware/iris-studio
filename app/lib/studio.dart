@@ -8,6 +8,7 @@ import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
 import 'agent_port.dart';
+import 'counted.dart';
 import 'creation.dart';
 import 'landscapes.dart';
 import 'gallery.dart';
@@ -19,6 +20,7 @@ import 'live_noise.dart';
 import 'live_water.dart';
 import 'components.dart';
 import 'host.dart';
+import 'opening.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'distribution.dart';
@@ -28,6 +30,7 @@ import 'drafts.dart';
 import 'revisions.dart';
 import 'templates.dart';
 import 'population.dart';
+import 'problem.dart';
 import 'geography.dart';
 import 'navigation.dart';
 import 'project_search.dart';
@@ -309,7 +312,6 @@ class _Studio extends State<Studio> {
   double branchOffset = 0;
   void Function(int)? moveSearch;
   _OpenPanelState? _openPanel;
-  int searchRows = 0;
   final backStack = <({String path, List<dynamic> trail})>[];
   WorldMap? world;
   MapStats? measured;
@@ -327,6 +329,7 @@ class _Studio extends State<Studio> {
   bool legend = true;
   int mapX = 0, mapZ = 0;
   double mapScale = 4;
+  final _FieldHandle mapHandle = _FieldHandle();
   final _Readout readout = _Readout();
   String get hover => readout.text;
   set hover(String text) => readout.text = text;
@@ -340,7 +343,7 @@ class _Studio extends State<Studio> {
   String referenceQuery = '';
   String get status => history == null
       ? 'Iris Studio'
-      : '${pack.key}   /   ${index.visibleFiles.length} files';
+      : '${pack.key}   /   ${counted(index.visibleFiles.length, 'file')}';
   void refresh() {
     if (!mounted) return;
     if (pendingWaterMap) renderMap();
@@ -352,7 +355,7 @@ class _Studio extends State<Studio> {
     _prefetch?.cancel();
     session = null;
     assets.dispose();
-    wizardUI.releaseTerrain();
+    wizardUI.release();
     host.agent?.stop();
     hoverFrame?.cancel();
     dockAll();
@@ -364,7 +367,7 @@ class _Studio extends State<Studio> {
     tick?.cancel();
     host.watchPairing(null);
     host.onCheckpoint = null;
-    host.onKey = null;
+    host.onKey = host.fieldSteps = null;
     host.onAppearance = null;
     host.cancelPreview();
     host.closeStudio();
@@ -399,6 +402,7 @@ class _Studio extends State<Studio> {
     // Ready before the first project opens, without holding up this screen.
     _prefetch = Timer(const Duration(seconds: 1), () => assets.editor().ignore());
     host.onKey = shortcut;
+    host.fieldSteps = () => dialog != null && moveSearch != null;
     host.onCheckpoint = checkpoint;
     host.onAppearance = refresh;
     if (widget.initialPack case final Pack pack?) {
@@ -467,7 +471,7 @@ class _Studio extends State<Studio> {
     try {
       await work();
     } catch (e) {
-      message = e.toString();
+      message = problemText(e);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -509,7 +513,7 @@ class _Studio extends State<Studio> {
         .catchError((Object e) {
           if (mounted && history == timeline && revision == _writeRevision) {
             setState(() {
-              draftFailure = e.toString();
+              draftFailure = problemText(e);
               message = 'Draft save failed. Select Unsaved to retry or save a recovery ZIP.';
             });
           }
@@ -536,7 +540,7 @@ class _Studio extends State<Studio> {
   }
 
   void load(Pack input, [String? id, StoredDraft? saved]) {
-    wizardUI.releaseTerrain();
+    wizardUI.release();
     host.agent?.stop();
     dockAll();
     resourceCameras.clear();
@@ -678,7 +682,7 @@ class _Studio extends State<Studio> {
     if (!mounted) return;
     setState(() {
       selectTemplate(template);
-      wizardUI.releaseTerrain();
+      wizardUI.release();
       wizardUI = _WizardState();
       draft = Creation(template, catalog: widget.catalog);
       step = 0;

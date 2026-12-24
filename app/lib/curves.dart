@@ -215,7 +215,7 @@ extension _Curves on _Studio {
         children: [
           Expanded(
             child: value is num
-                ? inspectorField(title, value, write, decimal: true, inline: inline)
+                ? inspectorField(title, value, write, decimal: true, inline: inline, live: true)
                 : rowItem('Edit value of $title', () => open(value), text: title,
                     trailing: label(valueText(value), size: 12, color: paint.link)),
           ),
@@ -342,7 +342,7 @@ extension _Curves on _Studio {
               ),
             ],
             if (mode == 'Constant')
-              inspectorField('Constant value', draft, update, decimal: true),
+              inspectorField('Constant value', draft, update, decimal: true, live: true),
             if (brokenRange) ...[
               hint('A range needs two values.'),
               tool('Reset range', () => update(<dynamic>[0, 1])),

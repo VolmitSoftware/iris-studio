@@ -8,6 +8,7 @@ import 'image_map.dart';
 import 'iris_data.dart' show Registries;
 import 'iris_values.dart';
 import 'materials.dart' show blockStates;
+import 'navigation.dart' show trailLabel;
 import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
 import 'pack_files.dart';
@@ -482,7 +483,7 @@ class ResourceIndex {
     for (final (String path, ResourceFacts facts) in _findings)
       if ((facts._height, facts._water) case (final Json height, final Json water))
         if (inletFloorProblem(water, WorldHeight.read(height, pack)) case final WaterProblem issue)
-          '$path  /  ${issue.trail.join(" › ")}   ${issue.message}': (
+          '$path  /  ${trailLabel(issue.trail)}   ${issue.message}': (
             file: path,
             trail: _written(<String, dynamic>{'hydrology': water}, issue.trail),
           ),
@@ -492,7 +493,7 @@ class ResourceIndex {
     for (final String path in _water.users)
       if (_facts[path]?.waterPolicy case final Json policy)
         for (final WaterProblem issue in looseCaveWater(pack, policy))
-          '$path  /  ${issue.trail.join(" › ")}   ${issue.message}': (file: path, trail: issue.trail),
+          '$path  /  ${trailLabel(issue.trail)}   ${issue.message}': (file: path, trail: issue.trail),
   };
   /// The caves with passages, that is the tunnels and caverns.
   late final Set<String> passages = <String>{
@@ -513,7 +514,8 @@ class ResourceIndex {
     ...heightIssues.keys,
   };
   late final Set<String> designNotes = <String>{
-    for (final (_, ResourceFacts facts) in _findings) ...facts.design,
+    for (final (String path, ResourceFacts facts) in _findings)
+      if (usedBy[path]?.any((Link link) => link.trail.first == 'landBiomes') ?? false) ...facts.design,
   };
   _CatalogFindings? _catalog;
   _CatalogFindings get _unlisted => switch (_catalog) {
@@ -538,7 +540,6 @@ class ResourceIndex {
   late final Set<String> exportErrors = <String>{...layoutErrors, ...errors};
   late final Set<String> _notices = <String>{
     ...notes,
-    ...designNotes,
     for (final (String path, ResourceFacts facts) in _findings)
       if (facts.unrecognized.isNotEmpty) '$path   Unlisted keys: ${facts._strayKeys}',
   };

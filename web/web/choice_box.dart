@@ -189,7 +189,7 @@ class _BrowserChoicesState extends State<_BrowserChoices> {
       id: '$_list-$i',
       attributes: {
         'role': 'option',
-        'aria-label': choice.key.isEmpty ? 'Empty string' : choice.key,
+        'aria-label': choice.name,
         if (detail.isNotEmpty) 'aria-description': detail,
         'aria-selected': '${_cursor.isSelected(choice)}',
         'aria-setsize': '${_cursor.rows.length}',

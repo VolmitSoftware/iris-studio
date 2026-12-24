@@ -16,6 +16,7 @@ Widget nativeMouseNavigation(void Function(String) navigate, Widget child) =>
     Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
+        KeyArea.press(event.pointer);
         if (event.kind != PointerDeviceKind.mouse) return;
         if (event.buttons == kBackMouseButton) navigate('MOUSEBACK');
         if (event.buttons == kForwardMouseButton) navigate('MOUSEFORWARD');
@@ -33,9 +34,53 @@ Widget nativeEditorTab(EditorTabSurface tab, Widget child) => MouseRegion(
   ),
 );
 
+/// Keeps keys away from the shortcuts while the focus is in here, or after a
+/// press in here until the next one somewhere else.
+class KeyArea extends StatefulWidget {
+  final bool Function(String key, bool command) keeps;
+  final Widget child;
+  const KeyArea(this.keeps, this.child, {super.key});
+
+  static bool all(String key, bool command) => true;
+  static bool arrows(String key, bool command) => key.startsWith('ARROW');
+  static bool plain(String key, bool command) =>
+      !command && key != 'ESCAPE' && !key.startsWith('ARROW');
+
+  static (int, _KeyAreaState)? _pressed;
+  static void press(int pointer) {
+    if (_pressed?.$1 != pointer) _pressed = null;
+  }
+
+  static bool kept(BuildContext? focus, String key, bool command) {
+    final _KeyAreaState? pressed = _pressed?.$2;
+    if (pressed != null && pressed.mounted && pressed.widget.keeps(key, command)) {
+      return true;
+    }
+    bool kept = false;
+    focus?.visitAncestorElements((Element element) {
+      final Widget area = element.widget;
+      kept = area is KeyArea && area.keeps(key, command);
+      return !kept;
+    });
+    return kept;
+  }
+
+  @override
+  State<KeyArea> createState() => _KeyAreaState();
+}
+
+class _KeyAreaState extends State<KeyArea> {
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (PointerDownEvent event) =>
+        KeyArea._pressed = (event.pointer, this),
+    child: widget.child,
+  );
+}
+
 Widget _panKeys(void Function(double,double)? pan, Widget child, [FocusNode? node]) {
   if (pan == null) return child;
-  return Focus(
+  return KeyArea(KeyArea.arrows, Focus(
     focusNode: node,
     onKeyEvent: (node,event) {
       final keys = HardwareKeyboard.instance;
@@ -58,7 +103,7 @@ Widget _panKeys(void Function(double,double)? pan, Widget child, [FocusNode? nod
       onPointerDown: (_) => Focus.of(context).requestFocus(),
       child: child,
     )),
-  );
+  ));
 }
 
 Widget desktopSurface(Surface surface) {
@@ -73,7 +118,7 @@ Widget desktopSurface(Surface surface) {
       decreasedValue: layers.value > layers.min ? '${layers.value - 1}' : null,
       onIncrease: layers.value < layers.max ? () => select(layers.value + 1) : null,
       onDecrease: layers.value > layers.min ? () => select(layers.value - 1) : null,
-      child: Focus(
+      child: KeyArea(KeyArea.arrows, Focus(
         onKeyEvent: (_, event) {
           if (event is KeyUpEvent) return KeyEventResult.ignored;
           final step = HardwareKeyboard.instance.isShiftPressed ? 8 : 1;
@@ -126,7 +171,7 @@ Widget desktopSurface(Surface surface) {
             )),
           );
         }),
-      ),
+      )),
     );
   }
   if (surface.resize case final resize?) {
@@ -334,6 +379,17 @@ class _NativeTerrainState extends State<NativeTerrain> {
       offset.y,
       ratio,
     );
+    widget.data.lens?.keep(viewport.width, viewport.height, scale, offset.x, offset.y);
+  }
+
+  /// Returns to the place from before the view was closed or changed its size.
+  void reopen() {
+    final TerrainLens? lens = widget.data.lens;
+    if (lens == null) return;
+    final double zoom = lens.zoom;
+    final (double x, double y) = lens.shift(viewport.width, viewport.height);
+    camera.value = Matrix4.diagonal3Values(zoom, zoom, zoom)
+      ..setTranslationRaw(x, y, 0);
   }
 
   @override
@@ -435,8 +491,8 @@ class _NativeTerrainState extends State<NativeTerrain> {
   @override
   Widget build(BuildContext context) {
     if(widget.data.walkKey case final key?){
-      return NativePreviewCanvas(widget.data.label, ready: image != null, child:Focus(
-        autofocus:true,debugLabel:'Iris walk',
+      return NativePreviewCanvas(widget.data.label, ready: image != null, child:KeyArea(KeyArea.all, Focus(
+        autofocus:true,
         onFocusChange:(active){if(!active) key('BLUR',false);},
         onKeyEvent:(_,event){
           final logical=event.logicalKey;
@@ -457,7 +513,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
               child:CustomPaint(size:viewport,painter:_TerrainPainter(image,null,null,widget.data,camera,1)));
           }),
         )),
-      ));
+      )));
     }
     return NativePreviewCanvas(widget.data.label, ready: image != null, child:Semantics(
     label: widget.data.label,
@@ -497,7 +553,10 @@ class _NativeTerrainState extends State<NativeTerrain> {
           if (size != viewport || pixelRatio != ratio) {
             viewport = size;
             ratio = pixelRatio;
-            WidgetsBinding.instance.addPostFrameCallback((_) => track());
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) reopen();
+              track();
+            });
           }
           return ClipRRect(
             borderRadius: BorderRadius.circular(studioRadius),

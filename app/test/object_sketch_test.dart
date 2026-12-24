@@ -48,6 +48,7 @@ void main() {
           'hydrology': {
             'enabled': true,
             'fluids': [waterFluid('channel', liquid)],
+            'drainage': {'headRelief': 0},
             'tiers': [
               {
                 'name': 'major',
@@ -97,6 +98,35 @@ void main() {
       greaterThan(1900),
     );
     expect(await RegionDifference.compare(a, b, () => false), isNull);
+  });
+
+  test('turning decoration off keeps the objects and drops the ground cover', () async {
+    final Pack placed = rule(create()).preview;
+    final Pack covered = placed.write(biome, <String, dynamic>{
+      ...placed.read(biome),
+      'decorators': <Object>[
+        <String, dynamic>{
+          'chance': 1,
+          'palette': <Object>[<String, dynamic>{'block': 'minecraft:short_grass'}],
+        },
+      ],
+    });
+    (int, int) count(RegionVolume area) {
+      int objects = 0, plants = 0;
+      for (int x = 0; x < 512; x++) {
+        for (int z = 0; z < 512; z++) {
+          if (area.block(x, z, 161).contains('oak_stairs')) objects++;
+          if (area.block(x, z, 160).contains('short_grass')) plants++;
+        }
+      }
+      return (objects, plants);
+    }
+
+    final (int objects, int plants) = count(await render(covered));
+    expect(objects, 1024);
+    expect(plants, greaterThan(100000));
+    final Pack bare = covered.write(covered.dimension, <String, dynamic>{...covered.read(covered.dimension), 'decorate': false});
+    expect(count(await render(bare)), (1024, 0));
   });
 
   test('a mirrored placement flips about half of its objects', () async {

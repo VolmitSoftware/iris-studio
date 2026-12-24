@@ -3,6 +3,7 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const marked = require('./marked.cjs');
 const fs = require('node:fs');
 
 async function check() {
@@ -42,9 +43,9 @@ async function check() {
     await click('World settings');
     await fill('Sea level','66');
     await click('Geography');
-    await fill('High offset','48');
     if (process.env.IRIS_FROM_BLANK) {
       await fill('Low offset','-5');
+      await fill('High offset','48');
       await fill('Terrain scale','1.25');
     }
     await click('Regions');
@@ -130,7 +131,7 @@ async function check() {
       await field('Filter results').fill('Ponds minimum area');
       assert.equal(await choose('Ignore warning').count(),0);
       await page.getByText(/Ponds minimum area exceeds the maximum/).last().click();
-      assert.equal(await field('Find a setting').inputValue(),'minArea');
+      await marked(page,'minArea');
       await submit('minArea','256');
       await click('Export dimension');
       await choose('Save ZIP').waitFor();

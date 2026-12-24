@@ -183,6 +183,23 @@ void main() {
       }
     },
   );
+  test('a choice never shows a piece beside its mirror image', () {
+    // Unturned, two pieces of key 1338 make an ink blot around X 24.
+    for (final int key in <int>[0, 77, 1338]) {
+      final Sample draw = atlas.choice('CELLULAR_IRIS_DOUBLE', key);
+      for (int axis = -900; axis <= 900; axis += 3) {
+        int same = 0, all = 0;
+        for (int z = 20; z < 280; z += 13) {
+          for (int d = 3; d < 150; d += 7) {
+            all++;
+            if ((draw(axis + d.toDouble(), z.toDouble()) - draw(axis - d.toDouble(), z.toDouble())).abs() < .02) same++;
+          }
+        }
+        expect(same / all, lessThan(.5), reason: 'key $key around X $axis');
+      }
+    }
+  });
+
   test('the atlas contains every style and all templates are renderable', () {
     final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
     expect(atlas.names, unorderedEquals(schemas.values.noiseStyles.map((NoiseStyle style) => style.id)));

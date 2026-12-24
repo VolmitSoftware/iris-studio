@@ -7,6 +7,7 @@ import 'atlas.dart';
 import 'cave_look.dart';
 import 'cave_scene.dart';
 import 'caves.dart';
+import 'counted.dart';
 import 'geography.dart';
 import 'host.dart';
 import 'image_map.dart';
@@ -123,6 +124,7 @@ class ResourceRenderer {
             x:field.x,z:field.z,scale: field.span / size,
           ),
           seed,
+          styles: noise,
           overrides: {if (!regional) pack.dimension: doc},
         );
         return ResourceImage(
@@ -134,7 +136,7 @@ class ResourceRenderer {
         );
       case 'biomes':
         final model = alternate
-            ? PaletteSample(pack, layersFor(doc, 'layers'), seed).model
+            ? PaletteSample(pack, layersFor(doc, 'layers'), seed, noise: noise).model
             : biomeSketch(pack, doc, seed, noise: noise);
         return _model(
           model,
@@ -190,7 +192,7 @@ class ResourceRenderer {
           replay.model(pack, replay.placed[count - 1]),
           replay.planned ? 'Objects of the layout' : type == 'structures' ? 'Assembly sketch' : 'Pool sample',
           mode: 'Plan',
-          caption: '$count of ${replay.placed.length} pieces',
+          caption: '$count of ${counted(replay.placed.length, 'piece')}',
         );
       case 'generators':
       case 'expressions':
@@ -273,14 +275,15 @@ class ResourceRenderer {
           'layers': [layers ?? IrisDimension.rockPalette],
           'decorators': [doc],
         };
-        return _model(biomeSketch(pack, sample, seed), 'Ground cover');
+        return _model(biomeSketch(pack, sample, seed, noise: noise), 'Ground cover');
       case 'mods':
       case 'snippet/object-block-replacer':
         final rules = type == 'mods' ? _rows(doc['blockReplacers']) : [doc];
         if (rules.isNotEmpty) return _replacement(rules);
     }
     if (doc['palette'] is List) {
-      return _model(PaletteSample(pack, [doc], seed).model, 'Material sample');
+      final String channel = type == 'snippet/deposit' ? 'deposits' : 'layers';
+      return _model(PaletteSample(pack, [doc], seed, noise: noise, channel: channel).model, 'Material sample');
     }
     return _rules(type, doc);
   }

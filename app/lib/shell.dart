@@ -237,8 +237,7 @@ extension _Shell on _Studio {
           : wideDialog ? 720.0
           : dialogName == 'Agent access (MCP)' ? 390.0
           : dialogName == 'Block textures unavailable' ? 210.0
-          : searching
-          ? 166.0 + 46 * searchRows.clamp(1, 10)
+          : searching ? 626.0
           : math.min(dialogHeight ?? 664.0, 664.0),
     );
     final inner = width - 26;
@@ -461,8 +460,8 @@ extension _Shell on _Studio {
       children: [
         if (!generating || w > 620)
           Expanded(
-            // The tool stays inside this child, so the buttons beside it never move.
-            child: Row(spacing: 4, children: [
+            // Whatever changes its width stays inside this child, so the buttons beside it never move.
+            child: Row(spacing: 10, children: [
               if (assets.mediaProblem != null)
                 tool('Textures offline', texturesPanel, height: 22, icon: ArcaneIcon.imageOff),
               Expanded(
@@ -472,6 +471,18 @@ extension _Shell on _Studio {
                   size: 11,
                 ),
               ),
+              if (project && !generating && !busy) ...[
+                if (hover.isNotEmpty && tab == 'Maps' && w > 560)
+                  Expanded(flex: 2, child: _ReadoutLabel(readout, (text) => label(text, size: 11))),
+                if (draftFailure == null && w > 760)
+                  label(
+                    dirty ? 'Saving draft…' : 'Draft saved',
+                    muted: true,
+                    size: 11,
+                  ),
+                if (tab == 'Maps' && w > 540)
+                  label('X $mapX   Z $mapZ', size: 11, mono: true),
+              ],
             ]),
           ),
         if (generating || busy) ...[
@@ -489,21 +500,11 @@ extension _Shell on _Studio {
           if (generating)
             tool('Cancel', () => setState(cancelGeneration), height: 22),
         ] else if (project) ...[
+          if (draftFailure != null)
+            tool('Unsaved', () => recoverDraft(leaving: false), height: 22),
           if (previewLink != null || previewShare != null)
             tool('End preview link', disconnectPreview, height: 22),
           if (session != null) tool('Server snapshot', serverPanel, height: 22),
-          if (hover.isNotEmpty && tab == 'Maps' && w > 560)
-            Expanded(flex: 2, child: _ReadoutLabel(readout, (text) => label(text, size: 11))),
-          if (draftFailure != null)
-            tool('Unsaved', () => recoverDraft(leaving: false), height: 22)
-          else if (w > 760)
-            label(
-              dirty ? 'Saving draft…' : 'Draft saved',
-              muted: true,
-              size: 11,
-            ),
-          if (tab == 'Maps' && w > 540)
-            label('X $mapX   Z $mapZ', size: 11, mono: true),
         ] else if (w > 540)
           label(
             host.hasEngine ? 'Local Iris engine' : 'Offline authoring',
@@ -600,9 +601,8 @@ extension _Shell on _Studio {
     if (dialogName == 'Search everywhere' &&
         dialog != null &&
         moveSearch != null) {
-      final arrow = key.replaceAll(' ', '');
-      if (arrow == 'ARROWUP' || arrow == 'ARROWDOWN') {
-        moveSearch!(arrow == 'ARROWUP' ? -1 : 1);
+      if (key == 'ARROWUP' || key == 'ARROWDOWN') {
+        moveSearch!(key == 'ARROWUP' ? -1 : 1);
         return true;
       }
     }
@@ -650,6 +650,18 @@ extension _Shell on _Studio {
       return true;
     }
     if (tab == 'Maps') {
+      final double step = shift ? 128 : 32;
+      final (double, double)? arrow = switch (key) {
+        'ARROWLEFT' => (step, 0),
+        'ARROWRIGHT' => (-step, 0),
+        'ARROWUP' => (0, step),
+        'ARROWDOWN' => (0, -step),
+        _ => null,
+      };
+      if (arrow != null && mapHandle.pan != null) {
+        mapHandle.pan!(arrow.$1, arrow.$2);
+        return true;
+      }
       if (key == 'G') {
         setState(() => grid = !grid);
         return true;

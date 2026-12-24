@@ -42,12 +42,12 @@ function zip(files) {
   return Buffer.concat([...parts,central,end]);
 }
 
-const archive=zip({
+const files={
   'demo/dimensions/demo.json':{name:'Demo',regions:['plains']},
   'demo/regions/plains.json':{name:'Plains',landBiomes:['meadow']},
   'demo/biomes/meadow.json':{name:'Meadow',derivative:'minecraft:plains',
     layers:[{palette:[{block:'demo:crystal',data:{axis:'x'}}]}]},
-});
+};
 
 // The server answers what [state] says at that moment.
 class Server {
@@ -75,6 +75,7 @@ class Server {
     }
     if(request.headers().authorization!==`Bearer ${token}`) return send(401,{error:'unauthorized'});
     if(path==='project') {
+      const archive=zip({...files,...this.state.files});
       return send(200,{archive:archive.toString('base64'),pack:'demo',
         revision:createHash('sha256').update(archive).digest('hex')});
     }

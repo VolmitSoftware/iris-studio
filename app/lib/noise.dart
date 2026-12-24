@@ -14,6 +14,7 @@ import 'schema.dart';
 import 'turn.dart';
 import 'water_config.dart' show flagOr;
 
+part 'noise_quilt.dart';
 part 'noise_seed.dart';
 
 /// These tiles come from real Iris samples at a fixed seed. The draft uses
@@ -76,14 +77,19 @@ class NoiseAtlas {
   // The styles found in a document, or in all files of a pack.
   static final Expando<(Set<String>, Set<String>)> _named = Expando<(Set<String>, Set<String>)>();
 
+  /// The noise that Iris gives a layer for its thickness.
+  static const String signature = 'IRIS';
+
   /// Not the hidden files: the schemas that Iris keeps in a pack list every style.
   static bool namesStyles(String path) => path.endsWith('.json') && !path.startsWith('.');
 
-  /// Styles named in [pack] and [override], and the two that sketches use without a name.
+  /// Styles named in [pack] and [override], and those that sketches use without a name.
   Set<String> stylesIn(Pack pack, [Json? override]) {
     final Set<String> styles = _stylesOf(pack.files, () => <String>{
       IrisGeneratorStyle.style,
       '${IrisNoiseGenerator.style['style']}',
+      '${IrisDimension.regionStyle['style']}',
+      signature,
       for (final MapEntry<String, Uint8List> file in pack.files.entries)
         if (namesStyles(file.key)) ...stylesOf(file.value),
     });
@@ -134,41 +140,103 @@ class NoiseAtlas {
   static final Pixels _blank =
       NoiseGrid(Float32List(160 * 160)..fillRange(0, 160 * 160, .5), 160).image();
 
-  // Cells keep their value to the edge. Smooth noise changes at every step.
-  final Map<Uint8List, bool> _cells = Map<Uint8List, bool>.identity();
-  bool _hasCells(Uint8List tile) => _cells.putIfAbsent(tile, () {
-    int same = 0;
-    for (int i = 1; i < tile.length; i++) {
-      if (tile[i] == tile[i - 1]) same++;
-    }
-    return same > tile.length ~/ 2;
-  });
+  final Map<Uint8List, _Quilt> _quilts = Map<Uint8List, _Quilt>.identity();
+  _Quilt _quilt(Uint8List tile) => _quilts.putIfAbsent(tile, () => _Quilt(tile));
 
-  /// [whole] keeps the cells of a cellular style whole, for a choice between
-  /// entries, instead of blending their edges.
-  Sample source(String style, int salt, {bool whole = false}) {
+  Sample source(String style, int salt) {
     final Uint8List? tile = _tile(style);
-    if (tile == null) {
-      _flat.add(style);
-      return (double x, double z) => x.isFinite && z.isFinite ? .5 : double.nan;
-    }
-    final n = math.sqrt(tile.length).round();
-    final ox = n / 2 + (salt * 17).remainder(n ~/ 3),
-        oz = n / 2 + (salt * 23).remainder(n ~/ 3);
-    double reflect(double v) {
-      final t = v % (2 * n - 2);
-      return t < n - 1 ? t : (2 * n - 2) - t;
+    if (tile == null) return _level(style);
+    final _Quilt quilt = _quilt(tile);
+    return quilt.seamless ? quilt.at(salt) : _mirrored(tile, salt);
+  }
+
+  /// The tile and its mirror images in turn, which breaks no pattern.
+  static Sample _mirrored(Uint8List tile, int salt) {
+    final int n = math.sqrt(tile.length).round(), turn = 2 * n - 2;
+    final double left = n / 2 + (salt * 17).remainder(n ~/ 3), top = n / 2 + (salt * 23).remainder(n ~/ 3), step = n / _extent;
+    final Sample read = _reader(tile, n);
+    double fold(double v) {
+      final double t = v % turn;
+      return t < n - 1 ? t : turn - t;
     }
 
-    final bool cells = whole && _hasCells(tile);
-    return (x, z) {
-      final a = reflect(ox + x * n / 512), b = reflect(oz + z * n / 512);
+    return (double x, double z) => read(fold(left + x * step), fold(top + z * step));
+  }
+
+  /// The noise of [style] for a choice between entries. Cells stay whole, and
+  /// turned pieces of the tile lie side by side, because its mirror image is
+  /// easy to see on a map of regions. A jump between two pieces is one more border.
+  Sample choice(String style, int salt) {
+    final Uint8List? tile = _tile(style);
+    if (tile == null) return _level(style);
+    final int n = math.sqrt(tile.length).round(), key = salt & 0xffff;
+    final Sample read = _reader(tile, n, whole: _quilt(tile).cells);
+    final double step = n / _extent, phase = key * .37;
+    const double size = 300, sway = 32, spare = _extent - size - 2 * sway - 4;
+    // Neighbouring pixels lie in the same piece.
+    double lastRow = double.nan, lastColumn = double.nan, left = 0, top = 0, cornerX = 0, cornerZ = 0;
+    int roll = 0;
+    return (double x, double z) {
+      if (!x.isFinite || !z.isFinite) return double.nan;
+      final double bentX = x + 20 * _wave(z * .0065 + phase) + 11 * _wave(z * .018 + x * .0059);
+      final double bentZ = z + 20 * _wave(x * .0068 - phase) + 11 * _wave(x * .017 - z * .0046);
+      final double row = (bentZ / size).floorToDouble(), shift = row % 2 / 2;
+      final double column = (bentX / size - shift).floorToDouble();
+      if (row != lastRow || column != lastColumn) {
+        lastRow = row;
+        lastColumn = column;
+        roll = _roll(column.toInt(), row.toInt(), key);
+        // Two mirror images side by side look like an ink blot.
+        if (_facing(roll, _roll(column.toInt() + 1, row.toInt(), key))) roll ^= 4;
+        left = (column + shift) * size;
+        top = row * size;
+        cornerX = sway + (roll >> 3 & 255) / 255 * spare;
+        cornerZ = sway + (roll >> 11 & 255) / 255 * spare;
+      }
+      double u = x - left, v = z - top;
+      if (roll & 1 != 0) u = size - u;
+      if (roll & 2 != 0) v = size - v;
+      if (roll & 4 != 0) (u, v) = (v, u);
+      return read((cornerX + u) * step, (cornerZ + v) * step);
+    };
+  }
+
+  /// How the piece at [column] and [row] is cut from the tile and turned.
+  static int _roll(int column, int row, int key) {
+    final int roll = (column * 73856093 ^ row * 19349663 ^ key * 83492791) & 0x7fffffff;
+    return (roll ^ roll >> 13) * 1103 & 0x7fffffff;
+  }
+
+  /// Whether two neighbours in a row show the same part of the tile, the one the mirror image of the other.
+  static bool _facing(int left, int right) {
+    if ((left ^ right) & 7 != 1) return false;
+    final int across = right & 4 != 0 ? 3 : 11;
+    return ((left >> across & 255) - (right >> across & 255)).abs() < 48;
+  }
+
+  /// Close to a sine with a period of 1, without its cost at every pixel.
+  static double _wave(double turns) {
+    final double t = turns - turns.floorToDouble();
+    return t < .5 ? 16 * t * (.5 - t) : 16 * (t - .5) * (t - 1);
+  }
+
+  /// The blocks along one side of a tile at zoom 1.
+  static const double _extent = 512;
+
+  Sample _level(String style) {
+    _flat.add(style);
+    return (double x, double z) => x.isFinite && z.isFinite ? .5 : double.nan;
+  }
+
+  /// Reads [tile] between its pixels. A [whole] cell keeps its value to its edge.
+  static Sample _reader(Uint8List tile, int n, {bool whole = false}) => (double a, double b) {
       if (!a.isFinite || !b.isFinite) return double.nan;
       final i = math.min(a.floor(), n - 2), j = math.min(b.floor(), n - 2);
       final dx = a - i, dz = b - j;
       final k = j * n + i;
-      if (cells) {
+      if (whole) {
         final int nw = tile[k], ne = tile[k + 1], sw = tile[k + n], se = tile[k + n + 1];
+        if (nw == ne && nw == sw && nw == se) return nw / 255;
         double share(int value) =>
             (nw == value ? (1 - dx) * (1 - dz) : 0) + (ne == value ? dx * (1 - dz) : 0) +
             (sw == value ? (1 - dx) * dz : 0) + (se == value ? dx * dz : 0);
@@ -187,7 +255,6 @@ class NoiseAtlas {
               (tile[k + n] * (1 - dx) + tile[k + n + 1] * dx) * dz) /
           255;
     };
-  }
 }
 
 const noiseTemplates = {
@@ -429,24 +496,31 @@ class NoiseSketch {
     if (!ranked) return (double x, double z) => source(x, z, false);
     final math.Random random = math.Random(1337);
     double place() => (random.nextDouble() - .5) * 65536;
-    final Float64List samples = Float64List.fromList(<double>[for (int i = 0; i < 4096; i++) source(place(), place(), false)])..sort();
-    int below(double value, bool equal) {
-      int low = 0, high = samples.length;
-      while (low < high) {
-        final int middle = (low + high) >> 1;
-        if (samples[middle] < value || equal && samples[middle] == value) {
-          low = middle + 1;
-        } else {
-          high = middle;
-        }
-      }
-      return low;
+    // Equal values share the middle of the ground they cover.
+    const int steps = 4095, count = 4096;
+    int step(double value) => (value.clamp(0, 1) * steps).round();
+    final Float64List ranks = Float64List(steps + 1);
+    for (int i = 0; i < count; i++) {
+      final double value = source(place(), place(), false);
+      if (value.isFinite) ranks[step(value)]++;
     }
-
+    double below = 0;
+    for (int i = 0; i <= steps; i++) {
+      final double here = ranks[i];
+      ranks[i] = (below + here / 2) / count;
+      below += here;
+    }
     return (double x, double z) {
       final double value = source(x, z, false);
-      return (below(value, false) + below(value, true)) / 2 / samples.length;
+      return value.isFinite ? ranks[step(value)] : value;
     };
+  }
+
+  /// The unbroken noise of [style], from 0 to 1.
+  static Sample style(Pack pack, NoiseAtlas atlas, int seed, Object? style) {
+    final NoiseSketch sketch = NoiseSketch(pack, atlas, seed);
+    final _AxisSample source = sketch._source(sketch._object(style, 'snippet/style'), BigInt.from(seed), 0);
+    return (double x, double z) => source(x, z, false);
   }
 
   Json _object(dynamic value, [String type = 'snippet/generator']) {
@@ -516,8 +590,10 @@ class NoiseSketch {
       other = _NoiseSeed.secondAxis(base, roll);
     } else {
       final name = '${style["style"] ?? IrisGeneratorStyle.style}';
-      base = atlas.source(name, tile, whole: _whole);
-      other = atlas.source(name, tile + 71, whole: _whole);
+      // A warp has to run on without a break, so only the choice itself comes in pieces.
+      final Sample Function(String, int) draw = _whole && depth == 0 ? atlas.choice : atlas.source;
+      base = draw(name, tile);
+      other = draw(name, tile + 71);
     }
     final zoom = _zoom(style, IrisGeneratorStyle.zoom),
         power = number(style, 'exponent', IrisGeneratorStyle.exponent);
@@ -686,19 +762,24 @@ class NoiseSketch {
     final detail = number(doc, 'surfaceDetail', IrisGenerator.surfaceDetail);
     if (detail == 1) return height;
     // Iris interpolates the four surrounding six-block lattice heights.
-    final cache = <(int,int),double>{};
-    double corner(int x, int z) {
-      if (cache.length >= 16384) cache.clear();
-      return cache.putIfAbsent((x,z), () => height(x.toDouble(),z.toDouble()));
+    const int columns = 256, rows = 16;
+    final Float64List known = Float64List(columns * rows), knownX = Float64List(columns * rows)..fillRange(0, columns * rows, double.nan), knownZ = Float64List(columns * rows);
+    double corner(double x, double z) {
+      final int at = (z.toInt() & rows - 1) * columns + (x.toInt() & columns - 1);
+      if (knownX[at] == x && knownZ[at] == z) return known[at];
+      knownX[at] = x;
+      knownZ[at] = z;
+      return known[at] = height(x * 6, z * 6);
     }
     return (x, z) {
-      final i = (x / 6).floor() * 6, j = (z / 6).floor() * 6;
-      final u = (x - i) / 6, v = (z - j) / 6;
+      if (!x.isFinite || !z.isFinite) return double.nan;
+      final double i = (x / 6).floorToDouble(), j = (z / 6).floorToDouble();
+      final double u = (x - i * 6) / 6, v = (z - j * 6) / 6;
       final nw = corner(i,j);
       if (u == 0 && v == 0) return nw;
-      final north = nw + (corner(i+6,j) - nw) * u;
-      final sw = corner(i,j+6);
-      final south = sw + (corner(i+6,j+6) - sw) * u;
+      final north = nw + (corner(i+1,j) - nw) * u;
+      final sw = corner(i,j+1);
+      final south = sw + (corner(i+1,j+1) - sw) * u;
       final smooth = north + (south - north) * v;
       return detail == 0 ? smooth : smooth + (height(x,z) - smooth) * detail;
     };

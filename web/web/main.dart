@@ -25,12 +25,14 @@ import 'channel_turn.dart';
 import 'choice_box.dart';
 import 'folders.dart';
 import 'gpu_host.dart';
+import 'key_focus.dart';
 import 'surface.dart';
 import 'region_download.dart';
 import 'region_window.dart';
 import 'screen_part.dart';
 import 'start.dart';
 import 'still.dart';
+import 'still_pointer.dart';
 import 'storage.dart';
 import 'worker_sketches.dart';
 
@@ -43,6 +45,7 @@ external set irisCheckpoint(JSFunction callback);
 Future<void> main() async {
   Jaspr.initializeApp();
   nextTurn = channelTurn;
+  holdTooltips();
   RegionHost.current = GpuHost();
   // Loading the program is a long task of its own on a weak computer.
   await nextTurn();
@@ -53,6 +56,7 @@ Future<void> main() async {
         ..registerLayout(editorTabSlot, (tab, render) =>
             browserEditorTab(tab, render(tab.child)))
         ..registerLayout(choiceSlot, browserChoices())
+        ..registerLayout(settingsSlot, browserSettings)
         ..registerLayout(partSlot, BrowserPart.new)
         ..register(surfaceSlot, BrowserSurface.new)
         ..register(pictureSlot, BrowserPicture.new)
@@ -153,21 +157,15 @@ class Browser extends StudioHost {
         onAppearance?.call();
       }).toJS,
     );
+    final KeyFocus focus = KeyFocus();
     web.window.onKeyDown.listen((event) {
       if (event.isComposing) return;
-      final key = event.key.toUpperCase();
-      if (key != 'ESCAPE' &&
-          key != 'ARROWUP' &&
-          key != 'ARROWDOWN' &&
-          [
-            'INPUT',
-            'TEXTAREA',
-            'SELECT',
-          ].contains(web.document.activeElement?.tagName))
-        return;
-      if (onKey?.call(key, event.ctrlKey || event.metaKey, event.shiftKey) ==
-          true)
+      final String key = event.key.toUpperCase();
+      final bool command = event.ctrlKey || event.metaKey;
+      if (focus.keeps(key, command, steps: fieldSteps?.call() ?? false)) return;
+      if (onKey?.call(key, command, event.shiftKey) == true) {
         event.preventDefault();
+      }
     });
   }
   @override

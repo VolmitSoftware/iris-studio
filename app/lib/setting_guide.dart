@@ -72,14 +72,14 @@ class SettingScale {
         }
       } else if (dimension && key == 'continentZoom') {
         low = .1;
-        high = 4;
+        high = 24;
         unit = '×';
         for (final base in [
           Foundation.islands,
           Foundation.standard,
           Foundation.continental,
         ]) {
-          examples[base.title] = base.scale;
+          examples[base.title] = Creation(base).continents;
         }
       } else if (dimension &&
               [
@@ -99,7 +99,7 @@ class SettingScale {
           generator && key == 'zoom' ||
           root && type == 'image-maps' && key == 'blocksPerPixel') {
         low = .1;
-        high = 4;
+        high = dimension && key == 'regionZoom' ? 24 : 8;
         unit = '×';
         examples.addAll({'Half': .5, 'Normal': 1, 'Double': 2});
       } else if (generator && key == 'exponent' ||

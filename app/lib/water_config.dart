@@ -56,6 +56,13 @@ num middle(dynamic range, List<num> fallback) => range is List && range.length =
     ? (numberOr(range.first, fallback.first) + numberOr(range.last, fallback.last)) / 2
     : (fallback.first + fallback.last) / 2;
 
+/// The value at a [share] of the way from the first to the last number of [range].
+double between(Object? range, List<num> usual, double share) {
+  final bool given = range is List && range.length == 2;
+  final double low = numberOr(given ? range.first : null, usual.first).toDouble();
+  return low + (math.max(low, numberOr(given ? range.last : null, usual.last)) - low) * share;
+}
+
 /// Iris adds falls and cave pools during the mantle pass. Channels
 /// and ponds still have a surface plan when this component is off.
 bool mantleWaterEnabled(Json dimension) {
@@ -354,6 +361,9 @@ WaterProblem? inletFloorProblem(Json hydro, WorldHeight world) {
     message: 'Keep the sea inlets above the world floor at ${world.floor}.',
   );
 }
+
+/// The values that Iris accepts for a setting of the hydrology, or null where it sets no limit.
+(num, num)? waterLimits(String path) => _hydrologyLimits[path];
 
 const Map<String, (num, num)> _hydrologyLimits = <String, (num, num)>{
   'prefetchRings': (HydrologySettings.MIN_PREFETCH_RINGS, HydrologySettings.MAX_PREFETCH_RINGS),

@@ -18,6 +18,9 @@ final Map<String, String> mapLayers = <String, String>{
 
 /// Only resource keys from the shared pack can be passed to the renderer.
 class PreviewMap {
+  /// 640 samples over the 448 of a sketch at a quarter of a block.
+  static const double _finest = .25 * 448 / 640;
+
   static Json options(MapRequest r) => {
     'layer': r.layer,
     'display': r.display,
@@ -71,7 +74,7 @@ class PreviewMap {
     if (size is! int ||
         (structure != null && (layer != 'BIOME' || structure is! String ||
             (structure != '*' && !pack.files.containsKey('structures/$structure.json')) ||
-            size * fraction('scale', .25, 64) > 4096)) ||
+            size * fraction('scale', _finest, 64) > 4096)) ||
         size < 1 ||
         size > 640 ||
         fields['shading'] is! bool ||
@@ -85,7 +88,7 @@ class PreviewMap {
       x: coordinate('x'),
       z: coordinate('z'),
       size: size,
-      scale: fraction('scale', .25, 64),
+      scale: fraction('scale', _finest, 64),
       region: region,
       structure: structure,
       highlight: highlight,

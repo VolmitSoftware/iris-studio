@@ -8,6 +8,7 @@ import 'package:iris_studio/pack_files.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/setting_options.dart';
 
 import 'bundle.dart';
 
@@ -245,11 +246,50 @@ void fitLandmark(Uint8List bytes) {
     ..setInt32(8, z);
 }
 
+/// Writes a source document with the keys that Iris lists. Iris skips every other key.
+class _Listed {
+  final Schemas schemas;
+  final Map<String, int> dropped = <String, int>{};
+  _Listed(this.schemas);
+
+  // Iris reads both, but lists the second alone.
+  static const Map<String, String> _renamed = <String, String>{'force': 'forcePlace'};
+
+  Json file(String path, Json document) => write(document, schemas.root(Schemas.forPath(path), document))! as Json;
+
+  Object? write(Object? value, Json node) {
+    final Setting form = schemas.resolve(node, value);
+    if (value is List<dynamic>) {
+      return <dynamic>[for (final Object? item in value) write(item, schemas.property(form, 0))];
+    }
+    if (value is! Json) return value;
+    final Json result = <String, dynamic>{};
+    for (final MapEntry<String, dynamic> entry in value.entries) {
+      final String key = schemas.property(form, entry.key).isEmpty ? _renamed[entry.key] ?? entry.key : entry.key;
+      final Json child = schemas.property(form, key);
+      if (child.isEmpty && form['properties'] != null) {
+        dropped.update(key, (int count) => count + 1, ifAbsent: () => 1);
+      } else {
+        result[key] = write(entry.value, child);
+      }
+    }
+    if (result case {'block': final String block, 'data': final Json data}) {
+      final Map<String, List<String>>? states = schemas.values.registries.states(block);
+      result['data'] = <String, dynamic>{
+        for (final MapEntry<String, dynamic> state in data.entries)
+          (states?.containsKey(state.key.toLowerCase()) ?? false) ? state.key.toLowerCase() : state.key: state.value,
+      };
+    }
+    return result;
+  }
+}
+
 void main(List<String> args) {
   final root = args.firstOrNull ?? '../../../IrisDimensions';
   final inspector = PackInspector(
     Schemas(repositoryBundle('..', 'iris/editor')),
   );
+  final _Listed listed = _Listed(inspector.schemas);
   final bundle = <String, Uint8List>{};
   void add(String path, Uint8List bytes) {
     checkPath(path);
@@ -262,7 +302,7 @@ void main(List<String> args) {
     final graph = <String, Json>{};
     final names = <String, String>{};
     Json read(String file) =>
-        jsonDecode(File('$dir/$file.json').readAsStringSync());
+        listed.file(file, jsonDecode(File('$dir/$file.json').readAsStringSync()) as Json);
     // Limit each habitat to its characteristic models. Retain the original
     // placement, rotation, scale and replacement rules for the selected models.
     List<Json> objects(List entries) {
@@ -454,5 +494,6 @@ void main(List<String> args) {
       '$source: ${files.length} resources, ${names.length} biomes',
     );
   }
+  stdout.writeln('Without ${listed.dropped}');
   saveBundle('landscapes', bundle);
 }

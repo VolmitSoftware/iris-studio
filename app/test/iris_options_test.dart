@@ -277,7 +277,7 @@ void main() {
         'sink': sink,
         'parts': <Json>[
           <String, dynamic>{
-            'stem': <String, dynamic>{'length': 2},
+            'stem': <String, dynamic>{'length': 3},
             'children': <Json>[square],
           },
           ...more,
@@ -469,7 +469,7 @@ void main() {
         for (final HydrologyFeature feature in HydrologyFeatures.values)
           if (!waterFeatures.containsKey(feature.code)) feature.id,
       ],
-      <String>['mouth', 'dam', 'sea_inlet', 'grotto', 'sinking_river'],
+      <String>['dam'],
     );
     final MapSubject major = waterFeatures[HydrologyFeatures.majorRiver.code]!;
     expect((major.name, major.path), ('Major river', 'water/major_river'));

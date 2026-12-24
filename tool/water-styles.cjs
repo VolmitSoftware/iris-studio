@@ -2,6 +2,7 @@
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
+const marked = require('./marked.cjs');
 const {picture,readPicture,changed,restored}=require('./pixels.cjs');
 const {resolve} = require('node:path');
 
@@ -119,8 +120,7 @@ async function check() {
     await click('Project issues');
     await page.locator('input[name="Filter results"]').fill('Minimum wetness');
     await page.getByText(/Minimum wetness exceeds maximum wetness/).last().click();
-    await page.locator('input[name="Find a setting"]').first().waitFor();
-    assert.equal(await page.locator('input[name="Find a setting"]').first().inputValue(),'min');
+    await marked(page,'min');
     await click('Export dimension');
     await page.getByRole('button',{name:'Review issues',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Save ZIP',exact:true}).count(),0);

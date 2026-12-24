@@ -128,7 +128,7 @@ extension _ChoicePicker on _Studio {
         Expanded(
           child: stack([
             label(
-              choice.key.isEmpty ? 'Empty string' : choice.key,
+              choice.name,
               mono: true,
               size: 12,
             ),
@@ -148,7 +148,7 @@ extension _ChoicePicker on _Studio {
     Json? initial,
     required void Function(Pack next, String key) linked,
   }) => (
-    label: 'Create $type',
+    label: 'Create ${resourceName(type)}',
     open: () => newResource(type: type, initial: initial, linked: linked),
   );
 

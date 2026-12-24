@@ -53,6 +53,11 @@ class _ReadoutLabelState extends State<_ReadoutLabel> {
   Widget build(BuildContext context) => widget.builder(widget.readout.text);
 }
 
+/// Moves a field from outside, while it is on the screen.
+class _FieldHandle {
+  void Function(double x, double y)? pan;
+}
+
 /// Move the current sample under the cursor immediately. Only commit the
 /// camera to the sampling code after motion settles. The image, grid, cursor
 /// and selection share one world-to-screen transform, including on resize.
@@ -67,9 +72,10 @@ class _FieldView extends StatefulWidget {
   final MapBounds? selection;
   final int size;
   final bool grid;
+  final _FieldHandle? handle;
   const _FieldView(this.image,this.name,this.width,this.height,this.area,this.sample,{
     this.pick,this.hover,this.select,this.selection,this.grid=false,this.size=512,
-    this.minSpan=4,this.maxSpan=65536,this.overscan=1,super.key,
+    this.minSpan=4,this.maxSpan=65536,this.overscan=1,this.handle,super.key,
   });
   @override
   State<_FieldView> createState()=>_FieldViewState();
@@ -79,6 +85,10 @@ class _FieldViewState extends State<_FieldView>{
   Timer? timer;
   double dx=0,dy=0,zoom=1;
   _Coordinate? start,end;
+
+  /// The areas that the sampling code still draws, and whether the camera moved since the last one.
+  final List<_FieldArea> sent=[];
+  bool moved=false;
   double get side=>math.max(widget.width,widget.height)*widget.overscan;
   double get unit=>side*zoom/widget.area.span;
   _Coordinate world(double x,double y)=>(
@@ -87,31 +97,61 @@ class _FieldViewState extends State<_FieldView>{
   );
 
   @override
-  void didUpdateWidget(_FieldView previous){
-    super.didUpdateWidget(previous);
-    if(widget.area!=previous.area || widget.name!=previous.name){
-      timer?.cancel();
-      zoom=1;
-      dx=dy=0;
-      start=end=null;
-    }
+  void initState(){
+    super.initState();
+    widget.handle?.pan=pan;
   }
 
   @override
-  void dispose(){timer?.cancel();super.dispose();}
+  void didUpdateWidget(_FieldView previous){
+    super.didUpdateWidget(previous);
+    if(widget.area==previous.area && widget.name==previous.name) return;
+    start=end=null;
+    final arrived=widget.name==previous.name ? sent.indexOf(widget.area) : -1;
+    if(arrived>=0) sent.removeRange(0,arrived+1);
+    // The hand is already further, so the new sample moves to its place under the same camera.
+    if(arrived>=0 && (moved || sent.isNotEmpty)){
+      final unit=side*zoom/previous.area.span;
+      dx+=(widget.area.x-previous.area.x)*unit;
+      dy+=(widget.area.z-previous.area.z)*unit;
+      zoom*=widget.area.span/previous.area.span;
+      return;
+    }
+    timer?.cancel();
+    rest();
+  }
+
+  /// The camera of the sample that is on the screen.
+  void rest(){
+    sent.clear();
+    moved=false;
+    dx=dy=0;
+    zoom=1;
+  }
+
+  @override
+  void dispose(){
+    timer?.cancel();
+    if(widget.handle?.pan==pan) widget.handle!.pan=null;
+    super.dispose();
+  }
 
   void schedule(){
+    moved=true;
     timer?.cancel();
     timer=Timer(const Duration(milliseconds:105),(){
       final center=world(widget.width/2,widget.height/2);
       final target=(x:center.x.round().clamp(-30000000,30000000),
         z:center.z.round().clamp(-30000000,30000000),
         span:(widget.area.span/zoom).clamp(widget.minSpan,widget.maxSpan));
+      moved=false;
       if(target!=widget.area) {
+        sent.add(target);
         widget.sample(target);
-      } else {
-        setState((){dx=dy=0;zoom=1;});
+        return;
       }
+      if(sent.isNotEmpty) widget.sample(target);
+      setState(rest);
     });
   }
 

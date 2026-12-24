@@ -121,11 +121,9 @@ extension _Design on _Studio {
             bar([
               for (final type in types.where((t) => !t.contains('/')))
                 action(
-                  type == 'objects'
-                      ? 'Import .iob'
-                      : type == 'images'
-                      ? 'Import .png'
-                      : 'New $type',
+                  type == 'objects' || type == 'images'
+                      ? importName(type)
+                      : 'New ${resourceName(type)}',
                   () => newResource(type: type),
                 ),
               if (types.contains('structures'))

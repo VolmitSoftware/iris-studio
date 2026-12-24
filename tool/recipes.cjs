@@ -149,6 +149,16 @@ async function check() {
     const snag = await source();
     assert.deepEqual([snag.joined,snag.parts[0].joined,snag.parts[0].children[0].joined],[true,false,true]);
 
+    await click('New resource');
+    await click('procedural');
+    await page.getByLabel('Resource key',{exact:true}).last().fill('bare');
+    await click('Required fields only');
+    await click('Create procedural object');
+    await click('Design');
+    await click('Add root');
+    await click('Add blob');
+    assert(await blocks()>0,'The first part of an empty recipe is not drawn');
+
     await open('structures/hamlet.json');
     await click('Structure');
     for (const kind of ['Site','Compound','Dungeon','Town']) {

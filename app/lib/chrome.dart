@@ -267,17 +267,35 @@ Widget searchBox(
   ),
 );
 
+final RegExp _count = RegExp(r'([a-z])(\d+D)(?![a-z])'),
+    _capitals = RegExp(r'([a-z]|\d(?!D(?![a-z])))([A-Z]+)(?![a-z])'),
+    _hump = RegExp(r'([a-zA-Z0-9])([A-Z])(?=[a-z])'),
+    _joints = RegExp('[_-]');
+
+/// "Terrain 3D" for terrain3D and "World Y range" for worldYRange.
 String words(String key) {
-  final spaced = key
-      .replaceAllMapped(
-        RegExp(r'([a-z0-9])([A-Z])'),
-        (m) => '${m[1]} ${m[2]!.toLowerCase()}',
-      )
-      .replaceAll(RegExp('[_-]'), ' ');
+  final String spaced = key
+      .replaceAllMapped(_count, (Match m) => '${m[1]} ${m[2]}')
+      .replaceAllMapped(_capitals, (Match m) => '${m[1]} ${m[2]}')
+      .replaceAllMapped(_hump, (Match m) => '${m[1]} ${m[2]!.toLowerCase()}')
+      .replaceAll(_joints, ' ');
   return spaced.isEmpty
       ? spaced
       : '${spaced[0].toUpperCase()}${spaced.substring(1)}';
 }
+
+/// What one file of [folder] holds, such as "image map".
+String resourceName(String folder) {
+  final String name = words(folder.split('/').last).toLowerCase();
+  return switch (folder) {
+    'entities' => 'entity',
+    'loot' => 'loot table',
+    'procedural' => 'procedural object',
+    _ => folder.startsWith('snippet/') || !name.endsWith('s') ? name : name.substring(0, name.length - 1),
+  };
+}
+
+String importName(String folder) => folder == 'images' ? 'Import PNG' : 'Import .${extensionFor(folder)}';
 
 String summary(dynamic value) {
   if (value is List) {
