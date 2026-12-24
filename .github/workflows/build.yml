@@ -112,7 +112,6 @@ jobs:
       - name: Analyze and test
         run: |
           tool/data.sh
-          tool/arcane.sh
           (cd app && dart pub get --enforce-lockfile && dart analyze && dart test)
           (cd web && dart pub get --enforce-lockfile && dart analyze)
           python3 -B tool/test_build.py
@@ -175,7 +174,6 @@ jobs:
       - name: Analyze and test
         run: |
           tool/data.sh
-          tool/arcane.sh
           cd desktop
           flutter pub get --enforce-lockfile
           dart analyze

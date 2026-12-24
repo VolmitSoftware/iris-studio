@@ -6,7 +6,6 @@ export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer
 tool/engine.sh
 tool/mac-libraries.sh "$(cat build/engine-path)"
 version=$(release irisVersion)
-tool/arcane.sh
 cd desktop
 flutter pub get --offline --enforce-lockfile
 ../tool/mcp.sh

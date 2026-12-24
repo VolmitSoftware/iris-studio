@@ -2,7 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../web"
 ../tool/data.sh
-../tool/arcane.sh
 rm -rf build/work
 mkdir -p build/work
 dart compile js -O2 --no-source-maps web/worker.dart -o build/work/worker.js &

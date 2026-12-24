@@ -6,8 +6,8 @@ environment:
 dependencies:
   flutter: {sdk: flutter}
   iris_studio: {path: ../app}
-  arcane_ui: 0.1.0-beta.1
-  arcane_ui_flutter: 0.1.0-beta.1
+  arcane_ui: ^0.5.0
+  arcane_ui_flutter: ^0.5.0
   crypto: ^3.0.8
   ffi: ^2.2.0
   image: ^4.12.0

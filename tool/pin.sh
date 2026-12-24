@@ -13,7 +13,6 @@ fi
 git -C iris fetch --depth=1 origin "${1:-master}"
 git -C iris checkout --detach FETCH_HEAD
 tool/data.sh
-tool/arcane.sh
 cd app
 dart pub get --enforce-lockfile
 indexed=$(python3 -c 'import gzip, re; print(re.search(rb"\"version\":\"([^\"]+)", gzip.open("lib/assets/media.gz").read())[1].decode())')

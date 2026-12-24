@@ -2,34 +2,37 @@
 # See https://dart.dev/tools/pub/glossary#lockfile
 packages:
   arcane_ui:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../build/arcane/arcane_ui"
-      relative: true
-    source: path
-    version: "0.1.0-beta.1"
+      name: arcane_ui
+      sha256: fb70e4b8ed073712f8dafb0b3ff29d05ae75b5f24c9dfe5587e2e7d4cea2fd9a
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.5.0"
   arcane_ui_jaspr:
     dependency: "direct main"
     description:
-      path: "../build/arcane/arcane_ui_jaspr"
-      relative: true
-    source: path
-    version: "0.1.0-beta.1"
+      name: arcane_ui_jaspr
+      sha256: "2989a91956d15da46d62b10be203bb057016e492b912170353357f6b1c833a3f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.5.0"
   arcane_ui_platform:
     dependency: transitive
     description:
       name: arcane_ui_platform
-      sha256: "8b00f9975f6f248e3009b5100f04527a435d038d7d5b5223bc6bf1d28e331379"
+      sha256: "6b27bb3d77a6a31adb267b29c42c2dd89eb2b3cd21dd2c132f1eb4523de4c280"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0-beta.1"
+    version: "0.5.0"
   arcane_ui_theme:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../build/arcane/arcane_ui_theme"
-      relative: true
-    source: path
-    version: "0.1.0-beta.1"
+      name: arcane_ui_theme
+      sha256: "525a40659f5acec34eed74785e0af4dce772996d565ff0e477e1080d35b2dfa6"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.5.0"
   archive:
     dependency: transitive
     description:

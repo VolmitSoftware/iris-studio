@@ -10,7 +10,6 @@ esac
 . tool/release.sh
 tool/engine.sh
 engine=$(cat build/engine-path)
-tool/arcane.sh
 tool/mcp.sh
 version=$(release irisVersion)
 (

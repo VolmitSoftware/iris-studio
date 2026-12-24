@@ -78,8 +78,7 @@ class BuildScripts(unittest.TestCase):
         self.script(self.root / "tool/data.sh", DATA)
         for stub in ("tool/studio-libraries.py", "tool/package_macos.py"):
             (self.root / stub).write_text("")
-        for stub in ("tool/arcane.sh", "tool/mac-libraries.sh"):
-            self.script(self.root / stub, RECORDED)
+        self.script(self.root / "tool/mac-libraries.sh", RECORDED)
         self.script(self.root / "iris/gradlew", GRADLE)
         (self.root / "iris/.git").write_text("")
         for name, text in {"jlink": JLINK, "javac": JAVAC, "jar": JAR, "otool": RECORDED, "flutter": FLUTTER,

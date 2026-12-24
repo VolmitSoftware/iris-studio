@@ -1,3 +1,0 @@
-dependency_overrides:
-  arcane_ui: {path: ../build/arcane/arcane_ui}
-  arcane_ui_theme: {path: ../build/arcane/arcane_ui_theme}
