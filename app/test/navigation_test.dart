@@ -53,6 +53,60 @@ void main() {
     expect(validTrail(recipe, ['parts', 9, 'stem']), ['parts']);
     expect(validTrail(recipe, ['parts', 0, 'role', 'key']), ['parts', 0]);
   });
+  group('settings list', () {
+    final Map<String, dynamic> structure = <String, dynamic>{
+      'name': 'Castle',
+      'layout': <String, dynamic>{
+        'seed': 4,
+        'themes': <dynamic>['stone'],
+        'compound': <String, dynamic>{},
+      },
+    };
+    const Map<String, List<String>> missing = <String, List<String>>{
+      '': <String>['rarity'],
+      'layout': <String>['town', 'site'],
+      'layout/compound': <String>['wall'],
+    };
+    List<String> lines(Set<String> open, {List<dynamic> from = const <dynamic>[], bool all = true}) => <String>[
+      for (final SettingRow row in settingRows(
+        structure,
+        from: from,
+        open: (List<dynamic> trail) => open.contains(trail.join('/')),
+        unset: (List<dynamic> trail) => all ? missing[trail.join('/')] ?? <String>[] : <String>[],
+      ))
+        <Object?>[...row.trail, row.key ?? (row.unset > 0 ? '+${row.unset}' : 'empty')].join('/'),
+    ];
+    test('keep what the branches around an open list could still have', () {
+      expect(lines(<String>{'layout'}), <String>[
+        'name', 'layout', 'layout/seed', 'layout/themes', 'layout/compound',
+        'layout/+2', 'layout/town', 'layout/site', '+1', 'rarity',
+      ]);
+      expect(lines(<String>{'layout', 'layout/themes'}), <String>[
+        'name', 'layout', 'layout/seed', 'layout/themes', 'layout/themes/0', 'layout/compound',
+        'layout/+2', 'layout/town', 'layout/site', '+1', 'rarity',
+      ]);
+    });
+    test('call a branch empty only when nothing stands under it', () {
+      expect(lines(<String>{'layout', 'layout/compound'}, from: <dynamic>['layout']), <String>[
+        'layout/seed', 'layout/themes', 'layout/compound', 'layout/compound/+1', 'layout/compound/wall',
+        'layout/+2', 'layout/town', 'layout/site',
+      ]);
+      expect(lines(<String>{'layout', 'layout/compound'}, all: false), <String>[
+        'name', 'layout', 'layout/seed', 'layout/themes', 'layout/compound', 'layout/compound/empty',
+      ]);
+    });
+    test('show only the settings that match in the branch itself', () {
+      expect(
+        settingRows(
+          structure,
+          open: (List<dynamic> trail) => false,
+          unset: (List<dynamic> trail) => <String>[],
+          shown: (dynamic key) => key == 'layout',
+        ).map((SettingRow row) => row.key),
+        <String>['layout'],
+      );
+    });
+  });
   test('rank a key before its path, value and description', () {
     final List<SettingPath> paths = SettingPath.discover(schemas, 'dimensions', <String, dynamic>{
       'name': 'Wide Fluid',

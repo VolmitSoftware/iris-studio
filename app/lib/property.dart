@@ -57,6 +57,13 @@ class _Cursor {
         : _Cursor(app, current, trail);
   }
 
+  /// The settings it does not have yet, the required ones first.
+  late final List<String> unset = <String>[
+    for (final bool needed in const <bool>[true, false])
+      for (final String key in available.keys)
+        if (!has(key) && required(key) == needed) key,
+  ];
+
   Json raw(dynamic key) =>
       available[key] ?? app.widget.schemas.property(schema, key);
   bool has(dynamic key) => value is List
@@ -495,14 +502,7 @@ extension _Properties on _Studio {
         for (int i = 0; i < c.value.length; i++) i,
       if (c.value is Map) ...c.value.keys,
     ];
-    final absent = c.available.keys.where((k) => !c.has(k)).toList()
-      ..sort(
-        (a, b) => c.required(a) == c.required(b)
-            ? 0
-            : c.required(a)
-            ? -1
-            : 1,
-      );
+    final absent = c.unset;
     final q = filter.toLowerCase();
     bool matches(dynamic key) =>
         q.isEmpty ||
@@ -511,36 +511,6 @@ extension _Properties on _Studio {
             .contains(q);
     final visible = keys.where(matches).toList();
     final possible = absent.where(matches).toList();
-    final rows = <(_Cursor, dynamic)>[];
-    void append(_Cursor branch) {
-      final active = jsonEncode(branch.trail) == jsonEncode(crumbs);
-      final entries = active
-          ? visible
-          : branch.value is Map
-          ? (branch.value as Map).keys
-          : Iterable.generate(branch.value.length as int);
-      for (final key in entries) {
-        rows.add((branch, key));
-        final value = branch.get(key);
-        if (value is! Map && value is! List) continue;
-        final next = [...branch.trail, key];
-        if (expanded.contains(jsonEncode(next))) {
-          append(_Cursor(this, doc, next));
-        }
-      }
-      if (active && (allKeys || q.isNotEmpty) && possible.isNotEmpty) {
-        rows.add((branch, null));
-        for (final key in possible) {
-          rows.add((branch, key));
-        }
-      }
-      if (branch.trail.isNotEmpty &&
-          branch.value.isEmpty == true &&
-          (!active || possible.isEmpty || !allKeys)) {
-        rows.add((branch, null));
-      }
-    }
-
     final selected =
         [
           ...visible,
@@ -556,17 +526,27 @@ extension _Properties on _Studio {
     if (c.value is! List && c.value is! Map) {
       return scalarRoot(w, h, doc);
     }
-    append(q.isEmpty ? _Cursor(this, doc, []) : c);
+    final String here = jsonEncode(crumbs);
+    final Map<String, _Cursor> branches = <String, _Cursor>{here: c};
+    _Cursor branchAt(List<dynamic> trail) => branches[jsonEncode(trail)] ??= _Cursor(this, doc, trail);
+    final List<SettingRow> rows = settingRows(
+      doc,
+      from: q.isEmpty ? const <dynamic>[] : crumbs,
+      open: (List<dynamic> trail) => expanded.contains(jsonEncode(trail)),
+      unset: (List<dynamic> trail) => q.isNotEmpty
+          ? jsonEncode(trail) == here ? possible : const <String>[]
+          : allKeys ? branchAt(trail).unset : const <String>[],
+      shown: q.isEmpty ? null : matches,
+    );
+    bool inBranch(SettingRow row) => jsonEncode(row.trail) == here;
     final tall = w < 525;
     final double extent = tall ? 68 : 36;
     final area = math.max(1.0, h - _filterHeight);
     if (revealBranch && q.isEmpty) {
-      final String here = jsonEncode(crumbs);
-      bool inBranch((_Cursor, dynamic) row) => jsonEncode(row.$1.trail) == here;
       final int first = rows.indexWhere(inBranch);
       final int at = selectedKey.isEmpty
           ? -1
-          : rows.indexWhere((r) => '${r.$2}' == selectedKey && inBranch(r));
+          : rows.indexWhere((SettingRow row) => '${row.key}' == selectedKey && inBranch(row));
       if (first >= 0) {
         branchOffset = revealRows(
           branchOffset,
@@ -597,6 +577,13 @@ extension _Properties on _Studio {
       }
     }
 
+    // A list has no settings of its own, so it shows the count of what it is in.
+    final _Cursor owner = list && q.isEmpty
+        ? branchAt(crumbs.sublist(0, math.max(0, crumbs.lastIndexWhere((dynamic step) => step is String))))
+        : c;
+    final ({int set, int unset})? counted = owner.value is Map && owner.unset.isNotEmpty
+        ? (set: owner.value.length as int, unset: owner.unset.length)
+        : null;
     final String place = crumbs.isEmpty
         ? nameOf(path).what
         : settingTitle(crumbs);
@@ -653,15 +640,15 @@ extension _Properties on _Studio {
             }),
           ),
         ),
-        if (!list && absent.isNotEmpty) ...[
+        if (counted != null) ...[
           tool(
-            'All ${keys.length + absent.length}',
+            'All ${counted.set + counted.unset}',
             () => setState(() => allKeys = revealBranch = true),
             active: allKeys,
             padding: 6,
           ),
           tool(
-            'Set ${keys.length}',
+            'Set ${counted.set}',
             () => setState(() {
               allKeys = false;
               revealBranch = true;
@@ -707,7 +694,7 @@ extension _Properties on _Studio {
         Expanded(
           child: stack([
             part((
-              settingPointer(crumbs), path, filter, allKeys, list, allowed, keys.length, absent.length, w > 400, tall,
+              settingPointer(crumbs), path, filter, allKeys, list, allowed, keys.length, counted, w > 400, tall,
             ), () => filterHeader(crumbBar(), controls())),
             if (rows.isEmpty)
               inset(
@@ -731,18 +718,14 @@ extension _Properties on _Studio {
                 itemExtent: extent,
                 height: area,
                 itemBuilder: (_, i) {
-                  final (branch, key) = rows[i];
+                  final SettingRow row = rows[i];
+                  final dynamic key = row.key;
                   if (key == null) {
                     final pad = math.min(
-                      10.0 + branch.trail.length * 14,
+                      10.0 + row.trail.length * 14,
                       w * .25,
                     );
-                    final text = branch.value.isEmpty == true &&
-                            (possible.isEmpty ||
-                                !allKeys ||
-                                jsonEncode(branch.trail) != jsonEncode(crumbs))
-                        ? 'Empty'
-                        : 'Available settings   ·   ${possible.length}';
+                    final text = row.unset == 0 ? 'Empty' : 'Available settings   ·   ${row.unset}';
                     return part((text, pad, tall), () => Container(
                       height: extent,
                       alignment: Alignment.centerLeft,
@@ -750,10 +733,8 @@ extension _Properties on _Studio {
                       child: label(text, size: 12, muted: true),
                     ));
                   }
-                  final focused =
-                      selectedKey == '$key' &&
-                      jsonEncode(branch.trail) == jsonEncode(crumbs);
-                  return propertyRow(branch, key, shape, focused, i.isOdd);
+                  final focused = selectedKey == '$key' && inBranch(row);
+                  return propertyRow(branchAt(row.trail), key, shape, focused, i.isOdd);
                 },
               ),
           ], gap: 0),

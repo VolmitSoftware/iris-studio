@@ -24,6 +24,45 @@ String settingTitle(Iterable<Object?> steps) {
 String trailLabel(Iterable<Object?> steps) =>
     steps.map((Object? step) => step is int ? '#${step + 1}' : '$step').join(' › ');
 
+/// One line of the settings list: a setting of the branch at [trail] or,
+/// without a key, the line over the [unset] ones it could still have.
+typedef SettingRow = ({List<dynamic> trail, dynamic key, int unset});
+
+/// The lines of the branch at [from] and of every open one inside it. Each
+/// has its own settings first and then the ones that it could still have.
+/// [shown] narrows down the settings of the first branch only.
+List<SettingRow> settingRows(
+  Object? document, {
+  List<dynamic> from = const <dynamic>[],
+  required bool Function(List<dynamic> trail) open,
+  required List<String> Function(List<dynamic> trail) unset,
+  bool Function(dynamic key)? shown,
+}) {
+  final List<SettingRow> rows = <SettingRow>[];
+  void add(List<dynamic> trail, Object? value) {
+    final bool first = trail.length == from.length;
+    final Iterable<dynamic> keys = value is Map ? value.keys : Iterable<int>.generate((value as List).length);
+    for (final dynamic key in keys) {
+      if (first && shown != null && !shown(key)) continue;
+      rows.add((trail: trail, key: key, unset: 0));
+      final Object? inner = value is Map ? value[key] : (value as List)[key as int];
+      if (inner is! Map && inner is! List) continue;
+      final List<dynamic> next = <dynamic>[...trail, key];
+      if (open(next)) add(next, inner);
+    }
+    final List<String> missing = unset(trail);
+    if (missing.isNotEmpty) {
+      rows.add((trail: trail, key: null, unset: missing.length));
+      rows.addAll(missing.map((String key) => (trail: trail, key: key, unset: 0)));
+    } else if (keys.isEmpty && trail.isNotEmpty) {
+      rows.add((trail: trail, key: null, unset: 0));
+    }
+  }
+
+  add(from, from.fold<Object?>(document, (Object? value, dynamic step) => (value as dynamic)[step]));
+  return rows;
+}
+
 /// A literal path through the current JSON document. An absent list uses
 /// its first slot. Existing lists keep every actual slot, including repeats.
 class SettingPath {
