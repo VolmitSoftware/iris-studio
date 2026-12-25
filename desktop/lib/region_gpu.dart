@@ -26,6 +26,8 @@ enum RegionPass {
 /// The graphics card as every view uses it: shaders, spare memory and the
 /// pictures that are on their way.
 class RegionGpu {
+  // The default of the context is unknown on displays with a wide gamut.
+  static const gpu.PixelFormat _color = gpu.PixelFormat.r8g8b8a8UNormInt;
   final gpu.GpuContext context;
   final gpu.ShaderLibrary _shaders;
   final Map<RegionPass, _Program> _programs = <RegionPass, _Program>{};
@@ -59,7 +61,7 @@ class RegionGpu {
           mipLevelCount: i.levels, enableRenderTargetUsage: false), (RegionImage i) => i.bytes);
   late final _Shelf<(int, int), RegionTarget> _targets = _Shelf<(int, int), RegionTarget>(this, 128 << 20,
       ((int, int) size) => RegionTarget._(size, context.createTexture(gpu.StorageMode.devicePrivate, size.$1, size.$2,
-          format: context.defaultColorFormat)), ((int, int) size) => size.$1 * size.$2 * 4);
+          format: _color)), ((int, int) size) => size.$1 * size.$2 * 4);
   final LinkedHashMap<(int, int, bool), (gpu.Texture?, gpu.Texture)> _depths =
       LinkedHashMap<(int, int, bool), (gpu.Texture?, gpu.Texture)>();
 
@@ -83,7 +85,7 @@ class RegionGpu {
   (gpu.Texture?, gpu.Texture) _attachments((int, int) size, bool smooth) {
     final (int, int, bool) key = (size.$1, size.$2, smooth);
     final (gpu.Texture?, gpu.Texture) found = _depths.remove(key) ?? (
-      smooth ? _transient(size, context.defaultColorFormat, 4) : null,
+      smooth ? _transient(size, _color, 4) : null,
       _transient(size, context.defaultDepthStencilFormat, smooth ? 4 : 1),
     );
     _depths[key] = found;

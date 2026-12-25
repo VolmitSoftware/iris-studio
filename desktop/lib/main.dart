@@ -148,7 +148,8 @@ Future<void> main() async {
       : null;
   PaintHost.current = PaintPool();
   RegionIntake.open = RegionIsolate.new;
-  if (Platform.isMacOS) RegionHost.current = RegionCard();
+  final RegionCard? card = Platform.isMacOS ? RegionCard() : null;
+  RegionHost.current = card;
   final app = ArcaneApp(
     slots: slots,
     child: Studio(assets, host, initialPack: visual ? initial : null),
@@ -179,6 +180,7 @@ Future<void> main() async {
         final CheckWalk walk = CheckWalk(checked, stage, capture, checked.output);
         CheckTour tour() => CheckTour(walk, assets.schemas, initial!);
         await checked.pictures(walk, check!, tour);
+        if (card?.session.over ?? false) walk.problem('The 3D views gave up the graphics card');
         await checked.output.close();
         await host._live.close();
         await host.engine.close();
