@@ -59,6 +59,9 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await blocked();
     await click('Repair');
     await page.getByText('Update all 2 matching references',{exact:true}).click();
+    const ticks = await page.locator('.check input:checked').evaluateAll(boxes =>
+      boxes.map(box => ['::before','::after'].filter(part => getComputedStyle(box,part).content !== 'none').length));
+    assert.deepEqual(ticks,[1]);
     await page.setViewportSize({width:390,height:844});
     await click('Choose replacement');
     await click('Dunes');
