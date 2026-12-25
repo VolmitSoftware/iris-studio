@@ -194,6 +194,8 @@ void main() {
   testWidgets('turns wait for the block they go around', (WidgetTester tester) async {
     final _Threads threads = await _open(tester);
     await _settle(tester, threads);
+    _view(tester).zoom(4);
+    await _settle(tester, threads);
     final Completer<void> hold = threads.last.hold = Completer<void>();
     final TestGesture mouse = await _press(tester);
     await mouse.moveBy(const Offset(12, 3));
