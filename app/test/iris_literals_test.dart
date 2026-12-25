@@ -212,7 +212,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/distribution', <String>{'PACK'}, 'the kind of a file'),
   ('app/preview', <String>{'IRISDUMP'}, 'the kind of a file'),
   ('*', <String>{'IRIS_STUDIO_CHECK', 'IRIS_STUDIO_ENGINE', 'IRIS_STUDIO_TRACE'}, 'the environment'),
-  ('desktop/iris_worlds', <String>{'STUDIO_STARTED', 'STUDIO_LOADED', 'STUDIO_PROGRESS', 'STUDIO_READY', 'STUDIO_UNCHANGED', 'STUDIO_STOPPED', 'STUDIO_FAILED'}, 'a message of the engine'),
+  ('desktop/iris_worlds', <String>{'STUDIO_STARTED', 'STUDIO_LOADED', 'STUDIO_PROGRESS', 'STUDIO_PART', 'STUDIO_READY', 'STUDIO_UNCHANGED', 'STUDIO_STOPPED', 'STUDIO_FAILED'}, 'a message of the engine'),
 ];
 
 /// The objects that can be of more classes than the constants beside them say.

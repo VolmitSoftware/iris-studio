@@ -88,7 +88,7 @@ const pick = async (s, text, name = text.toUpperCase()) => {
 };
 /** Waits for the picture. The film shows the first second of it. */
 const settle = async (s, seconds = .8) => {
-  const busy = () => s.frame.evaluate(() => /Drawing |Refining…|Sampling…|Preparing terrain/.test(document.body.innerText));
+  const busy = () => s.frame.evaluate(() => /Drawing |Refining…|Sampling…|Loading terrain/.test(document.body.innerText));
   await s.wait(.3);
   for (let i = 0; i < 4 && await busy(); i++) await s.wait(.2);
   if (await busy()) await s.cut(async () => { for (let i = 0; i < 200 && await busy(); i++) await s.wait(.2); });

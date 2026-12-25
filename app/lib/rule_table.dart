@@ -7,6 +7,7 @@ import 'iris_values.dart';
 import 'materials.dart';
 import 'pack.dart';
 import 'pack_kinds.dart';
+import 'picture_text.dart';
 import 'pixels.dart';
 import 'population.dart';
 import 'water_config.dart' show numberOr;
@@ -166,10 +167,7 @@ class RuleTable {
     final int header = hours == null ? 0 : 88;
     final im.Image canvas = im.Image(width: width, height: header + shown.length * 54 + 16, numChannels: 4);
     void rect(int x, int y, int w, int h, int rgb) => fillOpaque(canvas, x, y, x + w - 1, y + h - 1, rgb);
-    void text(String value, int x, int y, int room, int rgb) => im.drawString(
-      canvas, _cut(value, room),
-      x: x, y: y, font: im.arial24, color: im.ColorRgb8(rgb >> 16, (rgb >> 8) & 255, rgb & 255), //
-    );
+    void text(String value, int x, int y, int room, int rgb) => PictureFont.large.write(canvas, _cut(value, room), x, y, rgb);
     if (hours case (:final num start, :final num end)) {
       for (int hour = 0; hour < 24; hour++) {
         final int x = 12 + hour * 24;
@@ -190,10 +188,9 @@ class RuleTable {
   }
 
   static String _cut(String text, int room) {
-    int width(String part) => part.codeUnits.fold(0, (int sum, int code) => sum + (im.arial24.characters[code]?.xAdvance ?? 0));
-    if (width(text) <= room) return text;
+    if (PictureFont.large.width(text) <= room) return text;
     int end = text.length;
-    while (end > 0 && width('${text.substring(0, end)}...') > room) {
+    while (end > 0 && PictureFont.large.width('${text.substring(0, end)}...') > room) {
       end--;
     }
     return '${text.substring(0, end).trimRight()}...';

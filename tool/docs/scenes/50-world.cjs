@@ -25,7 +25,7 @@ async function go(s, x, z, scale, seed) {
 }
 /** Waits for the picture, water included. The film shows the first second of it. */
 async function settle(s, seconds = .8) {
-  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Preparing terrain/.test(document.body.innerText));
+  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Loading terrain|\/ 1,024 chunks/.test(document.body.innerText));
   await s.wait(.3);
   for (let i = 0; i < 4 && await busy(); i++) await s.wait(.2);
   if (await busy()) await s.cut(async () => { for (let i = 0; i < 200 && await busy(); i++) await s.wait(.2); });

@@ -212,5 +212,5 @@ extension SharedVolume on RegionVolume {
 
   /// This volume with other columns.
   RegionVolume filled(Uint32List runs, Uint32List offsets) => RegionVolume._(x, z, floor, height, chunks, palette,
-      runs, offsets, _modelColumns, modelSpan, _chunkColumns, diagnosticColors, _modelX, _modelZ, _modelLimits);
+      runs, offsets, _modelColumns, modelSpan, diagnosticColors, _modelX, _modelZ, _modelLimits);
 }

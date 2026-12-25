@@ -14,7 +14,7 @@ import 'desktop_widgets.dart';
 class _Host extends DeskHost {
   final List<Completer<List<Model>>> requests = <Completer<List<Model>>>[];
   @override
-  Future<List<Model>> models(Pack pack, String key, {Report? report}) {
+  Future<List<Model>> models(Pack pack, String key, {int? seed, double? decay, Report? report}) {
     final Completer<List<Model>> request = Completer<List<Model>>();
     requests.add(request);
     return request.future;

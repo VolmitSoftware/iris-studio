@@ -123,12 +123,12 @@ async function firstVisit(browser) {
     assert(!files.some(f=>f.includes('regions/')),'A region is fetched before anyone asks for it');
 
     // Minecraft's images never arrive in this visit.
-    const picture=page.locator('[role=img][aria-label^="Iris region"]').first();
+    const picture=page.locator('[role=img][aria-label^="Region"]').first();
     const box=await picture.boundingBox();
     await page.mouse.click(box.x+box.width/2+.4,box.y+box.height/2+.3);
     await page.waitForFunction(()=>document.querySelector('canvas')?.width>300);
     assert.equal(files.filter(f=>f.includes('regions/')).length,1);
-    await page.waitForFunction(()=>document.activeElement.ariaLabel?.startsWith('Iris region') &&
+    await page.waitForFunction(()=>document.activeElement.ariaLabel?.startsWith('Region') &&
       document.activeElement.querySelector('canvas'));
     const media=(await page.evaluate(()=>window.fetched)).filter(([url])=>url.includes('mojang'));
     assert(media.length>0 && media.length===outside.length);
@@ -155,7 +155,7 @@ async function oldPage(browser) {
     await button('Browse blocks').click();
     await problem.waitFor();
     await button('Dismiss').click();
-    await page.locator('[role=img][aria-label^="Iris region"]').first().press('Enter');
+    await page.locator('[role=img][aria-label^="Region"]').first().press('Enter');
     await problem.waitFor();
     await button('Textures offline').click();
     await button('Retry').waitFor();

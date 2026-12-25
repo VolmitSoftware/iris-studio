@@ -55,7 +55,7 @@ Future<void> main(List<String> args) async {
     final jobs = RiverJobs(engine);
     int starts = 0;
     void track(String status, [double? fraction]) {
-      if (status == 'Starting Iris') starts++;
+      if (status == 'Loading terrain') starts++;
     }
 
     Future<void> cancelled(Future<WorldMap> operation) async {
@@ -139,18 +139,7 @@ Future<void> main(List<String> args) async {
     log(
       'Rivers: ${map.shares.map((s) => "${s.subject.name} ${s.fraction}").join(", ")}',
     );
-    final stream = RegionStream(rx * 32, rz * 32);
-    late RegionVolume region;
-    for (final tile in [5, 6, 10, 9, 8, 4, 0, 1, 2, 3, 7, 11, 15, 14, 13, 12]) {
-      final data = await terrain.generateRegion(
-        pack,
-        seed,
-        rx * 32 + tile ~/ 4 * 8,
-        rz * 32 + tile % 4 * 8,
-        chunks: 8,
-      );
-      region = stream.append(RegionVolume.read(data));
-    }
+    final RegionVolume region = await terrain.region(pack, seed, rx * 32, rz * 32);
     log('Generated r.$rx.$rz');
     if (vegetation) {
       final plants = checkWaterPlants(region, map);
@@ -429,21 +418,7 @@ Future<void> main(List<String> args) async {
     if (!dryMap.complete || dryMap.shares.isNotEmpty) {
       throw StateError('Disabling hydrology left water features on the map');
     }
-    final dryStream = RegionStream(rx * 32, rz * 32);
-    late RegionVolume dryRegion;
-    for (var tile = 0; tile < 16; tile++) {
-      dryRegion = dryStream.append(
-        RegionVolume.read(
-          await terrain.generateRegion(
-            dry,
-            seed,
-            rx * 32 + tile ~/ 4 * 8,
-            rz * 32 + tile % 4 * 8,
-            chunks: 8,
-          ),
-        ),
-      );
-    }
+    final RegionVolume dryRegion = await terrain.region(dry, seed, rx * 32, rz * 32);
     // An inlet may pass through ocean fluid already present without
     // hydrology. Grotto labels describe a swept footprint below a roof.
     // Compare the entire column against the disabled revision in both cases.

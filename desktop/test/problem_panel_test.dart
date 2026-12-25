@@ -1,6 +1,3 @@
-import 'dart:typed_data';
-
-import 'package:arcane_ui/arcane_ui.dart' as arcane show SlotRegistry, Widget;
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/creation.dart';
@@ -9,9 +6,9 @@ import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/surface.dart';
-import 'package:iris_studio_desktop/studio_slots.dart';
 import 'package:iris_studio_desktop/surface.dart';
 
+import '../../app/test/region_parts.dart';
 import 'desk.dart';
 import 'desktop_widgets.dart';
 
@@ -24,22 +21,9 @@ class _Window extends PaneWindow {
   void close() {}
 }
 
-/// Draws the window of a view over the main one.
-class _Desk extends Desk {
+class _Desk extends Desk with ShownWindow {
   _Desk(super.tester, {super.host});
-  @override
-  arcane.SlotRegistry<Widget> get slots => studioSlots()
-    ..registerLayout(paneSlot, (PaneContent pane, Widget Function(arcane.Widget) render) => OverflowBox(
-      alignment: Alignment.topLeft,
-      minWidth: 0,
-      minHeight: 0,
-      maxWidth: 700,
-      maxHeight: 600,
-      child: SizedBox(key: _window, width: 700, height: 600, child: render(pane.child)),
-    ));
 }
-
-const Key _window = ValueKey<String>('window');
 
 /// Answers like Iris: a pack with something it refuses gets no chunks, any other gets flat land.
 class _IrisHost extends DeskHost {
@@ -59,32 +43,16 @@ class _IrisHost extends DeskHost {
   PaneWindow createPaneWindow() => _Window();
 
   @override
-  Future<List<Model>> models(Pack pack, String key, {Report? report}) async =>
-      refusal(pack) == null ? await super.models(pack, key) : throw StateError(refusal(pack)!);
+  Future<List<Model>> models(Pack pack, String key, {int? seed, double? decay, Report? report}) async =>
+      refusal(pack) == null ? await super.models(pack, key, seed: seed, decay: decay) : throw StateError(refusal(pack)!);
 
   @override
   void cancelLiveRegion() {}
 
   @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) async {
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) async {
     if (refusal(pack) case final String message?) throw StateError(message);
-    final BytesBuilder region = BytesBuilder()
-      ..add((ByteData(24)
-            ..setUint32(0, 0x49525331)
-            ..setInt32(4, x)
-            ..setInt32(8, z)
-            ..setUint16(16, 384)
-            ..setUint16(18, chunks)
-            ..setUint32(20, 2))
-          .buffer
-          .asUint8List());
-    for (final String block in <String>['minecraft:air', 'minecraft:stone']) {
-      region.add(<int>[0, block.length, ...block.codeUnits]);
-    }
-    return (region..add(Uint8List.sublistView(Uint32List.fromList(<int>[
-          for (int i = 0; i < chunks * chunks * 256; i++) ...<int>[1 << 16, 80],
-        ]))))
-        .takeBytes();
+    await take(regionPart(x, z, 'minecraft:stone', complete: chunksFrom(0, 1024)));
   }
 }
 
@@ -268,7 +236,7 @@ void main() {
     expect(desk.text(failed), findsOneWidget);
     await desk.tap(find.byWidgetPredicate((Widget it) => it is Semantics && (it.properties.label ?? '').startsWith('Pop out 3D')));
     await wait(desk);
-    expect(find.descendant(of: find.byKey(_window), matching: desk.text(failed)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(shownWindow), matching: desk.text(failed)), findsOneWidget);
     expect(desk.text(failed), findsNWidgets(2), reason: 'one in each window');
     await desk.close();
   });
@@ -284,7 +252,7 @@ void main() {
 
     await desk.tap(find.byWidgetPredicate((Widget it) => it is Semantics && (it.properties.label ?? '').startsWith('Pop out 3D')));
     await wait(desk);
-    final Finder window = find.byKey(_window);
+    final Finder window = find.byKey(shownWindow);
     final Finder panel = find.descendant(of: window, matching: desk.text(failed));
     final Finder terrain = find.descendant(of: window, matching: find.byType(NativeTerrain));
     expect(panel, findsOneWidget);

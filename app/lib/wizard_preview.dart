@@ -259,14 +259,7 @@ class _WizardState {
         thickness: 2,
       );
       fillOpaque(canvas, 264, label - 14, 480, label + 13, 0x323a46);
-      im.drawString(
-        canvas,
-        '$name  $height',
-        font: im.arial24,
-        x: 270,
-        y: label - 14,
-        color: white,
-      );
+      PictureFont.large.write(canvas, '$name  $height', 270, label - 14, 0xf1f6ff);
     }
     return Pixels.of(canvas);
   }

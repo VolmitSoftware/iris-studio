@@ -6,6 +6,7 @@ import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/view_list.dart' show viewOf;
 import 'package:iris_studio_desktop/surface.dart' show PixelImage;
 
+import 'desk.dart' show ShownWindow, shownWindow;
 import 'desktop_widgets.dart';
 import 'editing.dart';
 
@@ -63,6 +64,10 @@ extension on EditingDesk {
     }
     return names.toList();
   }
+}
+
+class _WindowDesk extends EditingDesk with ShownWindow {
+  _WindowDesk(super.tester);
 }
 
 void main() {
@@ -217,6 +222,18 @@ void main() {
       await desk.pressHere('Dock Preview');
       expect(desk.has('Pop out Preview'), isTrue, reason: it.$1);
     }
+    await desk.close();
+  });
+
+  testWidgets('a structure on screen keeps its blocks in a window of its own', (WidgetTester tester) async {
+    final _WindowDesk desk = _WindowDesk(tester);
+    await desk.openAll(editingPack(), size: const Size(1600, 1200));
+    await desk.view('structures/vault.json');
+    await desk.pressHere('Pop out Vault');
+    expect(tester.takeException(), isNull);
+    expect(find.descendant(of: find.byKey(shownWindow), matching: desk.named('Assembled structure')), findsWidgets);
+    await desk.pressHere('Dock');
+    expect(desk.has('Pop out Vault'), isTrue);
     await desk.close();
   });
 

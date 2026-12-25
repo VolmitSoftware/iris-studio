@@ -26,7 +26,7 @@ if [[ $platform == linux ]]; then
 else
   cp -R desktop/build/windows/*/runner/Release/. "$app/"
 fi
-cp -R "$engine/lib" "$engine/runtime" "$app/engine/"
+cp -Rp "$engine/lib" "$engine/runtime" "$app/engine/"
 cp "build/iris-studio-mcp$suffix" "$app/"
 if [[ $platform == linux ]]; then
   tar -czf build/iris-studio-linux.tar.gz -C build/package iris-studio

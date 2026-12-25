@@ -1,4 +1,4 @@
-import 'package:arcane_ui/arcane_ui.dart' show SlotRegistry;
+import 'package:arcane_ui/arcane_ui.dart' as arcane show SlotRegistry, Widget;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
@@ -13,6 +13,7 @@ import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
+import 'package:iris_studio/surface.dart' show PaneContent, paneSlot;
 import 'package:iris_studio_desktop/studio_slots.dart';
 
 import 'repository_assets.dart';
@@ -44,12 +45,13 @@ class DeskHost extends StudioHost {
   @override
   bool hasEngine = true;
   @override
-  Future<List<Model>> models(Pack pack, String key, {Report? report}) async {
+  Future<List<Model>> models(Pack pack, String key, {int? seed, double? decay, Report? report}) async {
     asked.add((key, pack));
+    this.decay = decay;
     return <Model>[Model()..voxels.add((x: 0, y: 0, z: 0, block: 'minecraft:gold_block'))];
   }
 
-  /// How decayed the last plan was to be.
+  /// How decayed the last model or plan was to be.
   double? decay;
 
   /// What Iris would answer for a structure.
@@ -96,7 +98,7 @@ class Desk {
   Pack get pack => host.agent.draft!.current();
 
   /// What draws the parts of the desktop.
-  SlotRegistry<Widget> get slots => studioSlots();
+  arcane.SlotRegistry<Widget> get slots => studioSlots();
 
   /// Opens [file] on the Design tab of Pack, at the editor called [part] if it has several.
   Future<void> open(
@@ -198,4 +200,20 @@ class Desk {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle();
   }
+}
+
+const Key shownWindow = ValueKey<String>('window');
+
+/// Draws the window of a view over the main one.
+mixin ShownWindow on Desk {
+  @override
+  arcane.SlotRegistry<Widget> get slots => studioSlots()
+    ..registerLayout(paneSlot, (PaneContent pane, Widget Function(arcane.Widget) render) => OverflowBox(
+      alignment: Alignment.topLeft,
+      minWidth: 0,
+      minHeight: 0,
+      maxWidth: 700,
+      maxHeight: 600,
+      child: SizedBox(key: shownWindow, width: 700, height: 600, child: render(pane.child)),
+    ));
 }

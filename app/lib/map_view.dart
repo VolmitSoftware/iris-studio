@@ -410,19 +410,8 @@ extension _WorldMaps on _Studio {
           Positioned(left: 12, right: 12 + inspector, top: 0, bottom: 0, child: Center(child: _mapState(w, h))),
         if (map != null) ...<Widget>[
           Positioned(left: 6, bottom: 6, child: _mapTools(map, w, inspector, totalWidth)),
-          if (!map.exact || previewLink != null || !map.complete)
-            Positioned(left: 6, top: 6, child: island(inset(
-              label(
-                !map.complete && (rivers || map.exact)
-                    ? (generating ? 'Planning water…' : rivers ? 'Partial coverage' : 'Some rivers are missing')
-                    : canRenderMaps && !map.exact && generating
-                    ? '${map.source}  ·  Refining…'
-                    : map.source,
-                size: 12,
-              ),
-              x: 5,
-              y: 3,
-            ))),
+          if (_mapMark(map) case final String mark when mark.isNotEmpty)
+            Positioned(left: 6, top: 6, child: island(inset(label(mark, size: 12), x: 5, y: 3))),
           if (inspector > 0) ...<Widget>[
             Positioned(right: inspector - 6, top: 0, width: 6, height: h,
                 child: paneDivider(areaOpen ? _areaPanel : 'Legend', inspector, h, areaOpen ? 280 : 240, totalWidth - 350)),
@@ -432,6 +421,13 @@ extension _WorldMaps on _Studio {
       ],
     );
   }
+
+  /// What [map] is still missing.
+  String _mapMark(WorldMap map) => !map.complete && (rivers || map.exact)
+      ? (generating ? 'Planning water…' : rivers ? 'Partial coverage' : 'Some rivers are missing')
+      : canRenderMaps && !map.exact && generating
+      ? 'Refining…'
+      : map.gaps.isEmpty ? '' : map.source;
 
   Widget _field(WorldMap map, double width, double height, double totalWidth) {
     final MapRequest r = map.request;
@@ -548,7 +544,7 @@ extension _WorldMaps on _Studio {
       if (winWidth < 940 && width > 450)
         tool('Refresh', () => renderMap(force: true), icon: ArcaneIcon.refreshCw),
       if (!rivers && host.hasEngine && width > 390)
-        tool('Draw with Iris', () {
+        tool('Exact map', () {
           useBundledMaps = !useBundledMaps;
           renderMap();
         }, active: useBundledMaps, icon: ArcaneIcon.cpu),

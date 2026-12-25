@@ -30,7 +30,7 @@ import 'package:iris_studio/zip.dart';
 import 'package:iris_studio/distribution.dart';
 import 'package:iris_studio/direct.dart' show StudioCode;
 import 'package:iris_studio/preview.dart';
-import 'package:iris_studio/region.dart' show PaintHost, RegionCut, RegionVolume, SliceBox;
+import 'package:iris_studio/region.dart' show PaintHost, RegionCut, RegionIntake, RegionVolume, SliceBox;
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
@@ -55,6 +55,8 @@ import 'pairing_launch.dart';
 import 'pane_window.dart';
 import 'preview_share.dart';
 import 'public_client.dart';
+import 'region_isolate.dart';
+import 'region_stage.dart';
 import 'river_jobs.dart';
 import 'sketch_isolate.dart';
 import 'studio_slots.dart';
@@ -145,6 +147,8 @@ Future<void> main() async {
       ? sample
       : null;
   PaintHost.current = PaintPool();
+  RegionIntake.open = RegionIsolate.new;
+  if (Platform.isMacOS) RegionHost.current = RegionCard();
   final app = ArcaneApp(
     slots: slots,
     child: Studio(assets, host, initialPack: visual ? initial : null),
@@ -267,8 +271,8 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   Future<RegionVolume> sampleVolume(String name) => DesktopAssets.read('regions/$name', RegionVolume.read);
 
   @override
-  Future<Uint8List> generateRegion(Pack pack, int seed, int x, int z, {Report? report}) =>
-      engine.generateRegion(pack, seed, x, z, report: report);
+  Future<void> generateRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
+      engine.liveRegion(pack, seed, x, z, take);
 
   final _launch = PairingLaunch();
   @override
@@ -348,8 +352,8 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
     unawaited(engine.release());
   }
   @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) =>
-      _live.generateRegion(pack, seed, x, z, report: report, chunks: chunks);
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
+      _live.liveRegion(pack, seed, x, z, take);
   @override
   void cancelLiveRegion() => _live.cancel();
   @override
@@ -379,8 +383,8 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
     Report? report,
   }) => engine.noise(pack, seed, grid, report: report);
   @override
-  Future<List<Model>> models(Pack pack, String key, {Report? report}) =>
-      engine.models(pack, key, report: report);
+  Future<List<Model>> models(Pack pack, String key, {int? seed, double? decay, Report? report}) =>
+      engine.models(pack, key, seed: seed, decay: decay, report: report);
   @override
   void cancelPreview() => _rivers.cancelPreview();
   @override
@@ -552,16 +556,11 @@ class _CheckedDesktop extends Desktop {
   final waterReady = Completer<WorldMap>();
   final waterAfterTerrain = Completer<WorldMap>();
   final regionReady = Completer<void>();
-  final _tiles = <(int, int)>{};
 
   @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) async {
-    final bytes = await super.liveRegion(pack, seed, x, z, report, chunks: chunks);
-    if (chunks == 8 && x >= 0 && x < 32 && z >= 0 && z < 32) {
-      _tiles.add((x, z));
-      if (_tiles.length == 16 && !regionReady.isCompleted) regionReady.complete();
-    }
-    return bytes;
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) async {
+    await super.liveRegion(pack, seed, x, z, take);
+    if (x == 0 && z == 0 && !regionReady.isCompleted) regionReady.complete();
   }
 
   @override
@@ -624,6 +623,6 @@ class _CheckedDesktop extends Desktop {
       }
     }
     await walk.look('rivers-return');
-    stderr.writeln('${rivers.shares.length} water features and ${_tiles.length} region tiles');
+    stderr.writeln('${rivers.shares.length} water features');
   }
 }

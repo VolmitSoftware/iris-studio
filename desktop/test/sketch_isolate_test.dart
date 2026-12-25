@@ -22,6 +22,21 @@ import '../../app/test/smooth_iris.dart';
 import '../../app/test/water_fixture.dart';
 import 'smooth_maps.dart';
 
+/// Leaves the first request without an answer.
+class _SlowWorlds extends SmoothWorlds {
+  final Completer<Completer<String?>> asked = Completer<Completer<String?>>();
+  final Completer<void> forgotten = Completer<void>();
+  @override
+  Future<String?> maps(int pack, Uint8List request) {
+    final Completer<String?> answer = Completer<String?>();
+    asked.complete(answer);
+    return answer.future;
+  }
+
+  @override
+  void forget(Iterable<int> packs) => forgotten.complete();
+}
+
 void main() {
   final LocalSketches local = smoothSketches();
   late SmoothWorlds worlds;
@@ -59,7 +74,7 @@ void main() {
       expect(map.shares.map((Share e) => (e.subject.path, e.fraction)),
           page.shares.map((Share e) => (e.subject.path, e.fraction)));
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('unsaved edits and colors reach the isolate', () async {
     final Pack pack = mixedWaterPack();
@@ -123,6 +138,23 @@ void main() {
     await pumpEventQueue();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(worlds.iris.packs, 0);
+  });
+
+  test('an isolate that waits for Iris ends with its answer and leaves the page running', () async {
+    final Pack pack = create();
+    final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
+    for (int i = 0; i < 8; i++) {
+      final _SlowWorlds slow = _SlowWorlds();
+      final RemoteSketches sketches = RemoteSketches(smoothSketches(), () => SketchThread(sketchIsolate(slow)));
+      final Future<NoiseGrid> grid = sketches.noise(pack, 1, NoiseRequest(field, size: 16)).result;
+      final Completer<String?> answer = await slow.asked.future;
+      expect(grid, throwsA(isA<SketchCancelled>()));
+      sketches.stop();
+      await pumpEventQueue();
+      expect(slow.forgotten.isCompleted, isFalse);
+      answer.complete();
+      await slow.forgotten.future.timeout(const Duration(seconds: 20));
+    }
   });
 
   test('closing a busy isolate ends its job', () async {

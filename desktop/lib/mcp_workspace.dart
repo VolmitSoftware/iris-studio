@@ -348,13 +348,7 @@ class McpWorkspace {
           final key = (pack, seed, x, z, path);
           if (key != _regionKey) {
             final source = path == null ? pack : terrainSource(pack, path);
-            final raw = await engine.generateRegion(
-              source,
-              seed,
-              x * 32,
-              z * 32,
-            );
-            _region = RegionVolume.read(raw);
+            _region = await engine.region(source, seed, x * 32, z * 32);
             _regionKey = key;
           }
           area = args['caves'] == true ? _region!.cavities : _region!;
@@ -452,7 +446,7 @@ class McpWorkspace {
           final request = ModelTool(path, args['seed'], decay: decay);
           final key = (pack, path, request.previewSeed, request.decay);
           if (_modelsKey != key) {
-            _models = await engine.models(request.snapshot(pack), request.key);
+            _models = await engine.models(pack, request.key, seed: request.previewSeed, decay: request.decay);
             _modelsKey = key;
           }
           if (variant >= _models!.length) {

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'block_cut.dart';
+import 'counted.dart';
 import 'materials.dart' show inlineStates;
 import 'pixels.dart';
 import 'preview.dart';
@@ -19,6 +20,7 @@ part 'paint_job.dart';
 part 'region_materials.dart';
 part 'sprites.dart';
 part 'region_looks.dart';
+part 'region_stream.dart';
 part 'region_difference.dart';
 part 'region_cut.dart';
 part 'slice.dart';
@@ -48,7 +50,41 @@ class RegionVolume {
   SliceBox local(SliceBox box) => (
     x: box.x.shift(-startX), y: box.y.shift(-floor), z: box.z.shift(-startZ),
   );
-  final Uint32List? _chunkColumns;
+
+  /// What each chunk shows while a region is put together.
+  Uint8List? _stages;
+  Uint8List? get stages => _stages;
+  static Uint8List staged(ChunkStage stage) => Uint8List(RegionStream.chunks)..fillRange(0, RegionStream.chunks, stage.index);
+
+  /// A fingerprint of each chunk in every [ChunkPrint] of the land that shows. Zero is unknown.
+  Uint32List? _prints;
+  Uint32List get prints => _prints ??= Uint32List(ChunkPrint.values.length * RegionStream.chunks);
+  bool knows(ChunkPrint kind) => prints[kind.index * RegionStream.chunks] != 0;
+
+  /// Notes the blocks of this picture, which is the [kind] of its land.
+  void sign(ChunkPrint kind) {
+    final List<int> names = <int>[for (final String block in palette) block.hashCode & 0x1fffffff];
+    mark(kind, (int chunk) => <int>[
+      for (int i = _offsets[chunk << 8]; i < _offsets[chunk + 1 << 8]; i++) names[_runs[i] >>> 16] + (_runs[i] & 65535),
+    ]);
+  }
+
+  /// Notes what [parts] tells about each chunk.
+  void mark(ChunkPrint kind, Iterable<int> Function(int chunk) parts) {
+    for (int chunk = 0; chunk < RegionStream.chunks; chunk++) {
+      prints[kind.index * RegionStream.chunks + chunk] =
+          parts(chunk).fold(0, (int print, int part) => print * 31 + part & 0x1fffffff) | 1 << 29;
+    }
+  }
+
+  /// Takes over what [sketch] knows about the same land.
+  void learn(RegionVolume sketch) => RegionStream.note(sketch.prints, prints);
+
+  /// How many chunks have no caves yet.
+  late final int caveless = _stages?.where((int stage) => stage < ChunkStage.estimate.index).length ?? 0;
+
+  /// Whether this is nothing but bare land in steps of four blocks.
+  bool get outline => _stages?.every((int stage) => stage == ChunkStage.outline.index) ?? false;
   final List<int>? diagnosticColors;
 
   /// The tile data of an object, at the coordinates of its blocks.
@@ -73,17 +109,17 @@ class RegionVolume {
     this._offsets, [
     this._modelColumns,
     this.modelSpan,
-    this._chunkColumns,
     this.diagnosticColors,
     this._modelX, this._modelZ, this._modelLimits,
   ]) : _modelCells = _dense(_modelColumns, modelSpan);
 
-  /// A 32 by 32 chunk estimate, rebuilt from the arrays of another thread.
-  factory RegionVolume.sketch(int x, int z, int floor, int height, List<String> palette,
-      Uint32List runs, Uint32List offsets,
-      {required Uint32List cavityRuns, required Uint32List cavityOffsets, required bool openings}) {
-    final RegionVolume out = RegionVolume._(x, z, floor, height, 32, palette, runs, offsets);
-    out._cavities = out._gaps(cavityRuns, cavityOffsets).._openings = openings;
+  /// 32 by 32 chunks, rebuilt from the arrays of another thread.
+  factory RegionVolume.arrays(int x, int z, int floor, int height, List<String> palette, Uint32List runs, Uint32List offsets,
+      {Uint32List? cavityRuns, Uint32List? cavityOffsets, bool? openings, Uint8List? stages, Uint32List? prints}) {
+    final RegionVolume out = RegionVolume._(x, z, floor, height, 32, palette, runs, offsets)
+      .._stages = stages
+      .._prints = prints;
+    if (cavityRuns != null) out._cavities = out._gaps(cavityRuns, cavityOffsets!).._openings = openings;
     return out;
   }
   Uint32List get runs => _runs;
@@ -132,7 +168,7 @@ class RegionVolume {
   }
   RegionVolume _gaps(Uint32List runs, Uint32List offsets) => RegionVolume._(x,z,floor,height,chunks,
       const ['air','opening','water','lava'], runs, offsets, _modelColumns,
-      modelSpan, _chunkColumns, const [0,0x83ebcf,0x489bff,0xff6935], _modelX, _modelZ, _modelLimits);
+      modelSpan, const [0,0x83ebcf,0x489bff,0xff6935], _modelX, _modelZ, _modelLimits);
 
   bool get hasOpenings => _openings ??= _runs.any((entry) => entry >>> 16 != 0);
   bool? _openings;
@@ -192,7 +228,7 @@ class RegionVolume {
     if (ids.length > 65536) throw const FormatException('Field palette overflow');
     return RegionVolume._(0, 0, floor, size, size ~/ 16,
         <String>['air', for (final int c in ids.keys.skip(1)) '#${c.toRadixString(16).padLeft(6, '0')}'],
-        runs, offsets, null, size, null, ids.keys.toList());
+        runs, offsets, null, size, ids.keys.toList());
   }
 
   /// A cube of blocks, each named by its place in [palette].
@@ -250,7 +286,7 @@ class RegionVolume {
     offsets.add(runs.length);
     return RegionVolume._(0, 0, floor, math.max(1, size.height), chunks,
         ids.keys.toList(), Uint32List.fromList(runs), Uint32List.fromList(offsets),
-        columns, span, null, null, -dx, -dz, (
+        columns, span, null, -dx, -dz, (
           x: (minX, minX + math.max<int>(1,size.width) - 1),
           y: (floor, floor + math.max<int>(1,size.height) - 1),
           z: (minZ, minZ + math.max<int>(1,size.depth) - 1),
@@ -275,7 +311,7 @@ class RegionVolume {
   }
 
   factory RegionVolume.read(Uint8List bytes) {
-    const error = FormatException('Invalid Iris region');
+    const error = FormatException('Invalid region');
     if (bytes.length < 24) throw error;
     final data = ByteData.sublistView(bytes);
     final x = data.getInt32(4), z = data.getInt32(8);
@@ -340,7 +376,7 @@ class RegionVolume {
     if (_modelCells case final Uint32List cells?) return cells[u * width + v];
     if (_modelColumns case final columns?) return columns[u * width + v] ?? 0;
     final chunk = (u >> 4) * chunks + (v >> 4);
-    return (_chunkColumns?[chunk] ?? (chunk << 8)) + ((u & 15) << 4) + (v & 15);
+    return (chunk << 8) + ((u & 15) << 4) + (v & 15);
   }
 
   /// The lowest and the highest block of a column from [low] to [high]. An empty one
@@ -359,14 +395,14 @@ class RegionVolume {
   }
 
   /// Whether the chunk of this column has yet to arrive.
-  bool missing(int u, int v) => _chunkColumns?[(u >> 4) * chunks + (v >> 4)] == 0;
+  bool missing(int u, int v) => _stages?[(u >> 4) * chunks + (v >> 4)] == ChunkStage.none.index;
 
-  /// Build the same chunk-major runs used by Iris, without allocating a
+  /// Build the same chunk-major runs as the generator, without allocating a
   /// dense 512 × 512 × world-height buffer for the offline estimate.
   static Future<RegionVolume> estimate(
     int x, int z, int floor, int height, List<String> palette,
     void Function(int u, int v, void Function(int y, int material) emit) column,
-    bool Function() active,
+    bool Function() active, {ChunkStage stage = ChunkStage.estimate}
   ) async {
     const width = 512;
     final offsets = Uint32List(width * width + 1);
@@ -389,42 +425,7 @@ class RegionVolume {
     }
     offsets.last = count;
     return RegionVolume._(x, z, floor, height, 32, palette,
-        Uint32List.sublistView(runs, 0, count), offsets);
-  }
-
-  /// This unfinished region with the chunks of [behind] where its own are missing.
-  RegionVolume over(RegionVolume behind) {
-    if (behind.floor != floor || behind.height != height) return this;
-    final Uint32List own = _chunkColumns!;
-    final Map<String, int> ids = <String, int>{for (final (int i, String block) in behind.palette.indexed) block: i};
-    final List<int> remap = <int>[for (final String block in palette) ids.putIfAbsent(block, () => ids.length) << 16];
-    if (ids.length > 65536) throw const FormatException('Region palette overflow');
-    (RegionVolume, int) source(int chunk) =>
-        own[chunk] != 0 ? (this, own[chunk]) : (behind, behind._column(chunk ~/ chunks << 4, chunk % chunks << 4));
-    int length = 0;
-    for (int chunk = 0; chunk < own.length; chunk++) {
-      final (RegionVolume from, int first) = source(chunk);
-      length += from._offsets[first + 256] - from._offsets[first];
-    }
-    final Uint32List runs = Uint32List(length), offsets = Uint32List(own.length * 256 + 1);
-    int count = 0, column = 0;
-    for (int chunk = 0; chunk < own.length; chunk++) {
-      final (RegionVolume from, int first) = source(chunk);
-      final int start = from._offsets[first], end = from._offsets[first + 256];
-      for (int i = first; i < first + 256; i++) {
-        offsets[column++] = count + from._offsets[i] - start;
-      }
-      if (identical(from, behind)) {
-        runs.setRange(count, count + end - start, behind._runs, start);
-        count += end - start;
-        continue;
-      }
-      for (int i = start; i < end; i++) {
-        runs[count++] = remap[_runs[i] >>> 16] | (_runs[i] & 65535);
-      }
-    }
-    offsets[column] = count;
-    return RegionVolume._(x, z, floor, height, chunks, ids.keys.toList(), runs, offsets);
+        Uint32List.sublistView(runs, 0, count), offsets).._stages = staged(stage);
   }
 
   late final _Peaks _peaks = _Peaks(this);
@@ -452,55 +453,6 @@ class RegionVolume {
   /// One stateful renderer per visible area. The cursor for a column only
   /// crosses the runs between the previous and requested heights.
   RegionRenderer renderer(Atlas atlas) => RegionRenderer._(this, atlas);
-}
-
-/// Append aligned 8×8 groups as Iris completes them. Unfinished chunks point
-/// at a shared air chunk. Published slices never mutate under a moving camera.
-class RegionStream {
-  final int x, z;
-  final _ids = <String, int>{'minecraft:air': 0};
-  final _chunks = Uint32List(1024);
-  final _offsets = Uint32List(1025 * 256 + 1);
-  var _runs = Uint32List(1024 * 256 * 4);
-  int _length = 256, _columns = 256;
-  int? _floor, _height;
-
-  RegionStream(this.x, this.z) {
-    for (var i = 0; i <= 256; i++) {
-      _offsets[i] = i;
-    }
-  }
-
-  RegionVolume append(RegionVolume tile) {
-    final dx = tile.x - x, dz = tile.z - z;
-    _floor ??= tile.floor;
-    _height ??= tile.height;
-    if (tile.chunks != 8 || dx < 0 || dx > 24 || dz < 0 || dz > 24 ||
-        dx % 8 != 0 || dz % 8 != 0 || tile.floor != _floor ||
-        tile.height != _height || _chunks[dx * 32 + dz] != 0) {
-      throw const FormatException('Unexpected region tile returned by Iris');
-    }
-    final remap = [for (final key in tile.palette)
-      _ids.putIfAbsent(key, () => _ids.length) << 16];
-    if (_ids.length > 65536) throw const FormatException('Region palette overflow');
-    final end = _length + tile._runs.length;
-    if (end > _runs.length) {
-      _runs = Uint32List(math.max(end, _runs.length * 2))..setAll(0, _runs);
-    }
-    for (int i = 0; i < 64; i++) {
-      _chunks[(dx + i ~/ 8) * 32 + dz + i % 8] = _columns + i * 256;
-    }
-    for (int i = 1; i < tile._offsets.length; i++) {
-      _offsets[++_columns] = _length + tile._offsets[i];
-    }
-    for (final run in tile._runs) {
-      _runs[_length++] = remap[run >>> 16] | (run & 65535);
-    }
-    return RegionVolume._(x, z, tile.floor, tile.height, 32, _ids.keys.toList(),
-        Uint32List.sublistView(_runs, 0, _length),
-        Uint32List.sublistView(_offsets, 0, _columns + 1),
-        null, null, Uint32List.fromList(_chunks));
-  }
 }
 
 /// Coordinates are measured on the unscaled 2:1 projection. A patch can

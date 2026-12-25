@@ -71,7 +71,7 @@ const sample = {x: 638, y: 170, width: 480, height: 330};
 async function drawn(s) {
   await s.wait(.6);
   await s.quiet();
-  while (await s.app.getByText(/Updating…/).count()) await s.wait(.3);
+  while (await s.app.getByText(/Loading terrain|\/ 1,024 chunks/).count()) await s.wait(.3);
 }
 
 /** A picture of one place without numbers, after the preview has settled. */

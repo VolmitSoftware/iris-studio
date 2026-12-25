@@ -178,6 +178,7 @@ jobs:
           flutter pub get --enforce-lockfile
           dart analyze
           flutter test --no-pub
+          flutter test --no-pub --enable-impeller --enable-flutter-gpu test/region_gpu_test.dart
       - name: Build, check and package
         env:
           IRIS_ENGINE_LIB: build/engine-lib

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
+import '../../app/test/region_parts.dart';
 import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'package:iris_studio/creation.dart';
@@ -20,34 +21,18 @@ class _WaterHost extends DeskHost implements MapWorker {
   final requests =
       <({int seed, MapRequest grid, Completer<WorldMap> response})>[];
   int disposed = 0;
-  int groups = 0;
-  Completer<void>? lastTile;
+
+  /// Holds the details of a region back.
+  Completer<void>? details;
   Pack? terrainSource;
-  final tiles = <(int, int)>{};
+  final regions = <(int, int)>[];
   @override
-  Future<Uint8List> liveRegion(
-    Pack pack,
-    int seed,
-    int x,
-    int z,
-    Report report, {
-    int chunks = 32,
-  }) async {
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) async {
     terrainSource = pack;
-    groups++;
-    if (groups == 16 && lastTile != null) await lastTile!.future;
-    tiles.add((x, z));
-    // A single run starting at zero in each column of this water tile.
-    const block = 'water';
-    final data = ByteData(26 + block.length + chunks * chunks * 256 * 4)
-      ..setUint32(0, 0x49525331)
-      ..setInt32(4, x)
-      ..setInt32(8, z)
-      ..setUint16(16, 16)
-      ..setUint16(18, chunks)
-      ..setUint32(20, 1)
-      ..setUint16(24, block.length);
-    return data.buffer.asUint8List()..setAll(26, block.codeUnits);
+    regions.add((x, z));
+    await take(regionPart(x, z, 'water', land: chunksFrom(0, 1024)));
+    if (details case final Completer<void> details?) await details.future;
+    await take(regionPart(x, z, 'water', complete: chunksFrom(0, 1024)));
   }
 
   @override
@@ -87,8 +72,8 @@ class _Editor implements RegionWorker, MapWorker {
   @override
   Future<WorldMap> map(Pack pack, int seed, MapRequest request, {Report? report}) => host.map(pack, seed, request, report: report);
   @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) =>
-      host.liveRegion(pack, seed, x, z, report, chunks: chunks);
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
+      host.liveRegion(pack, seed, x, z, take);
 }
 
 void main() {
@@ -105,10 +90,10 @@ void main() {
       Future<void> tap(String name) => desk.press(name);
       await desk.design('regions/starter.json', 'Geography');
       await tap('Create biome');
-      final groups = host.groups;
-      expect(groups, greaterThanOrEqualTo(16));
+      final built = host.regions.length;
+      expect(built, greaterThanOrEqualTo(1));
       await tap('Water policy');
-      expect(host.groups, groups);
+      expect(host.regions, hasLength(built));
       await tap('Wetlands');
       await tap('Enable hydrology in Fen');
       final sample = host.terrainSource!;
@@ -224,7 +209,7 @@ void main() {
       await wait();
       expect(selected, findsOneWidget);
       await choose('3D');
-      expect(host.groups, 16);
+      expect(host.regions, hasLength(1));
       final beforeReturn = host.disposed;
       await choose('Map');
       final recorded = host.requests.last;
@@ -235,11 +220,8 @@ void main() {
       expect(selected, findsOneWidget);
       await choose('3D');
       expect(host.disposed, beforeReturn);
-      expect(host.groups, 16);
-      expect(host.tiles, {
-        for (int x = -32; x < 0; x += 8)
-          for (int z = 0; z < 32; z += 8) (x, z),
-      });
+      expect(host.regions, hasLength(1));
+      expect(host.regions.single, (-32, 0));
       await choose('Underground');
       await choose('Region caves');
       expect(
@@ -247,9 +229,9 @@ void main() {
         findsOneWidget,
       );
       await choose('Terrain');
-      expect(host.groups, 16);
+      expect(host.regions, hasLength(1));
       await choose('Review');
-      expect(host.groups, 16);
+      expect(host.regions, hasLength(1));
       expect(
         find.textContaining('Region -1, 0', findRichText: true),
         findsOneWidget,
@@ -316,19 +298,19 @@ void main() {
       await tester.pump();
       expect(find.text('Water features', findRichText: true), findsOneWidget);
       expect(find.textContaining('so far', findRichText: true), findsNothing);
-      host.lastTile = Completer<void>();
+      host.details = Completer<void>();
       await view('5');
       await tester.pump(const Duration(milliseconds: 400));
-      expect(host.groups, 16);
+      expect(host.regions, hasLength(1));
       await view('4');
-      // The region stops with its view, so its last tile does not reach the map.
-      host.lastTile!.complete();
+      // The region stops with its view, so its details do not reach the map.
+      host.details!.complete();
       await tester.pump();
       await tester.pump();
       expect(host.requests, hasLength(4));
       await view('5');
       await tester.pump(const Duration(milliseconds: 400));
-      expect(host.groups, 32);
+      expect(host.regions, hasLength(2));
       // A finished region adds its pools to the plan.
       await view('4');
       expect(host.requests, hasLength(5));
@@ -360,7 +342,7 @@ void main() {
       host.requests.last.response.complete(result(false));
       await tester.pump();
       expect(host.requests, hasLength(6));
-      expect(host.groups, 48);
+      expect(host.regions, hasLength(3));
       expect(find.byType(NativeTerrain), findsOneWidget);
       expect(
         find.textContaining('Region 0, 0', findRichText: true),
@@ -370,7 +352,7 @@ void main() {
         await tester.tap(find.text(mode, findRichText: true).first);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        expect(host.groups, 48);
+        expect(host.regions, hasLength(3));
         expect(host.disposed, beforeTerrain);
         expect(find.byType(NativeTerrain), findsOneWidget);
         expect(

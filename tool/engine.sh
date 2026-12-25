@@ -34,14 +34,15 @@ root=$(pwd -W 2>/dev/null || pwd)
 digest=$({
   echo "$linker"
   "$linker" --version
-  ls "$libraries"
-  git hash-object --no-filters tool/engine.sh "$registries" "$libraries"/*
+  (cd "$libraries" && find . -type f | sort)
+  git hash-object --no-filters tool/engine.sh "$registries"
+  find -H "$libraries" -type f -print0 | sort -z | xargs -0 git hash-object --no-filters
 } | git hash-object --stdin)
 engine=$root/build/engine.${digest:0:12}
 if [[ ! -d $engine ]]; then
   stage=$(mktemp -d "$root/build/stage.XXXXXX")
   trap 'rm -rf "$stage"' EXIT
-  "$linker" --add-modules java.se,jdk.incubator.vector,jdk.management,jdk.unsupported,jdk.attach,jdk.jfr,jdk.crypto.ec,jdk.zipfs --strip-debug --no-header-files --no-man-pages --output "$stage/runtime"
+  "$linker" --add-modules java.se,jdk.management,jdk.unsupported,jdk.attach,jdk.jfr,jdk.crypto.ec,jdk.zipfs --strip-debug --no-header-files --no-man-pages --output "$stage/runtime"
   cp -R "$libraries" "$stage/lib"
   cp "$registries" "$stage/lib/"
   if [[ $(uname -s) == Darwin ]]; then
@@ -50,6 +51,27 @@ if [[ ! -d $engine ]]; then
       exit 1
     fi
   fi
+  # Java keeps the classes of a short run on a small pack and how its methods
+  # ran, so that the previews start faster. This cache only holds for libraries
+  # in this order and with these times.
+  TZ=UTC touch -t 202601010000 "$stage"/lib/*.jar
+  folder=$(cd "$stage/lib" && pwd)
+  jars=("$folder"/*.jar)
+  classpath=$(IFS=:; echo "${jars[*]}")
+  if [[ $(uname -s) == MINGW* || $(uname -s) == MSYS* ]]; then
+    classpath=$(cygpath -wp "$classpath")
+  fi
+  cache=$stage/runtime/lib/studio.aot
+  mkdir "$stage/home"
+  (cd "$stage/home" && "$stage/runtime/bin/java" "-XX:AOTCacheOutput=$cache" -Xlog:disable -Xlog:all=error:stderr \
+    --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true "-Duser.home=$stage/home" "-Djava.io.tmpdir=$stage/home" \
+    "-Diris.studio.registries=$stage/lib/registries.json" -cp "$classpath" \
+    art.arcane.iris.probe.StudioTraining "$stage/lib/training" training procedural/house)
+  if [[ ! -s $cache ]]; then
+    echo "Java made no cache of the engine." >&2
+    exit 1
+  fi
+  rm -rf "$stage/home"
   mv "$stage" "$engine"
 fi
 last=$(cat build/engine-path 2>/dev/null || true)

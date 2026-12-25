@@ -52,16 +52,15 @@ enum MeshPart { lit, dark }
 class MeshColumns {
   final int width, height, chunks;
   final Uint32List runs, offsets;
-  final Uint32List? chunkColumns;
 
   /// Objects list only occupied columns. Index zero is empty.
   final Map<int, int>? sparse;
-  const MeshColumns(this.width, this.height, this.chunks, this.runs, this.offsets, {this.chunkColumns, this.sparse});
+  const MeshColumns(this.width, this.height, this.chunks, this.runs, this.offsets, {this.sparse});
 
   int column(int u, int v) {
     if (sparse case final Map<int, int> columns?) return columns[u * width + v] ?? 0;
     final int chunk = (u >> 4) * chunks + (v >> 4);
-    return (chunkColumns?[chunk] ?? (chunk << 8)) + ((u & 15) << 4) + (v & 15);
+    return (chunk << 8) + ((u & 15) << 4) + (v & 15);
   }
 }
 

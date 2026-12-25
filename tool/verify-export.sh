@@ -45,5 +45,5 @@ assert read("biomes/starter")["layers"][0]["palette"][0]["data"]["axis"] == "x"
 assert "dune" in read("regions/starter")["landBiomes"]
 assert read("biomes/dune")["objects"][0]["place"] == ["procedural/trees/ridge"]
 PY
-"$engine/runtime/bin/java" --add-modules jdk.incubator.vector -cp "$engine/lib/*" \
+"$engine/runtime/bin/java" -cp "$engine/lib/*" \
   art.arcane.iris.probe.GenerationProbe "$work/test-valley" test-valley 1 1 0 0 false false 1337

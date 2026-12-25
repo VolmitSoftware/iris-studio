@@ -45,13 +45,22 @@ while read -r command name first rest; do
       [ "$mark" = broken ] && first=fail
       case $first in
         hold) ;;
+        stream) printf one > "$name/preview.bin"; echo "STUDIO_PART $name";;
         crash) echo "java.lang.OutOfMemoryError: heap"; exit 1;;
         fail) echo "STUDIO_FAILED $name $(printf 'no biome here' | base64)";;
         same) case $rest in *known) echo "STUDIO_UNCHANGED $name";; *) printf same > "$name/preview.bin"; echo "STUDIO_READY $name";; esac;;
         *) echo "STUDIO_PROGRESS $name Planning"; printf '%s' "$mark $first" > "$name/preview.bin"; echo "STUDIO_READY $name";;
       esac;;
+    more)
+      say "more $name"
+      if [ "$(cat "$name/preview.bin")" = one ]; then
+        printf two > "$name/preview.bin"; echo "STUDIO_PART $name"
+      else
+        printf three > "$name/preview.bin"; echo "STUDIO_READY $name"
+      fi;;
     stop) say "stop $name"; echo "STUDIO_STOPPED $name";;
     close) say "close";;
+    warm) say "warm";;
     maps)
       say "maps"
       [ "$name" = AAAAAAAA ] && exit 1
@@ -94,7 +103,7 @@ void main() {
     }
   }
 
-  Future<String> ask(WorldView view, Pack pack, String command, {int seed = 1, Report? report}) =>
+  Future<String> ask(WorldView view, Pack pack, String command, {int? seed = 1, Report? report}) =>
       view.request(pack, seed, command, report, (_, Uint8List bytes) async => utf8.decode(bytes));
 
   test('views of one pack and seed share a world', () async {
@@ -106,6 +115,54 @@ void main() {
     );
     expect(log().where((String line) => line == 'start'), hasLength(1));
     expect(log().where((String line) => line.startsWith('open')), <String>['open w1 plains 1']);
+  });
+
+  group('an answer in parts', () {
+    Future<String> stream(WorldView view, Pack pack, Future<void> Function(String part) take) => view.request(pack, 1, 'stream', null,
+        (_, Uint8List bytes) async => utf8.decode(bytes), take: (Uint8List part) => take(utf8.decode(part)));
+
+    test('comes one after the other, each once the last is taken', () async {
+      final List<String> parts = <String>[];
+      final Completer<void> first = Completer<void>();
+      final Future<String> last = stream(worlds.view(), pack('plains'), (String part) async {
+        parts.add(part);
+        if (part == 'one') await first.future;
+      });
+      await until(() => parts.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(parts, <String>['one']);
+      expect(log().where((String line) => line.startsWith('more')), isEmpty);
+      first.complete();
+      expect(await last, 'three');
+      expect(parts, <String>['one', 'two']);
+      expect(log().where((String line) => line.startsWith('more')), hasLength(2));
+    });
+
+    test('ends with its view', () async {
+      final WorldView view = worlds.view();
+      final Pack plains = pack('plains');
+      int parts = 0;
+      final Completer<void> taking = Completer<void>();
+      final Future<void> cancelled = expectLater(stream(view, plains, (String part) {
+        parts++;
+        return taking.future;
+      }), throwsA(isA<PreviewCancelled>()));
+      await until(() => parts == 1);
+      view.stop();
+      await cancelled;
+      taking.complete();
+      expect(await ask(view, plains, 'map'), 'plains map');
+      expect(parts, 1);
+      expect(log().where((String line) => line.startsWith('more')), isEmpty);
+      expect(log().where((String line) => line == 'start'), hasLength(1));
+    });
+
+    test('fails when a part cannot be read', () async {
+      final WorldView view = worlds.view();
+      final Pack plains = pack('plains');
+      await expectLater(stream(view, plains, (String part) => throw const FormatException('Broken part')), throwsFormatException);
+      expect(await ask(view, plains, 'map'), 'plains map');
+    });
   });
 
   test('a changed pack or seed opens a new world in the warm process', () async {
@@ -174,7 +231,18 @@ void main() {
     expect(await ask(worlds.view(), plains, 'map'), 'plains map');
     worlds.warm(pack('hills'), 1);
     await until(() => log().contains('open w2 hills 1'));
+    await until(() => log().last == 'warm');
     expect(log().where((String line) => line.startsWith('open')), hasLength(2));
+  });
+
+  test('a request about the pack alone uses the world of any seed', () async {
+    final WorldView view = worlds.view();
+    final Pack plains = pack('plains'), hills = pack('hills');
+    expect(await ask(view, plains, 'map', seed: 5), 'plains map');
+    expect(await ask(view, plains, 'model', seed: null), 'plains model');
+    expect(await ask(view, hills, 'model', seed: null), 'hills model');
+    expect(await ask(view, hills, 'map', seed: 5), 'hills map');
+    expect(log().where((String line) => line.startsWith('open')), <String>['open w1 plains 5', 'open w2 hills 5']);
   });
 
   test('a broken pack names its problem, and the repaired one works', () async {
@@ -248,9 +316,9 @@ void main() {
     final List<String> first = <String>[], second = <String>[];
     final Pack plains = pack('plains');
     await ask(worlds.view(), plains, 'map', report: (String text, [double? _]) => first.add(text));
-    expect(first, containsAllInOrder(<String>['Starting Iris', 'Planning', 'Rendering preview']));
+    expect(first, containsAllInOrder(<String>['Loading terrain', 'Planning', 'Rendering preview']));
     await ask(worlds.view(), plains, 'map', report: (String text, [double? _]) => second.add(text));
-    expect(second, isNot(contains('Starting Iris')));
+    expect(second, isNot(contains('Loading terrain')));
   });
 
   test('an unused world is closed, and its process serves the next one', () async {

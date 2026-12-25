@@ -50,14 +50,14 @@ async function main(){
     await fill('Name','Frost pines');
     await click('Choose Underground');
     await click('Crystal vaults');
-    await page.getByText(/512 × 512.*Iris ground/).first().waitFor();
+    await page.getByText(/512 × 512.*Estimate(?!.*Loading)/).first().waitFor();
     await page.screenshot({path:'build/biome-creation.png'});
     await click('Create biome');
     await submit('Terrain 1 max','108');
     await click('Add ground cover');
     await click('Mushrooms');
     await submit('Cover 1 chance','0.03');
-    await page.getByText(/512 × 512.*Iris ground/).first().waitFor();
+    await page.getByText(/512 × 512.*Estimate(?!.*Loading)/).first().waitFor();
     const pane = page.getByRole('img',{name:'Preview of biomes/frost-pines.json'});
     const ruler = page.getByRole('slider',{name:'Region slice'});
     const pixels = () => pane.locator('canvas').first().evaluate(c=>c.toDataURL());

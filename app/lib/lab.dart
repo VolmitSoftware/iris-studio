@@ -269,7 +269,7 @@ extension _Lab on _Studio {
     return renderTool(
       request,
       report,
-      () => host.models(request.snapshot(pack), request.key, report: report),
+      () => host.models(pack, request.key, seed: previewSeed, decay: decay, report: report),
     );
   }
 

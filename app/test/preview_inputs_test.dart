@@ -499,7 +499,7 @@ class _Engine extends _Offline {
   @override
   bool get hasEngine => true;
   @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) {
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) {
     packs.add(pack);
     throw const FormatException('No engine in this test');
   }

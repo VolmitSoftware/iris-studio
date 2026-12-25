@@ -48,7 +48,7 @@ async function check() {
     await view('Region map').waitFor();
     await fill('Region name','Uplands');
     await click('Add region');
-    await wait(/^Iris$/);
+    await wait(/^(Exact|Estimate)/);
     await shot('regions');
     await click('Biomes');
     await view('Land biome map').waitFor();
@@ -100,7 +100,7 @@ async function check() {
     await wait(/Region 0, 0.*Seed 1840/);
     await click('Create project');
     await click('3D world');
-    await wait(/r\.0\.0.*Iris ground/);
+    await wait(/r\.0\.0.*Estimate(?!.*Loading)/);
     assert.deepEqual(errors,[]);
     console.log('Height, shading, seeds, four assignment layers, material region, water, cave sections, resize, review and project passed.');
   } catch(e) {

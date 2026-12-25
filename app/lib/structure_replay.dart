@@ -9,6 +9,7 @@ import 'iris_data.dart';
 import 'iris_options.dart';
 import 'materials.dart' show turnedBlock;
 import 'object_doors.dart' show ObjectDoor, chosenDoorBlock, wrongDoorBlock;
+import 'picture_text.dart';
 import 'pixels.dart';
 import 'preview.dart';
 import 'resources.dart' show targetPath;
@@ -416,14 +417,7 @@ class StructureProjection {
     _fill(canvas, x, z, x2, z2, (px) => _tint(px, rgb, 150));
     outline(canvas, b, rgb);
     if (number != null && x2 - x > 36 && z2 - z > 23) {
-      im.drawString(
-        canvas,
-        '$number',
-        font: im.arial14,
-        x: (x + x2) ~/ 2 - 4 * '$number'.length,
-        y: (z + z2) ~/ 2 - 8,
-        color: color(0xf6f6f6),
-      );
+      PictureFont.small.write(canvas, '$number', (x + x2) ~/ 2 - 4 * '$number'.length, (z + z2) ~/ 2 - 8, 0xf6f6f6);
     }
   }
 }

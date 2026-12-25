@@ -33,7 +33,7 @@ async function check() {
     await page.getByRole('slider',{name:'Cave region slice'}).waitFor();
     await click('Rivers in this region');
     await click('View in 3D');
-    await wait(/r\.0\.0.*Iris ground/);
+    await wait(/r\.0\.0.*Estimate(?!.*Loading)/);
     await shot('terrain');
     await click('Rivers in this region');
     await click('Edit in Pack');
@@ -74,6 +74,7 @@ async function check() {
     await click('3D');
     await img('Hydrology terrain').waitFor();
     await wait(/Region 0, 0.*512 × 512 blocks/);
+    await page.waitForFunction(()=>!document.body.innerText.includes('Loading terrain'));
     const target='[aria-label="Hydrology terrain"] canvas';
     const wet=await page.locator(target).first().evaluate(c=>c.toDataURL());
     await shot('live-wet');
@@ -165,7 +166,7 @@ async function check() {
     await shot('review');
     await click('Create project');
     await click('3D world');
-    await wait(/r\.-1\.0.*Iris ground/);
+    await wait(/r\.-1\.0.*Estimate(?!.*Loading)/);
     assert.deepEqual(errors,[]);
     console.log('Verified Rivers ↔ region, cave pool projection and slicing, detached section and live 3D density edit, measurements, zoom, wizard seed, Review and project creation.');
   } catch(error) {

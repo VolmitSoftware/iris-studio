@@ -11,7 +11,8 @@ import 'preview_inputs.dart';
 import 'process_noise.dart';
 
 /// The worlds of one project. Views of the same pack and seed share a world,
-/// and a process stays warm when the pack or the seed changes.
+/// and a process stays warm when the pack or the seed changes. A request
+/// without a seed is about the pack alone.
 class IrisWorlds {
   final IrisJava java;
   final PreviewInputs inputs;
@@ -31,9 +32,11 @@ class IrisWorlds {
   /// Opens a world ahead of its first view, unless every process is busy or at rest.
   void warm(Pack pack, int seed) {
     if (_processes.isEmpty) {
-      _start().open(pack, seed);
+      _start()
+        ..open(pack, seed)
+        ..warm();
     } else if (_processes.any((_WorldProcess process) => process.world != null)) {
-      _open(pack, seed);
+      _open(pack, seed)?.warm();
     }
   }
 
@@ -63,11 +66,11 @@ class IrisWorlds {
 
   _WorldProcess? get _idle => _processes.where((_WorldProcess process) => process.runs.isEmpty).firstOrNull;
 
-  _WorldProcess? _open(Pack pack, int seed) =>
+  _WorldProcess? _open(Pack pack, int? seed) =>
       _processes.where((_WorldProcess process) => process.holds(pack, seed)).firstOrNull ??
       (_idle?..open(pack, seed));
 
-  Future<_WorldProcess> _acquire(Pack pack, int seed) async {
+  Future<_WorldProcess> _acquire(Pack pack, int? seed) async {
     // After an edit the other views stop a moment after the first one, and
     // their warm process is worth more than a cold one of its own.
     final Stopwatch waited = Stopwatch()..start();
@@ -110,18 +113,31 @@ class WorldView {
   bool get running => _stopped != null;
 
   /// [partial] marks an answer that Iris may repeat. It then only says so.
+  /// [take] gets the parts that come before the answer, one at a time.
   Future<T> request<T extends Object>(
     Pack pack,
-    int seed,
+    int? seed,
     String command,
     Report? report,
     Future<T> Function(String folder, Uint8List bytes) decode, {
     bool Function(T answer)? partial,
+    RegionTake? take,
   }) {
     stop();
     final Completer<Never> stopped = _stopped = Completer<Never>();
     void check() {
       if (!identical(_stopped, stopped)) throw const PreviewCancelled();
+    }
+
+    Timer? limit;
+    void wait() {
+      limit?.cancel();
+      limit = Timer(const Duration(minutes: 5), () {
+        _run?.world.failed = true;
+        if (!stopped.isCompleted) {
+          stopped.completeError(TimeoutException('This view took longer than five minutes. Try a smaller one or inspect the pack.'));
+        }
+      });
     }
 
     Future<T> answer() async {
@@ -133,7 +149,10 @@ class WorldView {
       final ({_World world, String command, Object frame})? last = _partial;
       _partial = null;
       final bool known = last != null && last.command == command && identical(last.world, process.world);
-      final _Run run = _run = process.run(this, known ? '$command known' : command, report);
+      final _Run run = _run = process.run(this, known ? '$command known' : command, report, take == null ? null : (Uint8List part) async {
+        wait();
+        await take(part);
+      });
       final bool changed = await run.answer;
       check();
       final T result;
@@ -153,21 +172,14 @@ class WorldView {
       return result;
     }
 
+    wait();
     return Future.any(<Future<T>>[answer(), stopped.future])
-        .timeout(
-          const Duration(minutes: 5),
-          onTimeout: () {
-            _run?.world.failed = true;
-            throw TimeoutException(
-              'Iris took longer than five minutes. Try a smaller view or inspect the pack.',
-            );
-          },
-        )
         .onError((Object error, StackTrace stack) {
           // The files of a stopped answer can be gone already.
           Error.throwWithStackTrace(identical(_stopped, stopped) ? error : const PreviewCancelled(), stack);
         })
         .whenComplete(() {
+          limit?.cancel();
           if (identical(_stopped, stopped)) stop();
         });
   }
@@ -205,10 +217,11 @@ class _Run {
   final WorldView view;
   final _World world;
   final Report? _report;
+  final RegionTake? _take;
   final Completer<bool> _answer = Completer<bool>();
   final Completer<void> _ended = Completer<void>();
   bool sent = false, stopped = false;
-  _Run(this.process, this.view, this.world, this._report) {
+  _Run(this.process, this.view, this.world, this._report, this._take) {
     _answer.future.ignore();
   }
 
@@ -220,6 +233,18 @@ class _Run {
 
   void report(String message, [double? fraction]) {
     if (!stopped && message.isNotEmpty) _report?.call(message, fraction);
+  }
+
+  /// Iris waits with the next part until this one is taken.
+  Future<void> part() async {
+    try {
+      final Uint8List bytes = await File('${process.folder.path}/${view.name}/preview.bin').readAsBytes();
+      if (stopped) return;
+      await _take!(bytes);
+      if (!stopped) process._process!.stdin.writeln('more ${view.name}');
+    } catch (error, stack) {
+      if (!_answer.isCompleted) _answer.completeError(error, stack);
+    }
   }
 
   void end({bool changed = true, Object? error}) {
@@ -267,8 +292,8 @@ class _WorldProcess {
   bool get over => _over;
   Directory get folder => _folder!;
 
-  bool holds(Pack pack, int seed) =>
-      world != null && !world!.failed && identical(world!.pack, pack) && world!.seed == seed;
+  bool holds(Pack pack, int? seed) =>
+      world != null && !world!.failed && identical(world!.pack, pack) && (seed == null || world!.seed == seed);
 
   Future<Process> _launch() async {
     try {
@@ -322,16 +347,24 @@ class _WorldProcess {
     }
   }
 
-  void open(Pack pack, int seed) {
-    final _World next = world = _World('w${++_count}', pack, seed);
+  void open(Pack pack, int? seed) {
+    final _World next = world = _World('w${++_count}', pack, seed ?? world?.seed ?? 0);
     next.opened = _open(next)..ignore();
+  }
+
+  /// Lets Iris get ready for land, which it does for the first view of it otherwise.
+  void warm() {
+    final _World target = world!;
+    target.opened.then((_) {
+      if (identical(world, target)) _process!.stdin.writeln('warm');
+    }).ignore();
   }
 
   Future<void> _open(_World next) async {
     void report(String message, [double? fraction]) => _report(next, message, fraction);
     try {
       final Future<Process> starting = _java;
-      report('Starting Iris');
+      report('Loading terrain');
       final Process java = await starting;
       final String place = '${folder.path}/${next.name}';
       await Directory(place).create();
@@ -356,9 +389,9 @@ class _WorldProcess {
     }
   }
 
-  _Run run(WorldView view, String command, Report? report) {
+  _Run run(WorldView view, String command, Report? report, RegionTake? take) {
     _rest?.cancel();
-    final _Run run = runs[view.name] = _Run(this, view, world!, report)..report(world!.status);
+    final _Run run = runs[view.name] = _Run(this, view, world!, report, take)..report(world!.status);
     unawaited(_send(run, command));
     return run;
   }
@@ -424,6 +457,8 @@ class _WorldProcess {
         final String message = line.substring('STUDIO_PROGRESS $target '.length);
         run?.report(message);
         if (world case final _World current when current.name == target) _report(current, message);
+      case 'STUDIO_PART':
+        unawaited(run?.part());
       case 'STUDIO_READY':
         if (run != null) _finish(run);
       case 'STUDIO_UNCHANGED':

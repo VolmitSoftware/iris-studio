@@ -139,7 +139,9 @@ void main() {
     final WorldMap map = sheet.map(complete: true);
     expect(<String>[for (final int x in <int>[4, 5, 6]) map.at(x, 0)!.name], <String>['A', 'Bank', 'B']);
     expect(<int>[for (final int x in <int>[4, 5, 6]) _rgb(map, x, 0)], <int>[0x808080, 0x404040, 0xc0c0c0]);
-    expect(map.source, 'Iris');
+    expect(map.source, 'Exact');
+    expect((MapSheet(const MapRequest('BIOME', size: 16), _head)..add(_rows(const MapRequest('BIOME', size: 16), 0, 16))).map(complete: true).source,
+        'Estimate  ·  sketched rivers');
   });
 
   test('a map comes in parts that end in the whole', () async {

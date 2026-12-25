@@ -21,13 +21,33 @@ class IrisJava {
   String get _program => '$home/runtime/bin/${Platform.isWindows ? 'javaw.exe' : 'java'}';
   bool get installed => File(_program).existsSync();
 
+  /// The libraries in the order of the cache that tool/engine.sh makes. In another order Java starts without it.
+  List<File> _libraries() => <File>[
+    for (final FileSystemEntity file in Directory('$home/lib').listSync())
+      if (file is File && file.path.endsWith('.jar')) file,
+  ]..sort((File a, File b) => a.path.compareTo(b.path));
+
   Future<void> check() async {
     final RegExp core = RegExp(r'^core-(\d[0-9A-Za-z.+-]*)\.jar$');
     String? version;
-    await for (final FileSystemEntity file in Directory('$home/lib').list()) {
+    final List<File> libraries = _libraries();
+    for (final File file in libraries) {
       version ??= core.firstMatch(file.uri.pathSegments.last)?.group(1);
     }
     if (version != irisVersion) throw EngineMismatch(version);
+    if (Platform.isWindows) await _keepTimes(libraries);
+  }
+
+  // A ZIP has no time zone, but the cache only holds for libraries with the times of tool/engine.sh.
+  static Future<void> _keepTimes(List<File> libraries) async {
+    final DateTime built = DateTime.utc(2026);
+    try {
+      for (final File file in libraries) {
+        if (!(await file.lastModified()).isAtSameMomentAs(built)) await file.setLastModified(built);
+      }
+    } on FileSystemException catch (error) {
+      stderr.writeln('Java starts without its cache: $error');
+    }
   }
 
   /// Runs [main] of the probe with [folder] as its home, working and temporary folder.
@@ -37,8 +57,7 @@ class IrisJava {
     List<String> arguments, {
     List<String> options = const <String>[],
   }) => Process.start(_program, <String>[
-    '--add-modules',
-    'jdk.incubator.vector',
+    '-XX:AOTCache=$home/runtime/lib/studio.aot',
     '--enable-native-access=ALL-UNNAMED',
     '-Djava.awt.headless=true',
     if (Platform.isMacOS && Directory('$home/native').existsSync()) ...<String>[
@@ -50,7 +69,7 @@ class IrisJava {
     '-Diris.studio.registries=$home/lib/registries.json',
     ...options,
     '-cp',
-    '$home/lib/*',
+    _libraries().map((File file) => file.path).join(Platform.isWindows ? ';' : ':'),
     'art.arcane.iris.probe.$main',
     ...arguments,
   ], workingDirectory: folder.path);
@@ -65,6 +84,8 @@ class IrisProblems {
       _marks = RegExp(
         r'^(?:\s*\[[^\]]*\]:?\s*|Caused by: |(?:[a-z][\w$]*\.)+(?=[A-Z])|(?:IllegalState|IllegalArgument|Runtime|Completion|Execution|IO|UncheckedIO|JsonParse)Exception: )+',
       );
+  // Java's own log, such as a cache that it cannot use.
+  static final RegExp _log = RegExp(r'^\[[\d.,]+s\]\[');
   final String folder;
   // Iris can stumble over a broken pack before its check names the reason.
   final Set<String> _refusals = <String>{}, _lines = <String>{};
@@ -74,7 +95,7 @@ class IrisProblems {
     final int at = line.indexOf(_refusal);
     if (at >= 0) {
       _refusals.add(line.substring(at + _refusal.length).trim());
-    } else if (_lines.length < 12 && _problem.hasMatch(line) && !_frame.hasMatch(line)) {
+    } else if (_lines.length < 12 && _problem.hasMatch(line) && !_frame.hasMatch(line) && !_log.hasMatch(line)) {
       _lines.add(_words(line));
     }
   }

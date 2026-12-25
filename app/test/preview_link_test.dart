@@ -53,25 +53,26 @@ void main() {
           if (data['cancelRegion'] case final int id) cancelled.complete(id);
           return (200, '{}');
         },
-        download: (uri, bearer, data, report) {
+        download: (uri, bearer, data) {
           expect(uri.toString(), 'http://127.0.0.1:41555/iris/v1/preview');
           expect(bearer, token);
-          final id = data['region']!;
-          expect(data, {'region': id, 'seed': -246, 'x': -7, 'z': 12});
-          expect(regionIdentity(data), '$id/-246/-7/12');
+          final id = data['region']!, part = requests.where((int known) => known == id).length;
+          expect(data, {'region': id, 'seed': -246, 'x': -32, 'z': 64, 'part': part});
+          expect(regionIdentity(data), '$id/-246/-32/64/$part');
           requests.add(id);
           if (!begun.isCompleted) {
             begun.complete(id);
             return completed.future;
           }
-          return Future.value(raw);
+          return Future.value(part < 2 ? raw : Uint8List(0));
         },
       );
-      void progress(String message, [double? fraction]) {}
+      final parts = <Uint8List>[];
+      Future<void> take(Uint8List part) async => parts.add(part);
       final old = await connect();
       expect(old.supportsRegions, isFalse);
       await expectLater(
-        old.generateRegion(source, -246, -7, 12, progress),
+        old.liveRegion(source, -246, -32, 64, take),
         throwsFormatException,
       );
       await old.close();
@@ -80,26 +81,59 @@ void main() {
       expect(link.supportsRegions, isTrue);
       final edited = source.write(source.dimension, {'name': 'changed'});
       await expectLater(
-        link.generateRegion(edited, -246, -7, 12, progress),
+        link.liveRegion(edited, -246, -32, 64, take),
         throwsFormatException,
       );
       expect(requests, isEmpty);
-      final pending = link.generateRegion(source, -246, -7, 12, progress);
+      final pending = link.liveRegion(source, -246, -32, 64, take);
       final first = await begun.future;
       link.cancel();
       expect(await cancelled.future, first);
-      final next = link.generateRegion(source, -246, -7, 12, progress);
-      completed.complete(Uint8List(0));
+      final next = link.liveRegion(source, -246, -32, 64, take);
+      await pumpEventQueue();
+      expect(requests, [first]);
+      completed.complete(raw);
       await expectLater(pending, throwsA(isA<PreviewCancelled>()));
-      expect(await next, same(raw));
+      await next;
+      expect(parts, [same(raw), same(raw)]);
       expect(requests.last, greaterThan(first));
       await link.close();
       await expectLater(
-        link.generateRegion(source, -246, -7, 12, progress),
+        link.liveRegion(source, -246, -32, 64, take),
         throwsFormatException,
       );
-      expect(requests, hasLength(2));
+      expect(requests, hasLength(4));
     },
+  );
+  test('a new region does not wait for a part that is still on screen', () async {
+    final asked = <Map>[];
+    final told = Completer<(int, String)>();
+    final link = await PreviewLink.connect(code, source, (uri, {body, bearer}) async {
+      final data = jsonDecode(body!) as Map;
+      if (data.containsKey('project')) {
+        return (200, jsonEncode({'token': token, 'regions': true, 'expires': DateTime.now().add(const Duration(hours: 1)).toIso8601String()}));
+      }
+      return data.containsKey('cancelRegion') ? told.future : (200, '{}');
+    }, download: (uri, bearer, data) async {
+      asked.add(data);
+      return data['x'] == 0 ? raw : Uint8List(0);
+    });
+    final shown = Completer<void>();
+    final old = link.liveRegion(source, 1, 0, 0, (part) {
+      if (!shown.isCompleted) shown.complete();
+      return Completer<void>().future;
+    });
+    await shown.future;
+    final stale = expectLater(old, throwsA(isA<PreviewCancelled>()));
+    final next = link.liveRegion(source, 1, 32, 0, (part) => fail('No parts'));
+    await stale;
+    await pumpEventQueue();
+    expect(asked, hasLength(1));
+    told.complete((200, '{}'));
+    await next;
+    expect(asked.last, {'region': greaterThan(asked.first['region'] as int), 'seed': 1, 'x': 32, 'z': 0, 'part': 0});
+    await link.close();
+  },
   );
   test(
     'pairing identifies a ZIP by its contents independent of file order',

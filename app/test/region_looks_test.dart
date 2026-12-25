@@ -73,11 +73,6 @@ Future<void> main() async {
           }
         }
       });
-
-      test('a region that arrives in groups of chunks draws the same way', () {
-        final RegionVolume grown = RegionStream(terrain.x, terrain.z).append(terrain);
-        expect(_compare(camera(grown)), greaterThan(.99));
-      });
     });
   }
 

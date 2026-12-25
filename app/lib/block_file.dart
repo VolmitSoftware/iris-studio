@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'block_cut.dart';
+import 'counted.dart';
 import 'iris_engine.dart' show IrisObjectIO;
 import 'iris_release.dart';
 import 'nbt.dart';
@@ -31,7 +32,7 @@ Iterable<Uint8List> _schematic(BlockCut cut) sync* {
   for (final (int id, String name) in states.names.indexed) {
     size += states.counts[name]! * (id < 1 << 7 ? 1 : id < 1 << 14 ? 2 : 3);
   }
-  if (size > 0x7fffffff) throw FormatException('${_grouped(cut.width * cut.height * cut.length)} blocks are too many for a schematic. Cut it smaller.');
+  if (size > 0x7fffffff) throw FormatException('${grouped(cut.width * cut.height * cut.length)} blocks are too many for a schematic. Cut it smaller.');
   final NbtWriter out = NbtWriter()
     ..open(NbtType.compound, 'Schematic')
     ..add('Version', const Nbt.int32(2))
@@ -94,7 +95,7 @@ Iterable<Uint8List> _object(BlockCut cut) sync* {
   }
   if (states.names.length > IrisObjectIO.MAX_PALETTE_ENTRIES) {
     throw FormatException(
-      '${_grouped(states.names.length)} block states are too many for an Iris object, which holds up to ${_grouped(IrisObjectIO.MAX_PALETTE_ENTRIES)}. Cut it smaller.',
+      '${grouped(states.names.length)} block states are too many for an Iris object, which holds up to ${grouped(IrisObjectIO.MAX_PALETTE_ENTRIES)}. Cut it smaller.',
     );
   }
   yield head.buffer.asUint8List();
@@ -129,8 +130,6 @@ extension on BlockCut {
     return fullBlock(palette[runs[run] >>> 16]);
   }
 }
-
-String _grouped(int number) => '$number'.replaceAll(RegExp(r'\B(?=(\d{3})+$)'), ',');
 
 /// [block] with the namespace that it can leave out.
 String fullBlock(String block) {

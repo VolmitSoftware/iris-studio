@@ -5,10 +5,11 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart';
+
+import 'native_columns.dart';
 
 /// Paints volumes with every core but the one the interface runs on. Threads
 /// share the columns and the picture, so neither is copied.
@@ -16,13 +17,6 @@ class PaintPool implements PaintHost {
   final int size;
   PaintPool([int? threads]) : size = threads ?? math.max(1, Platform.numberOfProcessors - 1);
 
-  /// Zeros outside the Dart heap, freed with the list.
-  static (Uint32List, int) _allocate(int length) {
-    final Pointer<Uint32> at = calloc<Uint32>(length);
-    return (at.asTypedList(length, finalizer: calloc.nativeFree), at.address);
-  }
-
-  final Expando<(int, int)> _moved = Expando<(int, int)>();
   final Expando<_SharedAtlas> _files = Expando<_SharedAtlas>();
   final Map<int, _SharedVolume> _volumes = <int, _SharedVolume>{};
   final Map<int, _Job> _jobs = <int, _Job>{};
@@ -65,15 +59,7 @@ class PaintPool implements PaintHost {
       _send((_files[_atlas = region.atlas] ??= _SharedAtlas(region.atlas)).message);
     }
     final RegionVolume area = region.area;
-    final List<int> addresses = <int>[];
-    final (int, int) columns = _moved[area] ??= () {
-      area.move((Uint32List from) {
-        final (Uint32List to, int address) = _allocate(from.length);
-        addresses.add(address);
-        return to..setAll(0, from);
-      });
-      return (addresses.first, addresses.last);
-    }();
+    final (int, int) columns = NativeColumns.of(area);
     final Uint32List none = Uint32List(0);
     final _SharedVolume volume = _SharedVolume(this, ++_last, region);
     _volumes[volume.id] = volume;
@@ -98,9 +84,9 @@ class PaintPool implements PaintHost {
   Future<Pixels?> _paint(_SharedVolume volume, PaintJob job, bool Function() active, PaintPace? pace) {
     _drop();
     final int pieces = (job.length + job.grain - 1) ~/ job.grain;
-    final (Uint32List frame, int address) = _allocate(job.width * job.height);
-    final (Uint32List multiplied, int screen) = job.solid ? (frame, address) : _allocate(frame.length);
-    final (Uint32List taken, int flags) = _allocate(pieces);
+    final (Uint32List frame, int address) = NativeColumns.allocate(job.width * job.height);
+    final (Uint32List multiplied, int screen) = job.solid ? (frame, address) : NativeColumns.allocate(frame.length);
+    final (Uint32List taken, int flags) = NativeColumns.allocate(pieces);
     final int id = ++_last;
     final _Job pending = _jobs[id] = _Job(volume.id, Pixels.view(job.width, job.height, frame)..multiplied = multiplied, taken, active, pace);
     void order() {
@@ -181,7 +167,7 @@ class _SharedAtlas {
     final Uint8List none = Uint8List(0);
     message = _Files(atlas.sealed((Uint8List block) {
       blocks.add(known[block] ??= () {
-        final (Uint32List to, int address) = PaintPool._allocate((block.length + 3) >> 2);
+        final (Uint32List to, int address) = NativeColumns.allocate((block.length + 3) >> 2);
         _memory.add(to);
         Uint8List.sublistView(to).setAll(0, block);
         return (address, block.length);
@@ -271,8 +257,6 @@ class _Close {
   _Close(this.id);
 }
 
-Uint32List _view(int address, int length) => Pointer<Uint32>.fromAddress(address).asTypedList(length);
-
 void _serve((SendPort answers, int index, int threads) start) {
   final (SendPort answers, int index, int threads) = start;
   final Map<int, PaintBench> benches = <int, PaintBench>{};
@@ -311,7 +295,7 @@ void _serve((SendPort answers, int index, int threads) start) {
         });
       case final _Open open:
         final PaintBench bench = benches[open.id] = PaintBench(
-          open.area.filled(_view(open.columns.$1, open.lengths.$1), _view(open.columns.$2, open.lengths.$2)),
+          open.area.filled(NativeColumns.view(open.columns.$1, open.lengths.$1), NativeColumns.view(open.columns.$2, open.lengths.$2)),
           atlas,
         );
         List<int> colors = const <int>[];
@@ -352,11 +336,11 @@ class _Painting {
   int _next = 0;
   late final Pixels _frame = () {
     final int length = order.job.width * order.job.height;
-    final Uint32List rgba = _view(order.frame, length);
+    final Uint32List rgba = NativeColumns.view(order.frame, length);
     return Pixels.view(order.job.width, order.job.height, rgba)
-      ..multiplied = order.multiplied == order.frame ? rgba : _view(order.multiplied, length);
+      ..multiplied = order.multiplied == order.frame ? rgba : NativeColumns.view(order.multiplied, length);
   }();
-  _Painting(this.order, this.bench, this.first) : taken = _view(order.taken, order.pieces);
+  _Painting(this.order, this.bench, this.first) : taken = NativeColumns.view(order.taken, order.pieces);
 
   /// Paints one piece no other thread has taken. False when none is left.
   bool step() {

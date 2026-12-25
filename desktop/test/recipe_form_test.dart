@@ -226,9 +226,11 @@ void main() {
     final Finder slider = find.byWidgetPredicate((Widget widget) => '${widget.runtimeType}' == 'Slider').last;
     await tester.tapAt(tester.getCenter(slider));
     await desk.settle();
-    expect(((await desk.recipe)['wear'] as Json)['decay'], closeTo(.5, .05));
+    expect((await desk.recipe)['wear'], isNull);
+    expect(desk.host.decay, closeTo(.5, .05));
     await desk.press('Reset decay');
     expect((await desk.recipe)['wear'], isNull);
+    expect(desk.host.decay, isNull);
     await desk.close();
   });
 

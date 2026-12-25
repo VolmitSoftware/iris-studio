@@ -141,9 +141,9 @@ async function check() {
     fs.mkdirSync('build',{recursive:true});
     if (process.env.IRIS_FROM_BLANK) {
       await click('Region screenshot');
-      const terrain=page.locator('[aria-label^="Iris region at"] canvas').first();
+      const terrain=page.locator('[aria-label^="Region at"] canvas').first();
       await terrain.waitFor({timeout:15000});
-      await page.waitForFunction(()=>document.querySelector('[aria-label^="Iris region at"] canvas')?.width===1024);
+      await page.waitForFunction(()=>document.querySelector('[aria-label^="Region at"] canvas')?.width===1024);
       async function saveImage(name) {
         const download=page.waitForEvent('download');
         await choose('Save region PNG').click();
@@ -165,7 +165,7 @@ async function check() {
       },full.toString('base64')),'PNG does not match the region preview');
       await terrain.hover();
       await page.mouse.wheel(0,-700);
-      await page.waitForFunction(()=>document.querySelector('[aria-label^="Iris region at"] canvas')?.style.clipPath);
+      await page.waitForFunction(()=>document.querySelector('[aria-label^="Region at"] canvas')?.style.clipPath);
       const zoomed=await saveImage('valley-detail');
       assert(!full.equals(zoomed),'Zoomed export reused the overview');
       await page.screenshot({path:'build/valley-screenshot.png'});

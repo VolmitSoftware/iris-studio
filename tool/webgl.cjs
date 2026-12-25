@@ -123,13 +123,13 @@ async function open(browser,options,place) {
   page.on('pageerror',error=>errors.push(error.message));
   page.on('console',message=>said.push(message.text()));
   await page.goto(home);
-  await page.locator('[role=img][aria-label^="Iris region"]').first().click();
+  await page.locator('[role=img][aria-label^="Region"]').first().click();
   await page.waitForFunction(()=>document.querySelector('canvas')?.width>300);
   if(place) {
     await page.getByRole('button',{name:'Location 1',exact:true}).click();
-    await page.locator('[role=img][aria-label^="Iris chunk"] canvas').first().waitFor();
+    await page.locator('[role=img][aria-label^="Chunk"] canvas').first().waitFor();
   }
-  const box=await page.locator('[role=img][aria-label^="Iris "]').first().boundingBox();
+  const box=await page.locator('[role=img][aria-label^="Region"],[role=img][aria-label^="Chunk"]').first().boundingBox();
   const x=box.x+box.width/2, y=box.y+box.height/2;
   const drag=async(button,dx,dy,steps=6)=>{
     await page.mouse.move(x,y);
@@ -166,7 +166,7 @@ async function open(browser,options,place) {
     // The canvas on top: a zoomed view has a second one for its visible part.
     pixels:async()=>{
       const shot=await page.evaluate(()=>{
-        const all=[...document.querySelectorAll('[role=img][aria-label^="Iris "] canvas,[aria-label="Walk around"] canvas,[aria-label="Object preview"] canvas')];
+        const all=[...document.querySelectorAll('[role=img][aria-label^="Region"] canvas,[role=img][aria-label^="Chunk"] canvas,[aria-label="Walk around"] canvas,[aria-label="Object preview"] canvas')];
         const canvas=all.filter(c=>c.style.display!=='none').pop();
         const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
         let text='';

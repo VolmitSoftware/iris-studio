@@ -202,7 +202,7 @@ extension _IrisSide on _Studio {
       ]);
     }
     final Chunk? current = regionMode && !batch ? null : chunk;
-    final (RegionVolume, int)? area = regionMode && !batch ? generatedArea : null;
+    final (RegionStep, int)? area = regionMode && !batch ? generatedArea : null;
     return stack(<Widget>[
       heading(irisPage),
       bar(<Widget>[
@@ -229,8 +229,10 @@ extension _IrisSide on _Studio {
         if (generating) hint('$activity   ${watch.elapsed.inSeconds}s'),
       ]),
       if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
-      if (area != null)
-        regionalView(area.$1, math.max(250, height - 200), area.$2, pack.key)
+      if (area != null) ...<Widget>[
+        regionalView(area.$1.volume, math.max(250, height - 200), area.$2, pack.key),
+        if (area.$1.complete < RegionStream.chunks && !generating) hint(area.$1.progress),
+      ]
       else if (current != null) ...<Widget>[
         chunkView(current, math.max(250, height - 260), pack.key),
         heading(

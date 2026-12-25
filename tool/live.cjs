@@ -33,7 +33,7 @@ async function main() {
     await click('3D world');
     await click('Live region');
     await click('Pack');
-    await p.getByText(/Iris ground/).first().waitFor();
+    await p.getByText(/Estimate(?!.*Loading)/).first().waitFor();
     await p.screenshot({path:'build/live-dock.png'});
     const popup = p.waitForEvent('popup');
     await click('Pop out live region');

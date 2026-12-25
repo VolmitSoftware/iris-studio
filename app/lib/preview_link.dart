@@ -24,6 +24,7 @@ class PreviewLink {
   final RegionDownload? _download;
   bool get supportsRegions => _download != null;
   int? _activeRegion;
+  Completer<void>? _stopped;
   PreviewLink._(
     this._request,
     this._address,
@@ -112,7 +113,10 @@ class PreviewLink {
     _generation++;
     final region = _activeRegion;
     _activeRegion = null;
-    if (region != null && !_closed) unawaited(_cancelRegion(region));
+    if (region == null || _closed) return;
+    _stopped!.complete();
+    // Desktop does one thing at a time, so the next request waits until this one is over there.
+    _pending = Future.wait(<Future<void>>[_pending, _cancelRegion(region)]);
   }
 
   Future<void> _cancelRegion(int id) async {
@@ -151,26 +155,31 @@ class PreviewLink {
     return operation;
   }
 
-  Future<Uint8List> generateRegion(
+  Future<void> liveRegion(
     Pack source,
     int seed,
     int x,
     int z,
-    Report report,
+    RegionTake take,
   ) => _queue(source, (id) async {
     final download = _download;
     if (download == null) {
       throw const FormatException('Update Studio desktop for region previews.');
     }
-    report('Generating 1,024 chunks on desktop');
     _activeRegion = id;
+    final Completer<void> stopped = _stopped = Completer<void>();
     try {
-      return await download(_address, _token, {
-        'region': id,
-        'seed': seed,
-        'x': x,
-        'z': z,
-      }, report);
+      for (int part = 0; id == _generation; part++) {
+        final Uint8List chunks = await download(_address, _token, {
+          'region': id,
+          'seed': seed,
+          'x': x,
+          'z': z,
+          'part': part,
+        });
+        if (chunks.isEmpty || id != _generation) return;
+        await Future.any(<Future<void>>[take(chunks), stopped.future]);
+      }
     } finally {
       _activeRegion = null;
     }

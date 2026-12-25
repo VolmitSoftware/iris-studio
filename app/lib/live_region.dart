@@ -145,7 +145,8 @@ typedef RegionInput = ({Pack pack, int seed, int x, int z});
 /// One pending edit and one visible frame. All callbacks are scoped to the
 /// request that started them, including errors and late engine progress.
 class LiveRegion {
-  static const Duration _pause = Duration(milliseconds: 360);
+  // Moves and keystrokes follow each other quickly, and every request plans rivers anew.
+  static const Duration _moving = Duration(milliseconds: 100), _typing = Duration(milliseconds: 200);
   final RegionWorker host;
   final void Function() refresh;
   final Sketches sketches;
@@ -156,12 +157,15 @@ class LiveRegion {
 
   RegionInput? input;
   RegionVolume? _lastFrame;
-  // Whether a sketch shows in it, and whether its caves are still missing.
-  bool _rough = false, _bare = false;
+  RegionIntake? _intake;
 
-  /// The chunks of Iris so far, and what stands in for the others.
-  RegionVolume? _iris;
-  ({RegionVolume volume, bool rough, bool bare})? _behind;
+  /// The last picture that has its caves. An outline has none.
+  RegionVolume? _deep;
+
+  /// What [_lastFrame] was made from, unless it shows more than one pack.
+  RegionInput? _drawn;
+  // Whether an estimate shows in it.
+  bool _rough = false;
   // Retain the previous frame across rapid edits and coordinate changes.
   // Only display it when it actually belongs to the requested region.
   RegionVolume? get area =>
@@ -169,20 +173,25 @@ class LiveRegion {
       ? _lastFrame
       : null;
 
-  /// The caves of [area], once it has them.
-  RegionVolume? get cavities => _bare ? null : area?.cavities;
-  RegionVolume? get caveFluids => _bare ? null : area?.caveFluids;
+  /// The caves of [area], or of the picture before it while they are still missing.
+  RegionVolume? get cavities {
+    _caved = true;
+    return _deep?.cavities;
+  }
+  RegionVolume? get caveFluids => _deep?.caveFluids;
+
+  /// A view asked for the caves of the last picture, so the next one brings its own.
+  bool _caved = false;
   SliceCamera? terrainSlice, caveSlice, sideCamera;
 
   /// The zoom of each view of the region.
   final Map<String, TerrainLens> lenses = <String, TerrainLens>{};
   Timer? _timer;
   int _version = 0;
-  bool _closed = false;
-  // Rivers, caves and all that stands on the ground come from Studio.
-  static const String _ground = 'Iris ground · sketched details';
+  bool _closed = false, _working = false;
+  static const String _loading = 'Loading terrain';
   String _status = '';
-  String get status => _rough && !ready && _engine && area != null ? 'Draft · $_status' : _status;
+  String get status => _rough && !ready && area != null ? 'Estimate · $_status' : _status;
   String? error;
 
   /// What Iris found, where [error] is about a file of the pack.
@@ -194,9 +203,6 @@ class LiveRegion {
   bool waterChanged = false;
   CaveWater? _pools;
   PreviewInputs? _inputs;
-
-  /// The group that Iris works on. A request beside it would restart Iris.
-  Future<void>? _busy;
   CaveWater? poolsFor(Pack pack, int seed) =>
       ready &&
           !exact &&
@@ -227,34 +233,31 @@ class LiveRegion {
       return;
     }
     final bool first = input == null;
-    // An open Iris engine can go on, also with the water plan of a neighboring MCA.
     final bool moved = !first && _link == link && input?.pack == pack && input?.seed == seed;
     final KeptSketches memory = KeptSketches.of(sketches);
     final KeptRegion? kept = force ? null : memory.region(next);
     if (!force && link == null) {
       final RegionVolume? done = host.hasEngine ? memory.finished(next, host) : kept?.value.volume;
       if (done != null) {
+        // An estimate for the next edit can still be on its way.
         final bool shown = ready && identical(_lastFrame, done);
-        if (!first && !ready && !moved && _engine) _stop();
+        if (!shown) _stop();
         input = next;
         _link = null;
         if (shown) return;
         _version++;
-        _timer?.cancel();
-        _job?.cancel();
+        if (kept != null) done.learn(kept.value.volume);
         host.hasEngine ? _finish(done) : _show(kept!.value, kept.inputs);
         return;
       }
     }
-    // An edit renews the last picture of Iris group by group. A sketch shows
-    // other land, so it never takes the place of such a picture.
-    final bool pictured = !_rough && input?.pack.key == pack.key && _lastFrame?.x == next.x && _lastFrame?.z == next.z;
-    final RegionVolume? last = pictured && input?.seed == seed ? _lastFrame : null;
-    if (!first && _engine && (!moved || force || _link != null && !ready)) _stop();
+    // After an edit the last picture stays where the land did not change.
+    final bool same = input?.seed == seed && input?.pack.key == pack.key && _lastFrame?.x == next.x && _lastFrame?.z == next.z;
+    final RegionVolume? last = same ? _lastFrame : null;
+    if (last == null) _deep = null;
+    _stop();
     input = next;
-    final id = ++_version;
-    _timer?.cancel();
-    _job?.cancel();
+    final int id = ++_version;
     _link = link;
     waterChanged = false;
     _pools = null;
@@ -262,38 +265,37 @@ class LiveRegion {
     exact = ready = false;
     error = null;
     problem = null;
-    _iris = null;
-    _behind = pictured
-        ? last == null ? null : (volume: last, rough: false, bare: false)
-        : kept == null ? null : (volume: kept.value.volume, rough: true, bare: false);
-    if (_behind != null) _draw();
-    _status = area == null ? 'Preparing terrain…' : 'Updating…';
+    _status = _loading;
+    if (_engine || last != null) _intake = RegionIntake.open(next.x, next.z, last);
     void start() {
-      if (!_engine || kept == null && !pictured) unawaited(_sketch(next, id));
+      unawaited(_sketch(next, id, last, kept?.value.volume));
       if (!_engine) return;
-      moved && !force ? _timer = Timer(_pause, () => _render(next, id)) : unawaited(_render(next, id));
+      first || force ? unawaited(_render(next, id)) : _timer = Timer(moved ? _moving : _typing, () => _render(next, id));
     }
 
-    _timer = Timer(first || force || moved ? Duration.zero : _pause, start);
+    _timer = Timer(Duration.zero, start);
   }
 
   void _stop() {
-    _busy = null;
-    host.cancelLiveRegion();
+    _timer?.cancel();
+    _job?.cancel();
+    _intake?.close();
+    _intake = null;
+    if (!_working) return;
+    _working = false;
+    _link == null ? host.cancelLiveRegion() : _link!.cancel();
   }
 
-  void _draw() {
-    final RegionVolume? behind = _behind?.volume;
-    _lastFrame = behind == null ? _iris : _iris?.over(behind) ?? behind;
-    _rough = _behind?.rough ?? false;
-    _bare = _behind?.bare ?? false;
+  void _frame(RegionVolume volume, {required bool rough}) {
+    _lastFrame = volume;
+    _rough = rough;
+    _drawn = null;
+    if (volume.caveless < RegionStream.chunks && volume.caveless <= (_deep ?? volume).caveless) _deep = volume;
   }
 
   void _settle(RegionVolume volume, {required bool generated}) {
-    _iris = _behind = null;
-    _lastFrame = volume;
-    _bare = false;
-    _rough = !generated;
+    _frame(volume, rough: !generated);
+    _drawn = input;
     exact = generated;
     ready = true;
     error = null;
@@ -305,7 +307,7 @@ class LiveRegion {
     _settle(estimate.volume, generated: false);
     waterChanged = _pools != null;
     _status = <String>[
-      _ground,
+      'Estimate',
       for (final String gap in estimate.missing)
         if (gap != 'rivers') gapName(gap),
       if (estimate.sampled) 'sampled objects',
@@ -317,21 +319,24 @@ class LiveRegion {
     _pools = null;
     _settle(volume, generated: true);
     waterChanged = false;
-    _status = 'Generated by Iris';
+    _status = '1,024 chunks';
   }
 
-  /// Draws the whole region offline. With Iris it shows until the first group
-  /// arrives. The two would not fit together.
-  Future<void> _sketch(RegionInput source, int id) async {
+  /// Draws the whole region offline. With an engine it shows where no chunk has come yet, and afterwards it stays for
+  /// the next edit. [last] is the picture from before this one, and [kept] an estimate that still fits.
+  Future<void> _sketch(RegionInput source, int id, RegionVolume? last, RegionVolume? kept) async {
     final bool alone = !_engine;
-    bool current() => !_closed && id == _version && !ready && (alone || _iris == null);
+    bool current() => !_closed && id == _version;
     try {
-      // An earlier picture of this region says more than its bare land.
-      final SketchJob<RegionSketch> job = _job = sketches.region(source, onLand: area != null ? null : (RegionVolume land) {
-        if (!current()) return;
-        _behind = (volume: land, rough: true, bare: true);
-        _draw();
-        if (alone) _status = '$_ground · Updating…';
+      final RegionInput? drawn = last == null || last.knows(ChunkPrint.outline) ? null : _drawn;
+      final Uint32List? before = drawn == null ? null : await _outlined(drawn);
+      if (!current()) return;
+      if (kept != null) return await _estimate(kept, id, before);
+      final SketchJob<RegionSketch> job = _job = sketches.region(source, onLand: (RegionVolume land) {
+        // The last picture says more than its ground alone.
+        if (!current() || last != null && !land.outline) return;
+        if (ready || _intake != null) return _estimate(land, id, before).ignore();
+        _frame(land, rough: true);
         refresh();
       });
       final RegionSketch estimate = await job.result;
@@ -339,15 +344,13 @@ class LiveRegion {
         KeptSketches.of(sketches).addRegion(source.seed, estimate, inputs);
       }
       if (!current()) return;
-      if (alone) {
-        _show(estimate, job.inputs);
-      } else {
-        _behind = (volume: estimate.volume, rough: true, bare: false);
-        _draw();
-      }
+      if (!alone) return await _estimate(estimate.volume, id, before);
+      _intake?.close();
+      _intake = null;
+      _show(estimate, job.inputs);
       refresh();
     } catch (e) {
-      if (!current() || !alone) return;
+      if (!current() || ready || !alone) return;
       error = problemText(e);
       problem = e is NoiseProblem ? e : null;
       _status = 'Estimate unavailable';
@@ -355,72 +358,62 @@ class LiveRegion {
     }
   }
 
+  /// The prints of the outline of [drawn], where the generator was faster than its sketch.
+  Future<Uint32List?> _outlined(RegionInput drawn) async {
+    final Completer<Uint32List?> prints = Completer<Uint32List?>();
+    final SketchJob<RegionSketch> job = _job = sketches.region(drawn, onLand: (RegionVolume land) {
+      if (!prints.isCompleted) prints.complete(land.prints);
+    });
+    unawaited(job.result.then<void>((_) {}, onError: (Object _) {
+      if (!prints.isCompleted) prints.complete(null);
+    }));
+    final Uint32List? found = await prints.future;
+    job.cancel();
+    return found;
+  }
+
+  /// Shows [sketch] where nothing better is. A finished region only learns what it looks like.
+  Future<void> _estimate(RegionVolume sketch, int id, Uint32List? before) async {
+    final RegionStep? step = ready ? null : await _intake!.estimate(sketch, before: before, caves: _asked());
+    if (_closed || id != _version) return;
+    if (step == null || ready) return _lastFrame!.learn(sketch);
+    _frame(step.volume, rough: step.estimated);
+    refresh();
+  }
+
+  bool _asked() {
+    final bool caved = _caved;
+    _caved = false;
+    return caved;
+  }
+
   Future<void> _render(RegionInput source, int id) async {
     bool current() => !_closed && id == _version;
-    final watch = Stopwatch()..start();
-    void report(String activity, [double? fraction]) {
-      if (!current() || watch.elapsedMilliseconds < 200) return;
-      watch.reset();
-      _status = activity;
-      refresh();
-    }
-
     try {
-      final RegionVolume volume;
-      if (_link case final remote?) {
-        final raw = await remote.generateRegion(
-          source.pack,
-          source.seed,
-          source.x,
-          source.z,
-          report,
-        );
-        if (!current()) return;
-        volume = RegionVolume.read(raw);
-        if (volume.chunks != 32 ||
-            volume.x != source.x ||
-            volume.z != source.z) {
-          throw const FormatException('Iris returned a different region');
-        }
-      } else {
-        await _busy;
-        if (!current()) return;
-        final RegionStream stream = RegionStream(source.x, source.z);
-        // Start at the centre. Keep a single Iris engine open for all groups.
-        const order = [5, 6, 10, 9, 8, 4, 0, 1, 2, 3, 7, 11, 15, 14, 13, 12];
-        for (final (i, tile) in order.indexed) {
-          final x = source.x + tile ~/ 4 * 8, z = source.z + tile % 4 * 8;
-          final Future<Uint8List> group = host.liveRegion(source.pack, source.seed, x, z, (
-            text, [
-            fraction,
-          ]) {
-            if (i == 0 && !text.startsWith('Generated ')) {
-              report(text, fraction);
-            }
-          }, chunks: 8);
-          _busy = group.then<void>((_) {}, onError: (_) {});
-          final raw = await group;
-          if (!current()) return;
-          final result = RegionVolume.read(raw);
-          if (result.x != x || result.z != z) {
-            throw const FormatException('Wrong Iris tile');
-          }
-          _iris = stream.append(result);
-          if (_behind?.rough == true) _behind = null;
-          if (i == order.length - 1) break;
-          _status = 'Iris · ${(i + 1) * 64} / 1,024 chunks';
-          _draw();
+      _working = true;
+      final RegionStep step = await joinRegion(
+        _intake!,
+        (RegionTake take) => _link == null
+            ? host.liveRegion(source.pack, source.seed, source.x, source.z, take)
+            : _link!.liveRegion(source.pack, source.seed, source.x, source.z, take),
+        active: current,
+        caves: _asked,
+        show: (RegionStep step) {
+          _frame(step.volume, rough: step.estimated);
+          _status = step.progress;
           refresh();
-          if (!current()) return;
-        }
-        volume = _iris!;
-        KeptSketches.of(sketches).addFinished(source, volume, host);
-      }
-      _job?.cancel();
-      _finish(volume);
+        },
+      );
+      if (!current()) return;
+      _working = false;
+      _intake!.close();
+      _intake = null;
+      if (_link == null) KeptSketches.of(sketches).addFinished(source, step.volume, host);
+      _finish(step.volume);
       waterChanged = _link == null;
     } catch (e) {
       if (!current()) return;
+      _working = false;
       error = problemText(e);
       _status = area == null
           ? 'Generation failed'
@@ -431,10 +424,35 @@ class LiveRegion {
 
   void dispose() {
     _closed = true;
-    _timer?.cancel();
-    _job?.cancel();
-    if (_engine) host.cancelLiveRegion();
+    // The worker can also be sampling a map for the same window.
+    _working |= host.hasEngine;
+    _stop();
   }
+}
+
+/// Puts the parts that [load] brings into [chunks] and shows each picture but the last one, which it returns.
+Future<RegionStep> joinRegion(
+  RegionIntake chunks,
+  Future<void> Function(RegionTake take) load, {
+  required bool Function() active,
+  required void Function(RegionStep step) show,
+  bool Function()? caves,
+}) async {
+  const Duration shortest = Duration(milliseconds: 120), longest = Duration(seconds: 1);
+  RegionStep? last;
+  final Stopwatch since = Stopwatch();
+  await load((Uint8List part) async {
+    if (!active()) return;
+    final RegionStep step = last = await chunks.add(part, caves: caves?.call() ?? false);
+    if (!active() || step.complete == RegionStream.chunks) return;
+    since.start();
+    show(step);
+    // The first chunks count most. Later pictures would only take time from the generator.
+    final Duration pause = since.elapsed * .1;
+    await Future<void>.delayed(pause < shortest ? shortest : pause > longest ? longest : pause);
+  });
+  if (last?.complete != RegionStream.chunks) throw const FormatException('Incomplete region');
+  return last!;
 }
 
 /// Opens the caves of [grid] that hold water and returns the lowest and the highest open block of each. A column of [dug] stands for four by four blocks.
@@ -473,7 +491,7 @@ Json _document(Pack pack, String path) => pack.files.containsKey(path) ? pack.re
 
 /// The bare land in steps of four blocks, for a first look at a region.
 Future<RegionVolume> _outline(
-    RegionInput source, Json dimension, WorldHeight bounds, CaveStyles styles, TerrainShape shape, bool Function() active) {
+    RegionInput source, Json dimension, WorldHeight bounds, CaveStyles styles, TerrainShape shape, bool Function() active) async {
   const int n = 128;
   final Pack pack = source.pack;
   final int sea = bounds.sea - bounds.floor, top = bounds.span - 1;
@@ -500,7 +518,7 @@ Future<RegionVolume> _outline(
     final int count = stack.lay(source.x * 16 + u, source.z * 16 + v, height, 0);
     return <(int, int)>[for (int k = 0; k < count; k++) (height + 1 - stack.starts[k], stack.blocks[k])];
   });
-  return RegionVolume.estimate(source.x, source.z, bounds.floor, bounds.span, names.keys.toList(), (int u, int v, void Function(int y, int id) emit) {
+  final RegionVolume out = await RegionVolume.estimate(source.x, source.z, bounds.floor, bounds.span, names.keys.toList(), (int u, int v, void Function(int y, int id) emit) {
     final int height = shape.height(u, v);
     final List<(int, int)> cell = cells[(v >> 2) * n + (u >> 2)];
     emit(0, stone);
@@ -512,7 +530,17 @@ Future<RegionVolume> _outline(
     }
     if (height < sea) emit(height + 1, fluid);
     if (math.max(height, sea) < top) emit(math.max(height, sea) + 1, 0);
-  }, active);
+  }, active, stage: ChunkStage.outline);
+  final Map<int, int> biomes = <int, int>{
+    for (final MapEntry<int, String>(key: int id, value: String path) in shape.biomes.entries) id: path.hashCode & 0x1fffffff,
+  };
+  // Without the blocks, because an edit of the layers keeps the land and draws no outline.
+  return out
+    ..mark(ChunkPrint.outline, (int chunk) => <int>[
+      sea,
+      for (int i = 0; i < 256; i++) shape.height((chunk >> 5 << 4) + (i >> 4), (chunk & 31) << 4 | i & 15),
+      for (int i = 0; i < 16; i++) biomes[shape.biome((chunk >> 5 << 4) + (i >> 2 << 2), (chunk & 31) << 4 | (i & 3) << 2)]!,
+    ]);
 }
 
 /// Approximate the linked biome surfaces locally. Java is authoritative for
@@ -537,7 +565,7 @@ Future<RegionVolume> estimateRegion(
   final Stopwatch watch = Stopwatch()..start();
   final CaveStyles styles = CaveStyles.seeded(pack, noise, source.seed);
   final RegionSteps parts = steps ?? RegionSteps();
-  bool outlined = false;
+  Uint32List? outline;
   final RegionLand land = await parts.land(source, pack, (PackTrace pack) async {
     final Json dimension = pack.read(pack.dimension);
     final Map<int, (Json, int)> banks = <int, (Json, int)>{};
@@ -554,17 +582,18 @@ Future<RegionVolume> estimateRegion(
       onShape: onLand == null
           ? null
           : (TerrainShape shape) async {
-              onLand(await _outline(source, dimension, bounds, styles, shape, active));
-              outlined = true;
+              final RegionVolume bare = await _outline(source, dimension, bounds, styles, shape, active);
+              outline = Uint32List.fromList(bare.prints);
+              onLand(bare);
             },
       paintBank: (int index, Json palette, int depth) => banks[index] = (palette, depth),
       shorePlants: flagOr(dimension['decorate'], IrisDimension.decorate)
           ? (int index, List<dynamic> rows) => shores[index] = rows
           : null,
     );
-    return (grid: grid, banks: banks, shores: shores);
+    return (grid: grid, banks: banks, shores: shores, prints: outline);
   });
-  final (:TerrainGrid grid, :Map<int, (Json, int)> banks, :Map<int, List<dynamic>> shores) = land;
+  final (:TerrainGrid grid, :Map<int, (Json, int)> banks, :Map<int, List<dynamic>> shores, :Uint32List? prints) = land;
   final surface = grid.surface, regions = grid.regions;
   final Map<int, Json> docs = <int, Json>{
     for (final int id in grid.docs.keys) id: _document(pack, grid.subjects[id]!.path),
@@ -573,8 +602,7 @@ Future<RegionVolume> estimateRegion(
   final top = bounds.span - 1;
   final names = <String, int>{'minecraft:air': 0};
   int register(String key) => names.putIfAbsent(key, () => names.length);
-  math.Random dice() => math.Random(source.seed ^ source.x * 65537 ^ source.z);
-  math.Random rng = dice();
+  late math.Random rng;
   BlockPick material(Object? raw, String fallback, [CaveField? pattern]) {
     final Object? palette = resolveMaterial(pack, raw)?['palette'];
     final List<(int, int)> choices = <(int, int)>[];
@@ -728,6 +756,8 @@ Future<RegionVolume> estimateRegion(
       bounds.span,
       names.keys.toList(),
       (u, v, output) {
+        // Each chunk rolls for itself, so an edit only changes the chunks that it is about.
+        if (u & 15 | v & 15 == 0) rng = math.Random(source.seed ^ (source.x + (u >> 4)) * 65537 ^ source.z + (v >> 4));
         final cells = props[v * 512 + u];
         final bool aloft = islands != null && islands.over(v * 512 + u);
         final emit = cells == null && !aloft ? output : record;
@@ -826,9 +856,10 @@ Future<RegionVolume> estimateRegion(
   }
 
   // Kept land has no outline. Where the first steps were slow, the caves and objects take longer still.
-  if (onLand != null && (!outlined || watch.elapsedMilliseconds > 1000)) {
-    onLand(await build());
-    rng = dice();
+  if (onLand != null && (outline == null || watch.elapsedMilliseconds > 1000)) {
+    final RegionVolume bare = await build();
+    if (prints != null) bare.prints.setAll(0, prints);
+    onLand(bare);
   }
 
   final RegionCaves? caves = await parts.caves(land, pack, models, (PackTrace pack) => RegionCaves.sample(
@@ -891,7 +922,8 @@ Future<RegionVolume> estimateRegion(
       props[column]!.sort(_ascending);
     }
   }
-  final RegionVolume volume = await build(props: props, dug: dug, islands: islands, skins: skins);
+  final RegionVolume volume = await build(props: props, dug: dug, islands: islands, skins: skins)..sign(ChunkPrint.estimate);
+  if (prints != null) RegionStream.note(prints, volume.prints);
   if (caves != null && onPools != null) {
     final snapshot = CaveWater(volume.startX, volume.startZ);
     for (final MapEntry<int, (int, String)>(key: int column, value: (int y, String block)) in caves.pools.entries) {

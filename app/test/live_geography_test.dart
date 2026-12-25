@@ -24,14 +24,8 @@ class _Worker implements MapWorker, RegionWorker {
   @override
   void cancelLiveRegion() => cancel();
   @override
-  Future<Uint8List> liveRegion(
-    Pack pack,
-    int seed,
-    int x,
-    int z,
-    Report report, {
-    int chunks = 32,
-  }) => throw StateError('Unexpected native terrain');
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
+      throw StateError('Unexpected native terrain');
   @override
   Future<WorldMap> map(
     Pack pack,

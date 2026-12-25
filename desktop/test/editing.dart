@@ -31,7 +31,7 @@ class EditingHost extends DeskHost {
   @override
   Future<bool> save(String name, Uint8List data) async => true;
   @override
-  Future<List<Model>> models(Pack pack, String key, {Report? report}) async =>
+  Future<List<Model>> models(Pack pack, String key, {int? seed, double? decay, Report? report}) async =>
       <Model>[for (int i = 0; i < 6; i++) ...await super.models(pack, key)];
 }
 

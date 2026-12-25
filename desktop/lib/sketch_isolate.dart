@@ -35,6 +35,7 @@ class _IsolatePort implements SketchPort {
   final Mailbox _answers = Mailbox();
   final Set<int> _known = <int>{};
   bool _ended = false;
+  Timer? _force;
   late final Isolate _isolate;
   late final SendPort _out;
   _IsolatePort(this._worlds, this._sign, this._patience);
@@ -80,9 +81,14 @@ class _IsolatePort implements SketchPort {
   }
 
   void _end() {
+    _answers.close();
+    _leave();
+  }
+
+  void _leave() {
+    _force?.cancel();
     _ended = true;
     _in.close();
-    _answers.close();
     _worlds.forget(_known);
   }
 
@@ -100,8 +106,12 @@ class _IsolatePort implements SketchPort {
         _end();
       }
     };
-    // Ended at once, it could keep the lock of the mailbox, and the page would wait for that lock for ever.
+    // Killed inside of a request, it would keep the lock of the mailbox for ever.
     _isolate.kill(priority: Isolate.beforeNextEvent);
+    _force = Timer(const Duration(seconds: 10), () {
+      _leave();
+      _isolate.kill(priority: Isolate.immediate);
+    });
   }
 }
 

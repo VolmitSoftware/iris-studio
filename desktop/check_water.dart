@@ -61,7 +61,7 @@ Future<void> main(List<String> args) async {
       for (final step in [2.0, 4.0]) {
         final MapRequest request = MapRequest('RIVER', size: 256, scale: step, borders: false);
         final WorldMap result = await followWater(
-          sample: () => engine.map(pack, 1337, request, report: report),
+          sample: () => engine.map(pack, 1337, request, report: report, progressive: true),
           active: () => true,
           partial: (_) {},
           progressive: true,

@@ -332,7 +332,7 @@ class _DraftFieldState extends State<_DraftField> {
         hint(
           error ??
               (pending
-                  ? worker != null && !frame.exact ? '${frame.source}  ·  Refining…' : status
+                  ? worker != null && !frame.exact ? 'Refining…' : status
                   : frame.complete
                   ? frame.source
                   : 'Partial coverage'),

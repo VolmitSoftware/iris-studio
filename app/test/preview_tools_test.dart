@@ -84,19 +84,9 @@ void main() {
     }
   });
 
-  test('a variation seed only changes the temporary recipe', () {
-    final snapshot = tree.snapshot(source);
+  test('a model is asked for by the key of its object', () {
     expect(tree.key, 'procedural/tree');
     expect(fixed.key, 'arch');
-    expect(snapshot.read(tree.path)['seed'], -452);
-    expect(source.read(tree.path)['seed'], 42);
-    expect(snapshot.files[fixed.path], same(source.files[fixed.path]));
-    expect(fixed.snapshot(source), same(source));
-    final Pack worn = source.write(ruin.path, <String, dynamic>{
-      'wear': <String, dynamic>{'decay': .1, 'rubble': .5},
-    });
-    expect(ruin.snapshot(worn).read(ruin.path)['wear'], <String, dynamic>{'decay': .6, 'rubble': .5});
-    expect(ruin.snapshot(source).read(ruin.path)['wear'], <String, dynamic>{'decay': .6});
   });
 
   test('noise preserves signed and non-finite samples in network order', () {
@@ -220,7 +210,7 @@ void main() {
       capable = true;
       final link = await connect();
       await expectLater(
-        link.sample(tree.snapshot(source), noise),
+        link.sample(source.write(tree.path, <String, dynamic>{'seed': 7}), noise),
         throwsFormatException,
       );
       expect(sends, 0);

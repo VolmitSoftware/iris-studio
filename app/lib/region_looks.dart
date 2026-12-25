@@ -33,7 +33,7 @@ class RegionLooks {
   late final MeshTables mesh;
   late final CoverBlends blends;
   MeshColumns get columns => MeshColumns(area.width, area.height, area.chunks, area._runs, area._offsets,
-      chunkColumns: area._chunkColumns, sparse: area._modelColumns);
+      sparse: area._modelColumns);
 
   final List<int> _cover = <int>[];
   final List<bool> _holes = <bool>[];

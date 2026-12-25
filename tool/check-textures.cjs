@@ -15,7 +15,7 @@ async function check(browser, download) {
   await page.goto(pathToFileURL(resolve('build', folder, 'index.html')).href);
   const sample = async () => {
     await page.getByText(/Minecraft \d/).first().waitFor();
-    await page.locator('[role=img][aria-label^="Iris region"]').first().click();
+    await page.locator('[role=img][aria-label^="Region"]').first().click();
     const canvas = page.locator('canvas').first();
     await canvas.waitFor();
     await page.waitForFunction(() => document.querySelector('canvas')?.width === 1024);

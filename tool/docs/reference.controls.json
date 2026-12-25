@@ -1053,7 +1053,7 @@
         "Legend": "Shows or hides the list of colors with the share that each one has of the map.",
         "Map legend": "The colors of the map and the share of each one.",
         "Map layer": "The list of all maps with their keys. In a narrow window a button with this name opens it.",
-        "Draw with Iris": "Draws the map with Iris itself. The desktop app has it. A second click goes back to the faster map of Studio.",
+        "Exact map": "Draws the map exactly as the finished world has it, rivers included. The desktop app has it. A second click goes back to the quick map of Studio.",
         "Objects in view": "Shows the list of the objects that the biomes and regions on the map place. It takes the place of the legend."
       }
     },

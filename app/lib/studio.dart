@@ -31,6 +31,7 @@ import 'pack_files.dart';
 import 'pack_keys.dart';
 import 'pack_kinds.dart';
 import 'pack_paths.dart';
+import 'picture_text.dart' show PictureFont;
 import 'pixels.dart';
 import 'distribution.dart';
 import 'drawings.dart';
@@ -269,7 +270,7 @@ class _Studio extends State<Studio> {
   int galleryRegion = -2, galleryBiome = 0;
   final gallery = GalleryView();
   (Foundation, RegionVolume)? galleryArea;
-  (RegionVolume, int)? generatedArea;
+  (RegionStep, int)? generatedArea;
   int regionRequest = 0;
   Foundation? regionLoading;
   bool wholeSample = true, regionMode = false;

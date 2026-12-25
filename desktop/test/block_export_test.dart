@@ -13,6 +13,7 @@ import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/sketches.dart';
 
+import '../../app/test/region_parts.dart';
 import '../../app/test/smooth_iris.dart';
 import 'desk.dart';
 import 'desktop_widgets.dart';
@@ -39,39 +40,22 @@ class _Host extends DeskHost {
   void cancelLiveRegion() {}
 
   @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) async =>
-      answers ? _land(x, z, chunks, 'minecraft:stone', closed: closed) : throw const FormatException('No answer.');
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
+      answers ? take(_land(x, z, 'minecraft:stone', closed: closed)) : throw const FormatException('No answer.');
 
   bool closed = false;
 }
+
+/// Land 20 blocks high in a world of 32, with a gap inside if it is [closed].
+Uint8List _land(int x, int z, String block, {bool closed = false}) =>
+    regionPart(x, z, 'minecraft:air', complete: chunksFrom(0, 1024), height: 32, others: <String>[block],
+        runs: (_) => <int>[1 << 16, if (closed) ...<int>[6, 1 << 16 | 14], 20]);
 
 class _Sketches extends LocalSketches {
   _Sketches() : super(() async => SmoothIris());
   @override
   SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) => SketchJob<RegionSketch>(
-      Future<RegionSketch>.value((volume: RegionVolume.read(_land(input.x, input.z, 32, 'minecraft:dirt')), pools: null, sampled: false, missing: const <String>[])), () {});
-}
-
-/// Land 20 blocks high in a world of 32, with a gap inside if it is [closed].
-Uint8List _land(int x, int z, int chunks, String block, {bool closed = false}) {
-  final BytesBuilder region = BytesBuilder()
-    ..add((ByteData(24)
-          ..setUint32(0, 0x49525331)
-          ..setInt32(4, x)
-          ..setInt32(8, z)
-          ..setUint16(16, 32)
-          ..setUint16(18, chunks)
-          ..setUint32(20, 2))
-        .buffer
-        .asUint8List());
-  for (final String name in <String>['minecraft:air', block]) {
-    region.add(<int>[0, name.length, ...name.codeUnits]);
-  }
-  return (region
-        ..add(Uint8List.sublistView(Uint32List.fromList(<int>[
-          for (int i = 0; i < chunks * chunks * 256; i++) ...<int>[1 << 16, if (closed) ...<int>[6, 1 << 16 | 14], 20],
-        ]))))
-      .takeBytes();
+      Future<RegionSketch>.value((volume: RegionStream(input.x, input.z).add(_land(input.x, input.z, 'minecraft:dirt')).volume, pools: null, sampled: false, missing: const <String>[])), () {});
 }
 
 final Uint8List _box = encodeFixedObject(3, 5, 3, <Voxel>[

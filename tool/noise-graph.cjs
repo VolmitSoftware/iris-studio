@@ -77,7 +77,7 @@ async function check() {
     await click('Measure area');
     const samples = p => picture(p,'Noise samples field').first();
     const settled = async p => {
-      await p.getByText('Iris',{exact:true}).first().waitFor();
+      await p.getByText('Exact',{exact:true}).first().waitFor();
       await samples(p).waitFor();
     };
     await settled(page);

@@ -151,8 +151,8 @@ class CheckWalk {
       if (watch.elapsed > limit) {
         throw StateError('still changing after ${limit.inSeconds} s, $moved pixels ${_working.join(', ')}');
       }
-      final Duration now = watch.elapsed;
       final Uint32List next = (await _pixels(scale, ui.ImageByteFormat.rawRgba)).buffer.asUint32List();
+      final Duration now = watch.elapsed;
       moved = last == null ? 0 : _changes(last, next);
       if (moved > caret || _working.isNotEmpty) changed = now;
       if (first == null && _drawn(next, (stage.value.width * scale).round())) first = now;

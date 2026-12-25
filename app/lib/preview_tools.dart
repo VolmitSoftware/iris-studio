@@ -201,13 +201,6 @@ class ModelTool extends PreviewTool<List<Model>> {
   @override
   Json get options => {'tool': 'models', 'path': path, 'seed': previewSeed, 'decay': decay};
   String get key => referenceKey('objects', path);
-  Pack snapshot(Pack pack) {
-    if (previewSeed == null && decay == null) return pack;
-    final Json recipe = pack.read(path);
-    if (previewSeed != null) recipe['seed'] = previewSeed;
-    if (decay != null) recipe['wear'] = <String, dynamic>{...?recipe['wear'] as Json?, 'decay': decay};
-    return pack.write(path, recipe);
-  }
 
   // A single palette covers all variants. Each voxel is three signed
   // coordinates and a palette index, in construction order.

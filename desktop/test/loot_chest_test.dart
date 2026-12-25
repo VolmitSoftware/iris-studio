@@ -69,7 +69,8 @@ void main() {
   testWidgets('the problem that Iris has with a table stands in place of the chest', (WidgetTester tester) async {
     final Desk desk = await open(tester, <Object>[_drop('egg', rarity: 0)]);
     expect(desk.has('Chest 1'), isFalse);
-    expect(desk.has('Barn  ·  loot 1 rarity  ·  Expected at least 1'), isTrue);
+    expect(desk.has('0 is below the minimum of 1'), isTrue);
+    expect(desk.has('Barn   ·   Loot 1 › Rarity'), isTrue);
     expect(desk.has('Add item'), isTrue);
     await desk.pressHere('Remove drop 1');
     expect(desk.has('Chest 1'), isTrue);

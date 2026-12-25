@@ -294,7 +294,7 @@ async function main() {
     await page.whole('Height');
     assert.deepEqual(await held(),before,'Maps left something behind');
     await page.press('3D world');
-    await page.getByRole('img',{name:/^Iris region/}).first().waitFor();
+    await page.getByRole('img',{name:/^Region/}).first().waitFor();
     await page.press('Iris');
     await page.map('Height').waitFor({state:'detached'});
     assert.equal((await held()).loose,0,'A closed view kept its canvases');

@@ -31,7 +31,7 @@ async function views(page,click) {
   const [,,scale]=await place();
   assert(scale!==to[2] && /^\d+(\.\d{1,3})?$/.test(scale),`${scale} blocks per pixel`);
 
-  const canvas=page.locator('[aria-label^="Iris region at"] canvas').first();
+  const canvas=page.locator('[aria-label^="Region at"] canvas').first();
   const lens=()=>canvas.evaluate(node=>node.style.transform);
   await click('3D world');
   await canvas.waitFor({timeout:40000});
@@ -39,17 +39,17 @@ async function views(page,click) {
   const {x,y,width,height}=await canvas.boundingBox();
   await page.mouse.move(x+width/2,y+height/2);
   await page.mouse.wheel(0,-400);
-  await page.waitForFunction(fit=>document.querySelector('[aria-label^="Iris region at"] canvas').style.transform!==fit,fit);
+  await page.waitForFunction(fit=>document.querySelector('[aria-label^="Region at"] canvas').style.transform!==fit,fit);
   await page.waitForTimeout(600);
   const close=await lens();
   await click('Map');
   await map.waitFor();
   await click('3D world');
   await canvas.waitFor();
-  await page.waitForFunction(close=>document.querySelector('[aria-label^="Iris region at"] canvas')?.style.transform===close,close);
+  await page.waitForFunction(close=>document.querySelector('[aria-label^="Region at"] canvas')?.style.transform===close,close);
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>{
-    const canvas=document.querySelector('[aria-label^="Iris region at"] canvas');
+    const canvas=document.querySelector('[aria-label^="Region at"] canvas');
     const view=canvas.parentElement.getBoundingClientRect(), {left,right}=canvas.getBoundingClientRect();
     return view.width<390 && left<view.left && right>view.right;
   });

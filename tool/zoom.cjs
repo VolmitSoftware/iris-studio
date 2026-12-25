@@ -25,7 +25,7 @@ async function check(browser, density) {
     await waitForDetail();
   };
   await page.goto(pathToFileURL(resolve('build/preview/index.html')).href);
-  await page.locator('[role=img][aria-label^="Iris region"]').first().click();
+  await page.locator('[role=img][aria-label^="Region"]').first().click();
   await page.waitForFunction(() => document.querySelector('canvas')?.width === 1024);
   await canvas.evaluate(c => {
     window.base = c;
@@ -94,7 +94,7 @@ async function check(browser, density) {
   await click('Location 1');
   // A location has a frame of its own shape with as many pixels as 640 x 640.
   await page.waitForFunction(()=>{
-    const c = document.querySelector('[role=img][aria-label^="Iris chunk"] canvas');
+    const c = document.querySelector('[role=img][aria-label^="Chunk"] canvas');
     if (!c || Math.abs(c.width*c.height-640*640)>1000) return false;
     window.frame = c.width+'x'+c.height;
     return true;

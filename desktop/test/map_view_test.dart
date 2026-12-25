@@ -147,6 +147,19 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('a map only says what it leaves out', (tester) async {
+    await _open(tester);
+    final Finder mark = _text(RegExp('Estimate|Exact|sketched'));
+    await _wait(tester, () => mark.evaluate().isNotEmpty);
+    expect(tester.widget<Text>(mark).data, 'Estimate  ·  sketched rivers');
+    await tester.tap(find.text('Regions').first);
+    await _wait(tester, () => _labelled('Regions map field').evaluate().isNotEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(mark, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('the land of a map shows before the map is done', (tester) async {
     final _Host host = await _open(tester, held: true);
     await tester.pump();

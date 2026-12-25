@@ -60,7 +60,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await page.getByText('Y '+(limit-9),{exact:true}).waitFor();
     await click('Surface');
     await page.setViewportSize({width:2560,height:1410});
-    const status=page.getByText(/512 × 512 blocks.*Iris ground/).first();
+    const status=page.getByText(/512 × 512 blocks.*Estimate(?!.*Loading)/).first();
     await status.waitFor();
     await page.waitForTimeout(200);
     const controls = await button('Download').boundingBox();
@@ -70,7 +70,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     assert(axis.height>1100 && axis.y+axis.height<=controls.y);
     await page.screenshot({path:'build/world-tall.png'});
     await click('East region');
-    await page.getByText('Preparing terrain…',{exact:true}).first().waitFor();
+    await page.getByText('Loading terrain',{exact:true}).first().waitFor();
     await page.screenshot({path:'build/region-loading.png'});
     await ruler.waitFor();
     await page.setViewportSize({width:1380,height:870});

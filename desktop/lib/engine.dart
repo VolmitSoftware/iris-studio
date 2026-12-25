@@ -10,13 +10,15 @@ import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/distribution.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/caves.dart';
+import 'package:iris_studio/live_region.dart' show joinRegion;
+import 'package:iris_studio/region.dart';
 import 'package:iris_studio/resources.dart';
 import 'iris_java.dart';
 import 'iris_worlds.dart';
 import 'preview_inputs.dart';
 
-/// Samples a pack with the real Iris. Requests about a world go to a process
-/// that views can share. Models and exports get one of their own.
+/// Samples a pack with the real Iris in a process that views can share.
+/// Exports get one of their own.
 class Engine implements NoiseWorker, MapWorker {
   final IrisWorlds worlds;
   final bool _owner;
@@ -65,14 +67,15 @@ class Engine implements NoiseWorker, MapWorker {
 
   Future<T> _world<T extends Object>(
     Pack pack,
-    int seed,
+    int? seed,
     String command,
     Report? report,
     Future<T> Function(String dir, Uint8List bytes) decode, {
     bool Function(T answer)? partial,
+    RegionTake? take,
   }) {
     cancel();
-    return _view.request(pack, seed, command, report, decode, partial: partial);
+    return _view.request(pack, seed, command, report, decode, partial: partial, take: take);
   }
 
   Future<Chunk> generate(Pack pack, int seed, int x, int z, {Report? report}) =>
@@ -84,8 +87,25 @@ class Engine implements NoiseWorker, MapWorker {
         return chunk;
       });
 
-  Future<Uint8List> generateRegion(Pack pack, int seed, int x, int z, {Report? report, int chunks = 32}) =>
-      _world(pack, seed, 'region $x $z $chunks', report, (_, bytes) async => bytes);
+  Future<Uint8List> generateRegion(Pack pack, int seed, int x, int z, {int chunks = 32}) =>
+      _world(pack, seed, 'region $x $z $chunks', null, (_, bytes) async => bytes);
+
+  /// The region from chunk [x], [z], with the chunks that other views have finished.
+  Future<RegionVolume> region(Pack pack, int seed, int x, int z) async {
+    final RegionIntake chunks = RegionIntake.open(x, z, null);
+    try {
+      return (await joinRegion(chunks, (RegionTake take) => liveRegion(pack, seed, x, z, take), active: () => true, show: (_) {})).volume;
+    } finally {
+      chunks.close();
+    }
+  }
+
+  /// The chunks of a region while they finish.
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
+      _world(pack, seed, 'terrain $x $z', null, (_, bytes) async {
+        await take(bytes);
+        return bytes;
+      }, take: take);
 
   @override
   Future<WorldMap> map(
@@ -243,14 +263,19 @@ class Engine implements NoiseWorker, MapWorker {
     });
   }
 
-  Future<List<Model>> models(Pack pack, String key, {Report? report}) =>
-      _request(pack, key, report, (_, bytes) async => Model.parse(bytes));
+  Future<List<Model>> models(Pack pack, String key, {int? seed, double? decay, Report? report}) => _world(
+    pack,
+    null,
+    'model ${base64Url.encode(utf8.encode(key))} ${seed ?? '-'} ${decay ?? '-'}',
+    report,
+    (String _, Uint8List bytes) async => Model.parse(bytes),
+  );
 
   Future<ExportResult> prepareExport(
     Pack source,
     ExportRequest request, {
     Report? report,
-  }) => _request(source, '', report, (dir, bytes) async {
+  }) => _export(source, request, report, (dir, bytes) async {
     // Iris words its messages for a server.
     final data = jsonDecode(utf8.decode(bytes).replaceAll('on this server', 'in Studio')) as Json;
     final successful = (data['errors'] as List).isEmpty;
@@ -258,16 +283,15 @@ class Engine implements NoiseWorker, MapWorker {
         ? await File('$dir/product').readAsBytes()
         : null;
     return ExportResult(data, product);
-  }, export: request);
+  });
 
   /// A process of its own.
-  Future<T> _request<T>(
+  Future<T> _export<T>(
     Pack pack,
-    String command,
+    ExportRequest request,
     Report? report,
-    Future<T> Function(String, Uint8List) decode, {
-    ExportRequest? export,
-  }) async {
+    Future<T> Function(String, Uint8List) decode,
+  ) async {
     cancel();
     final operation = ++_generation;
     try {
@@ -276,21 +300,10 @@ class Engine implements NoiseWorker, MapWorker {
         await dir.delete();
         throw const PreviewCancelled();
       }
-      final _Session session = _session = _Session(worlds.java, dir, pack, export: export);
-      final Future<Uint8List> answer = session.run(command, report);
-      // The datapack of a large pack takes longer than any view.
-      final Uint8List data = export != null
-          ? await answer
-          : await answer.timeout(
-            const Duration(minutes: 5),
-            onTimeout: () => throw TimeoutException(
-              'Iris took longer than five minutes. Try a smaller view or inspect the pack.',
-            ),
-          );
+      final _Session session = _session = _Session(worlds.java, dir, pack, request);
+      final Uint8List data = await session.run(report);
       if (_generation != operation) throw const PreviewCancelled();
-      report?.call(
-        export == null ? 'Rendering preview' : 'Reading the export report',
-      );
+      report?.call('Reading the export report');
       final T result = await decode(session.dir.path, data);
       if (_generation != operation) throw const PreviewCancelled();
       await _closePreview();
@@ -314,13 +327,8 @@ class _Session {
   Report? status;
   Process? _process;
   Completer<void>? _response;
-  final ExportRequest? export;
-  _Session(
-    this.java,
-    this.dir,
-    this.pack, {
-    this.export,
-  });
+  final ExportRequest export;
+  _Session(this.java, this.dir, this.pack, this.export);
 
   void cancel() {
     if (_cancelled) return;
@@ -369,7 +377,7 @@ class _Session {
     }
   }
 
-  Future<void> _prepare(String command) async {
+  Future<void> _prepare() async {
     _preparing = true;
     try {
       await java.check();
@@ -391,17 +399,8 @@ class _Session {
         done++;
       }
       _check();
-      status?.call(export == null ? 'Building object variants' : 'Starting Iris');
-      final (String main, List<String> arguments) = switch (this) {
-        _Session(:final export?) => ('studio.StudioExport', [pack.key, ...export.arguments]),
-        _ => ('studio.StudioObjects', [root, command, '${dir.path}/preview.bin']),
-      };
-      final process = _process = await java.start(dir, main, arguments,
-        options: [
-          // This run ends before the optimizing compiler pays off.
-          if (export == null) '-XX:TieredStopAtLevel=1',
-        ],
-      );
+      status?.call('Starting Iris');
+      final process = _process = await java.start(dir, 'studio.StudioExport', <String>[pack.key, ...export.arguments]);
       unawaited(_monitor(process).catchError((Object e) => _complete(e)));
       process.stdin.done.catchError((Object e) => _complete(e));
       if (_cancelled) process.kill(ProcessSignal.sigkill);
@@ -412,10 +411,10 @@ class _Session {
     }
   }
 
-  Future<Uint8List> run(String command, Report? report) async {
+  Future<Uint8List> run(Report? report) async {
     status = report;
     _check();
-    await _prepare(command);
+    await _prepare();
     _check();
     final Completer<void> done = _response = Completer<void>();
     await done.future;

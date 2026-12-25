@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
 import 'package:iris_studio/creation.dart';
@@ -75,19 +76,9 @@ Future<void> main(List<String> args) async {
     stdout.writeln(
       'Surface plan complete. ${before.shares.map((s) => (s.subject.name, s.fraction))}',
     );
-    final stream = RegionStream(0, 0);
+    final RegionStream stream = RegionStream(0, 0);
     late RegionVolume volume;
-    for (int i = 0; i < 16; i++) {
-      final data = await worker.liveRegion(
-        pack,
-        seed,
-        i ~/ 4 * 8,
-        i % 4 * 8,
-        (text, [value]) {},
-        chunks: 8,
-      );
-      volume = stream.append(RegionVolume.read(data));
-    }
+    await worker.liveRegion(pack, seed, 0, 0, (Uint8List part) async => volume = stream.add(part).volume);
     final caves = volume.cavities;
     final isolated = volume.caveFluids;
     final after = await rivers(pack, 1);

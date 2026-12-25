@@ -1,15 +1,17 @@
-import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
 
+import '../../app/test/region_parts.dart';
 import 'desk.dart';
 import 'desktop_widgets.dart';
 
 class _Terrain implements RegionWorker {
-  int groups = 0, cancelled = 0;
+  int regions = 0, cancelled = 0;
+  bool hold = false;
   late Pack pack;
   @override
   bool get hasEngine => true;
@@ -17,30 +19,15 @@ class _Terrain implements RegionWorker {
   void cancelLiveRegion() => cancelled++;
 
   @override
-  Future<Uint8List> liveRegion(
-    Pack pack,
-    int seed,
-    int x,
-    int z,
-    Report report, {
-    int chunks = 32,
-  }) async {
-    groups++;
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) async {
+    regions++;
     this.pack = pack;
-    expect(chunks, 8);
     final doc = pack.read('regions/starter.json');
     final placed = doc['objects'] != null;
     final block = placed ? 'minecraft:gold_block' : 'minecraft:stone';
-    // A single run from the floor to the roof for each column.
-    final data = ByteData(26 + block.length + chunks * chunks * 256 * 4)
-      ..setUint32(0, 0x49525331)
-      ..setInt32(4, x)
-      ..setInt32(8, z)
-      ..setUint16(16, 16)
-      ..setUint16(18, chunks)
-      ..setUint32(20, 1)
-      ..setUint16(24, block.length);
-    return data.buffer.asUint8List()..setAll(26, block.codeUnits);
+    await take(regionPart(x, z, block, land: chunksFrom(0, 1024)));
+    if (hold) return Completer<void>().future;
+    await take(regionPart(x, z, block, complete: chunksFrom(0, 1024)));
   }
 }
 
@@ -70,7 +57,7 @@ Future<(Desk, _Host)> _open(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    'Placement compares independent complete regions, retains the original, and cancels both',
+    'Placement compares independent complete regions, retains the original, and stops with the window',
     (tester) async {
       final (Desk desk, _Host host) = await _open(tester);
       Future<void> tap(String name) => desk.press(name);
@@ -79,23 +66,24 @@ void main() {
       await tap('Place object');
       await tap('Starter');
       final placed = host.workers.last;
-      expect(placed.groups, 16);
+      expect(placed.regions, 1);
       await tap('Original');
       final original = host.workers.last;
       expect(original, isNot(same(placed)));
-      expect(original.groups, 16);
+      expect(original.regions, 1);
       await tester.pump(const Duration(milliseconds: 30));
       expect(
         find.textContaining('4194304 changed blocks', findRichText: true),
         findsOneWidget,
       );
+      placed.hold = true;
       await tap('STILT');
       await tester.pump(const Duration(milliseconds: 60));
-      expect(placed.groups, 32);
-      expect(original.groups, 16);
+      expect(placed.regions, 2);
+      expect(original.regions, 1);
       expect(original.cancelled, 0);
       await tap('Cancel');
-      expect(placed.cancelled, 2);
+      expect(placed.cancelled, 1);
       expect(original.cancelled, 1);
       expect(desk.pack.read('regions/starter.json')['objects'], isNull);
       await desk.close();

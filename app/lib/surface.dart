@@ -131,11 +131,11 @@ const paneSlot = Slot<PaneContent>('iris.studio.pane');
 
 typedef TerrainPatch = TerrainDetail;
 
-/// A host that draws block volumes on a GPU. Null on the desktop.
+/// A host that draws block volumes on a GPU. Null on desktops other than macOS.
 abstract interface class RegionHost {
   static RegionHost? current;
 
-  /// Null in browsers without a usable GPU. [changed] tells that a stage got
+  /// Null without a usable GPU. [changed] tells that a stage got
   /// ready, lost its volume, or ended.
   Future<RegionStage?> open(void Function() changed);
 }

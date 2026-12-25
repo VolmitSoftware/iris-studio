@@ -45,7 +45,7 @@ async function check(){
     await click('Preview 3D terrain');
     const preview=canvas(dimension);
     await preview.waitFor();
-    await page.getByText(/Iris ground(?!.*Updating).*512 × 512/).first().waitFor();
+    await page.getByText(/Estimate(?!.*Loading).*512 × 512/).first().waitFor();
     await shot('world');
     const pixels=await preview.evaluate(c=>c.toDataURL());
     const opened=page.waitForEvent('popup');
@@ -59,7 +59,7 @@ async function check(){
     await openEntry(page,'Regions','uplands');
     await click('Preview 3D terrain');
     await canvas(region).waitFor();
-    await page.getByText(/Iris ground(?!.*Updating).*512 × 512/).first().waitFor();
+    await page.getByText(/Estimate(?!.*Loading).*512 × 512/).first().waitFor();
     assert.equal(await canvas(region).evaluate((c,prior)=>c.toDataURL()!==prior,pixels),true,'Focused region reused dimension frame');
     await shot('region');
     await click('Preview Biome map');

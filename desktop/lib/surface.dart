@@ -13,6 +13,8 @@ import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart' show RegionCrop;
 import 'package:iris_studio/surface.dart';
 
+import 'live_picture.dart';
+
 Widget nativeMouseNavigation(void Function(String) navigate, Widget child) =>
     Listener(
       behavior: HitTestBehavior.translucent,
@@ -426,9 +428,13 @@ class _NativeTerrainState extends State<NativeTerrain> {
   );
   final camera = TransformationController();
   final FocusNode _keys = FocusNode();
+  final LivePicture _live = LivePicture();
   ui.Image? image, detail;
   Raster? decodedSource;
   TerrainPatch? decodedPatch;
+
+  /// How often software took over from the graphics card.
+  int _returns = 0;
   Size viewport = Size.zero;
   double ratio = 1;
   void track() {
@@ -473,12 +479,15 @@ class _NativeTerrainState extends State<NativeTerrain> {
     if (widget.data.focus) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _keys.requestFocus());
     }
+    _live.take(widget.data.live);
     unawaited(decode());
   }
 
   @override
   void didUpdateWidget(NativeTerrain oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _live.take(widget.data.live);
+    if (widget.data.live == null && oldWidget.data.live != null) _returns++;
     if (oldWidget.data.camera != widget.data.camera) {
       turn.end();
       camera.value = Matrix4.identity();
@@ -487,6 +496,12 @@ class _NativeTerrainState extends State<NativeTerrain> {
       WidgetsBinding.instance.addPostFrameCallback((_)=>track());
     }
     unawaited(decode());
+    if (decodedSource == widget.data.source) _show();
+  }
+
+  /// The last picture of the graphics card stays until software has a newer one.
+  void _show() {
+    if (decodedPatch == widget.data.patch) _live.leave();
   }
 
   /// Shows a picture and its patch together. Newer ones that arrive while the
@@ -497,6 +512,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
     while (mounted) {
       final Raster source = widget.data.source;
       final TerrainPatch? patch = widget.data.patch;
+      final int returns = _returns;
       // Other threads still paint the first picture.
       final bool fresh = source != decodedSource && source.width > 0;
       if (!fresh && patch == decodedPatch) break;
@@ -512,10 +528,14 @@ class _NativeTerrainState extends State<NativeTerrain> {
       }
       final ui.Image? whole = image, part = detail;
       setState(() {
-        if (fresh) image = next.first;
+        if (fresh) {
+          image = next.first;
+          decodedSource = source;
+        }
         if (patch != decodedPatch) detail = patch == null ? null : next.last;
-        decodedSource = source;
         decodedPatch = patch;
+        // Software may have painted this one before the graphics card took over.
+        if (returns == _returns || source == widget.data.source) _show();
       });
       if (whole != image) whole?.dispose();
       if (part != detail) part?.dispose();
@@ -535,15 +555,24 @@ class _NativeTerrainState extends State<NativeTerrain> {
     camera.removeListener(track);
     camera.dispose();
     _keys.dispose();
+    _live.close(widget.data);
     detail?.dispose();
     image?.dispose();
     super.dispose();
   }
 
+  CustomPainter _painter(double ratio) {
+    final CustomPainter software = _TerrainPainter(image, detail, decodedPatch, widget.data, camera, ratio);
+    return _live.shows
+        ? LivePainter(_live, widget.data, camera, MediaQuery.devicePixelRatioOf(context), software)
+        : software;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bool ready = image != null || _live.shows;
     if(widget.data.walkKey case final key?){
-      return NativePreviewCanvas(widget.data.label, ready: image != null, child:KeyArea(KeyArea.all, Focus(
+      return NativePreviewCanvas(widget.data.label, ready: ready, child:KeyArea(KeyArea.all, Focus(
         autofocus:true,
         onFocusChange:(active){if(!active) key('BLUR',false);},
         onKeyEvent:(_,event){
@@ -562,12 +591,12 @@ class _NativeTerrainState extends State<NativeTerrain> {
           child:LayoutBuilder(builder:(context,size){
             viewport=Size(size.maxWidth,widget.data.height);
             return Semantics(label:widget.data.label,image:true,
-              child:CustomPaint(size:viewport,painter:_TerrainPainter(image,null,null,widget.data,camera,1)));
+              child:CustomPaint(size:viewport,painter:_painter(1)));
           }),
         )),
       )));
     }
-    return NativePreviewCanvas(widget.data.label, ready: image != null, child:Semantics(
+    return NativePreviewCanvas(widget.data.label, ready: ready, child:Semantics(
     label: widget.data.label,
     image: true,
     child: _panKeys((x,y) {
@@ -624,14 +653,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
               onPointerDown: secondary.addPointer,
               child: CustomPaint(
               size: size,
-              painter: _TerrainPainter(
-                image,
-                detail,
-                decodedPatch,
-                widget.data,
-                camera,
-                ratio,
-              ),
+              painter: _painter(ratio),
               ),
             ),
             ),

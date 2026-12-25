@@ -17,6 +17,9 @@ import 'package:test/test.dart';
 import 'pack_edits.dart';
 import 'smooth_iris.dart';
 
+List<int> _prints(RegionVolume volume, ChunkPrint kind) =>
+    Uint32List.sublistView(volume.prints, kind.index * RegionStream.chunks, (kind.index + 1) * RegionStream.chunks);
+
 void main() {
   final PackNoise noise = smoothNoise();
   const String biome = 'biomes/temperate/meadows.json';
@@ -75,18 +78,38 @@ void main() {
   test('an edit of the ground cover keeps the land and the caves', () async {
     final RegionSteps steps = RegionSteps();
     final List<RegionVolume> land = <RegionVolume>[];
-    Future<void> visit(Pack pack) => estimateRegion((pack: pack, seed: 5, x: 32, z: -64), () => true,
+    Future<RegionVolume> visit(Pack pack) => estimateRegion((pack: pack, seed: 5, x: 32, z: -64), () => true,
         noise: noise, steps: steps, onLand: land.add);
-    await visit(meadows);
+    final RegionVolume plain = await visit(meadows);
     final int first = land.length;
     expect(first, isPositive);
     final Pack covered = edit(meadows, biome, (Json d) => (d['layers'] as List<dynamic>).first['minHeight'] = 9);
-    await visit(covered);
+    final RegionVolume grown = await visit(covered);
     // Kept land has no outline, so its only picture is the one with rivers.
     expect(land.length - first, 1);
+    expect(grown.knows(ChunkPrint.outline), isTrue);
+    expect(_prints(grown, ChunkPrint.outline), _prints(plain, ChunkPrint.outline));
+    expect(_prints(grown, ChunkPrint.estimate), isNot(_prints(plain, ChunkPrint.estimate)));
     expect(land.last.palette.length, greaterThan(land.first.palette.length));
     await visit(edit(meadows, meadows.dimension, (Json d) => d['fluidHeight'] = 80));
     expect(land[first + 1].palette, land.first.palette);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('an edit of a biome only changes the prints of the chunks that show it', () async {
+    const String grove = 'biomes/temperate/golden-poplar-grove.json', gem = 'minecraft:emerald_block';
+    Future<RegionVolume> draw(Pack pack) => estimateRegion((pack: pack, seed: 5, x: 32, z: -64), () => true, noise: noise);
+    final RegionVolume before = await draw(overworld);
+    final RegionVolume after = await draw(edit(overworld, grove, (Json d) => d['layers'] = <Json>[
+          <String, dynamic>{'minHeight': 1, 'maxHeight': 1, 'palette': <Json>[<String, dynamic>{'block': gem}]},
+        ]));
+    final int id = after.palette.indexOf(gem);
+    final List<int> old = _prints(before, ChunkPrint.estimate), now = _prints(after, ChunkPrint.estimate);
+    final List<int> changed = <int>[for (int i = 0; i < RegionStream.chunks; i++) if (now[i] != old[i]) i];
+    expect(changed, <int>[
+      for (int i = 0; i < RegionStream.chunks; i++)
+        if (Uint32List.sublistView(after.runs, after.offsets[i << 8], after.offsets[i + 1 << 8]).any((int run) => run >>> 16 == id)) i,
+    ]);
+    expect(changed, isNotEmpty);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('a region after a chain of edits equals a fresh one', () async {

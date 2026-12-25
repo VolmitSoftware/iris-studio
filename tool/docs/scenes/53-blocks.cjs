@@ -5,7 +5,7 @@ const inDialog = label => app => app.getByLabel(label, {exact: true}).last();
 const option = (s, text) => s.click(app => app.getByRole('option').filter({hasText: text}).first());
 /** Waits for the picture. The film shows the first second of it. */
 const settle = async (s, seconds = .8) => {
-  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Preparing terrain/.test(document.body.innerText));
+  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Loading terrain|\/ 1,024 chunks/.test(document.body.innerText));
   await s.wait(.3);
   for (let i = 0; i < 4 && await busy(); i++) await s.wait(.2);
   if (await busy()) await s.cut(async () => { for (let i = 0; i < 200 && await busy(); i++) await s.wait(.2); });

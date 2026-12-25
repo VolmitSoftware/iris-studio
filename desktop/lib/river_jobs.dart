@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_water.dart';
@@ -82,12 +81,6 @@ class GeographyWorker implements RegionWorker, MapWorker {
   }
 
   @override
-  Future<Uint8List> liveRegion(
-    Pack pack,
-    int seed,
-    int x,
-    int z,
-    Report report, {
-    int chunks = 32,
-  }) => engine.generateRegion(pack, seed, x, z, report: report, chunks: chunks);
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
+      engine.liveRegion(pack, seed, x, z, take);
 }

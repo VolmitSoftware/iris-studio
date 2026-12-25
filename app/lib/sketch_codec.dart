@@ -125,9 +125,10 @@ class Parcel {
       'sampled': value.sampled,
       'missing': value.missing,
       'openings': cavities.hasOpenings,
+      'outline': volume.outline,
       if (water != null) 'pools': water.$2,
     }, <TypedData>[
-      tight(volume.runs), tight(volume.offsets), tight(cavities.runs), tight(cavities.offsets),
+      tight(volume.runs), tight(volume.offsets), tight(cavities.runs), tight(cavities.offsets), volume.prints,
       ?water?.$1,
     ]);
   }
@@ -135,12 +136,13 @@ class Parcel {
   RegionSketch toRegion() {
     final int x = meta['x'], z = meta['z'];
     return (
-      volume: RegionVolume.sketch(x, z, meta['floor'], meta['height'],
+      volume: RegionVolume.arrays(x, z, meta['floor'], meta['height'],
           List<String>.from(meta['palette']), arrays[0] as Uint32List, arrays[1] as Uint32List,
-          cavityRuns: arrays[2] as Uint32List, cavityOffsets: arrays[3] as Uint32List, openings: meta['openings']),
+          cavityRuns: arrays[2] as Uint32List, cavityOffsets: arrays[3] as Uint32List, openings: meta['openings'],
+          stages: RegionVolume.staged(meta['outline'] ? ChunkStage.outline : ChunkStage.estimate), prints: arrays[4] as Uint32List),
       pools: meta['pools'] == null
           ? null
-          : _openPools(x * 16, z * 16, arrays[4] as Int32List, List<String>.from(meta['pools'])),
+          : _openPools(x * 16, z * 16, arrays[5] as Int32List, List<String>.from(meta['pools'])),
       sampled: meta['sampled'],
       missing: List<String>.from(meta['missing']),
     );

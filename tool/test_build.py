@@ -1,5 +1,6 @@
 """Run the build scripts in a temporary checkout with recorded tools in place
 of Gradle, the JDK, Flutter, Dart and Git."""
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import platform
@@ -26,9 +27,11 @@ GRADLE = """#!/usr/bin/env bash
 set -euo pipefail
 echo "gradle $*" >> "$CALLS"
 lib=$2/probe/build/install/probe/lib
-mkdir -p "$lib"
+mkdir -p "$lib/training/dimensions"
 rm -f "$lib"/core-*.jar
 echo "$ENGINE_JAR" > "$lib/core-$ENGINE.jar"
+echo one > "$lib/asm-9.5.jar"
+echo "${TRAINING:-one}" > "$lib/training/dimensions/training.json"
 """
 JLINK = """#!/usr/bin/env bash
 set -euo pipefail
@@ -36,7 +39,13 @@ if [[ $1 == --version ]]; then echo 25; exit; fi
 echo jlink >> "$CALLS"
 for last; do :; done
 mkdir -p "$last/bin" "$last/lib"
-touch "$last/bin/java"
+cat > "$last/bin/java" <<'END'
+#!/usr/bin/env bash
+echo "java $*" >> "$CALLS"
+if [[ -n ${JAVA_FAILS:-} ]]; then echo "The training ended."; exit 1; fi
+for word; do case $word in -XX:AOTCacheOutput=*) echo cache > "${word#*=}" ;; esac; done
+END
+chmod +x "$last/bin/java"
 [[ -z ${JLINK_FAILS:-} ]]
 """
 RECORDED = """#!/usr/bin/env bash
@@ -178,9 +187,39 @@ class BuildScripts(unittest.TestCase):
         self.assertEqual((self.engine() / "lib/registries.json").read_text(), "one\n")
         self.run_script("engine.sh", IRIS_ENGINE_LIB="build/engine-lib", IRIS="4.5.0", fails=True)
 
+    def test_the_engine_learns_from_the_training_pack(self):
+        self.run_script("engine.sh")
+        [call] = self.calls("java")
+        words = call.split(" ")
+        jars = [Path(jar) for jar in words[words.index("-cp") + 1].split(":")]
+        self.assertEqual([jar.name for jar in jars], ["asm-9.5.jar", "core-4.4.0.jar"])
+        self.assertEqual(words[words.index("-cp") + 2:], [
+            "art.arcane.iris.probe.StudioTraining", str(jars[0].parent / "training"), "training", "procedural/house"])
+        engine = self.engine()
+        self.assertEqual((engine / "runtime/lib/studio.aot").read_text(), "cache\n")
+        self.assertEqual({path.name for path in engine.iterdir()}, {"lib", "runtime"})
+        times = {jar.stat().st_mtime for jar in (engine / "lib").glob("*.jar")}
+        self.assertEqual(times, {datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()})
+
+    def test_engine_is_linked_again_when_its_training_changed(self):
+        self.run_script("engine.sh")
+        engine = self.engine()
+        self.run_script("engine.sh", TRAINING="two")
+        self.assertNotEqual(self.engine(), engine)
+
+    def test_a_failed_training_says_why(self):
+        self.assertIn("The training ended.", self.run_script("engine.sh", JAVA_FAILS="1", fails=True))
+
     def test_a_failed_link_leaves_nothing(self):
-        self.run_script("engine.sh", JLINK_FAILS="1", fails=True)
-        self.assertEqual(self.engines(), [])
+        for failure in ("JLINK_FAILS", "JAVA_FAILS"):
+            self.run_script("engine.sh", fails=True, **{failure: "1"})
+            self.assertEqual(self.engines(), [])
+
+    def test_applications_keep_the_times_of_the_libraries(self):
+        self.script(self.bin / "uname", "#!/usr/bin/env bash\necho Linux\n")
+        self.run_script("desktop.sh")
+        library = self.root / "build/package/iris-studio/engine/lib/core-4.4.0.jar"
+        self.assertEqual(library.stat().st_mtime, (self.engine() / "lib/core-4.4.0.jar").stat().st_mtime)
 
     def test_applications_carry_the_iris_version(self):
         self.script(self.bin / "uname", "#!/usr/bin/env bash\necho Linux\n")

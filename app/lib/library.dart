@@ -81,7 +81,7 @@ extension _Library on _Studio {
       final Future<void> images = assets.media().timeout(const Duration(seconds: 3), onTimeout: () {});
       final Future<void> shapes = assets.shapes()..ignore();
       final RegionVolume area = await host.sampleVolume(type.name);
-      if (area.chunks != 32) throw const FormatException('Expected an MCA region');
+      if (area.chunks != 32) throw const FormatException('Expected 32 by 32 chunks');
       await shapes;
       await images;
       if (!mounted || request != regionRequest) return;

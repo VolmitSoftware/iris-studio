@@ -78,7 +78,7 @@ class _Host extends StudioHost {
 }
 
 const Key _heights = ValueKey<String>('heights');
-const String _loading = 'Iris  ·  Refining…';
+const String _loading = 'Refining…';
 
 Future<void> _wait(WidgetTester tester) async {
   await tester.pump();
@@ -158,7 +158,7 @@ void main() {
     host.jobs.last.response.complete(await _exact(tester, host.jobs.last));
     await _wait(tester);
     expect(find.text(_loading), findsNothing);
-    expect(find.text('Iris'), findsOneWidget);
+    expect(find.text('Exact'), findsOneWidget);
 
     // The map of Iris stays while the next one is on its way.
     final int drawn = sketches.drafts.length;
@@ -180,12 +180,12 @@ void main() {
     final int before = sketches.cancelled;
     host.jobs.last.response.complete(await _exact(tester, host.jobs.last));
     await _wait(tester);
-    expect(find.text('Iris'), findsOneWidget);
+    expect(find.text('Exact'), findsOneWidget);
     expect(sketches.cancelled, before + 1);
     final _Draft late = sketches.drafts.last;
     late.result.complete(await _map(tester, late.pack, late.seed, late.request));
     await _wait(tester);
-    expect(find.text('Iris'), findsOneWidget);
+    expect(find.text('Exact'), findsOneWidget);
     expect(find.text(_loading), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

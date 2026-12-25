@@ -4,26 +4,26 @@ import 'dart:typed_data';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
 
+import 'region_parts.dart';
 import 'render_scene.dart';
 
 const int _floor = -64, _height = 384;
 
-/// Flat land of stone. The ground of [chunks] is [top] blocks over the floor.
-RegionVolume _land(int top, {int chunks = 32, int x = 0}) {
+/// Flat land of stone, [top] blocks over the floor.
+RegionVolume _land(int top) {
   final BytesBuilder data = BytesBuilder()
     ..add((ByteData(24)
           ..setUint32(0, 0x49525331)
-          ..setInt32(4, x)
           ..setInt32(12, _floor)
           ..setUint16(16, _height)
-          ..setUint16(18, chunks)
+          ..setUint16(18, 32)
           ..setUint32(20, 2))
         .buffer
         .asUint8List());
   for (final String block in const <String>['minecraft:air', 'minecraft:stone']) {
     data.add(<int>[0, block.length, ...block.codeUnits]);
   }
-  final Uint32List runs = Uint32List.fromList(<int>[for (int i = 0; i < chunks * chunks * 256; i++) ...<int>[1 << 16, top]]);
+  final Uint32List runs = Uint32List.fromList(<int>[for (int i = 0; i < 1024 * 256; i++) ...<int>[1 << 16, top]]);
   return RegionVolume.read((data..add(runs.buffer.asUint8List())).takeBytes());
 }
 
@@ -81,8 +81,9 @@ void main() {
 
     test('does not fall where chunks are still missing', () {
       final RegionWalk before = stand(_land(90));
-      final RegionStream stream = RegionStream(0, 0);
-      final RegionWalk between = RegionWalk(_scene(stream.append(_land(70, chunks: 8))))..resume(before);
+      final RegionVolume land =
+          RegionStream(0, 0).add(regionPart(0, 0, 'minecraft:stone', land: <int>[0], floor: _floor, height: _height)).volume;
+      final RegionWalk between = RegionWalk(_scene(land))..resume(before);
       for (int i = 0; i < 100; i++) {
         between.step(.05);
       }

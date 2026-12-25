@@ -335,7 +335,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
       return scroll(inset(app.problemLine(error, instance!.problem)), height);
     }
     if (model == null && area == null) {
-      return _RegionLoader(instance?.status ?? 'Preparing terrain…', height);
+      return _RegionLoader(instance?.status ?? 'Loading terrain', height);
     }
     return _TerrainView(
       key: ValueKey((fit, model != null)),

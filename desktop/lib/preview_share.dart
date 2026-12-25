@@ -14,6 +14,7 @@ import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/samples.dart';
 
 import 'engine.dart';
+import 'shared_region.dart';
 
 /// Accepts rendering options for the shared revision only.
 /// No route can upload a pack or change the desktop project.
@@ -27,7 +28,7 @@ class LocalPreview implements PreviewShare {
   late Timer _timer;
   bool _closed = false, _busy = false;
   String? _origin;
-  int? _region;
+  SharedRegion? _region;
   @override
   String get code => connected || _closed ? '' : 'IRP1.${_http.port}.$_secret';
   @override
@@ -77,6 +78,28 @@ class LocalPreview implements PreviewShare {
     _timer.cancel();
     unawaited(_http.close(force: true));
     unawaited(_engine.close());
+  }
+
+  Future<void> _sendPart(HttpResponse response, Map<String, int> query, Uint8List bytes) async {
+    if (_closed) return;
+    if (bytes.length > maxLinkedRegionBytes) {
+      response.statusCode = 413;
+      return response.close();
+    }
+    response.headers
+      ..contentType = ContentType.binary
+      ..set('Cache-Control', 'no-store')
+      ..set('Access-Control-Expose-Headers', 'X-Iris-Length, X-Iris-Region')
+      ..set('X-Iris-Length', bytes.length)
+      ..set('X-Iris-Region', regionIdentity(query))
+      ..set('Content-Encoding', 'gzip');
+    // Compressed runs go out piece by piece instead of as a second copy.
+    const int step = 256 * 1024;
+    final Stream<List<int>> blocks = Stream<List<int>>.fromIterable(<List<int>>[
+      for (int i = 0; i < bytes.length; i += step) Uint8List.sublistView(bytes, i, min(i + step, bytes.length)),
+    ]);
+    await response.addStream(blocks.transform(GZipCodec(level: 1).encoder));
+    await response.close();
   }
 
   Future<void> _receive(HttpRequest request) async {
@@ -172,7 +195,7 @@ class LocalPreview implements PreviewShare {
           await send(400);
           return;
         }
-        if (_region == id) _engine.cancel();
+        if (_region case final SharedRegion region? when region.id == id) await region.cancel();
         await send(200);
         return;
       }
@@ -181,7 +204,8 @@ class LocalPreview implements PreviewShare {
           (region is! int ||
               region <= 0 ||
               region > 9007199254740991 ||
-              body.length != 4 ||
+              body.length != 5 ||
+              body['part'] is! int ||
               body.containsKey('map'))) {
         await send(400);
         return;
@@ -215,12 +239,26 @@ class LocalPreview implements PreviewShare {
           x < -1875000 ||
           x > 1875000 ||
           z < -1875000 ||
-          z > 1875000) {
+          z > 1875000 ||
+          region is int && (x % 32 != 0 || z % 32 != 0)) {
         await send(400);
+        return;
+      }
+      if (region is int && body['part'] > 0) {
+        final Future<Uint8List>? part = _region?.id == region ? _region!.read(body['part']) : null;
+        part == null ? await send(400) : await _sendPart(response, body.cast<String, int>(), await part);
         return;
       }
       if (_busy) {
         await send(429);
+        return;
+      }
+      if (region is int) {
+        _busy = true;
+        final SharedRegion shared = _region =
+            SharedRegion(region, (RegionTake take) => _engine.liveRegion(_pack, seed, x, z, take), _engine.cancel);
+        shared.ended.whenComplete(() => _busy = false).ignore();
+        await _sendPart(response, body.cast<String, int>(), await shared.read(0)!);
         return;
       }
       _busy = true;
@@ -234,7 +272,7 @@ class LocalPreview implements PreviewShare {
               await _engine.cave(_pack, tool.seed, tool.point),
             ),
             ModelTool() => tool.encode(
-              await _engine.models(tool.snapshot(_pack), tool.key),
+              await _engine.models(_pack, tool.key, seed: tool.previewSeed, decay: tool.decay),
             ),
             AssemblyTool() => await _engine.assemble(
               _pack,
@@ -254,44 +292,6 @@ class LocalPreview implements PreviewShare {
           if (!_closed) await send(200, PreviewMap.encode(result, seed));
           return;
         }
-        if (region is int) {
-          _region = region;
-          final bytes = await _engine.generateRegion(_pack, seed, x, z);
-          if (_closed) return;
-          if (bytes.length > maxLinkedRegionBytes) {
-            await send(413);
-            return;
-          }
-          _region = null;
-          final identity = regionIdentity({
-            'region': region,
-            'seed': seed,
-            'x': x,
-            'z': z,
-          });
-          response.headers
-            ..contentType = ContentType.binary
-            ..set('Cache-Control', 'no-store')
-            ..set(
-              'Access-Control-Expose-Headers',
-              'X-Iris-Length, X-Iris-Region',
-            )
-            ..set('X-Iris-Length', bytes.length)
-            ..set('X-Iris-Region', identity)
-            ..set('Content-Encoding', 'gzip');
-          // Stream compressed runs directly instead of constructing a second
-          // copy of a whole region as base64 JSON.
-          const step = 256 * 1024;
-          final blocks = Stream<List<int>>.fromIterable([
-            for (int i = 0; i < bytes.length; i += step)
-              Uint8List.sublistView(bytes, i, min(i + step, bytes.length)),
-          ]);
-          await response.addStream(
-            blocks.transform(GZipCodec(level: 1).encoder),
-          );
-          await response.close();
-          return;
-        }
         final chunk = await _engine.generate(_pack, seed, x, z);
         if (!_closed) {
           await send(200, {
@@ -304,7 +304,6 @@ class LocalPreview implements PreviewShare {
           });
         }
       } finally {
-        _region = null;
         _busy = false;
       }
     } catch (_) {

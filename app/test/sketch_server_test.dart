@@ -174,6 +174,7 @@ void main() {
     // The first thread has kept this land and would send no outline of it.
     final _Sketches other = _Sketches();
     final RegionVolume whole = (await other.remote.region(input, onLand: land.add).result).volume;
+    expect((land.first.outline, whole.outline), (true, false));
     other.remote.stop();
     int ground(RegionVolume volume, int at) {
       int y = volume.floor + volume.height - 1;

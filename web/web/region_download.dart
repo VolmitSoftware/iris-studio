@@ -12,7 +12,6 @@ Future<Uint8List> downloadRegion(
   Uri address,
   String token,
   Map<String, int> query,
-  Report report,
 ) async {
   final controller = web.AbortController();
   final timer = Timer(const Duration(minutes: 5), () => controller.abort());
@@ -40,7 +39,7 @@ Future<Uint8List> downloadRegion(
         413 =>
           'This region is too large to transfer. Open it in Studio desktop.',
         422 =>
-          'Iris could not generate the region. Check the project on desktop.',
+          'Desktop could not generate the region. Check the project there.',
         429 => 'Desktop is already generating a preview.',
         _ => 'Region unavailable. Check the desktop preview link.',
       });
@@ -48,13 +47,14 @@ Future<Uint8List> downloadRegion(
     final size = int.tryParse(response.headers.get('X-Iris-Length') ?? '');
     final stream = response.body;
     if (size == null ||
-        size < 24 ||
+        size < 0 ||
         size > maxLinkedRegionBytes ||
         stream == null ||
         response.headers.get('X-Iris-Region') != regionIdentity(query)) {
       throw const FormatException('Unexpected region from desktop.');
     }
     final bytes = Uint8List(size);
+    if (size == 0) return bytes;
     final reader = web.ReadableStreamDefaultReader(stream);
     int offset = 0;
     while (true) {
@@ -66,7 +66,6 @@ Future<Uint8List> downloadRegion(
       }
       bytes.setRange(offset, offset + data.length, data);
       offset += data.length;
-      report('Receiving region', offset / size);
     }
     if (offset != size) throw const FormatException('Incomplete region.');
     return bytes;

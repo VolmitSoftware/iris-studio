@@ -111,7 +111,7 @@ extension _NoisePicture on _Studio {
         ? 'Sampling…'
         : ui.solo
         ? 'Solo'
-        : 'Iris';
+        : 'Exact';
     final surface = ui.image != null
         ? noiseViewport(ui, height, detached: true)
         : error.isNotEmpty
@@ -222,7 +222,7 @@ extension _NoisePicture on _Studio {
             ? 'Refining…'
             : ui.solo
             ? 'Layer'
-            : 'Iris',
+            : 'Exact',
         bold: true,
         size: 12,
       ),

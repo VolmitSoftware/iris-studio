@@ -126,7 +126,7 @@ extension _Panes on _Studio {
       final file = region ?? previewKey;
       final target = path;
       final water = file == waterWindow(target) ? waterUI : null;
-      final monitor = region==null && file==modelKey ? toolModel : null;
+      final monitor = file == modelKey ? toolModel : null;
       final project = draftId;
       if (windows.containsKey(file) ||
           region == null && !pack.files.containsKey(target)) {

@@ -24,14 +24,17 @@ typedef Report = void Function(String activity, [double? fraction]);
 
 // Large region responses stream separately from the small JSON preview API.
 const maxLinkedRegionBytes = 128 << 20;
+/// Gets one part of a region. An empty one ends it.
 typedef RegionDownload = Future<Uint8List> Function(
   Uri address,
   String token,
   Map<String, int> query,
-  Report report,
 );
 String regionIdentity(Map<String, int> query) =>
-    '${query["region"]}/${query["seed"]}/${query["x"]}/${query["z"]}';
+    '${query["region"]}/${query["seed"]}/${query["x"]}/${query["z"]}/${query["part"]}';
+
+/// Reads a part of a region. The next one comes once it is done.
+typedef RegionTake = Future<void> Function(Uint8List part);
 
 class PreviewCancelled implements Exception {
   const PreviewCancelled();
@@ -228,17 +231,18 @@ class WorldMap {
   /// What a map that is not [exact] leaves out of the ground.
   final List<String>? missing;
 
-  /// Who drew the map, with what it leaves out of the layer.
-  String get source {
+  /// What the map leaves out of the layer.
+  List<String> get gaps {
     final String layer = request.layer;
     final bool heights = layer == 'HEIGHT', biomes = layer == 'BIOME' || layer == 'SURFACE_BLOCK';
     final bool rivers = layer == 'RIVER' || heights || biomes && request.water && request.display == 'PICKS';
     return <String>[
-      'Iris',
       for (final String gap in missing ?? const <String>[])
         if (gap == 'rivers' ? rivers : heights) gap == 'rivers' ? 'sketched rivers' : gapName(gap),
-    ].join('  ·  ');
+    ];
   }
+
+  String get source => gaps.isEmpty ? 'Exact' : <String>['Estimate', ...gaps].join('  ·  ');
 
   String describe(int x, int z) {
     final cell = at(x, z);
@@ -348,7 +352,8 @@ abstract interface class NoiseWorker {
 
 abstract interface class RegionWorker {
   bool get hasEngine;
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32});
+  /// Hands the chunks of a region over while they finish, the centre and bare land first.
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take);
   void cancelLiveRegion();
 }
 
@@ -442,17 +447,14 @@ abstract class StudioHost implements RegionWorker {
   Future<Uint8List> sampleRegion(String name) =>
       throw UnsupportedError('No bundled regions');
   Future<RegionVolume> sampleVolume(String name) async => RegionVolume.read(await sampleRegion(name));
-  Future<Uint8List> generateRegion(
-    Pack pack,
-    int seed,
-    int x,
-    int z, {
-    Report? report,
-  }) => throw UnsupportedError('Requires desktop');
+
+  /// As [liveRegion], for a view that does not follow the draft.
+  Future<void> generateRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
+      throw UnsupportedError('Requires desktop');
   @override
   bool get hasEngine => false;
   @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) =>
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
       throw UnsupportedError('Requires desktop');
   @override
   void cancelLiveRegion() {}
@@ -483,7 +485,9 @@ abstract class StudioHost implements RegionWorker {
     NoiseRequest grid, {
     Report? report,
   }) => throw UnsupportedError('Requires desktop');
-  Future<List<Model>> models(Pack pack, String key, {Report? report}) =>
+
+  /// Every variant of an object. [seed] and [decay] stand in for what the recipe says.
+  Future<List<Model>> models(Pack pack, String key, {int? seed, double? decay, Report? report}) =>
       throw UnsupportedError('Requires desktop');
   Future<Chunk> generate(Pack pack, int seed, int x, int z, {Report? report}) =>
       throw UnsupportedError('Requires desktop');

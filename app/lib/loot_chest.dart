@@ -19,14 +19,17 @@ extension _LootLoading on _Studio {
 extension _LootRules on _Studio {
   /// The rows of [table] under a chest, each with how often its item is in one.
   Widget lootRules(Pack pack, String file, RuleTable table, double height, {required bool small}) => scroll(
-    withChest(pack, file, (Widget? chest, LootShares? shares) => stack(<Widget>[
-      if (chest != null) Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 6), child: chest),
+    withChest(pack, file, (Widget? chest, LootShares? shares) {
       // The table can be a moment older than the chests.
-      for (final (int i, RuleRow row) in table.rows.indexed)
-        _ruleRow(shares?.entries.length == table.rows.length
-            ? (name: row.name, value: '${row.value}  ·  ${small ? shares!.percent(i) : shares!.text(i)}', share: shares.of(i))
-            : row),
-    ], gap: 0)),
+      final LootShares? known = shares != null && shares.entries.length == table.rows.length ? shares : null;
+      return stack(<Widget>[
+        if (chest != null) Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 6), child: chest),
+        for (final (int i, RuleRow row) in table.rows.indexed)
+          _ruleRow(known == null
+              ? row
+              : (name: row.name, value: '${row.value}  ·  ${small ? known.percent(i) : known.text(i)}', share: known.of(i))),
+      ], gap: 0);
+    }),
     height,
     padding: 8,
   );
@@ -97,10 +100,7 @@ class _LootChestState extends State<_LootChest> {
 
   Widget _view() {
     final _Studio app = widget.app;
-    if (problem case final NoiseProblem problem?) {
-      final String place = problem.trail.map((Object step) => step is int ? step + 1 : step).join(' ');
-      return app.problemLine(<String>[if (place.isNotEmpty) place, problem.message].join('  ·  '), problem);
-    }
+    if (problem case final NoiseProblem problem?) return app.problemLine(problem.message, problem);
     if (problem case final Object error?) return app.problemLine(problemText(error), null);
     final ChestFilling? filled = chest;
     if (filled == null) return const _RegionLoader('Filling chest…', _LootChest.meanwhile);

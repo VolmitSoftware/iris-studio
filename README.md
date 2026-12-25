@@ -14,7 +14,7 @@ Use Dart 3.13, Flutter 3.47.9 and a Java 25 JDK. For the Mac bundle, use a stand
 - `IRIS_DATA` names a finished `iris.zip`, so the data needs no Gradle build.
 - `IRIS_ENGINE_LIB` names a finished engine `lib` folder, so only the Java runtime is linked.
 
-`tool/engine.sh` links the engine again when the Iris libraries change. It refuses libraries from another Iris version than the data, and the desktop app refuses to start such an engine.
+`tool/engine.sh` links the engine again when the Iris libraries change. It refuses libraries from another Iris version than the data, and the desktop app refuses to start such an engine. It also runs the engine once on a small pack and keeps what Java learns there in `runtime/lib/studio.aot`, so that the previews start faster. That cache only holds for libraries with their original file times, so copy an engine with `cp -Rp`.
 
 `tool/web.sh` cuts the icon and text fonts down with fontTools. Install it once with `python3 -m pip install fonttools brotli`.
 
@@ -69,9 +69,16 @@ node tool/block-export.cjs
 
 ## 3D views
 
-The browser draws regions, chunks, caves, objects and walks with WebGL2. The software renderer draws the first picture and takes over when the GPU is missing, slow or lost. The desktop app and all saved images use the software renderer. For its views the desktop app splits each picture over the processor cores in `desktop/lib/paint_pool.dart`.
+The browser draws regions, chunks, caves, objects and walks with WebGL2, and the Mac app draws them with Flutter GPU. The software renderer draws the first picture and takes over when the GPU is missing or lost. The browser also goes back to it when the GPU is slow, while the Mac app draws moving pictures at half the resolution then. Software draws every view on Linux and Windows, and all saved images. For its views the desktop app splits each picture over the processor cores in `desktop/lib/paint_pool.dart`.
 
-A change to block shapes, shading or the camera has to reach both. The software side is in `region.dart`, `orbit_paint.dart` and `walk.dart` in `app/lib`. The GPU side is in `region_looks.dart`, `region_mesh.dart` and `shape_plane.dart` there, and in `region_scene.dart` and `region_shaders.dart` in `web/web`. `node tool/webgl.cjs` compares the pictures of both.
+A change to block shapes, shading or the camera has to reach all three. The software side is in `region.dart`, `orbit_paint.dart` and `walk.dart` in `app/lib`. Both GPU sides use the meshes of `region_looks.dart`, `region_mesh.dart` and `shape_plane.dart` there. The browser draws them with `region_scene.dart` and `region_shaders.dart` in `web/web`, the Mac app with `lib/region_scene.dart` and `shaders` in `desktop`. `desktop/hook/build.dart` compiles these shaders whenever Flutter builds, runs or tests the app.
+
+Two checks compare the pictures with the software renderer:
+
+```sh
+node tool/webgl.cjs
+(cd desktop && flutter test --enable-impeller --enable-flutter-gpu test/region_gpu_test.dart)
+```
 
 ## Versions
 
@@ -184,7 +191,7 @@ tool/verify-export.sh
 
 ## Rebuild the template library
 
-The bundled `app/lib/assets/landscapes.gz` adapts public-domain resources from [IrisDimensions Overworld](https://github.com/IrisDimensions/overworld/tree/7a4c9b42dd6416191f29c4c3346673ecb1e6ad94) and [IrisDimensions Underworld](https://github.com/IrisDimensions/underworld/tree/c8aa75ee86c268ef50a156a51de05aea1d5fe03a). Both packs provide the [same public-domain dedication](IrisDimensions-license.txt). Normal builds use the checked-in archive and need neither source pack.
+The bundled `app/lib/assets/landscapes.gz` adapts public-domain resources from [IrisDimensions Overworld](https://github.com/IrisDimensions/overworld/tree/22e901e672b0e862db4debca0d5f51fe853e49be) and [IrisDimensions Underworld](https://github.com/IrisDimensions/underworld/tree/a8969c711c801d24bf560071d681a20449b54223). Both packs provide the [same public-domain dedication](IrisDimensions-license.txt). Normal builds use the checked-in archive and need neither source pack.
 
 To regenerate, put those checkouts under a common directory as `overworld` and `underworld`. The surface landmarks come from an older Overworld commit, [e7f6758c](https://github.com/IrisDimensions/overworld/tree/e7f6758c961618157935528865403151bc387820), in a third checkout named `landmarks`. The selection in `app/tool/landscapes.dart` lists the climate, surface biomes, sea, shore and cave biomes for each region. Each region also takes the generated structures its climate places in the pack. The compiler follows schema references, selects representative fixed models and includes biome spawners, linked entities and the fallback container loot table. It omits recursive biome pools, fixed structures and deposits that require the full biome catalog. The wizard scales deposit heights to the build limits. It keeps the packs in separate namespaces. The wizard copies selected resources into a self-contained project.
 

@@ -7,6 +7,7 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import '../../app/test/region_parts.dart';
 import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'package:iris_studio/creation.dart';
@@ -43,41 +44,27 @@ class _CaveHost extends _Host {
   @override
   void cancelLiveRegion() {}
   @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) async {
-    final ByteData head = ByteData(24)
-      ..setUint32(0, 0x49525331)
-      ..setInt32(4, x)
-      ..setInt32(8, z)
-      ..setUint16(16, 32)
-      ..setUint16(18, chunks)
-      ..setUint32(20, 2);
-    final Uint32List runs = Uint32List.fromList(<int>[
-      for (int i = 0; i < chunks * chunks * 256; i++) ...<int>[1 << 16, 6, 1 << 16 | 14 + i % 5, 24],
-    ]);
-    final BytesBuilder region = BytesBuilder()..add(head.buffer.asUint8List());
-    for (final String block in <String>['air', 'stone']) {
-      region.add(<int>[0, block.length, ...block.codeUnits]);
-    }
-    return (region..add(Uint8List.sublistView(runs))).takeBytes();
-  }
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
+      take(regionPart(x, z, 'air', complete: chunksFrom(0, 1024), height: 32, others: const <String>['stone'],
+          runs: (int column) => <int>[1 << 16, 6, 1 << 16 | 14 + column % 5, 24]));
 }
 
 /// Flat land of stone, [top] blocks high.
-Uint8List _flat(int x, int z, int chunks, int top) {
+Uint8List _flat(int x, int z, int top) {
   final BytesBuilder region = BytesBuilder()
     ..add((ByteData(24)
           ..setUint32(0, 0x49525331)
           ..setInt32(4, x)
           ..setInt32(8, z)
           ..setUint16(16, 384)
-          ..setUint16(18, chunks)
+          ..setUint16(18, 32)
           ..setUint32(20, 2))
         .buffer
         .asUint8List());
   for (final String block in <String>['minecraft:air', 'minecraft:stone']) {
     region.add(<int>[0, block.length, ...block.codeUnits]);
   }
-  final Uint32List runs = Uint32List.fromList(<int>[for (int i = 0; i < chunks * chunks * 256; i++) ...<int>[1 << 16, top]]);
+  final Uint32List runs = Uint32List.fromList(<int>[for (int i = 0; i < 1024 * 256; i++) ...<int>[1 << 16, top]]);
   return (region..add(Uint8List.sublistView(runs))).takeBytes();
 }
 
@@ -85,12 +72,12 @@ class _LowSketches extends LocalSketches {
   _LowSketches() : super(() async => SmoothIris());
   @override
   SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) => SketchJob<RegionSketch>(
-      Future<RegionSketch>.value((volume: RegionVolume.read(_flat(input.x, input.z, 32, 100)), pools: null, sampled: false, missing: const <String>[])), () {});
+      Future<RegionSketch>.value((volume: RegionVolume.read(_flat(input.x, input.z, 100)), pools: null, sampled: false, missing: const <String>[])), () {});
 }
 
-/// Sketches low land. The chunks of Iris arrive when the test says so.
+/// Sketches low land. Its chunks arrive when the test says so.
 class _LandHost extends _Host {
-  final List<({int x, int z, Completer<Uint8List> result})> groups = <({int x, int z, Completer<Uint8List> result})>[];
+  late ({int x, int z, RegionTake take, Completer<void> result}) call;
   @override
   bool get hasEngine => true;
   @override
@@ -98,13 +85,28 @@ class _LandHost extends _Host {
   @override
   void cancelLiveRegion() {}
   @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) {
-    final Completer<Uint8List> result = Completer<Uint8List>();
-    groups.add((x: x, z: z, result: result));
-    return result.future;
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) {
+    call = (x: x, z: z, take: take, result: Completer<void>());
+    return call.result.future;
   }
 
-  void deliver(int top) => groups.last.result.complete(_flat(groups.last.x, groups.last.z, 8, top));
+  Uint8List _part(int top, {int land = 0, int first = 0, int complete = 0}) =>
+      regionPart(call.x, call.z, 'minecraft:air', land: chunksFrom(first, land), complete: chunksFrom(first, complete), height: 384,
+          others: const <String>['minecraft:stone'], runs: (_) => <int>[1 << 16, top]);
+  void deliver(int top) {
+    unawaited(call.take(_part(top, land: 1024)).then((_) => call.take(_part(top, complete: 1024))).then((_) => call.result.complete()));
+  }
+}
+
+/// Answers the page with the checks. Its live region never asks for anything.
+class _ChecksHost extends _LandHost {
+  int cancelled = 0;
+  @override
+  void cancelPreview() => cancelled++;
+  @override
+  Future<void> generateRegion(Pack pack, int seed, int x, int z, RegionTake take) => super.liveRegion(pack, seed, x, z, take);
+  @override
+  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) => Completer<void>().future;
 }
 
 /// The edges of what [image] shows.
@@ -325,7 +327,7 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('the camera stays where it is when chunks of Iris replace a sketch', (tester) async {
+  testWidgets('the camera stays where it is when chunks replace an estimate', (tester) async {
     final _LandHost host = _LandHost();
     await _start(tester, host, (Creation(Foundation.blank)..key = 'fen'..name = 'Fen').build());
     await tester.pump();
@@ -334,15 +336,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     final TerrainFrame Function() view = _view(tester);
     Future<void> generate(int top) async {
-      for (int i = 0; i < 16; i++) {
-        host.deliver(top);
-        await tester.pump();
-      }
+      host.deliver(top);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 300));
     }
 
     // The land is a block of stone, so its sides and its foot tell where the camera is.
-    final Finder draft = find.textContaining('Draft · ', findRichText: true);
+    final Finder draft = find.textContaining('Estimate · ', findRichText: true);
     expect(draft, findsWidgets);
     final Raster low = view().source;
     final ({int left, int right, int top, int bottom}) first = _extent(low);
@@ -376,6 +377,44 @@ void main() {
     final ({int left, int right, int top, int bottom}) lowered = _extent(view().source);
     expect((lowered.left, lowered.right, lowered.bottom), (turned.left, turned.right, turned.bottom));
     expect(lowered.top, greaterThan(turned.top));
+    await _close(tester);
+  });
+
+  testWidgets('a region of the checks shows its chunks while the others are made', (tester) async {
+    final _ChecksHost host = _ChecksHost();
+    await _start(tester, host, (Creation(Foundation.blank)..key = 'fen'..name = 'Fen').build());
+    await tester.pump();
+    await tester.tap(find.text('Iris', findRichText: true).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Generate region 32 × 32', findRichText: true));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('Loading terrain', findRichText: true), findsWidgets);
+    expect(_terrain, findsNothing);
+    unawaited(host.call.take(host._part(60, land: 64)));
+    await _appears(tester);
+    expect(_terrain, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('Terrain · 64 / 1,024 chunks', findRichText: true), findsWidgets);
+    final Raster first = _view(tester)().source;
+
+    // What has come so far stays, and tells that it is only a part.
+    final int before = host.cancelled;
+    await tester.tap(find.text('Cancel', findRichText: true).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(host.cancelled, before + 1);
+    expect(_terrain, findsOneWidget);
+    expect(find.text('Terrain · 64 / 1,024 chunks', findRichText: true), findsWidgets);
+    host.call.result.completeError(const PreviewCancelled());
+    await tester.pump();
+
+    await tester.tap(find.text('Generate region 32 × 32', findRichText: true));
+    await tester.pump(const Duration(milliseconds: 400));
+    host.deliver(60);
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(find.textContaining('/ 1,024 chunks', findRichText: true), findsNothing);
+    expect(_view(tester)().source, isNot(same(first)));
     await _close(tester);
   });
 
