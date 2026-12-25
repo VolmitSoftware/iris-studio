@@ -5,7 +5,7 @@
         "Map": "50-maps",
         "3D world": "51-world-3d",
         "Caves": "62-cave-explorer",
-        "Noise atlas": "58-noise",
+        "Noise atlas": "68-noise-atlas",
         "Image maps": "59-image-maps",
         "Materials": "53-palettes",
         "Objects": "54-objects",
@@ -47,7 +47,7 @@
     "dimensions": {
       "title": "Dimensions",
       "short": "The world itself: size, water level, regions, caves, rivers",
-      "what": "A dimension file is the start of a world: it sets how high the world is, where the water stands, and which regions it is made of. You touch it when you change something about the whole world, such as the size of continents or the rivers.",
+      "what": "A dimension file is the start of a world: it sets how high the world is, where the water stands, and which regions it is made of. You touch it when you change something about the whole world, such as the size of continents or the rivers. In Studio you change it under **Pack → Dimension**, see [Geography](/iris/studio/52-geography) and [Water](/iris/studio/60-hydrology).",
       "iris": "11-dimensions",
       "holds": [
         "generation-terrain-irisregionentry",
@@ -77,7 +77,7 @@
     "regions": {
       "title": "Regions",
       "short": "A part of the world with its own set of biomes",
-      "what": "A region is a large part of the world with its own list of biomes, such as a stretch of hills or a coast. You touch it when a biome should appear, become rarer, or move to another part of the world.",
+      "what": "A region is a large part of the world with its own list of biomes, such as a stretch of hills or a coast. You touch it when a biome should appear, become rarer, or move to another part of the world. In Studio you change it under **Pack → Regions**, see [Geography](/iris/studio/52-geography).",
       "iris": "12-regions",
       "notes": {
         "name": "The name that people see.",
@@ -92,7 +92,7 @@
     "biomes": {
       "title": "Biomes",
       "short": "One kind of landscape: ground, height, plants, objects",
-      "what": "A biome file describes one kind of landscape: how high the ground is, which blocks it is made of, and what grows on it. It is the file that you will open most often.",
+      "what": "A biome file describes one kind of landscape: how high the ground is, which blocks it is made of, and what grows on it. It is the file that you will open most often. In Studio you change it under **Pack → Biomes**, see [Geography](/iris/studio/52-geography) and [Materials](/iris/studio/53-palettes).",
       "iris": "13-biomes",
       "holds": [
         "generation-biome-",
@@ -114,7 +114,7 @@
     "generators": {
       "title": "Generators",
       "short": "The noise that makes hills, plains and sea floors",
-      "what": "A generator is noise that makes the ground go up and down. Biomes use it by name and decide how high it reaches, so one generator can serve a flat biome and a mountain.",
+      "what": "A generator is noise that makes the ground go up and down. Biomes use it by name and decide how high it reaches, so one generator can serve a flat biome and a mountain. Studio calls it a [terrain shape](/iris/studio/58-noise). You find it under **Pack → Terrain shapes**.",
       "iris": "14-generators-noise",
       "irisTitle": "Generators, noise and expressions",
       "holds": [
@@ -130,7 +130,7 @@
     "expressions": {
       "title": "Expressions",
       "short": "A formula that works like a noise style",
-      "what": "An expression is a formula that gives a number for every place in the world. You need it when no noise style does what you want, for example to mix two of them.",
+      "what": "An expression is a formula that gives a number for every place in the world. You need it when no noise style does what you want, for example to mix two of them. Studio calls it a [noise design](/iris/studio/69-noise-designer). You find it under **Pack → Noise designs**.",
       "iris": "14-generators-noise",
       "irisTitle": "Generators, noise and expressions",
       "holds": [
@@ -145,7 +145,7 @@
     "image-maps": {
       "title": "Image maps",
       "short": "A picture that decides heights, biomes or regions",
-      "what": "An image map turns a PNG into a part of the world: a height map, a drawing of biomes, or a mask. The file says which picture it is, how many blocks a pixel covers, and what the colors mean.",
+      "what": "An image map turns a PNG into a part of the world: a height map, a drawing of biomes, or a mask. The file says which picture it is, how many blocks a pixel covers, and what the colors mean. In Studio you change it under **Pack → Image maps**, see [Image maps](/iris/studio/59-image-maps).",
       "iris": "37-image-maps",
       "holds": [
         "generation-image-"
@@ -163,7 +163,7 @@
     "caves": {
       "title": "Caves",
       "short": "A cave design: tunnels, caverns, or a cave made of noise",
-      "what": "A cave file describes one kind of cave. Dimensions, regions and biomes name it in their list of caves, so the same design can be used in several places.",
+      "what": "A cave file describes one kind of cave. Dimensions, regions and biomes name it in their list of caves, so the same design can be used in several places. In Studio you change it under **Pack → Caves**, see [Caves](/iris/studio/62-cave-explorer).",
       "iris": "15-caves-carving",
       "irisTitle": "Caves and carving",
       "holds": [
@@ -180,7 +180,7 @@
     "procedural": {
       "title": "Procedural objects",
       "short": "A recipe that grows trees, rocks and ruins in many versions",
-      "what": "A recipe describes how to build an object from parts: a trunk, branches and leaves, or walls and a roof. Iris makes several versions of it, so that no two trees in a forest have to look alike.",
+      "what": "A recipe describes how to build an object from parts: a trunk, branches and leaves, or walls and a roof. Iris makes several versions of it, so that no two trees in a forest have to look alike. In Studio you find [recipes](/iris/studio/56-procedural) under **Pack → Recipes**, and trees under **Pack → Trees**.",
       "iris": "17-procedural-objects",
       "notes": {
         "variants": "Iris makes 12 different birches.",
@@ -191,7 +191,7 @@
     "structures": {
       "title": "Structures",
       "short": "A building or village made of many pieces",
-      "what": "A structure file says how a building or a village is put together, from a start pool of pieces or from the rules of a layout. Biomes, regions and the dimension place it.",
+      "what": "A structure file says how a building or a village is put together, from a start pool of pieces or from the rules of a layout. Biomes, regions and the dimension place it. In Studio you find [structures](/iris/studio/63-jigsaw) under **Pack → Castles**, **Dungeons**, **Towns** or **Structures**, depending on their layout.",
       "iris": "18-structures-overview",
       "irisTitle": "Structures overview",
       "holds": [
@@ -206,7 +206,7 @@
     "jigsaw-pools": {
       "title": "Jigsaw pools",
       "short": "A list of pieces to choose from while a structure is built",
-      "what": "A pool is a list of pieces. While a structure is built, every open connector names a pool, and one piece is drawn from it.",
+      "what": "A pool is a list of pieces. While a structure is built, every open connector names a pool, and one piece is drawn from it. In Studio you find it under **Pack → Building parts**, see [Structures](/iris/studio/63-jigsaw).",
       "iris": "21b-jigsaw-resources",
       "irisTitle": "Jigsaw resources",
       "holds": [
@@ -219,7 +219,7 @@
     "jigsaw-pieces": {
       "title": "Jigsaw pieces",
       "short": "One building block of a structure, with its connectors",
-      "what": "A piece is one part of a structure, such as a house or a stretch of road. It names the object to place and the connectors where other pieces can attach.",
+      "what": "A piece is one part of a structure, such as a house or a stretch of road. It names the object to place and the connectors where other pieces can attach. In Studio you find it under **Pack → Building parts**, see [Structures](/iris/studio/63-jigsaw).",
       "iris": "21b-jigsaw-resources",
       "irisTitle": "Jigsaw resources",
       "holds": [
@@ -236,7 +236,7 @@
     "entities": {
       "title": "Entities",
       "short": "A mob with its name, equipment and abilities",
-      "what": "An entity file describes a mob: what kind it is, what it is called, what it wears, and what it drops. Spawners then say where and when it appears.",
+      "what": "An entity file describes a mob: what kind it is, what it is called, what it wears, and what it drops. Spawners then say where and when it appears. Studio calls it a [creature](/iris/studio/61-entities-loot). You find it under **Pack → Creatures**.",
       "iris": "23b-entities-spawners",
       "irisTitle": "Entities and spawners",
       "notes": {
@@ -249,7 +249,7 @@
     "spawners": {
       "title": "Spawners",
       "short": "Where, when and how often mobs appear",
-      "what": "A spawner lists mobs and says when they appear, how many of them, and in which weather. Biomes, regions, dimensions and markers name the spawners that work there.",
+      "what": "A spawner lists mobs and says when they appear, how many of them, and in which weather. Biomes, regions, dimensions and markers name the spawners that work there. Studio calls it a [spawn group](/iris/studio/61-entities-loot). You find it under **Pack → Spawns**.",
       "iris": "23b-entities-spawners",
       "irisTitle": "Entities and spawners",
       "holds": [
@@ -267,7 +267,7 @@
     "loot": {
       "title": "Loot",
       "short": "What chests and mobs hold",
-      "what": "A loot table lists items with how rare they are and how many of them there can be. Biomes, objects and mobs name the tables that they use.",
+      "what": "A loot table lists items with how rare they are and how many of them there can be. Biomes, objects and mobs name the tables that they use. In Studio you change it under **Pack → Loot**, see [Creatures and loot](/iris/studio/61-entities-loot).",
       "iris": "23-loot",
       "holds": [
         "world-loot-",
@@ -284,7 +284,7 @@
     "markers": {
       "title": "Markers",
       "short": "Spots inside objects where mobs can spawn",
-      "what": "A marker is a name for certain blocks, for example the hay in a barn. An object placement sets the marker, and this file says which spawners work there.",
+      "what": "A marker is a name for certain blocks, for example the hay in a barn. An object placement sets the marker, and this file says which spawners work there. In Studio you change it under **Pack → Markers**, see [Creatures and loot](/iris/studio/61-entities-loot).",
       "iris": "23c-markers",
       "notes": {
         "spawners": "The spawner for foxes works at these spots.",
@@ -295,7 +295,7 @@
     "blocks": {
       "title": "Blocks",
       "short": "A block with a name of your own",
-      "what": "A block file gives a block with all its states a short name, so that palettes in many files can use it. Change the file, and all of them change.",
+      "what": "A block file gives a block with all its states a short name, so that palettes in many files can use it. Change the file, and all of them change. In Studio you change it under **Pack → Blocks**, see [Blocks and mods](/iris/studio/57-blocks-mods).",
       "iris": "05-concepts-pack-layout",
       "irisTitle": "Concepts and pack layout",
       "notes": {
@@ -309,7 +309,7 @@
     "mods": {
       "title": "Mods",
       "short": "A list of changes to the rest of a pack",
-      "what": "A mod file lists changes to a pack in one place: biomes to add or swap, objects to take out, another water level. Studio can write and check these files.\n\n> Iris reads the files in `mods`, but it does not apply them when it generates a world. Change the biomes, regions and dimensions themselves when you want to see a result.\n{.is-warning}",
+      "what": "A mod file lists changes to a pack in one place: biomes to add or swap, objects to take out, another water level. Studio can write and check these files. You find them under **Pack → Mods**, see [Blocks and mods](/iris/studio/57-blocks-mods).\n\n> Iris reads the files in `mods`, but it does not apply them when it generates a world. Change the biomes, regions and dimensions themselves when you want to see a result.\n{.is-warning}",
       "iris": "05-concepts-pack-layout",
       "irisTitle": "Concepts and pack layout",
       "holds": [
@@ -358,81 +358,7 @@
       "holds": [
         "generation-noise-",
         "volmlib-util-interpolation-"
-      ],
-      "styles": {
-        "STATIC": "Every block gets its own value, like the snow on an old television. Good for scattering blocks, not for ground.",
-        "IRIS": "Soft, wispy bends made from simplex noise. A good start for most ground.",
-        "IRIS_DOUBLE": "IRIS bent a second time, for more swirls.",
-        "IRIS_THICK": "IRIS with wider and calmer bends.",
-        "IRIS_HALF": "IRIS with bends about half as far.",
-        "CLOVER": "Rounded patches that touch each other.",
-        "VASCULAR": "Veins: the value rises toward the borders between cells.",
-        "VASCULAR_THIN": "VASCULAR with thinner veins.",
-        "FLAT": "The same value everywhere, 1.",
-        "CELLULAR": "Cells with hard borders. Each cell has one value.",
-        "CELLULAR_HEIGHT": "Cells whose value rises toward their middle.",
-        "HEXAGON": "Regular hexagons, each with one value.",
-        "HEX_JAMES": "Hexagons that are filled with smaller hexagons.",
-        "HEX_SIMPLEX": "Regular hexagons, much like HEXAGON but with other values.",
-        "HEX_RANDOM_SIZE": "Hexagons of different sizes.",
-        "SIERPINSKI_TRIANGLE": "Triangles made of smaller triangles.",
-        "NOWHERE": "Broad, flowing waves made from Perlin noise.",
-        "NOWHERE_SUPERFRACTAL": "Narrow ridges in long, winding curves.",
-        "NOWHERE_FRACTAL": "Round hills between narrow, winding valleys.",
-        "SIMPLEX": "Smooth round hills and dips. The simplest noise for ground.",
-        "SIMPLEX_CELLS": "Simplex noise that is broken along the borders of cells.",
-        "SIMPLEX_VASCULAR": "Simplex noise with ripples along veins.",
-        "FRACTAL_SMOKE": "Detailed shapes like smoke.",
-        "FRACTAL_WATER": "Detailed shapes like flowing water.",
-        "PERLIN": "Smooth hills and dips, larger than those of SIMPLEX at the same zoom.",
-        "FRACTAL_BILLOW_PERLIN": "Large round hills with narrow valleys between them.",
-        "FRACTAL_BILLOW_SIMPLEX": "Round hills with narrow valleys between them.",
-        "FRACTAL_FBM_SIMPLEX": "The same as SIMPLEX with one layer. Its variants with more layers have smaller hills on the large ones.",
-        "FRACTAL_RM_SIMPLEX": "Narrow ridges with round dips between them.",
-        "FRACTAL_HEXAGON": "Regular hexagons whose values lie closer together.",
-        "FRACTAL_HEX_JAMES": "HEX_JAMES with values that lie closer together.",
-        "FRACTAL_HEX_SIMPLEX": "HEX_SIMPLEX with values that lie closer together.",
-        "FRACTAL_HEX_RANDOM_SIZE": "Hexagons of different sizes, most of them small.",
-        "FRACTAL_SIERPINSKI_TRIANGLE": "SIERPINSKI_TRIANGLE with finer differences between its values.",
-        "GLOB": "Veins like those of VASCULAR, around rounder cells.",
-        "CUBIC": "Very large, soft shapes.",
-        "FRACTAL_CUBIC": "Very large round hills with narrow valleys between them.",
-        "FRACTAL_BILLOW_IRIS": "FRACTAL_BILLOW_SIMPLEX, bent like IRIS.",
-        "FRACTAL_BILLOW_IRIS_HALF": "FRACTAL_BILLOW_SIMPLEX, bent like IRIS_HALF.",
-        "FRACTAL_BILLOW_IRIS_THICK": "FRACTAL_BILLOW_SIMPLEX, bent like IRIS_THICK.",
-        "FRACTAL_FBM_IRIS": "FRACTAL_FBM_SIMPLEX, bent like IRIS.",
-        "FRACTAL_FBM_IRIS_HALF": "FRACTAL_FBM_SIMPLEX, bent like IRIS_HALF.",
-        "FRACTAL_FBM_IRIS_THICK": "FRACTAL_FBM_SIMPLEX, bent like IRIS_THICK.",
-        "GYROID": "Rounded mazes. In caves they become tunnels that all connect.",
-        "QUASICRYSTAL": "Stars and rosettes that never repeat.",
-        "TRUCHET": "Ribbons of quarter circles that form loops.",
-        "CRATER": "Scattered bowls with a raised rim.",
-        "VORTEX": "Spiral arms like those of a whirlpool.",
-        "DUNE": "Crescent dunes with one steep and one gentle side.",
-        "STRATA": "Folded bands like layers of rock.",
-        "WOOD": "Growth rings and knots.",
-        "GABOR": "Ripples that run in different directions.",
-        "MARBLE": "Thin veins between broad, smooth areas.",
-        "SCALES": "Overlapping scales like those of a fish.",
-        "CHLADNI": "Figures like those of sand on a vibrating plate.",
-        "KALEIDOSCOPE": "Mirrored wedges like the view through a kaleidoscope.",
-        "MENGER_SPONGE": "Square holes in many sizes, like a sponge.",
-        "CIRCUIT": "Straight tracks and rings like those of a circuit board."
-      },
-      "endings": {
-        "IRIS": "Bends the shapes with the wisps of `IRIS`, so that borders look natural.",
-        "IRIS_HALF": "Bends them about half as far.",
-        "IRIS_THICK": "Bends them in wider and calmer curves.",
-        "IRIS_DOUBLE": "Bends them twice, for the most swirls.",
-        "BILINEAR": "Smooths the shapes in straight steps, see [blending](#values-interpolationmethod).",
-        "BICUBIC": "Smooths the shapes along a curve.",
-        "HERMITE": "Smooths the shapes along a curve, faster than `BICUBIC`.",
-        "STARCAST_3": "Smooths the shapes in 3 directions. With 6, 9 or 12 at the end there are more directions."
-      },
-      "starts": {
-        "NOWHERE": "Bends the shapes far, with broad, flowing waves.",
-        "BIOCTAVE": "Two layers of the noise, each finer than the one before. More layers mean more detail: `TRIOCTAVE` has 3, `QUADOCTAVE` 4, `QUINTOCTAVE` 5, `SEXOCTAVE` 6, `SEPTOCTAVE` 7, `OCTOCTAVE` 8, `NONOCTAVE` 9 and `VIGOCTAVE` 10."
-      }
+      ]
     },
     "surface": {
       "title": "Ground, plants and ores",
@@ -1410,17 +1336,17 @@
     "If set, this layer only shows where the terrain slope is within these bounds; outside them the layer is skipped entirely. Thickness is not scaled by slope.": "How steep the ground has to be for this layer. Where it does not fit, the layer is skipped.",
     "The target biome whose visual design (layers, palette, decorators, surface objects, derivative, and — when topShapeMode=BIOME — generator profile) drives the floating island. Leave empty to reuse the parent biome (self).": "The biome that covers the island: its layers, plants and objects, and its hills when topShapeMode is `BIOME`. Leave it empty to use the biome below.",
     "Altitude noise — varies the base platform Y across one island so it isn't a flat plane. Use a large style zoom (e.g. zoom: 2 for ~200-block altitude patches) so an island sits at roughly one altitude.": "The noise that raises and lowers the island, so that it does not lie on one level. Give the style a large zoom, such as 2 for patches of about 200 blocks, so that an island stays at about one height.",
-    "2D noise that decides which columns are part of this island. Set feature size via the style's own zoom field (e.g. {\"style\":\"CELLULAR\",\"zoom\":0.3} for ~30-block shards, {\"style\":\"SIMPLEX\",\"zoom\":1.0} for ~100-block blobs). Pick SIMPLEX for smooth blobs, CELLULAR for angular shards, VASCULAR for vein/branch strips, FRACTAL_FBM_SIMPLEX for large irregular blanket regions. Fracture (domain warp) this to get swirly silhouettes.": "The noise that decides where an island is. `SIMPLEX` makes smooth blobs, `CELLULAR` sharp pieces, `VASCULAR` long strips and `FRACTAL_FBM_SIMPLEX` large uneven areas. The zoom of the style sets the size: 1 makes blobs of about 100 blocks.",
+    "2D noise that decides which columns are part of this island. Set feature size via the style's own zoom field (e.g. {\"style\":\"CELLULAR\",\"zoom\":0.3} for ~30-block shards, {\"style\":\"SIMPLEX\",\"zoom\":1.0} for ~100-block blobs). Pick SIMPLEX for smooth blobs, CELLULAR for angular shards, VASCULAR for vein/branch strips, CLOUDS for large irregular blanket regions. Fracture (domain warp) this to get swirly silhouettes.": "The noise that decides where an island is. `SIMPLEX` makes smooth blobs, `CELLULAR` sharp pieces, `VASCULAR` long strips and `CLOUDS` large uneven areas. The zoom of the style sets the size: 1 makes blobs of about 100 blocks.",
     "Coverage threshold (0..1). Roughly the fraction of the world that is NOT island: 0.0 = every column becomes island, 0.5 ≈ 50% of columns, 0.8 ≈ sparse scattered ~20% coverage, 1.0 = no islands at all. Values near 0.5 feel most natural.": "How much of the world has no island, from 0 to 1. At 0 there is an island everywhere, at 0.5 over about half of the land, at 0.8 over about a fifth, and at 1 nowhere.",
     "How the top profile of the island is shaped. BIOME = evaluate target biome's own generators (mountains biome -> real mountains). NOISE = use topShapeStyle as a user-controlled heightmap. FLAT = constant maxTopHeight slab.": "How the top of the island gets its shape. `BIOME` uses the generators of its biome, `NOISE` uses topShapeStyle, and `FLAT` makes it level.",
     "Used only when topShapeMode=NOISE. 2D noise driving the top heightmap. Set feature scale via the style's zoom field (small zoom = rugged peaks, large zoom = broad rolling shapes).": "The noise for the hills on top when topShapeMode is `NOISE`. A small zoom makes sharp peaks and a large zoom gentle hills.",
     "Amplitude multiplier applied to the NOISE top profile. 0 = no top (flat at base), 1 = full maxTopHeight range.": "How high the hills of topShapeStyle are. 0 is flat and 1 reaches maxTopHeight.",
-    "2D noise driving the bottom tail hanging below the island base. VASCULAR = drippy organic roots. FRACTAL_RM_SIMPLEX = crystalline spikes. CELLULAR = jagged chunks. PERLIN = smooth rounded bowl. SIMPLEX = gentle lobes. Set feature scale via the style's zoom field.": "The noise for the rock that hangs below the island. `VASCULAR` looks like roots, `FRACTAL_RM_SIMPLEX` like crystals, `CELLULAR` jagged, `PERLIN` like a smooth bowl and `SIMPLEX` like soft lobes.",
+    "2D noise driving the bottom tail hanging below the island base. VASCULAR = drippy organic roots. FRACTAL_RM_SIMPLEX = crystalline spikes. CELLULAR = jagged chunks. SIMPLEX = smooth rounded bowls. Set feature scale via the style's zoom field.": "The noise for the rock that hangs below the island. `VASCULAR` looks like roots, `FRACTAL_RM_SIMPLEX` like crystals, `CELLULAR` jagged and `SIMPLEX` like smooth bowls. The zoom of the style sets the size.",
     "Power curve applied to the bottom noise before mapping to depth. >1 = most columns shallow with occasional deeper spikes (sparse roots). <1 = most columns deep with occasional shallow spots (dense curtains). 1.0 = linear.": "How the hanging rock is spread. Above 1 most of it is short with a few long spikes, below 1 most of it is long, and 1 is even.",
     "Controls the material palette near the island underside. DEPTH keeps the old top-down depth behavior. MIRROR_TOP uses the target biome's shallow/top palette from the underside upward. CUSTOM uses bottomPalette near the underside while keeping the target biome palette near the top.": "Which blocks the underside is made of: the usual layers, the same as the top, or the ones of bottomPalette.",
     "Custom palette layers used near the underside when bottomPaletteMode=CUSTOM. The layer format is the same as normal biome layers.": "The layers of the underside when bottomPaletteMode is `CUSTOM`.",
     "Hard cap on the total Y-extent (top minus bottom) of a single island column. Safety limit.": "The most blocks from the top to the bottom of an island at any spot.",
-    "Optional 3D noise that shifts the footprint's XZ sample position per Y layer — naturalizes the walls so they stop looking like a straight extrusion of the 2D footprint. Leave null to disable and keep straight vertical walls. Good defaults: {\"style\":\"SIMPLEX\",\"zoom\":0.25} for gentle undulation, {\"style\":\"FRACTAL_FBM_SIMPLEX\",\"zoom\":0.4} for craggier walls.": "Noise that bends the sides of the island from layer to layer. Leave it out for straight sides. `SIMPLEX` with a zoom of 0.25 bends them gently, `FRACTAL_FBM_SIMPLEX` with 0.4 makes them craggy.",
+    "Optional 3D noise that shifts the footprint's XZ sample position per Y layer — naturalizes the walls so they stop looking like a straight extrusion of the 2D footprint. Leave null to disable and keep straight vertical walls. Good defaults: {\"style\":\"SIMPLEX\",\"zoom\":0.25} for gentle undulation, {\"style\":\"CLOUDS\",\"zoom\":0.4} for craggier walls.": "Noise that bends the sides of the island from layer to layer. Leave it out for straight sides. `SIMPLEX` with a zoom of 0.25 bends them gently, `CLOUDS` with 0.4 makes them craggy.",
     "Amplitude in blocks of the per-layer XZ shift applied when wallWarpStyle is set. 0 = no warp (straight walls). 4..8 = gentle naturalization. 16+ = heavily meandering walls. Ignored when wallWarpStyle is null.": "How many blocks wallWarpStyle moves the sides. 4 to 8 look natural, and 16 or more bend them a lot.",
     "Optional 3D noise that swiss-cheeses the island interior by marking individual blocks as air when the noise exceeds carveThreshold. Leave null to keep the island solid. Good defaults: {\"style\":\"CELLULAR\",\"zoom\":0.3} for bubble pockets, {\"style\":\"VASCULAR\",\"zoom\":0.25} for wormy tunnels.": "Noise that cuts holes into the inside of the island. Leave it out for solid rock. `CELLULAR` with a zoom of 0.3 makes bubbles, `VASCULAR` with 0.25 makes narrow tunnels.",
     "Optional carving biome key or dimension carving entry id whose caveProfile drives floating-island internal air pockets. Dimension carving ids resolve first; biome keys such as carving/mushroom resolve second. When set, this overrides carveStyle while carveThreshold remains a final tuning bias.": "A cave biome, or the id of an entry in the carving list of the dimension, whose noise cave hollows the island. It is used instead of carveStyle.",
@@ -1790,7 +1716,7 @@
     "Selection rarity when multiple floating child entries are defined on one parent biome. Lower is more common.": "How rare this entry is among the others of the same biome. 1 is the most common.",
     "Width in blocks of the rounded transition from the floating island contour to its full thickness. Smaller values make a tighter edge; larger values make a broader rounded underside.": "Over how many blocks the edge of the island gets thicker. A small number makes a sharp edge, a large one a round underside.",
     "Shape exponent for the rounded edge. Values below 1 fill into a softer, fuller curve; values above 1 keep the rim thinner before rising into the island interior.": "The shape of the edge. Below 1 it is full and round, above 1 the rim stays thin for longer.",
-    "Broad 2D noise that organically varies the rounded edge without changing the island footprint. Low-frequency SIMPLEX or PERLIN styles give coherent natural contours; high-frequency or cellular styles can look speckled.": "The noise that makes the edge wider in some places and narrower in others. Wide, smooth styles such as `SIMPLEX` and `PERLIN` look natural.",
+    "Broad 2D noise that organically varies the rounded edge without changing the island footprint. A large SIMPLEX gives coherent natural contours; high-frequency or cellular styles can look speckled.": "The noise that makes the edge wider in some places and narrower in others. A large `SIMPLEX` looks natural.",
     "Maximum number of blocks by which edgeTaperVariationStyle locally widens or narrows the rounded transition. 0 disables variation. Runtime keeps the resulting local width between 2 and 32 blocks so every protected rim column remains connected.": "How many blocks edgeTaperVariationStyle adds or takes away at most. 0 keeps the edge the same everywhere. The edge always stays between 2 and 32 blocks wide.",
     "Picker noise used when multiple floating child entries exist. Samples once per column to deterministically choose which entry's footprint is tested there. Use a large style zoom (e.g. zoom: 4 for ~400-block regions) so each entry owns broad coherent areas.": "The noise that decides which entry can make an island at a spot when there are several. Give the style a large zoom, such as 4 for areas of about 400 blocks.",
     "Minimum absolute world Y where the island base can sit. Island altitude is independent of the parent biome's terrain height; altitudeStyle noise varies the base between min and max per column.": "The lowest world height of the base of the island. It does not depend on the ground below.",
@@ -1956,6 +1882,7 @@
     "Clear all parent loot tables and contribute nothing at this level. Any tables listed here are ignored.": "Uses no tables at all, and ignores the ones listed here.",
     "Only use when there was no loot table defined by an object": "Uses these tables only where an object has none of its own.",
     "No interpolation. Nearest Neighbor (bad for terrain, great for performance).": "No blending. Every spot takes the height of the closest measured point, which leaves steps.",
+    "Averages everything within a circle, with less weight toward the edge. Gives soft, round slopes that look the same in every direction, without straight creases or square shapes. As wide as BILINEAR_STARCAST_9 at the same scale.": "Averages everything within a circle, with less weight toward the edge. The slopes are soft and look the same in every direction. As wide as BILINEAR_STARCAST_9 at the same scale.",
     "Uses 4 nearby points in a square to calculate a 2d slope. Very fast but creates square artifacts. See: https://en.wikipedia.org/wiki/Bilinear_interpolation": "Blends 4 points around each spot in a straight line. Fast, but squares can show.",
     "Starcast is Iris's own creation. It uses raytrace checks to find a horizontal boundary nearby. 3 Checks in a circle. Typically starcast is used with another interpolation method. See BILINEAR_STARCAST_9 For example. Starcast is meant to 'break up' large, abrupt cliffs to make cheap interpolation smoother.": "Looks for the closest border in 3 directions and breaks up steep cliffs. It is mostly used together with another method, such as BILINEAR_STARCAST_9.",
     "Starcast is Iris's own creation. It uses raytrace checks to find a horizontal boundary nearby. 6 Checks in a circle. Typically starcast is used with another interpolation method. See BILINEAR_STARCAST_9 For example. Starcast is meant to 'break up' large, abrupt cliffs to make cheap interpolation smoother.": "Looks for the closest border in 6 directions and breaks up steep cliffs. It is mostly used together with another method, such as BILINEAR_STARCAST_9.",
@@ -2527,7 +2454,7 @@
       "seed": 7,
       "zoom": 2,
       "interpolator": {
-        "function": "HERMITE",
+        "function": "ROUND",
         "horizontalScale": 12
       },
       "composite": [

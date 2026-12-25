@@ -53,7 +53,7 @@ Looking for one name? [Settings from A to Z]($_home/settings/a-z) lists every se
 
 Each kind of file has a folder of its own, and a page of its own here. If the words are unknown to you, read [the ideas behind a world]($_home/01-concepts) first.
 
-| Folder | What is in it | Settings | Where Studio edits it |
+| Folder | What is in it | Settings | Where Studio shows it |
 |---|---|---|---|
 %TYPES%
 

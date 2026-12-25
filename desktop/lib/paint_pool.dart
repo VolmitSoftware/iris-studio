@@ -130,7 +130,7 @@ class PaintPool implements PaintHost {
 
   void _painted(int id, List<int> pieces) {
     final _Lease lease = _leases[id]!;
-    if (--lease.threads == 0) _leases.remove(id);
+    if (--lease.threads == 0) _leases.remove(id)!.release();
     final _Job? job = _jobs[id];
     if (job == null) return;
     job.painted.addAll(pieces);
@@ -190,8 +190,11 @@ class _SharedAtlas {
 
 class _Lease {
   int threads;
-  final List<Object> memory;
-  _Lease(this.threads, this.memory);
+  final List<Object> _memory;
+  _Lease(this.threads, this._memory);
+
+  // Release builds drop a field that nobody reads, and the memory with it.
+  void release() => _memory.clear();
 }
 
 class _Job {
