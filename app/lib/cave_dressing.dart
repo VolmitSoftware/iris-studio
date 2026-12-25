@@ -76,10 +76,10 @@ class CaveRolls {
   /// From 0 up to 1.
   double at(int x, int y, int z, int salt) {
     int h = _product((seed ^ salt * 0x9e3779b1) & 0xffffffff, 0x85ebca77);
-    for (final int part in <int>[x, y, z]) {
-      h = _product(h ^ (part & 0xffffffff), 0xc2b2ae3d);
-      h ^= h >> 15;
-    }
+    h = _product(h ^ (x & 0xffffffff), 0xc2b2ae3d);
+    h = _product(h ^ (h >> 15) ^ (y & 0xffffffff), 0xc2b2ae3d);
+    h = _product(h ^ (h >> 15) ^ (z & 0xffffffff), 0xc2b2ae3d);
+    h ^= h >> 15;
     h = _product(h, 0x27d4eb2f);
     return (h ^ (h >> 13)) / 0x100000000;
   }
@@ -166,6 +166,9 @@ class CavePalette {
   Iterable<int> get blocks => _rows.map(((int, int) row) => row.$2);
   int get first => _rows.first.$2;
 
+  /// Whether every place gets the [first] block.
+  bool get uniform => _field == null;
+
   /// The block for a place in the world.
   int at(int x, int y, int z, int salt) {
     final CaveField? field = _field;
@@ -218,11 +221,9 @@ class CaveGrowth {
     return scales ? math.min((space * stack / 100).ceil(), absoluteMaxStack) : math.min(space, stack);
   }
 
-  bool standsOn(String block) {
-    if (forced || _allowed == null && _denied == null) return true;
-    final String name = block.split('[').first;
-    return _allowed?.contains(name) != false && _denied?.contains(name) != true;
-  }
+  /// Takes the [name] of a block without its states.
+  bool standsOn(String name) =>
+      forced || _allowed?.contains(name) != false && _denied?.contains(name) != true;
 }
 
 /// Everything a cave biome puts on the rock around it.
@@ -241,9 +242,14 @@ class CaveSkin {
 
   static final CaveSkin bare = CaveSkin._(null, const <CaveLayer>[], const <CaveLayer>[], const <CaveGrowth>[]);
 
-  late final Set<String> _parts = <String>{for (final CaveGrowth row in growth) row.part};
-  bool grows(String part) => _parts.contains(part);
+  late final List<(int, CaveGrowth)> stand = rowsFor(growth, 'NONE'), hang = rowsFor(growth, 'CEILING'), cling = rowsFor(growth, 'WALL');
 }
+
+/// The rows that grow on one [part] of a cave, with their numbers in [rows].
+List<(int, CaveGrowth)> rowsFor(List<CaveGrowth> rows, String part) => <(int, CaveGrowth)>[
+      for (final (int i, CaveGrowth row) in rows.indexed)
+        if (row.part == part) (i, row),
+    ];
 
 /// The sides of a wall block, and the way each one lies.
 const List<(String, int, int)> _sides = <(String, int, int)>[('north', 0, -1), ('east', 1, 0), ('south', 0, 1), ('west', -1, 0)];
@@ -322,6 +328,26 @@ class CaveDressing {
   /// What grows in cells wider than a block, by its place in blocks.
   final Map<int, int> grown = <int, int>{};
 
+  /// The cells that [grown] has something in.
+  late final Uint8List _overgrown = Uint8List(space.cells.length);
+
+  // What was already worked out about the blocks of the palette.
+  final List<String> _names = <String>[];
+  final Map<String, Map<int, int>> _changed = <String, Map<int, int>>{};
+  final Map<int, int> _hanging = <int, int>{};
+
+  // The skins of the biomes that a cave paints, and of the land above the others.
+  late final List<CaveSkin?> _painted = List<CaveSkin?>.filled(space.biomes.length, null);
+  late final List<CaveSkin?> _below = List<CaveSkin?>.filled(space.width * space.depth, null);
+
+  /// The skin that decides at an open cell.
+  CaveSkin _skinOf(int cell) {
+    final int label = space.labels[cell];
+    if (space.biomes[label].isNotEmpty) return _painted[label] ??= skin(space.biomes[label]);
+    final int column = cell % (space.width * space.depth);
+    return _below[column] ??= skin(biomeAt?.call(space.east(column % space.width), space.south(column ~/ space.width)) ?? '');
+  }
+
   /// The cave biome that decides at an open cell.
   String biome(int x, int y, int z) {
     final String own = space.biomes[space.labels[space.at(x, y, z)]];
@@ -337,47 +363,49 @@ class CaveDressing {
     int single(Object? raw, String usual) => materials.palette(raw)?.first ?? id(usual);
     final CavePalette? rock = materials.palette(dimension['rockPalette'] ?? IrisDimension.rockPalette);
     final int stone = id('minecraft:stone');
-    final Map<int, int> fluids = <int, int>{
-      CaveCell.water.index: id('minecraft:water'),
-      CaveCell.lava.index: id('minecraft:lava'),
-      CaveCell.palette.index: single(dimension['fluidPalette'], 'minecraft:water'),
-    };
-    _fluids.addAll(fluids.values);
+    final Uint16List fluids = Uint16List(CaveCell.values.length)
+      ..[CaveCell.water.index] = id('minecraft:water')
+      ..[CaveCell.lava.index] = id('minecraft:lava')
+      ..[CaveCell.palette.index] = single(dimension['fluidPalette'], 'minecraft:water');
+    _fluids.addAll(<int>[for (final CaveCell cell in <CaveCell>[CaveCell.water, CaveCell.lava, CaveCell.palette]) fluids[cell.index]]);
+    final bool plain = rock == null || rock.uniform;
+    final int usual = rock?.first ?? stone;
+    int at = 0;
     for (int y = 0; y < space.height; y++) {
       for (int z = 0; z < space.depth; z++) {
-        for (int x = 0; x < space.width; x++) {
-          final int at = space.at(x, y, z), cell = space.cells[at];
+        for (int x = 0; x < space.width; x++, at++) {
+          final int cell = space.cells[at];
           blocks[at] = CaveSpace.isOpen(cell)
-              ? fluids[cell] ?? air
-              : rock?.at(space.east(x), space.y + y, space.south(z), 1) ?? stone;
+              ? fluids[cell]
+              : plain ? usual : rock.at(space.east(x), space.y + y, space.south(z), 1);
         }
       }
     }
   }
 
   void _paint() {
-    final int w = space.width, d = space.depth;
-    for (int y = 0; y < space.height; y++) {
-      for (int z = 0; z < d; z++) {
-        for (int x = 0; x < w; x++) {
-          if (!space.open(x, y, z)) continue;
-          CavePalette? wall;
-          for (final (String _, int dx, int dz) in _sides) {
-            if (!space.solid(x + dx, y, z + dz)) continue;
-            wall ??= skin(biome(x, y, z)).wall;
-            if (wall == null) break;
-            blocks[space.at(x + dx, y, z + dz)] = wall.at(space.east(x + dx), space.y + y, space.south(z + dz), 2);
-          }
-        }
+    final int w = space.width, d = space.depth, layer = w * d;
+    final Uint8List cells = space.cells;
+    for (int cell = 0; cell < cells.length; cell++) {
+      if (!CaveSpace.isOpen(cells[cell])) continue;
+      final int x = cell % w, z = cell % layer ~/ w, sides = _walled(cell, x, z);
+      if (sides == 0) continue;
+      final CavePalette? wall = _skinOf(cell).wall;
+      if (wall == null) continue;
+      final int y = space.y + cell ~/ layer;
+      for (int side = 0; side < _sides.length; side++) {
+        if (sides & 1 << side == 0) continue;
+        final (String _, int dx, int dz) = _sides[side];
+        blocks[cell + dz * w + dx] = wall.at(space.east(x + dx), y, space.south(z + dz), 2);
       }
     }
-    for (int z = 0; z < d; z++) {
-      for (int x = 0; x < w; x++) {
-        for (int y = 0; y < space.height; y++) {
-          if (!space.open(x, y, z)) continue;
-          if (space.solid(x, y - 1, z)) _layers(skin(biome(x, y, z)).floor, x, y - 1, z, -1);
-          if (space.solid(x, y + 1, z)) _layers(skin(biome(x, y, z)).ceiling, x, y + 1, z, 1);
-        }
+    for (int column = 0; column < layer; column++) {
+      final int x = column % w, z = column ~/ w;
+      for (int y = 0; y < space.height; y++) {
+        final int cell = y * layer + column;
+        if (!CaveSpace.isOpen(cells[cell])) continue;
+        if (y > 0 && !CaveSpace.isOpen(cells[cell - layer])) _layers(_skinOf(cell).floor, x, y - 1, z, -1);
+        if (y + 1 < space.height && !CaveSpace.isOpen(cells[cell + layer])) _layers(_skinOf(cell).ceiling, x, y + 1, z, 1);
       }
     }
   }

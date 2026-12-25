@@ -429,6 +429,9 @@ abstract class StudioHost implements RegionWorker {
   @override
   void cancelLiveRegion() {}
   void releaseInputs() {}
+
+  /// The project is on screen, or an edit changed it. Its previews may get ready.
+  void warm(Pack pack, int seed) {}
   Future<PreviewShare> sharePreview(Pack source, void Function() refresh) =>
       throw UnsupportedError('Requires desktop');
   bool get hasStudioWindow => false;

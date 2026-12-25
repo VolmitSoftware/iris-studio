@@ -51,6 +51,8 @@ class _WaterHost extends DeskHost implements MapWorker {
   }
 
   @override
+  RegionWorker createBiomeWorker() => _Editor(this);
+  @override
   MapWorker createMapWorker() => this;
   @override
   void cancelLiveRegion() => cancel();
@@ -70,6 +72,23 @@ class _WaterHost extends DeskHost implements MapWorker {
     requests.add((seed: seed, grid: request, response: response));
     return response.future;
   }
+}
+
+/// Previews beside the main map have an engine of their own.
+class _Editor implements RegionWorker, MapWorker {
+  final _WaterHost host;
+  _Editor(this.host);
+  @override
+  bool get hasEngine => host.hasEngine;
+  @override
+  void cancelLiveRegion() => host.cancelLiveRegion();
+  @override
+  void cancel() => host.cancel();
+  @override
+  Future<WorldMap> map(Pack pack, int seed, MapRequest request, {Report? report}) => host.map(pack, seed, request, report: report);
+  @override
+  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) =>
+      host.liveRegion(pack, seed, x, z, report, chunks: chunks);
 }
 
 void main() {

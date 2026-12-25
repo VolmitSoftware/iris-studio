@@ -69,7 +69,7 @@ extension _Regions on _Studio {
     session.follow(pack, seed, cx, cz, link: previewLink);
     final input = session.input!;
     final x = input.x ~/ 32, z = input.z ~/ 32;
-    final area = caves ? session.area?.cavities : session.area;
+    final area = caves ? session.cavities : session.area;
     final name = caves ? _caveWindow : _worldWindow;
     final extraRows = width < 420
         ? 2
@@ -622,7 +622,8 @@ class _TerrainState extends State<_TerrainView> {
     SliceBox? pivot;
     if (hold) {
       bounds = cut == null ? bounds.adapt(limits, next) : next.withCut('Y', cut);
-      pivot = orbit?.pivot?.adapt(limits, next);
+      final SliceBox? shown = widget.live == null ? orbit?.pivot : orbit?.framed;
+      pivot = shown?.adapt(limits, next);
     } else {
       zoom = 1;
       camera = null;
@@ -658,9 +659,10 @@ class _TerrainState extends State<_TerrainView> {
     }
     orbit = scene;
     scene.bounds = bounds;
+    // A camera that nobody moved makes room for higher land.
+    if (hold && widget.live != null && zoom == 1 && scene.anchor == null && scene.cropped) scene.pivot = null;
     if (walking case final previous?) {
-      final player = RegionWalk(scene);
-      if (player.resume(previous)) walking = player;
+      walking = RegionWalk(scene)..resume(previous);
     }
     if (walking != null) return;
     _aim();
@@ -1775,8 +1777,8 @@ class _DraftWorldState extends State<_DraftWorld> {
     final water = widget.water;
     final fluidsOnly = widget.cavities && water?.fluidsOnly == true;
     final area = fluidsOnly
-        ? region.area?.caveFluids
-        : widget.cavities ? region.area?.cavities : region.area;
+        ? region.caveFluids
+        : widget.cavities ? region.cavities : region.area;
     final cameraKey = widget.cavities ? 'Region caves' : '3D';
     final name = water == null ? widget.caption
         : widget.cavities ? 'Hydrology caves' : 'Hydrology terrain';

@@ -12,7 +12,14 @@ import 'water_config.dart' show flagOr, numberOr, objectOrEmpty;
 /// Picks a block for a place in the world.
 typedef BlockPick = int Function(int x, int y, int z);
 
-typedef _Layer = ({int min, int max, Sample? thickness, num gentlest, num steepest, BlockPick blocks});
+/// A class, because JavaScript checks every field of a record that is passed on.
+class _Layer {
+  final int min, max;
+  final Sample? thickness;
+  final num gentlest, steepest;
+  final BlockPick blocks;
+  const _Layer(this.min, this.max, this.thickness, this.gentlest, this.steepest, this.blocks);
+}
 
 /// The layers of a biome from the ground down, as IrisBiomeLayerGenerator lays them.
 class SurfaceLayers {
@@ -46,13 +53,13 @@ class SurfaceLayers {
         final Json slope = objectOrEmpty(resolveMaterial(pack, layer['slopeCondition']));
         final int min = numberOr(layer['minHeight'], IrisBiomePaletteLayer.minHeight).round().clamp(0, top);
         final int max = numberOr(layer['maxHeight'], IrisBiomePaletteLayer.maxHeight).round().clamp(min, top);
-        layers.add((
-          min: min,
-          max: max,
-          thickness: min == max ? null : styles.thickness(layer, i),
-          gentlest: numberOr(slope['minimumSlope'], IrisSlopeClip.minimumSlope),
-          steepest: numberOr(slope['maximumSlope'], IrisSlopeClip.maximumSlope),
-          blocks: material(layer, styles.layer(layer, i)),
+        layers.add(_Layer(
+          min,
+          max,
+          min == max ? null : styles.thickness(layer, i),
+          numberOr(slope['minimumSlope'], IrisSlopeClip.minimumSlope),
+          numberOr(slope['maximumSlope'], IrisSlopeClip.maximumSlope),
+          material(layer, styles.layer(layer, i)),
         ));
       }
     }

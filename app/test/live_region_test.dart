@@ -1,0 +1,410 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:iris_studio/atlas.dart' show Json;
+import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/host.dart';
+import 'package:iris_studio/live_region.dart';
+import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/preview_inputs.dart';
+import 'package:iris_studio/region.dart';
+import 'package:iris_studio/sketches.dart';
+import 'package:test/test.dart';
+
+const String _dirt = 'minecraft:dirt', _stone = 'minecraft:stone';
+
+/// Chunks of one block from the floor to the roof.
+Uint8List _filled(int x, int z, int chunks, String block) =>
+    (ByteData(26 + block.length + chunks * chunks * 256 * 4)
+          ..setUint32(0, 0x49525331)
+          ..setInt32(4, x)
+          ..setInt32(8, z)
+          ..setUint16(16, 16)
+          ..setUint16(18, chunks)
+          ..setUint32(20, 1)
+          ..setUint16(24, block.length))
+        .buffer
+        .asUint8List()
+      ..setAll(26, block.codeUnits);
+
+class _Iris implements RegionWorker {
+  final List<({Pack pack, int x, int z, Completer<Uint8List> result})> calls =
+      <({Pack pack, int x, int z, Completer<Uint8List> result})>[];
+  int cancelled = 0;
+  @override
+  bool get hasEngine => true;
+  @override
+  void cancelLiveRegion() => cancelled++;
+  @override
+  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) {
+    final Completer<Uint8List> result = Completer<Uint8List>();
+    calls.add((pack: pack, x: x, z: z, result: result));
+    return result.future;
+  }
+
+  Future<void> deliver([String block = _stone]) async {
+    final ({Pack pack, int x, int z, Completer<Uint8List> result}) call = calls.last;
+    call.result.complete(_filled(call.x, call.z, 8, block));
+    await pumpEventQueue();
+  }
+}
+
+class _Offline implements RegionWorker {
+  @override
+  bool get hasEngine => false;
+  @override
+  void cancelLiveRegion() {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+typedef _Call = ({
+  RegionInput input,
+  SketchJob<RegionSketch> job,
+  Completer<RegionSketch> result,
+  void Function(RegionVolume land)? onLand,
+});
+
+class _Drawn extends LocalSketches {
+  _Drawn(super.atlas);
+  final List<_Call> calls = <_Call>[];
+  int cancelled = 0;
+  @override
+  SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) {
+    final Completer<RegionSketch> result = Completer<RegionSketch>();
+    final SketchJob<RegionSketch> job = SketchJob<RegionSketch>(result.future, () => cancelled++);
+    calls.add((input: input, job: job, result: result, onLand: onLand));
+    return job;
+  }
+
+  RegionSketch _sketch(RegionInput input, String block) =>
+      (volume: RegionVolume.read(_filled(input.x, input.z, 32, block)), pools: null, sampled: false);
+
+  Future<void> begin([String block = _dirt]) async {
+    calls.last.onLand?.call(_sketch(calls.last.input, block).volume);
+    await pumpEventQueue();
+  }
+
+  Future<void> finish([String block = _dirt]) async {
+    final _Call call = calls.last;
+    call.job.inputs = PackTrace(call.input.pack, atlas).inputs;
+    call.result.complete(_sketch(call.input, block));
+    await pumpEventQueue();
+  }
+}
+
+void main() {
+  final Pack pack = (Creation(Foundation.blank)
+        ..key = 'live'
+        ..name = 'Live')
+      .build();
+  late _Drawn sketches;
+  late LiveRegion live;
+  late int frames;
+  setUp(() {
+    frames = 0;
+    sketches = _Drawn(NoiseAtlas());
+  });
+  tearDown(() => live.dispose());
+
+  /// How many of the 32 by 32 chunks are made of [block].
+  int chunksOf(String block) {
+    int count = 0;
+    for (int x = 0; x < 512; x += 16) {
+      for (int z = 0; z < 512; z += 16) {
+        if (live.area!.block(x, z, 3) == block && live.area!.block(x + 15, z + 15, 3) == block) count++;
+      }
+    }
+    return count;
+  }
+
+  group('with Iris', () {
+    late _Iris iris;
+    setUp(() {
+      iris = _Iris();
+      live = LiveRegion(iris, () => frames++, sketches);
+    });
+
+    test('a region shows its sketch until the first chunks of Iris arrive', () async {
+      live.follow(pack, 1, 0, 32);
+      await pumpEventQueue();
+      expect(live.area, isNull);
+      expect(iris.calls, hasLength(1));
+      await sketches.finish();
+      expect(chunksOf(_dirt), 1024);
+      expect(live.ready, isFalse);
+      expect(live.exact, isFalse);
+      expect(live.status, startsWith('Draft sketch · '));
+      for (int done = 1; done < 16; done++) {
+        await iris.deliver();
+        expect(chunksOf(_stone), done * 64);
+        expect(chunksOf(_dirt), 0);
+        expect(live.status, 'Iris · ${done * 64} / 1,024 chunks');
+        expect(live.ready, isFalse);
+      }
+      await iris.deliver();
+      expect(chunksOf(_stone), 1024);
+      expect(live.area!.palette, isNot(contains(_dirt)));
+      expect(live.status, 'Generated by Iris');
+      expect(live.exact, isTrue);
+      expect(live.ready, isTrue);
+      expect(frames, 17);
+    });
+
+    test('a late sketch is not mixed with chunks of Iris', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      await iris.deliver();
+      expect(chunksOf('minecraft:air'), 960);
+      expect(live.status, 'Iris · 64 / 1,024 chunks');
+      await sketches.finish();
+      expect(chunksOf(_stone), 64);
+      expect(chunksOf(_dirt), 0);
+      expect(live.status, 'Iris · 64 / 1,024 chunks');
+    });
+
+    test('another seed keeps the last picture of Iris until its own chunks arrive', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      await sketches.finish();
+      for (int done = 0; done < 16; done++) {
+        await iris.deliver();
+      }
+      live.follow(pack, 2, 0, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(sketches.calls, hasLength(1));
+      expect(chunksOf(_stone), 1024);
+      expect(live.status, 'Updating…');
+      await iris.deliver('minecraft:sand');
+      expect(chunksOf('minecraft:sand'), 64);
+      expect(chunksOf(_stone), 0);
+      expect(live.status, 'Iris · 64 / 1,024 chunks');
+    });
+
+    test('edits one after the other keep the last picture of Iris complete', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      for (int done = 0; done < 16; done++) {
+        await iris.deliver();
+      }
+      Json biome(String name) => pack.read('biomes/starter.json')..['name'] = name;
+      live.follow(pack.write('biomes/starter.json', biome('One')), 1, 0, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await iris.deliver('minecraft:sand');
+      live.follow(pack.write('biomes/starter.json', biome('Two')), 1, 0, 0);
+      expect(live.status, 'Updating…');
+      expect(live.ready, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(sketches.calls, hasLength(1));
+      expect(chunksOf('minecraft:sand') + chunksOf(_stone), 1024);
+      await iris.deliver('minecraft:gravel');
+      expect(chunksOf('minecraft:gravel'), 64);
+      expect(chunksOf(_stone), 960);
+      expect(live.status, 'Iris · 64 / 1,024 chunks');
+    });
+
+    test('another project starts with its own sketch', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      for (int done = 0; done < 16; done++) {
+        await iris.deliver();
+      }
+      final Pack other = (Creation(Foundation.blank)
+            ..key = 'other'
+            ..name = 'Other')
+          .build();
+      live.follow(other, 1, 0, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await sketches.finish();
+      expect(chunksOf(_dirt), 1024);
+      expect(live.status, startsWith('Draft sketch · '));
+    });
+
+    test('a finished region stops its sketch and never goes back to it', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      for (int done = 0; done < 16; done++) {
+        await iris.deliver();
+      }
+      expect(sketches.cancelled, 1);
+      final RegionVolume? shown = live.area;
+      await sketches.finish();
+      expect(live.area, same(shown));
+      expect(live.exact, isTrue);
+    });
+
+    test('a failed sketch does not stop Iris', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      sketches.calls.last.result.completeError(const FormatException('No sketch'));
+      await pumpEventQueue();
+      expect(live.error, isNull);
+      await iris.deliver();
+      expect(live.error, isNull);
+      expect(chunksOf(_stone), 64);
+    });
+
+    test('the sketch stays when Iris fails', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      iris.calls.last.result.completeError(const FormatException('Broken pack'));
+      await pumpEventQueue();
+      expect(live.error, contains('Broken pack'));
+      await sketches.finish();
+      expect(chunksOf(_dirt), 1024);
+      expect(live.error, contains('Broken pack'));
+      expect(live.ready, isFalse);
+    });
+
+    test('a sketch of an earlier edit is dropped', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      final Completer<RegionSketch> old = sketches.calls.last.result;
+      live.follow(pack, 2, 0, 0, force: true);
+      await pumpEventQueue();
+      expect(sketches.cancelled, 1);
+      expect(sketches.calls, hasLength(2));
+      old.complete((volume: RegionVolume.read(_filled(0, 0, 32, _dirt)), pools: null, sampled: false));
+      await pumpEventQueue();
+      expect(live.area, isNull);
+    });
+
+    test('returning to a finished region does not ask Iris again', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      for (int done = 0; done < 16; done++) {
+        await iris.deliver();
+      }
+      final RegionVolume? first = live.area;
+      live.follow(pack, 1, 32, 0);
+      await pumpEventQueue();
+      expect(live.ready, isFalse);
+      final int asked = iris.calls.length;
+      live.follow(pack, 1, 0, 0);
+      expect(live.area, same(first));
+      expect(live.exact, isTrue);
+      expect(live.ready, isTrue);
+      expect(live.status, 'Generated by Iris');
+      await pumpEventQueue();
+      expect(iris.calls, hasLength(asked));
+      live.follow(pack, 1, 0, 0, force: true);
+      expect(live.ready, isFalse);
+    });
+
+    test('another worker builds the region itself', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      for (int done = 0; done < 16; done++) {
+        await iris.deliver();
+      }
+      final _Iris second = _Iris();
+      final LiveRegion editor = LiveRegion(second, () {}, sketches);
+      addTearDown(editor.dispose);
+      editor.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      expect(second.calls, hasLength(1));
+      expect(editor.ready, isFalse);
+    });
+
+    test('the next region waits for the group in work instead of restarting Iris', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      expect(iris.calls, hasLength(1));
+      live.follow(pack, 1, 32, 0);
+      await pumpEventQueue();
+      expect(sketches.calls, hasLength(2));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(iris.cancelled, 0);
+      expect(iris.calls, hasLength(1));
+      await iris.deliver();
+      expect(iris.calls, hasLength(2));
+      expect(iris.calls.last.x, greaterThanOrEqualTo(32));
+      expect(live.area, isNull);
+      await iris.deliver();
+      expect(chunksOf(_stone), 64);
+      live.follow(pack, 2, 32, 0);
+      expect(iris.cancelled, 1);
+    });
+
+    test('an edit outside the sketch replaces the last region group by group', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      await sketches.finish();
+      for (int done = 0; done < 16; done++) {
+        await iris.deliver();
+      }
+      live.follow(pack.write('jigsaw-pools/new.json', <String, Object>{}), 1, 0, 0);
+      expect(chunksOf(_stone), 1024);
+      expect(live.status, 'Updating…');
+      expect(live.ready, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(sketches.calls, hasLength(1));
+      await iris.deliver('minecraft:sand');
+      expect(chunksOf('minecraft:sand'), 64);
+      expect(chunksOf(_stone), 960);
+      expect(live.status, 'Iris · 64 / 1,024 chunks');
+    });
+
+    test('an edit that places no blocks keeps the finished region', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      for (int done = 0; done < 16; done++) {
+        await iris.deliver();
+      }
+      final RegionVolume? first = live.area;
+      final Pack looted = pack.write('loot/chest.json', <String, Object>{'name': 'Chest'});
+      live.follow(looted, 1, 0, 0);
+      expect(live.ready, isTrue);
+      expect(live.area, same(first));
+      expect(live.input!.pack, same(looted));
+      expect(iris.calls, hasLength(16));
+      live.follow(looted.write('biomes/starter.json', pack.read('biomes/starter.json')..['name'] = 'Other'), 1, 0, 0);
+      expect(live.ready, isFalse);
+    });
+  });
+
+  group('without Iris', () {
+    setUp(() => live = LiveRegion(_Offline(), () => frames++, sketches));
+
+    test('the first look at a region shows before its caves and objects', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      await sketches.begin();
+      expect(chunksOf(_dirt), 1024);
+      expect(live.ready, isFalse);
+      expect(live.cavities, isNull);
+      expect(live.status, 'Offline sketch · Approximate terrain · Updating…');
+      await sketches.finish(_stone);
+      expect(chunksOf(_stone), 1024);
+      expect(live.ready, isTrue);
+      expect(live.cavities, isNotNull);
+      expect(live.status, 'Offline sketch · Approximate terrain');
+    });
+
+    test('an edit keeps the last picture until the whole region is ready', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      await sketches.finish();
+      live.follow(pack, 2, 0, 0, force: true);
+      await pumpEventQueue();
+      await sketches.begin('minecraft:sand');
+      expect(chunksOf(_dirt), 1024);
+      expect(live.status, 'Updating…');
+      await sketches.finish(_stone);
+      expect(chunksOf(_stone), 1024);
+    });
+
+    test('the next region starts without a pause', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      await sketches.finish();
+      live.follow(pack, 1, 32, 0);
+      await pumpEventQueue();
+      expect(sketches.calls, hasLength(2));
+      live.follow(pack, 2, 32, 0);
+      await pumpEventQueue();
+      expect(sketches.calls, hasLength(2));
+    });
+  });
+}

@@ -245,7 +245,9 @@ class _Quilt {
       final int i = math.min(u.toInt(), _pitch - 1), j = math.min(v.toInt(), _pitch - 1);
       final double dx = u - i, dz = v - j;
       final int nw, ne, sw, se;
-      if (part ??= _part(looks) case final Uint8List drawn) {
+      // A null check costs a browser far less than a test for the type.
+      final Uint8List? drawn = part ??= _part(looks);
+      if (drawn != null) {
         final int k = j * wide + i;
         nw = drawn[k];
         ne = drawn[k + 1];

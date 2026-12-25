@@ -13,6 +13,9 @@ class _DraftField extends StatefulWidget {
   final MapRequest request;
   final int revision;
   final _PlacementState? placement;
+
+  /// Whether the place to open with is still open. Iris is asked once it is known.
+  final bool searching;
   const _DraftField(
     this.app,
     this.pack,
@@ -23,6 +26,7 @@ class _DraftField extends StatefulWidget {
     this.placement,
     this.link,
     this.revision = 0,
+    this.searching = false,
     super.key,
   });
   @override
@@ -79,7 +83,7 @@ class _DraftFieldState extends State<_DraftField> {
   WorldMap? map;
   MapStats? measurement;
   String? error;
-  bool pending = false;
+  bool pending = false, asked = false;
   bool? showMaterials;
   StartChunk? selected;
   Raster? markers;
@@ -131,6 +135,7 @@ class _DraftFieldState extends State<_DraftField> {
         old.seed != widget.seed ||
         old.link != widget.link ||
         old.revision != widget.revision ||
+        old.searching != widget.searching ||
         !old.request.matches(widget.request)) {
       queue();
     }
@@ -154,7 +159,7 @@ class _DraftFieldState extends State<_DraftField> {
     timer?.cancel();
     job?.cancel();
     // RiverJobs coalesces pans while retaining completed portions of the plan.
-    if (pending && r.layer != 'RIVER') worker?.cancel();
+    if (pending && asked && r.layer != 'RIVER') worker?.cancel();
     pending = true;
     status = r.structure != null
         ? 'Finding candidate chunks…'
@@ -205,7 +210,23 @@ class _DraftFieldState extends State<_DraftField> {
         return;
       }
     }
-    timer = Timer(Duration(milliseconds: id == 1 ? 0 : 230), () async {
+    // A sketch shows the style of the land, but its rivers and structures lie elsewhere.
+    if (worker != null && r.layer != 'RIVER' && r.structure == null && map?.exact != true) {
+      unawaited(() async {
+        try {
+          final SketchJob<WorldMap> draft = job =
+              widget.app.sketches.map(source, seed, r, overrides: const <String, Json>{});
+          final WorldMap frame = await draft.result;
+          if (active() && pending && map?.exact != true) setState(() => display(frame));
+        } on Object {
+          // Iris names what is wrong with the input.
+        }
+      }());
+    }
+    if (widget.searching) return;
+    final bool first = !asked;
+    asked = true;
+    timer = Timer(Duration(milliseconds: first ? 0 : 230), () async {
       try {
         final frame = await followWater(
           sample: sample,
@@ -219,6 +240,7 @@ class _DraftFieldState extends State<_DraftField> {
         if (!active()) return;
         error = e.toString();
       }
+      job?.cancel();
       setState(() => pending = false);
     });
   }
@@ -301,7 +323,7 @@ class _DraftFieldState extends State<_DraftField> {
         hint(
           error ??
               (pending
-                  ? status
+                  ? worker != null && !frame.exact ? 'Draft sketch  ·  Loading Iris…' : status
                   : !frame.complete
                   ? 'Partial coverage'
                   : frame.exact

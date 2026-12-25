@@ -633,7 +633,9 @@ class _Studio extends State<Studio> {
     expandedSettings.clear();
     packUI = _PackSideState();
     scheduleMicrotask(() {
-      if (mounted && history?.current == input && onMap) renderMap();
+      if (!mounted || history?.current != input) return;
+      if (onMap) renderMap();
+      host.warm(input, seed);
     });
     crumbs.clear();
     chunk = null;
@@ -670,6 +672,7 @@ class _Studio extends State<Studio> {
       message = '';
     });
     persist();
+    if (history != null) host.warm(pack, seed);
     // Undo, redo and agent edits can change a pack while a map is visible.
     // Only resample the latest revision if the map is still on screen.
     if (onMap) {

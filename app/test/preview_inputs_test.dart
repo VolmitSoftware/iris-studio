@@ -460,7 +460,6 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
       expect(engine.packs, <Pack>[pack, renamed]);
-      expect(sketches.regions, 0);
     });
   });
 }
@@ -476,9 +475,9 @@ class _Counting extends LocalSketches {
   }
 
   @override
-  SketchJob<RegionSketch> region(RegionInput input) {
+  SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) {
     regions++;
-    return super.region(input);
+    return super.region(input, onLand: onLand);
   }
 }
 

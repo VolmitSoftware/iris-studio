@@ -25,7 +25,24 @@ class RegionOrbit {
   // Fit uses a fixed pivot until requested again, so dragging either face
   // cannot make the volume move under the pointer.
   SliceBox? pivot;
+
+  /// What the camera is fitted to. As the [pivot] of other land it shows that
+  /// land from the same place.
+  SliceBox get framed => pivot ?? area.limits.withRange('Y', (area.floor, region.surfaceY + 1));
   OrbitAnchor? anchor;
+
+  /// Whether land reaches over the top edge of the picture.
+  bool get cropped {
+    final OrbitLens view = lens();
+    final SliceBox box = view.box;
+    for (int x = box.x.$1; x <= box.x.$2; x += 4) {
+      for (int z = box.z.$1; z <= box.z.$2; z += 4) {
+        final int top = area._runs[area._offsets[area._column(x, z) + 1] - 1] & 65535;
+        if (view.project(x + .5, math.min(top, box.y.$2 + 1).toDouble(), z + .5).$2 < 0) return true;
+      }
+    }
+    return false;
+  }
 
   /// Sample one ray at the exact cursor location, through the same cut
   /// faces and transparent texels as the display. Empty space keeps the

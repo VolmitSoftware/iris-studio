@@ -14,6 +14,7 @@ import 'live_region.dart' show RegionInput;
 import 'noise.dart';
 import 'pack.dart';
 import 'pixels.dart';
+import 'region.dart' show RegionVolume;
 import 'samples.dart';
 import 'schema.dart';
 import 'sketch_codec.dart' show Parcel;
@@ -255,8 +256,8 @@ class ReadySketches implements Sketches {
   }
 
   @override
-  SketchJob<RegionSketch> region(RegionInput input) =>
-      _after<RegionSketch>(input.pack, () => _sketches.region(input));
+  SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) =>
+      _after<RegionSketch>(input.pack, () => _sketches.region(input, onLand: onLand));
 
   @override
   SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request,

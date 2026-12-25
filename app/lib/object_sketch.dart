@@ -285,10 +285,13 @@ Future<Map<int, List<int>>> _placeObjects(
     }
   }
   for (final cells in columns.values) {
-    cells.sort();
+    cells.sort(_ascending);
   }
   return columns;
 }
+
+/// The default order looks up the comparison for every pair in JavaScript.
+int _ascending(int a, int b) => a - b;
 
 /// Merge sorted single-block placements into the original material runs.
 /// Generating the unmodified column first preserves its random draws, so

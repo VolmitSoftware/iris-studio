@@ -9,6 +9,7 @@ import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/region.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/view_list.dart';
 
@@ -31,9 +32,9 @@ class _Counted extends LocalSketches {
   }
 
   @override
-  SketchJob<RegionSketch> region(RegionInput input) {
+  SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) {
     regions++;
-    return super.region(input);
+    return super.region(input, onLand: onLand);
   }
 
   @override

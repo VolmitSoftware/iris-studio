@@ -24,7 +24,7 @@ Future<void> main(List<String> args) async {
       : File(args.first).readAsBytesSync();
   final pack = Pack.unzip(bytes);
   final engine = Engine(File('../build/engine-path').readAsStringSync().trim());
-  final terrain = Engine(engine.home, sharedInputs: engine.inputs);
+  final terrain = Engine.beside(engine);
   final atlas = await repositoryAtlas('..');
   const seed = 1337;
   final rx = args.length > 1
@@ -84,14 +84,8 @@ Future<void> main(List<String> args) async {
     jobs.cancelPreview();
     final superseded = cancelled(jobs.map(pack, seed, request, report: track));
     jobs.cancelPreview();
-    final move = jobs.transferTo(terrain, pack, seed, () => true);
     await Future.wait([stale, superseded]);
-    if (!await move || !engine.reuseIdleFrom(terrain, pack, seed)) {
-      throw StateError(
-        'Failed to transfer a running plan at the frame boundary',
-      );
-    }
-    log('Discarded two stale cameras and transferred the running plan.');
+    log('Discarded two stale cameras and kept the running plan.');
     int frames = 0;
     final map = await followWater(
       sample: () => jobs.map(pack, seed, request, report: track),
@@ -101,7 +95,7 @@ Future<void> main(List<String> args) async {
       ),
       progressive: true,
     );
-    if (starts != 1) throw StateError('Expected one planner, started $starts');
+    if (starts > 1) throw StateError('Expected one planner, started $starts');
     if (!map.complete) throw StateError('Incomplete river plan');
     File('../build/$prefix-plan.png').writeAsBytesSync(map.image.png());
     bool same(List<int> a, List<int> b) {
@@ -145,13 +139,6 @@ Future<void> main(List<String> args) async {
     log(
       'Rivers: ${map.shares.map((s) => "${s.subject.name} ${s.fraction}").join(", ")}',
     );
-    if (terrain.reuseIdleFrom(engine, pack, seed + 1) ||
-        terrain.reuseIdleFrom(engine, Pack.unzip(bytes), seed)) {
-      throw StateError('Reused a plan across seeds or revisions');
-    }
-    if (!cold && !terrain.reuseIdleFrom(engine, pack, seed)) {
-      throw StateError('Failed to reuse the water plan');
-    }
     final stream = RegionStream(rx * 32, rz * 32);
     late RegionVolume region;
     for (final tile in [5, 6, 10, 9, 8, 4, 0, 1, 2, 3, 7, 11, 15, 14, 13, 12]) {
@@ -173,9 +160,6 @@ Future<void> main(List<String> args) async {
     }
     var reference = map;
     if (!cold) {
-      if (!engine.reuseIdleFrom(terrain, pack, seed)) {
-        throw StateError('Failed to return the completed region to Rivers');
-      }
       final returned = await engine.map(pack, seed, request);
       if (!returned.complete) throw StateError('Incomplete return map');
       reference = returned;
@@ -444,9 +428,6 @@ Future<void> main(List<String> args) async {
     final dryMap = await engine.map(dry, seed, request);
     if (!dryMap.complete || dryMap.shares.isNotEmpty) {
       throw StateError('Disabling hydrology left water features on the map');
-    }
-    if (!terrain.reuseIdleFrom(engine, dry, seed)) {
-      throw StateError('Failed to load the dry revision');
     }
     final dryStream = RegionStream(rx * 32, rz * 32);
     late RegionVolume dryRegion;

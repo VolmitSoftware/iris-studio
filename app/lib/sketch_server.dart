@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'noise.dart';
 import 'pack.dart';
 import 'preview_inputs.dart';
+import 'region.dart';
 import 'resources.dart' show surveyPack;
 import 'sketch_codec.dart';
 import 'sketch_thread.dart';
@@ -131,12 +132,14 @@ class SketchServer {
     return surveyPack(pack, editor.toFiles(), () => active);
   }
 
-  Future<Parcel> _work(String op, Parcel parcel, Pack? pack) {
+  Future<Parcel> _work(String op, int id, Parcel parcel, Pack? pack) {
     final int? seed = parcel.meta['seed'];
     return switch (op) {
       // A mesh for the page's 3D view can be built here, before the arrays leave.
       'region' => _do(
-        _sketches.region((pack: pack!, seed: seed!, x: parcel.meta['x'], z: parcel.meta['z'])), Parcel.region),
+        _sketches.region((pack: pack!, seed: seed!, x: parcel.meta['x'], z: parcel.meta['z']),
+            onLand: parcel.meta['land'] != true ? null : (RegionVolume land) =>
+                _send('part', id, Parcel.region((volume: land, pools: null, sampled: false)))), Parcel.region),
       'map' => _do(
         _sketches.map(pack!, seed!, parcel.toMapRequest(),
             pools: parcel.toPools(), overrides: parcel.toOverrides()), Parcel.map),
@@ -158,7 +161,7 @@ class SketchServer {
       if (_cancelled.remove(work.id)) continue;
       _running = work;
       try {
-        _send('done', work.id, await _work(work.op, work.parcel, work.revision?.pack));
+        _send('done', work.id, await _work(work.op, work.id, work.parcel, work.revision?.pack));
       } on SketchCancelled {
         // The page has already dropped this job.
       } catch (error) {

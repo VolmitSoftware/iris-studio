@@ -135,7 +135,21 @@ class RegionWalk {
     pitch = (pitch - dy * .004).clamp(-1.54, 1.54);
   }
 
-  bool resume(RegionWalk old) {
+  /// One past the highest solid block over or under a place.
+  double _roof(double a, double b) {
+    final int column = area._column(a.floor(), b.floor());
+    int end = box.y.$2 + 1;
+    for (int k = area._offsets[column + 1] - 1; k >= area._offsets[column]; k--) {
+      final int entry = area._runs[k], start = entry & 65535;
+      if (start >= end) continue;
+      if (_solid[entry >>> 16]) return end.toDouble();
+      end = start;
+    }
+    return box.y.$1.toDouble();
+  }
+
+  /// Goes on where [old] stood. Only ground that is there now lifts the player.
+  void resume(RegionWalk old) {
     x = old.x;
     y = old.y + old.area.floor - area.floor;
     z = old.z;
@@ -144,11 +158,12 @@ class RegionWalk {
     fov = old.fov;
     _velocity = old._velocity;
     keys.addAll(old.keys);
-    if (_blocked(x, y, z)) {
-      return spawn(hit: (x: x, y: y, z: z, u: 0, v: 0));
+    // Under the open sky the way out is on top, in a cave it is the next gap.
+    if (_blocked(x, y, z) && old._roof(x, z) <= old.y + .01) y = math.max(y, _roof(x, z));
+    for (double? top = _contact(x, y, z); top != null && top.isFinite && top > y; top = _contact(x, y, z)) {
+      y = top;
     }
     grounded = old.grounded && _blocked(x, y - .02, z);
-    return true;
   }
 
   bool step(double seconds) {
@@ -185,6 +200,11 @@ class RegionWalk {
 
       move(x + speed * dt * (forward * s + right * c), z);
       move(x, z + speed * dt * (right * s - forward * c));
+      if (area.missing(x.floor(), z.floor())) {
+        _velocity = 0;
+        grounded = true;
+        continue;
+      }
       _velocity = math.max(-32, _velocity - 26 * dt);
       final next = y + _velocity * dt;
       grounded = false;

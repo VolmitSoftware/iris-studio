@@ -43,13 +43,13 @@ class LocalPreview implements PreviewShare {
   }
 
   static Future<LocalPreview> start(
-    String home,
+    Engine engine,
     Pack source,
     void Function() refresh,
   ) async {
     final revision = TerrainSamples.fingerprint(source);
     final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    return LocalPreview._(http, Engine(home), source, revision, refresh);
+    return LocalPreview._(http, Engine.beside(engine), source, revision, refresh);
   }
 
   LocalPreview._(

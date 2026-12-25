@@ -12,6 +12,7 @@ import 'pack.dart';
 import 'pixels.dart';
 import 'preview_inputs.dart';
 import 'region.dart';
+import 'region_steps.dart';
 import 'schema.dart' show Schemas;
 import 'sketch.dart';
 import 'sketch_codec.dart' show Parcel;
@@ -93,7 +94,9 @@ class LatestSketch<T> {
 
 /// Every offline estimate. Hosts choose the thread it runs on.
 abstract interface class Sketches {
-  SketchJob<RegionSketch> region(RegionInput input);
+  /// [onLand] gets the land as soon as it is known, still without caves,
+  /// objects and islands.
+  SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand});
 
   /// [overrides] replace whole files for this sketch only.
   SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request,
@@ -120,7 +123,8 @@ abstract interface class Sketches {
 class LocalSketches implements Sketches {
   final NoiseAtlas atlas;
   final ModelSource? models;
-  const LocalSketches(this.atlas, {this.models});
+  final RegionSteps _steps = RegionSteps();
+  LocalSketches(this.atlas, {this.models});
 
   SketchJob<T> _run<T>(Future<T> Function(bool Function() active) body, [PackTrace? reads]) {
     bool active = true;
@@ -158,7 +162,7 @@ class LocalSketches implements Sketches {
       };
 
   @override
-  SketchJob<RegionSketch> region(RegionInput input) =>
+  SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) =>
       _trace(input.pack, (PackTrace pack, bool Function() active) async {
     CaveWater? pools;
     bool sampled = false;
@@ -167,6 +171,8 @@ class LocalSketches implements Sketches {
       active,
       noise: atlas,
       models: _models(pack),
+      steps: _steps,
+      onLand: onLand,
       onSampled: () => sampled = true,
       onPools: (CaveWater value) => pools = value,
     );

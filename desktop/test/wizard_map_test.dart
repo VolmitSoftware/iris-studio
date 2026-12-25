@@ -4,11 +4,15 @@ import 'dart:math' as math;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import 'package:iris_studio/atlas.dart' show Json;
+import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/opening.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/sketch.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
@@ -37,7 +41,25 @@ class _Worker implements MapWorker {
   void cancel() => running = 0;
 }
 
+typedef _Draft = ({Pack pack, int seed, MapRequest request, Map<String, Json>? overrides, Completer<WorldMap> result});
+
+/// Sketches that arrive when the test says so.
+class _Sketches extends LocalSketches {
+  _Sketches(super.atlas);
+  final List<_Draft> drafts = <_Draft>[];
+  int cancelled = 0;
+  @override
+  SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request, {CaveWater? pools, Map<String, Json>? overrides}) {
+    final _Draft draft = (pack: pack, seed: seed, request: request, overrides: overrides, result: Completer<WorldMap>());
+    drafts.add(draft);
+    return SketchJob<WorldMap>(draft.result.future, () => cancelled++);
+  }
+}
+
 class _Host extends StudioHost {
+  late final _Sketches sketches;
+  @override
+  Sketches createSketches(NoiseAtlas atlas) => sketches = _Sketches(atlas);
   final List<_Worker> workers = <_Worker>[];
   final List<_Job> jobs = <_Job>[];
   int get running => workers.fold(0, (int sum, _Worker worker) => sum + worker.running);
@@ -58,6 +80,7 @@ class _Host extends StudioHost {
 }
 
 const Key _heights = ValueKey<String>('heights');
+const String _loading = 'Draft sketch  ·  Loading Iris…';
 
 Future<void> _wait(WidgetTester tester) async {
   await tester.pump();
@@ -98,7 +121,76 @@ Future<_Host> _geography(WidgetTester tester) async {
   return host;
 }
 
+/// The picture that Iris gives for [job].
+WorldMap _exact(_Job job) {
+  final WorldMap map = sketch(job.pack, job.request, job.seed);
+  return WorldMap(map.request, map.image, map.labels, map.subjects, heights: map.heights);
+}
+
 void main() {
+  testWidgets('a sketch shows while Iris looks for the opening region and works on its map', (WidgetTester tester) async {
+    final _Host host = await _geography(tester);
+    final _Sketches sketches = host.sketches;
+    expect(host.jobs.single.request, nearbyLand);
+    expect(sketches.drafts, hasLength(1));
+    Future<void> draw() async {
+      final _Draft draft = sketches.drafts.last;
+      expect(draft.overrides, isEmpty);
+      expect(draft.request.layer, 'HEIGHT');
+      draft.result.complete(sketch(draft.pack, draft.request, draft.seed));
+      await _wait(tester);
+    }
+
+    expect(find.byKey(_heights), findsNothing);
+    await draw();
+    expect(find.byKey(_heights), findsOneWidget);
+    expect(find.text(_loading), findsOneWidget);
+    expect(host.jobs, hasLength(1));
+
+    host.jobs.last.response.complete(_exact(host.jobs.last));
+    await _wait(tester);
+    await _wait(tester);
+    expect(host.jobs, hasLength(2));
+    expect(host.jobs.last.request, sketches.drafts.last.request);
+    await draw();
+    expect(find.text(_loading), findsOneWidget);
+
+    host.jobs.last.response.complete(_exact(host.jobs.last));
+    await _wait(tester);
+    expect(find.text(_loading), findsNothing);
+    expect(find.text('Iris'), findsOneWidget);
+
+    // The map of Iris stays while the next one is on its way.
+    final int drawn = sketches.drafts.length;
+    await tester.tap(find.byWidgetPredicate((Widget widget) => widget is Semantics && widget.properties.label == 'Shading').first);
+    await _wait(tester);
+    await _wait(tester);
+    expect(host.jobs, hasLength(3));
+    expect(sketches.drafts, hasLength(drawn));
+    expect(find.text(_loading), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a sketch that comes after the map of Iris is ignored', (WidgetTester tester) async {
+    final _Host host = await _geography(tester);
+    final _Sketches sketches = host.sketches;
+    host.jobs.last.response.complete(_exact(host.jobs.last));
+    await _wait(tester);
+    final int before = sketches.cancelled;
+    host.jobs.last.response.complete(_exact(host.jobs.last));
+    await _wait(tester);
+    expect(find.text('Iris'), findsOneWidget);
+    expect(sketches.cancelled, before + 1);
+    final _Draft late = sketches.drafts.last;
+    late.result.complete(sketch(late.pack, late.request, late.seed));
+    await _wait(tester);
+    expect(find.text('Iris'), findsOneWidget);
+    expect(find.text(_loading), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('a new seed ends the search for the opening region of the seed before', (WidgetTester tester) async {
     final _Host host = await _geography(tester);
     expect(host.running, 1);

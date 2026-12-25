@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/live_noise.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/pack.dart';
@@ -14,17 +13,26 @@ import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/zip.dart';
+import 'iris_java.dart';
+import 'iris_worlds.dart';
 import 'preview_inputs.dart';
 
-/// A world JVM owns a single immutable snapshot. Independent fields use a
-/// separate JVM that releases its inputs between requests.
+/// Samples a pack with the real Iris. Requests about a world go to a process
+/// that views can share. Fields, models and exports get one of their own.
 class Engine implements StandaloneNoiseWorker, MapWorker {
-  final String home;
-  final PreviewInputs? _shared;
-  late final inputs = _shared ?? PreviewInputs();
-  Engine(this.home, {PreviewInputs? sharedInputs}) : _shared = sharedInputs;
+  final IrisWorlds worlds;
+  final bool _owner;
+  Engine(String home, {Directory? cache})
+    : worlds = IrisWorlds(IrisJava(home), PreviewInputs(), cache: cache),
+      _owner = true;
+
+  /// A view beside [other] that shares its worlds.
+  Engine.beside(Engine other) : worlds = other.worlds, _owner = false;
+
+  PreviewInputs get inputs => worlds.inputs;
+  bool get installed => worlds.java.installed;
+  late final WorldView _view = worlds.view();
   File? textureArchive;
-  bool get installed => File(_javaPath(home)).existsSync();
   _Session? _session;
   _Session? _window;
   int _windowId = 0;
@@ -49,7 +57,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
       throw const PreviewCancelled();
     }
     final window = _window = _Session(
-      home,
+      worlds.java,
       dir,
       pack,
       seed,
@@ -72,33 +80,13 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     );
   }
 
-  /// Move a completed plan between views without ever sharing an active
-  /// command stream. Both views must belong to the same desktop workspace.
-  bool reuseIdleFrom(Engine source, Pack pack, int seed, {bool preferSource = false}) {
-    final session = source._session;
-    if (session == null || session.field != null || _running || source._running ||
-        identical(source, this) || home != source.home ||
-        !identical(inputs, source.inputs) ||
-        !identical(session.pack, pack) || session.seed != seed ||
-        source._idle?.isActive != true ||
-        !preferSource && identical(_session?.pack, pack) && _session?.seed == seed) {
-      return false;
-    }
-    cancel();
-    source._idle?.cancel();
-    source._session = null;
-    _session = session;
-    session.status = null;
-    _idle = Timer(const Duration(minutes: 3), cancel);
-    return true;
-  }
-
   int _generation = 0;
   bool _running = false;
   Timer? _idle;
 
   @override
   void cancel() {
+    _view.stop();
     _generation++;
     _idle?.cancel();
     _running = false;
@@ -107,9 +95,15 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     session?.cancel();
   }
 
+  /// Ends the processes of a project, so that the next one starts afresh.
+  Future<void> release() async {
+    // Requests of the next project can come in before these processes have ended.
+    await Future.wait(<Future<void>>[worlds.close(), inputs.clear()]);
+  }
+
   Future<void> close() async {
     await Future.wait([closeStudio(), _closePreview()]);
-    if (_shared == null) await inputs.clear();
+    if (_owner) await release();
   }
 
   Future<void> _closePreview() async {
@@ -118,8 +112,23 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     await session?.finished;
   }
 
+  /// Starts Iris with the pack before a view asks for it.
+  void warm(Pack pack, int seed) => worlds.warm(pack, seed);
+
+  Future<T> _world<T extends Object>(
+    Pack pack,
+    int seed,
+    String command,
+    Report? report,
+    Future<T> Function(String dir, Uint8List bytes) decode, {
+    bool Function(T answer)? partial,
+  }) {
+    cancel();
+    return _view.request(pack, seed, command, report, decode, partial: partial);
+  }
+
   Future<Chunk> generate(Pack pack, int seed, int x, int z, {Report? report}) =>
-      _request(pack, seed, 'chunk $x $z', report, (dir, bytes) async {
+      _world(pack, seed, 'chunk $x $z', report, (dir, bytes) async {
         final chunk = Chunk.read(Uint8List.fromList(gzip.decode(bytes)));
         if (chunk.x != x || chunk.z != z) {
           throw const FormatException('Iris returned a different chunk');
@@ -128,7 +137,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
       });
 
   Future<Uint8List> generateRegion(Pack pack, int seed, int x, int z, {Report? report, int chunks = 32}) =>
-      _request(pack, seed, 'region $x $z $chunks', report, (_, bytes) async => bytes);
+      _world(pack, seed, 'region $x $z $chunks', report, (_, bytes) async => bytes);
 
   @override
   Future<WorldMap> map(
@@ -161,7 +170,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     if (line.contains(RegExp(r'[\r\n]'))) {
       throw const FormatException('Invalid map layer');
     }
-    return _request(pack, seed, line, report, (dir, bytes) async {
+    return _world(pack, seed, line, report, (dir, bytes) async {
       final data = await File('$dir/labels.bin').readAsBytes();
       if (data.length != 2 * request.size * request.size) {
         throw const FormatException('Incomplete map');
@@ -212,7 +221,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
             readStarts(request, jsonDecode(await File('$dir/starts.json').readAsString())),
         heights: heights,
       );
-    });
+    }, partial: (map) => !map.complete && request.layer == 'RIVER');
   }
 
   Future<Json> assemble(
@@ -224,7 +233,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     Report? report,
   }) {
     final key = base64Url.encode(utf8.encode(loadKey(path)));
-    return _request(
+    return _world(
       pack,
       seed,
       'assemble 0 0 $key $layoutSeed ${decay ?? '-'}',
@@ -245,7 +254,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
         : base64Url.encode(
             utf8.encode(path.replaceFirst(RegExp(r'\.json$'), '')),
           );
-    return _request(
+    return _world(
       pack,
       seed,
       'cave ${position.x} ${position.z} ${position.y} $key ${position.offset}',
@@ -284,7 +293,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     };
     final command =
         'noise ${grid.x} ${grid.z} $key ${grid.span / grid.size} ${grid.size} $type';
-    return _request(pack, seed, command, report, (_, bytes) async {
+    Future<Float32List> decode(String _, Uint8List bytes) async {
       final n = grid.size * grid.size;
       if (bytes.length != 4 * n) {
         throw const FormatException('Incomplete noise samples');
@@ -295,7 +304,11 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
         out[i] = data.getFloat32(i * 4);
       }
       return out;
-    }, standalone: standalone);
+    }
+
+    return standalone
+        ? _request(pack, seed, command, report, decode)
+        : _world(pack, seed, command, report, decode);
   }
 
   Future<List<Model>> models(Pack pack, String key, {Report? report}) =>
@@ -315,6 +328,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     return ExportResult(data, product);
   }, export: request);
 
+  /// A process of its own: models and exports without a seed, fields with one.
   Future<T> _request<T>(
     Pack pack,
     int? seed,
@@ -322,16 +336,10 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     Report? report,
     Future<T> Function(String, Uint8List) decode, {
     ExportRequest? export,
-    bool standalone = false,
   }) async {
+    _view.stop();
     _idle?.cancel();
-    final reuse = standalone
-        ? _session?.field != null
-        : _session?.field == null && _session?.pack == pack &&
-            _session?.seed == seed && seed != null;
-    if (_running || !reuse) {
-      cancel();
-    }
+    if (_running || seed == null) cancel();
     _running = true;
     final operation = ++_generation;
     try {
@@ -342,13 +350,11 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
           await dir.delete();
           throw const PreviewCancelled();
         }
-        session = _session = _Session(home, dir, pack, seed, export: export,
-            field: standalone ? FieldInputs('${dir.path}/input') : null,
-            inputs: seed == null || standalone ? null : inputs);
+        session = _session = _Session(worlds.java, dir, pack, seed, export: export,
+            field: seed == null ? null : FieldInputs('${dir.path}/input'));
       }
       final data = await session
-          .run(standalone ? '$command $seed' : command, report,
-              dependencies: standalone ? pack : null)
+          .run(seed == null ? command : '$command $seed', report, pack)
           .timeout(
             const Duration(minutes: 5),
             onTimeout: () => throw TimeoutException(
@@ -356,23 +362,10 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
             ),
           );
       if (_generation != operation) throw const PreviewCancelled();
-      final T result;
-      if (data == null) {
-        final cached = session.partial;
-        if (cached == null || cached.command != command || cached.frame is! T) {
-          throw const FormatException('Missing partial water preview');
-        }
-        result = cached.frame as T;
-      } else {
-        report?.call(
-          export == null ? 'Rendering preview' : 'Reading the export report',
-        );
-        result = await decode(session.dir.path, data);
-        session.partial = result is WorldMap && !result.complete &&
-                result.request.layer == 'RIVER'
-            ? (command: command, frame: result)
-            : null;
-      }
+      report?.call(
+        export == null ? 'Rendering preview' : 'Reading the export report',
+      );
+      final T result = await decode(session.dir.path, data);
       if (_generation != operation) throw const PreviewCancelled();
       if (seed == null) {
         await _closePreview();
@@ -390,41 +383,18 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
   }
 }
 
-/// An engine linked from another Iris than Studio's own.
-class EngineMismatch implements Exception {
-  final String? version;
-  const EngineMismatch(this.version);
-  @override
-  String toString() => 'The engine is Iris ${version ?? 'unknown'}. Studio needs Iris $irisVersion.';
-}
-
-Future<void> _checkVersion(String home) async {
-  final RegExp core = RegExp(r'^core-(\d[0-9A-Za-z.+-]*)\.jar$');
-  String? version;
-  await for (final FileSystemEntity file in Directory('$home/lib').list()) {
-    version ??= core.firstMatch(file.uri.pathSegments.last)?.group(1);
-  }
-  if (version != irisVersion) throw EngineMismatch(version);
-}
-
-// javaw keeps Windows from opening a console next to the editor.
-String _javaPath(String home) =>
-    '$home/runtime/bin/${Platform.isWindows ? 'javaw.exe' : 'java'}';
-
 class _Session {
-  final String home;
+  final IrisJava java;
   final Directory dir;
   Pack pack;
   final int? seed;
   final _closed = Completer<void>();
   Future<void> get finished => _closed.future;
   bool _cancelled = false, _preparing = false;
-  final diagnostics = <String>[];
+  late final _problems = IrisProblems(dir.path);
   Report? status;
-  Process? _java;
+  Process? _process;
   Completer<void>? _response;
-  ({String command, WorldMap frame})? partial;
-  bool _unchanged = false;
   final StudioWindow? window;
   final File? textureArchive;
   final ExportRequest? export;
@@ -435,7 +405,7 @@ class _Session {
     if (!_loaded.isCompleted) _loaded.complete();
   }
   _Session(
-    this.home,
+    this.java,
     this.dir,
     this.pack,
     this.seed, {
@@ -456,7 +426,7 @@ class _Session {
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;
-    final process = _java;
+    final process = _process;
     if (window != null && process != null && !_preparing) {
       unawaited(process.stdin.close().catchError((Object _) {}));
       unawaited(
@@ -475,25 +445,11 @@ class _Session {
   }
 
   Future<void> _dispose() async {
-    try {
-      await _java?.exitCode;
-      // A cancelled JVM can leave its filesystem clone helper finishing
-      // the working directory after exit. Retain the input lease until
-      // the session directory has been removed.
-      for (var retry = 0; await dir.exists(); retry++) {
-        try {
-          await dir.delete(recursive:true);
-        } on FileSystemException catch (e) {
-          if (retry >= 6 || ![39,66,145].contains(e.osError?.errorCode)) rethrow;
-          await Future<void>.delayed(Duration(milliseconds:40 << retry));
-        }
-      }
-    } on FileSystemException catch (error) {
-      stderr.writeln('Failed to remove temporary Iris preview: $error');
-    } finally {
-      _release();
-      _closed.complete();
-    }
+    await _process?.exitCode;
+    await removeFolder(dir);
+    // The input stays leased until nothing can read it any more.
+    _release();
+    _closed.complete();
   }
 
   void _check() {
@@ -533,27 +489,20 @@ class _Session {
 
   void _line(String line) {
     if (_cancelled) return;
-    // StudioPreview reports this only after openWorkspace cloned its input.
+    // The window host reports this only after it copied its input.
     if (line == 'STUDIO_PROGRESS Loading ${pack.key} and its generators') {
       _release();
     }
-    if (Platform.environment['IRIS_STUDIO_TRACE'] == '1') stderr.writeln(line);
     if (window != null &&
         line.startsWith('STUDIO_') &&
         line != 'STUDIO_READY') {
       unawaited(_windowEvent(line));
     } else if (line.startsWith('STUDIO_PROGRESS ')) {
       status?.call(line.substring(16));
-    } else if (line == 'STUDIO_UNCHANGED') {
-      _unchanged = true;
     } else if (line == 'STUDIO_READY') {
       _complete();
-    } else if (RegExp(
-          'pack error|Error|exception|failed|Caused by',
-          caseSensitive: false,
-        ).hasMatch(line) &&
-        diagnostics.length < 12) {
-      diagnostics.add(line.replaceAll(dir.path, '<preview>'));
+    } else {
+      _problems.add(line);
     }
   }
 
@@ -568,16 +517,9 @@ class _Session {
   }
 
   Future<void> _monitor(Process java) async {
-    Future<void> drain(Stream<List<int>> stream) => stream
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter())
-        .forEach(_line);
-    await Future.wait([drain(java.stdout), drain(java.stderr)]);
-    final code = await java.exitCode;
+    final code = await readLines(java, _line);
     if (window != null && !_cancelled) {
-      final error = diagnostics.isEmpty
-          ? 'Studio closed with code $code'
-          : diagnostics.join('\n');
+      final error = _problems.describe() ?? 'Studio closed with code $code';
       if (_response?.isCompleted != true) {
         _complete(StateError(error));
       } else if (code != 0) {
@@ -590,13 +532,7 @@ class _Session {
     if (_cancelled) {
       _complete(const PreviewCancelled());
     } else if (code != 0 || seed != null) {
-      _complete(
-        StateError(
-          diagnostics.isEmpty
-              ? 'Iris stopped with exit code $code'
-              : diagnostics.join('\n'),
-        ),
-      );
+      _complete(StateError(_problems.describe() ?? 'Iris stopped with exit code $code'));
     } else {
       _complete();
     }
@@ -605,7 +541,7 @@ class _Session {
   Future<void> _prepare(String command) async {
     _preparing = true;
     try {
-      await _checkVersion(home);
+      await java.check();
       final root = '${dir.path}/input';
       if (inputs != null) {
         await inputs!.prepare(pack, root, _loaded.future, _check, status);
@@ -633,54 +569,33 @@ class _Session {
             ? 'Building object variants'
             : 'Starting Iris',
       );
-      final java = _java = await Process.start(_javaPath(home), [
-        '--add-modules',
-        'jdk.incubator.vector',
-        '--enable-native-access=ALL-UNNAMED',
-        '-Djava.awt.headless=${window == null}',
-        // This run ends before the optimizing compiler pays off.
-        if (seed == null && export == null) '-XX:TieredStopAtLevel=1',
-        if (window != null && textureArchive != null)
-          '-Diris.studio.textures=${textureArchive!.absolute.path}',
-        if (window != null && Platform.isMacOS) '-Xdock:name=Iris Studio',
-        if (Platform.isMacOS && Directory('$home/native').existsSync()) ...[
-          '-Djava.library.path=$home/native',
-          '-Dflatlaf.nativeLibraryPath=$home/native',
-          '-Dvolmlib.native.library=$home/native/libvolmlib_noise.dylib',
-        ],
-        '-Duser.home=${dir.path}',
-        '-Djava.io.tmpdir=${dir.path}',
-        '-Diris.studio.registries=$home/lib/registries.json',
-        '-cp',
-        '$home/lib/*',
-        if (field != null)
-          'art.arcane.iris.probe.studio.StudioNoise'
-        else if (export != null) ...[
-          'art.arcane.iris.probe.studio.StudioExport',
-          pack.key,
-          ...export!.arguments,
-        ] else if (seed == null) ...[
-          'art.arcane.iris.probe.studio.StudioObjects',
-          root,
-          command,
-          '${dir.path}/preview.bin',
-        ] else ...[
-          'art.arcane.iris.probe.StudioPreview',
+      final (String main, List<String> arguments) = switch (this) {
+        _Session(:final window?) => ('StudioWindowHost', [
           pack.key,
           '$seed',
-          if (window != null) ...[
-            'window',
-            '${window!.x}',
-            '${window!.z}',
-            window!.view,
-            '${window!.dark}',
-            if (window!.capture != null) 'check',
-          ],
+          '${window.x}',
+          '${window.z}',
+          window.view,
+          '${window.dark}',
+          if (window.capture != null) 'check',
+        ]),
+        _Session(:final export?) => ('studio.StudioExport', [pack.key, ...export.arguments]),
+        _Session(seed: null) => ('studio.StudioObjects', [root, command, '${dir.path}/preview.bin']),
+        _ => ('studio.StudioNoise', const []),
+      };
+      final process = _process = await java.start(dir, main, arguments,
+        headless: window == null,
+        options: [
+          // This run ends before the optimizing compiler pays off.
+          if (seed == null && export == null) '-XX:TieredStopAtLevel=1',
+          if (window != null && textureArchive != null)
+            '-Diris.studio.textures=${textureArchive!.absolute.path}',
+          if (window != null && Platform.isMacOS) '-Xdock:name=Iris Studio',
         ],
-      ], workingDirectory: dir.path);
-      unawaited(_monitor(java).catchError((Object e) => _complete(e)));
-      java.stdin.done.catchError((Object e) => _complete(e));
-      if (_cancelled) java.kill(ProcessSignal.sigkill);
+      );
+      unawaited(_monitor(process).catchError((Object e) => _complete(e)));
+      process.stdin.done.catchError((Object e) => _complete(e));
+      if (_cancelled) process.kill(ProcessSignal.sigkill);
       _check();
     } finally {
       _preparing = false;
@@ -688,11 +603,10 @@ class _Session {
     }
   }
 
-  Future<Uint8List?> run(String command, Report? report, {Pack? dependencies}) async {
+  Future<Uint8List> run(String command, Report? report, Pack dependencies) async {
     status = report;
-    _unchanged = false;
     _check();
-    if (dependencies != null) {
+    if (field != null) {
       _preparing = true;
       try {
         await field!.prepare(dependencies, report);
@@ -703,16 +617,15 @@ class _Session {
       }
       _check();
     }
-    if (_java == null) await _prepare(command);
+    if (_process == null) await _prepare(command);
     _check();
     final done = _response = Completer<void>();
     if (seed != null) {
-      _java!.stdin.writeln(command);
+      _process!.stdin.writeln(command);
     }
     await done.future;
     _check();
     status = null;
-    if (_unchanged && partial != null) return null;
     return File('${dir.path}/preview.bin').readAsBytes();
   }
 }

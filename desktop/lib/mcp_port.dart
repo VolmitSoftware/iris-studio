@@ -52,7 +52,7 @@ class DesktopAgentPort implements AgentPort {
     final dir = _directory = support.createTempSync('iris-mcp-');
     _workspace = McpWorkspace(
       draft,
-      Engine(shared.home, sharedInputs: shared.inputs),
+      Engine.beside(shared),
       views,
     );
     final temp = File('${dir.path}/active')

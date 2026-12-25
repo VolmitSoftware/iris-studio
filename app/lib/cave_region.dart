@@ -25,11 +25,18 @@ class RegionCaves {
   /// The layer of the region that the lowest cells are in.
   final int _base;
   final Map<int, int> _surfaces;
-  RegionCaves._(this._cave, this._base, this._surfaces);
+
+  /// The object files that the caves ask for, and those that there are.
+  final Set<String> files;
+  final Map<String, Uint8List> models;
+
+  /// Whether the picture leaves some of the objects out.
+  final bool sampled;
+  RegionCaves._(this._cave, this._base, this._surfaces, this.files, this.models, this.sampled);
 
   /// Null where no cave is cut. [x] and [z] are the blocks of the corner.
   static Future<RegionCaves?> sample(Pack pack, int seed, int x, int z, bool Function() active,
-      {NoiseAtlas? noise, ModelSource? models, int Function(int x, int z)? ground, void Function()? onSampled}) async {
+      {NoiseAtlas? noise, ModelSource? models, int Function(int x, int z)? ground}) async {
     final Json dimension = pack.read(pack.dimension);
     if (!flagOr(dimension['carvingEnabled'], IrisDimension.carvingEnabled)) return null;
     final Uint16List regions = Uint16List(cells * cells);
@@ -94,7 +101,10 @@ class RegionCaves {
       },
       ground: ground,
     );
-    if (models != null) objects.load(await models(objects.files));
+    final Set<String> files = objects.files;
+    final Map<String, Uint8List> source = await models?.call(files) ?? pack.files;
+    final Map<String, Uint8List> found = <String, Uint8List>{for (final String path in files) path: ?source[path]};
+    objects.load(found);
     await nextTurn();
     if (!active()) throw const FormatException('Estimate cancelled');
     final Map<int, int> surfaces = <int, int>{};
@@ -122,8 +132,7 @@ class RegionCaves {
         }
       },
     );
-    if (objects.sampled) onSampled?.call();
-    return RegionCaves._(dressed, space.y - world.floor, surfaces);
+    return RegionCaves._(dressed, space.y - world.floor, surfaces, files, found, objects.sampled);
   }
 
   /// Caves without a seed of their own do not repeat each other.

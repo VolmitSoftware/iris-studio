@@ -126,8 +126,11 @@ class RegionLooks {
     }
   }
 
+  /// The pixels of each tile as text. Volumes share their tiles, and the text takes most of a [read].
+  static final Expando<String> _texts = Expando<String>();
+
   int _layer(Uint32List pixels) => _tileIds.putIfAbsent(
-    String.fromCharCodes(Uint16List.sublistView(pixels)), () {
+    _texts[pixels] ??= String.fromCharCodes(Uint16List.sublistView(pixels)), () {
       tiles.add(pixels);
       _holes.add(pixels.contains(0));
       return tiles.length - 1;

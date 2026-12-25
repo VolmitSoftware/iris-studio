@@ -15,6 +15,7 @@ import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
+import 'package:iris_studio/region.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/sketch_codec.dart';
@@ -105,6 +106,47 @@ void main() {
     final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
     final NoiseRequest request = NoiseRequest(field, size: 48);
     expect((await s.remote.noise(pack, 7, request).result).data, (await local.noise(pack, 7, request).result).data);
+    s.remote.stop();
+  });
+
+  test('a region sends its land before the rest, which stays the same', () async {
+    final _Sketches s = _Sketches();
+    final LocalSketches local = LocalSketches(_atlas);
+    for (final Pack pack in <Pack>[_forest('minecraft:oak_log'), mixedWaterPack(), create(caves: true)]) {
+      final RegionInput input = (pack: pack, seed: 1337, x: 0, z: 0);
+      final List<RegionVolume> land = <RegionVolume>[];
+      final RegionSketch sketch = await s.remote.region(input, onLand: land.add).result;
+      final RegionVolume plain = (await local.region(input).result).volume;
+      expect(sketch.volume.palette, plain.palette);
+      expect(sketch.volume.runs, plain.runs);
+      expect(sketch.volume.offsets, plain.offsets);
+      expect(land, isNotEmpty);
+      for (final RegionVolume early in land) {
+        expect((early.x, early.z, early.floor, early.height), (plain.x, plain.z, plain.floor, plain.height));
+        expect(early.palette, isNot(contains('minecraft:oak_log')));
+      }
+    }
+    final Pack bare = create(caves: true);
+    final RegionInput input = (pack: bare, seed: 1337, x: 0, z: 0);
+    final List<RegionVolume> land = <RegionVolume>[];
+    // The first thread has kept this land and would send no outline of it.
+    final _Sketches other = _Sketches();
+    final RegionVolume whole = (await other.remote.region(input, onLand: land.add).result).volume;
+    other.remote.stop();
+    int ground(RegionVolume volume, int at) {
+      int y = volume.floor + volume.height - 1;
+      while (volume.block(at, at, y) == 'minecraft:air') {
+        y--;
+      }
+      return y;
+    }
+
+    for (int at = 0; at < 512; at += 37) {
+      // The whole region may have a plant on top.
+      final int top = ground(land.first, at);
+      expect(land.first.block(at, at, top), whole.block(at, at, top), reason: 'column $at');
+      expect(ground(whole, at) - top, inInclusiveRange(0, 2), reason: 'column $at');
+    }
     s.remote.stop();
   });
 

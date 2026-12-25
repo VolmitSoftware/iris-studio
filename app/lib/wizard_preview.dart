@@ -379,7 +379,7 @@ extension _WizardPreview on _Studio {
           ui.singleTree ? 'Tree' : 'Region',
           (s) => ui.singleTree = s == 'Tree',
         ),
-      if (live && !ui.settle(this, d))
+      if (live && !ui.settle(this, d) && (!host.hasEngine || landscape || distribution || layer == 'RIVER'))
         _RegionLoader('Sampling…', sceneHeight)
       else if (live && landscape)
         _DraftWorld(
@@ -422,6 +422,7 @@ extension _WizardPreview on _Studio {
             shading: (layer == 'HEIGHT' || layer == 'RIVER') && ui.shade,
             water: layer == 'RIVER',
           ),
+          searching: !ui.settle(this, d),
         ),
         hint(
           '3D and Review open region ${ui.rx}, ${ui.rz} at the center of the ${ui.selection == null ? "map" : "selection"}.',

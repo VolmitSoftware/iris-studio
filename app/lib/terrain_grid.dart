@@ -43,6 +43,9 @@ typedef TerrainGrid = ({
   Map<int, int> hidden,
 });
 
+/// The land before water, shores and single blocks are worked out.
+typedef TerrainShape = ({Int32List heights, int Function(int u, int v) biome, Map<int, String> biomes});
+
 // Weighted palettes must make the same choice at a block on the map and
 // in 3D, independent of how many decorators or layers were sampled first.
 WaterMaterials _waterMaterials(
@@ -120,6 +123,7 @@ Future<TerrainGrid> sampleTerrainGrid(
   bool Function() active, {
   NoiseAtlas? noise,
   bool includeMaterials = false,
+  Future<void> Function(TerrainShape shape)? onShape,
   void Function(int index, Json palette, int depth)? paintBank,
   void Function(int index, List decorators)? shorePlants,
 }) async {
@@ -245,6 +249,7 @@ Future<TerrainGrid> sampleTerrainGrid(
       regions[i] = regionAnchors[loc];
     }
   }
+  await onShape?.call((heights: heights, biome: (int u, int v) => anchors[anchor(u, v)], biomes: <int, String>{for (final int id in docs.keys) id: map.subjects[id]!.path}));
   final double blocks = width * request.scale;
   final WaterCourses? currents = inland ? WaterCourses(pack, seed, dimension, cache, noise, x0, z0, blocks) : null;
   // The water around the map shapes the ground along its edge.

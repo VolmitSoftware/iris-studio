@@ -12,6 +12,7 @@ import 'noise.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'preview_inputs.dart';
+import 'region.dart';
 import 'schema.dart' show Schemas;
 import 'sketch_codec.dart';
 import 'sketches.dart';
@@ -33,12 +34,13 @@ class _Job<T> {
   final Parcel Function() parcel;
   final T Function(Parcel) read;
   final SketchJob<T> Function() page;
+  final void Function(Parcel)? part;
   final Completer<T> _result = Completer<T>();
   late final SketchJob<T> handle;
   int crashes = 0, tiles = 0;
   bool sent = false;
   void Function()? _stopPage;
-  _Job(this.op, this.pack, this.parcel, this.read, this.page);
+  _Job(this.op, this.pack, this.parcel, this.read, this.page, this.part);
 
   Future<T> get result => _result.future;
 
@@ -100,10 +102,11 @@ class SketchThread {
     _settle();
   }
 
+  /// [part] gets what the job sends before its result.
   SketchJob<T> run<T>(String op, Pack? pack, Parcel Function() parcel, T Function(Parcel) read,
-      SketchJob<T> Function() page) {
+      SketchJob<T> Function() page, {void Function(Parcel)? part}) {
     if (_refused) return page();
-    final _Job<T> job = _Job<T>(op, pack, parcel, read, page);
+    final _Job<T> job = _Job<T>(op, pack, parcel, read, page, part);
     final int id = ++_next;
     _jobs[id] = job;
     _rest?.cancel();
@@ -258,6 +261,8 @@ class SketchThread {
         _port!.post('models', id, Parcel.files(<String, Uint8List>{
           for (final String name in List<String>.from(parcel.meta['names'])) name: ?files?[name],
         }));
+      case 'part':
+        _jobs[id]?.part?.call(parcel);
       default:
         final _Job<Object?>? job = _jobs.remove(id);
         if (job == null) return;
@@ -308,10 +313,11 @@ class RemoteSketches implements Sketches {
   RemoteSketches(this.page, SketchThread Function() thread) : terrain = thread(), quick = thread();
 
   @override
-  SketchJob<RegionSketch> region(RegionInput input) => terrain.run<RegionSketch>(
+  SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) => terrain.run<RegionSketch>(
     'region', input.pack,
-    () => Parcel(<String, dynamic>{'seed': input.seed, 'x': input.x, 'z': input.z}),
-    (Parcel p) => p.toRegion(), () => page.region(input));
+    () => Parcel(<String, dynamic>{'seed': input.seed, 'x': input.x, 'z': input.z, 'land': onLand != null}),
+    (Parcel p) => p.toRegion(), () => page.region(input, onLand: onLand),
+    part: onLand == null ? null : (Parcel p) => onLand(p.toRegion().volume));
 
   @override
   SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request,

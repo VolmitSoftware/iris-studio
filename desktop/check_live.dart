@@ -35,7 +35,7 @@ class _Host extends StudioHost {
 
 Future<void> main(List<String> args) async {
   final engine = Engine(File('../build/engine-path').readAsStringSync().trim());
-  final second = Engine(engine.home, sharedInputs: engine.inputs);
+  final second = Engine.beside(engine);
   final input =
       (Creation(Foundation.blank)
             ..name = 'Live'

@@ -10,6 +10,7 @@ import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
+import 'package:iris_studio/region.dart';
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
@@ -36,9 +37,9 @@ class _Counted extends LocalSketches {
   _Counted(super.atlas, {this.held = false});
   int regions = 0, maps = 0, plain = 0;
   @override
-  SketchJob<RegionSketch> region(RegionInput input) {
+  SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) {
     regions++;
-    return super.region(input);
+    return super.region(input, onLand: onLand);
   }
 
   @override

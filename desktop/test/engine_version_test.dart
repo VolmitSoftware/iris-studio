@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio_desktop/engine.dart';
+import 'package:iris_studio_desktop/iris_java.dart';
 
 void main() {
   late Directory home;

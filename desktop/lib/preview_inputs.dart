@@ -46,7 +46,7 @@ class PreviewInputs {
   Directory? _root;
   Pack? _previous;
   final _originals = Expando<String>();
-  final _linked = <String, String>{};
+  final Map<String, _Link> _linked = <String, _Link>{};
 
   void reference(Uint8List data, String path) {
     if (!Platform.isWindows) _originals[data] = path;
@@ -74,9 +74,10 @@ class PreviewInputs {
           .toList();
       final changes = <String, Uint8List>{};
       final sources = <String, String>{};
+      final Set<String> suspects = _linked.isEmpty ? const <String>{} : await _suspects(Map<String, _Link>.of(_linked));
       for (final entry in pack.files.entries) {
         final key = entry.key;
-        if (identical(old[key], entry.value) && !_linked.containsKey(key)) {
+        if (identical(old[key], entry.value) && !suspects.contains(key)) {
           continue;
         }
         changes[key] = entry.value;
@@ -141,11 +142,11 @@ class PreviewInputs {
 
 // Run filesystem work off the UI isolate. Only dirty bytes cross the port
 // for archive-backed projects. A link is always unlinked before replacement.
-Future<({Map<String, String> links, int written})> _sync(
+Future<({Map<String, _Link> links, int written})> _sync(
   String root,
   PackedFiles changes,
   Map<String, String> sources,
-  Map<String, String> links,
+  Map<String, _Link> links,
   List<String> removed,
 ) => Isolate.run(() {
   void remove(String key) {
@@ -171,8 +172,11 @@ Future<({Map<String, String> links, int written})> _sync(
     final key = entry.key, data = entry.value!;
     final dest = File('$root/$key');
     final path = sources[key];
-    final reference = path != null && _matches(path, data);
-    if (reference && links[key] == path) continue;
+    final _Link? reference = path == null ? null : _Link.to(path, data);
+    if (reference != null && links[key]?.path == path) {
+      links[key] = reference;
+      continue;
+    }
     if (links.containsKey(key)) {
       Link(dest.path).deleteSync();
       links.remove(key);
@@ -182,9 +186,9 @@ Future<({Map<String, String> links, int written})> _sync(
     if (directories.add(dest.parent.path)) {
       dest.parent.createSync(recursive: true);
     }
-    if (reference) {
-      Link(dest.path).createSync(path);
-      links[key] = path;
+    if (reference != null) {
+      Link(dest.path).createSync(reference.path);
+      links[key] = reference;
     } else {
       dest.createSync(exclusive: true);
       dest.writeAsBytesSync(data);
@@ -192,6 +196,34 @@ Future<({Map<String, String> links, int written})> _sync(
     }
   }
   return (links: links, written: written);
+});
+
+/// An author file that held the bytes of the pack when it was last read.
+class _Link {
+  final String path;
+  final (int, int, int) _stamp;
+
+  /// Some file systems keep time in steps of two seconds, so a file that
+  /// changed just before it was read could change again unnoticed.
+  final bool _settled;
+  const _Link._(this.path, this._stamp, this._settled);
+
+  static _Link? to(String path, Uint8List expected) {
+    final FileStat stat = FileStat.statSync(path);
+    final bool settled = DateTime.now().difference(stat.changed) > const Duration(seconds: 2);
+    return _matches(path, expected) ? _Link._(path, _stampOf(stat), settled) : null;
+  }
+
+  static (int, int, int) _stampOf(FileStat stat) =>
+      (stat.size, stat.modified.microsecondsSinceEpoch, stat.changed.microsecondsSinceEpoch);
+
+  bool get unchanged => _settled && _stampOf(FileStat.statSync(path)) == _stamp;
+}
+
+/// The links whose files could have changed since they were read.
+Future<Set<String>> _suspects(Map<String, _Link> links) => Isolate.run(() => <String>{
+  for (final MapEntry<String, _Link>(:String key, value: _Link link) in links.entries)
+    if (!link.unchanged) key,
 });
 
 bool _matches(String path, Uint8List expected) {

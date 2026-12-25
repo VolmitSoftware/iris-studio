@@ -238,7 +238,7 @@ extension _Panes on _Studio {
   Widget detachedTerrain(String name, double height) {
     final session = explorer!;
     final cave = name == _caveWindow;
-    final area = cave ? session.area?.cavities : session.area;
+    final area = cave ? session.cavities : session.area;
     final input = session.input!;
     final title =
         '$name   ·   r.${input.x ~/ 32}.${input.z ~/ 32}   ·   ${session.error ?? session.status}';

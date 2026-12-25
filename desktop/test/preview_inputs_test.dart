@@ -102,4 +102,37 @@ void main() {
     },
     skip: Platform.isWindows,
   );
+
+  test('linked files are read again only when they could have changed', () async {
+    final Directory scratch = await Directory.systemTemp.createTemp('iris-input-test-');
+    final PreviewInputs inputs = PreviewInputs();
+    addTearDown(() async {
+      await inputs.clear();
+      await scratch.delete(recursive: true);
+    });
+    final File source = File('${scratch.path}/model.iob')..writeAsStringSync('data');
+    final Uint8List bytes = source.readAsBytesSync();
+    inputs.reference(bytes, source.resolveSymbolicLinksSync());
+    final Pack pack = Pack('test', <String, Uint8List>{'objects/model.iob': bytes});
+    int count = 0;
+    Future<(String, FileSystemEntityType, String)> prepare() async {
+      String last = '';
+      final String target = '${scratch.path}/${++count}';
+      await inputs.prepare(pack, target, Future<void>.value(), () {}, (String text, [double? _]) => last = text);
+      final String model = '$target/objects/model.iob';
+      return (last, FileSystemEntity.typeSync(model, followLinks: false), File(model).readAsStringSync());
+    }
+
+    expect(await prepare(), ('Wrote 0 · Referenced 1', FileSystemEntityType.link, 'data'));
+    // A file that changed just now can change once more within the same time stamp.
+    expect(await prepare(), ('Wrote 0 · Referenced 1', FileSystemEntityType.link, 'data'));
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
+    expect(await prepare(), ('Wrote 0 · Referenced 1', FileSystemEntityType.link, 'data'));
+    expect(await prepare(), ('Reusing 1 files', FileSystemEntityType.link, 'data'));
+
+    final DateTime written = source.lastModifiedSync();
+    source.writeAsStringSync('edit');
+    source.setLastModifiedSync(written);
+    expect(await prepare(), ('Wrote 1 · Referenced 0', FileSystemEntityType.file, 'data'));
+  }, skip: Platform.isWindows);
 }

@@ -71,7 +71,7 @@ Future<void> main() async {
   ].contains(check);
   final host = checking
       ? _CheckedDesktop(await Directory.systemTemp.createTemp('studio-check-'))
-      : Desktop(await getApplicationSupportDirectory());
+      : Desktop(await getApplicationSupportDirectory(), Directory('${(await getApplicationCacheDirectory()).path}/worlds'));
   if (checking) {
     FlutterError.onError = (details) {
       stderr.writeln(details);
@@ -213,21 +213,15 @@ Future<void> main() async {
 }
 
 class _WaterWorker implements MapWorker {
-  final Engine parent;
-  late final engine = Engine(parent.home, sharedInputs: parent.inputs);
+  final Engine engine;
   late final jobs = RiverJobs(engine);
-  _WaterWorker(this.parent);
+  _WaterWorker(Engine parent) : engine = Engine.beside(parent);
 
   @override
-  Future<WorldMap> map(Pack pack, int seed, MapRequest request, {Report? report}) async {
-    engine.reuseIdleFrom(parent, pack, seed);
-    final frame = request.layer == 'RIVER'
-        ? await jobs.map(pack, seed, request, report: report)
-        : await engine.map(pack, seed, request, report: report);
-    // Review and the world explorer can continue from the water plan.
-    if (frame.complete) parent.reuseIdleFrom(engine, pack, seed);
-    return frame;
-  }
+  Future<WorldMap> map(Pack pack, int seed, MapRequest request, {Report? report}) =>
+      request.layer == 'RIVER'
+          ? jobs.map(pack, seed, request, report: report)
+          : engine.map(pack, seed, request, report: report);
 
   @override
   void cancel() {
@@ -304,12 +298,14 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
       sendDirect(uri, body: body, bearer: bearer);
 
   final Directory support;
-  Desktop(this.support);
+  final Directory? _worlds;
+  Desktop(this.support, [this._worlds]);
   @override
   late final DesktopAgentPort agent = DesktopAgentPort(support, engine, terrainCaptures);
-  final engine = Engine(
+  late final Engine engine = Engine(
     Platform.environment['IRIS_STUDIO_ENGINE'] ??
         '${File(Platform.resolvedExecutable).parent.path}/${Platform.isMacOS ? '../Resources/' : ''}engine',
+    cache: _worlds,
   );
   @override
   Future<ExportResult> prepareExport(
@@ -325,27 +321,30 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   MapWorker? createMapWorker() => hasEngine ? _WaterWorker(engine) : null;
   @override
   NoiseWorker? createNoiseWorker() =>
-      hasEngine ? Engine(engine.home, sharedInputs: engine.inputs) : null;
-  late final _live = Engine(engine.home, sharedInputs: engine.inputs);
+      hasEngine ? Engine.beside(engine) : null;
+  late final _live = Engine.beside(engine);
   late final _rivers = RiverJobs(engine);
-  int _liveRevision = 0;
+  Timer? _warming;
   @override
-  void releaseInputs() => unawaited(engine.inputs.clear());
-  @override
-  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) async {
-    final revision = ++_liveRevision;
-    await _rivers.transferTo(_live, pack, seed, () => revision == _liveRevision);
-    if (revision != _liveRevision) throw const PreviewCancelled();
-    return _live.generateRegion(pack, seed, x, z, report: report, chunks: chunks);
+  void warm(Pack pack, int seed) {
+    _warming?.cancel();
+    if (!hasEngine) return;
+    // Typing changes the pack with every key.
+    _warming = Timer(const Duration(milliseconds: 800), () => engine.warm(pack, seed));
   }
   @override
-  void cancelLiveRegion() {
-    _liveRevision++;
-    _live.cancel();
+  void releaseInputs() {
+    _warming?.cancel();
+    unawaited(engine.release());
   }
+  @override
+  Future<Uint8List> liveRegion(Pack pack, int seed, int x, int z, Report report, {int chunks = 32}) =>
+      _live.generateRegion(pack, seed, x, z, report: report, chunks: chunks);
+  @override
+  void cancelLiveRegion() => _live.cancel();
   @override
   Future<LocalPreview> sharePreview(Pack source, void Function() refresh) =>
-      LocalPreview.start(engine.home, source, refresh);
+      LocalPreview.start(engine, source, refresh);
   @override
   bool get hasStudioWindow => hasEngine;
   @override
@@ -390,7 +389,7 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   }) {
     if (request.layer == 'RIVER' || request.layer == 'BIOME' &&
         request.water && request.display == 'PICKS' && request.structure == null) {
-      return _rivers.map(pack, seed, request, report: report, terrain: _live);
+      return _rivers.map(pack, seed, request, report: report);
     }
     return engine.map(pack, seed, request, report: report);
   }

@@ -336,6 +336,9 @@ class RegionVolume {
     return (_chunkColumns?[chunk] ?? (chunk << 8)) + ((u & 15) << 4) + (v & 15);
   }
 
+  /// Whether the chunk of this column has yet to arrive.
+  bool missing(int u, int v) => _chunkColumns?[(u >> 4) * chunks + (v >> 4)] == 0;
+
   /// Build the same chunk-major runs used by Iris, without allocating a
   /// dense 512 × 512 × world-height buffer for the offline estimate.
   static Future<RegionVolume> estimate(
@@ -365,6 +368,41 @@ class RegionVolume {
     offsets.last = count;
     return RegionVolume._(x, z, floor, height, 32, palette,
         Uint32List.sublistView(runs, 0, count), offsets);
+  }
+
+  /// This unfinished region with the chunks of [behind] where its own are missing.
+  RegionVolume over(RegionVolume behind) {
+    if (behind.floor != floor || behind.height != height) return this;
+    final Uint32List own = _chunkColumns!;
+    final Map<String, int> ids = <String, int>{for (final (int i, String block) in behind.palette.indexed) block: i};
+    final List<int> remap = <int>[for (final String block in palette) ids.putIfAbsent(block, () => ids.length) << 16];
+    if (ids.length > 65536) throw const FormatException('Region palette overflow');
+    (RegionVolume, int) source(int chunk) =>
+        own[chunk] != 0 ? (this, own[chunk]) : (behind, behind._column(chunk ~/ chunks << 4, chunk % chunks << 4));
+    int length = 0;
+    for (int chunk = 0; chunk < own.length; chunk++) {
+      final (RegionVolume from, int first) = source(chunk);
+      length += from._offsets[first + 256] - from._offsets[first];
+    }
+    final Uint32List runs = Uint32List(length), offsets = Uint32List(own.length * 256 + 1);
+    int count = 0, column = 0;
+    for (int chunk = 0; chunk < own.length; chunk++) {
+      final (RegionVolume from, int first) = source(chunk);
+      final int start = from._offsets[first], end = from._offsets[first + 256];
+      for (int i = first; i < first + 256; i++) {
+        offsets[column++] = count + from._offsets[i] - start;
+      }
+      if (identical(from, behind)) {
+        runs.setRange(count, count + end - start, behind._runs, start);
+        count += end - start;
+        continue;
+      }
+      for (int i = start; i < end; i++) {
+        runs[count++] = remap[_runs[i] >>> 16] | (_runs[i] & 65535);
+      }
+    }
+    offsets[column] = count;
+    return RegionVolume._(x, z, floor, height, chunks, ids.keys.toList(), runs, offsets);
   }
 
   late final _Peaks _peaks = _Peaks(this);
