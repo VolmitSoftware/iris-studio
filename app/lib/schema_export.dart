@@ -299,7 +299,7 @@ class _Shared {
     final Setting setting = Setting(node);
     // Neither editor shows a default on its own.
     final String description = <String>[
-      ?setting.doc,
+      setting.doc,
       if (made['default'] case final Object value when value is! Json && value is! List) 'Default: $value',
     ].where((String line) => line.isNotEmpty).join('\n');
     if (description.isNotEmpty) made['description'] = description;

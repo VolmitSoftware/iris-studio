@@ -8,6 +8,7 @@ import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_data.dart' show NoiseStyle;
 import 'package:iris_studio/noise_grid.dart';
+import 'package:iris_studio/noise_meter.dart' show CostRequest, OnCost;
 import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
@@ -19,7 +20,7 @@ import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'editing.dart';
 
-/// What a noise looks like does not matter here, so it takes no time.
+/// What a noise looks like and costs does not matter here, so it takes no time.
 class _FlatNoise extends LocalSketches {
   _FlatNoise() : super(() async => SmoothIris());
 
@@ -29,6 +30,14 @@ class _FlatNoise extends LocalSketches {
 
   @override
   SketchJob<Pixels> shade(NoiseGrid grid, NoiseLook look) => SketchJob<Pixels>(Future<Pixels>.value(Pixels(704, 432)), () {});
+
+  @override
+  SketchJob<bool> costs(Pack pack, CostRequest request, OnCost onCost) => SketchJob<bool>(Future<bool>.microtask(() {
+    for (final String source in request.wanted) {
+      onCost(source, 1, 1);
+    }
+    return true;
+  }), () {});
 }
 
 class _ViewHost extends EditingHost {

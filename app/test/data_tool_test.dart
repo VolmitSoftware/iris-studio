@@ -70,7 +70,7 @@ files = {
         "minecraft:vine": {"up": ["true", "false"], "north": ["true", "false"]},
         "minecraft:wall": {"north": ["none", "low"]},
         "minecraft:hook": {"facing": ["north", "south"], "hanging": ["true", "false"]}},
-        "default_state": {"minecraft:wall": {"north": "none"}}},
+        "default_state": {"minecraft:wall": {"north": "none"}}, "stack_size": {"minecraft:egg": 16}},
     "placed-blocks.json": {"walls": [{"manySided": False, "blocks": ["minecraft:lever"], "sides": {
         "north": {"face": "wall", "facing": "south"}, "east": {}}}], "spikes": ["minecraft:icicle"],
         "doubles": ["minecraft:tall_grass"], "stems": {"minecraft:weeping_vines": "minecraft:weeping_vines_plant"},
@@ -124,7 +124,7 @@ void main() {
   test('the editor bundle holds each fact once', () {
     expect(run('whole').exitCode, 0);
     final Map<String, Uint8List> files = bundle('editor');
-    expect(files.keys, <String>['options.json', 'registries.json', 'schemas.json']);
+    expect(files.keys, <String>['options.json', 'registries.json', 'schemas.json', 'stacks.json']);
     Object? read(String name) => jsonDecode(utf8.decode(files[name]!));
     const Map<String, Object> option = <String, Object>{
       'open': false,
@@ -168,7 +168,10 @@ void main() {
         <String, Object>{'id': 'FLAT', 'description': 'None.', 'family': 'Static'},
       ],
     });
-    expect(read('registries.json'), (jsonDecode(text('build/iris/registries.json')) as Map<String, dynamic>)..remove('default_state'));
+    expect(read('registries.json'), (jsonDecode(text('build/iris/registries.json')) as Map<String, dynamic>)
+      ..remove('default_state')
+      ..remove('stack_size'));
+    expect(read('stacks.json'), <String, Object>{'minecraft:egg': 16});
   });
 
   test('the shapes travel with their credits and their license', () {

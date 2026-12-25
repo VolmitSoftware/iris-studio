@@ -54,6 +54,9 @@ class Schemas {
     ],
   );
 
+  /// The items that do not stack to 64, by id.
+  late final Map<String, int> stacks = _file('stacks.json').cast<String, int>();
+
   Json _file(String name) => switch (files[name]) {
     final Uint8List file => jsonDecode(utf8.decode(file)) as Json,
     null => <String, dynamic>{},

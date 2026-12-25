@@ -105,14 +105,18 @@ class RuleTable {
   }
 
   void _drops(Json? source) {
-    for (final Json item in _entries(source?['loot'])) {
-      _add(
-        _thing(item['type']),
-        _range(item['minAmount'] ?? IrisLoot.minAmount, item['maxAmount'] ?? IrisLoot.maxAmount),
-        _rarity(item, IrisLoot.rarity),
-      );
+    if (source?['loot'] case final List<dynamic> written) {
+      for (final Object? row in written) {
+        snippetEntries(_pack, 'snippet/loot', row).forEach(_drop);
+      }
     }
   }
+
+  void _drop(Json item) => _add(
+    _thing(item['type']),
+    _range(item['minAmount'] ?? IrisLoot.minAmount, item['maxAmount'] ?? IrisLoot.maxAmount),
+    _rarity(item, IrisLoot.rarity),
+  );
 
   void _equipment(Json doc) {
     _add('Type', doc['type'] == null ? 'Unset' : _thing(doc['type']));

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
@@ -45,6 +46,20 @@ void main() {
         'Type: Horse', 'Surface: ${IrisEntity.surface}', 'Main hand: Iron hoe  ·  1/2',
         'Loot table: Hay rack', 'Hay block: 1 to 3  ·  1/4', 'IRON HOE: 1  ·  1/${IrisLoot.rarity}',
       ],
+    );
+  });
+
+  test('a shared list of drops shows each of them', () {
+    final Pack shared = pack.edit(<String, Uint8List>{
+      'snippet/loot/tools.json': utf8.encode('[{"type": "iron_hoe"}, {"type": "iron_axe", "rarity": 2}]'),
+    });
+    expect(
+      <String>[
+        for (final RuleRow row in RuleTable.of(shared, 'loot', <String, dynamic>{
+          'loot': <Object>[<String, dynamic>{'type': 'bread'}, 'snippet/loot/tools'],
+        }).rows) row.name,
+      ],
+      <String>['Bread', 'Iron hoe', 'Iron axe'],
     );
   });
 

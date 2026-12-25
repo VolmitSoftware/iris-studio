@@ -8,6 +8,7 @@ import 'atlas.dart';
 import 'block_file.dart';
 import 'bundle.dart';
 import 'iob.dart';
+import 'leaf_fix.dart' show LeafFix;
 import 'mojang_assets.dart' show mojangFiles;
 import 'object_build.dart';
 import 'object_file.dart';
@@ -100,6 +101,12 @@ ObjectBuild parcelBuild(Parcel parcel) => ObjectBuild(
   Map<String, int>.from(parcel.meta['states']),
   Map<String, int>.from(parcel.meta['left']),
 );
+
+/// The object goes along only when it is another one.
+Parcel leavesParcel(LeafFix fix) => Parcel(<String, dynamic>{'counts': fix.counts}, <TypedData>[if (fix.needed) fix.object]);
+
+LeafFix parcelLeaves(Parcel parcel, Uint8List before) =>
+    LeafFix.of(parcel.arrays.isEmpty ? before : parcel.arrays.single as Uint8List, List<int>.from(parcel.meta['counts']));
 
 BlockTable _table<V>(Map<String, V> files, Uint8List Function(V file) bytes) => switch (files) {
   final Blocks<V> blocks => blocks.table,

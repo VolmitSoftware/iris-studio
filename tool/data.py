@@ -369,6 +369,7 @@ def main(source):
     parts = {name: json.loads(files[f"{name}.json"]) for name in ("schemas", "options", "defaults", "limits")}
     registries = json.loads(files["registries.json"])
     states = registries.pop("default_state")
+    stacks = registries.pop("stack_size")
     outputs = {
         "app/lib/iris_release.dart": release(manifest),
         "app/lib/iris_values.dart": values(
@@ -381,6 +382,7 @@ def main(source):
             "options.json": compact({"noiseStyles": parts["options"]["noiseStyles"]}),
             "registries.json": compact(registries),
             "schemas.json": compact(schemas(parts["schemas"])),
+            "stacks.json": compact(stacks),
         }),
         "app/lib/assets/iris/shapes.gz": shapes(json.loads(files["shapes.json"]), states, files["tints.json"]),
     }

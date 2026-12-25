@@ -64,6 +64,18 @@ const own = {
   },
 };
 
+/** Two biomes that use the shapes, one of them all three. */
+const lands = {
+  'regions/meadows.json': {name: 'Meadows', landBiomes: ['meadow', 'canyon'], seaBiomes: ['meadow'], shoreBiomes: ['meadow']},
+  ...Object.fromEntries([['meadow', 'Amber Meadow', ['hills']], ['canyon', 'Amber Canyon', ['hills', 'highlands', 'canyons']]].map(([key, name, shapes]) => [`biomes/${key}.json`, {
+    name, derivative: 'minecraft:plains', vanillaDerivative: 'minecraft:plains',
+    layers: [layer('grass_block', 1), layer('dirt', 4), layer('stone', 60)],
+    generators: shapes.map(generator => ({generator, min: 4, max: 54})),
+  }])),
+};
+/** Waits off camera until every noise has its cost. */
+const measured = s => s.cut(async () => { for (let i = 0; i < 600 && await s.has('Cancel'); i++) await s.wait(.2); });
+
 const number = label => app => app.getByRole('textbox', {name: label, exact: true}).first();
 const nameField = app => app.getByLabel('Name', {exact: true}).last();
 const searchField = app => app.locator('input[name="Search pack, settings and actions"]');
@@ -172,11 +184,11 @@ module.exports = {
     await drawn(s, wall);
     await park(s);
     const colors = await around(s, 'Terrain', 'Grayscale'), sizes = await around(s, 'Smaller pictures', 'Larger pictures');
-    const close = await s.area('Close'), middle = sizes.x + sizes.width;
+    const close = await s.area('Close'), middle = sizes.x + sizes.width, costs = await s.area('Measure cost'), below = costs.y + costs.height + 4;
     await s.still('generators/atlas', [
       ['Search noise', '', 'within'], [await around(s, 'All', 'Land shapes'), '', 'below'], [colors, '', 'above'],
       [await around(s, '2D', '3D'), '', 'above'], [sizes, '', 'above'],
-      [{x: colors.x, y: 82, width: middle - colors.x, height: 614}, '', 'inside'],
+      [{x: colors.x, y: below, width: middle - colors.x, height: 696 - below}, '', 'inside'],
       [{x: middle + 18, y: 42, width: close.x + close.width - middle - 18, height: 654}, '', 'above'],
     ]);
     await s.click('Land shapes');
@@ -214,6 +226,27 @@ module.exports = {
     await s.wait(.6);
     await drawn(s, wall);
     await s.wait(1.4);
+  },
+  'generators/atlas-cost': async s => {
+    await load(s, {...own, ...lands});
+    await atlas(s);
+    await s.click('Terrain shapes');
+    await drawn(s, wall);
+    await s.roll();
+    await s.say('Measure cost finds out how long Iris needs for each noise.');
+    await s.click('Measure cost');
+    await s.wait(1);
+    await measured(s);
+    await s.say('The number under a name compares it with one layer of simplex.');
+    await s.wait(.8);
+    await s.say('Sort by cost puts the most expensive noise first.');
+    await s.click('Sort by cost');
+    await drawn(s, wall);
+    await s.wait(.8);
+    await s.cut(async () => { await park(s); await s.still('generators/atlas-cost'); });
+    await s.say('Biomes adds up the terrain shapes that each biome uses.');
+    await s.click('Biomes');
+    await s.wait(1.8);
   },
   'generators/atlas-style': async s => {
     await load(s, own);

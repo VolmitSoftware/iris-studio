@@ -64,6 +64,29 @@ void main() {
     expect(noise.field(edited, NoiseKind.generator, key, 5), isNot(same(field)));
   });
 
+  test('Iris gets a loot table for its chests, without a change to the land', () async {
+    final Land land = noise.land(pack, 1);
+    iris.put.clear();
+    Future<Int32List?> chests(Pack pack, {bool on = true}) =>
+        noise.chests(pack, 'loot/deep/barn.json', 5, 1005, const <int>[], () => on);
+    await expectLater(chests(pack), throwsA(isA<NoiseProblem>()));
+    Pack with_(int rarity) => pack.write('loot/deep/barn.json', <String, Object>{
+      'loot': <Object>[<String, Object>{'type': 'bread'}, <String, Object>{'type': 'egg', 'rarity': rarity}],
+    });
+    final Pack looted = with_(5);
+    final Int32List first = (await chests(looted))!;
+    expect(first.sublist(54), <int>[1000, 200]);
+    expect(first[5 * 2], 0, reason: 'the slots are those of chest 5');
+    await chests(looted);
+    expect(iris.put, <String>['loot/deep/barn.json']);
+    expect(noise.land(looted, 1), same(land));
+
+    expect((await chests(with_(4)))!.last, 250);
+    expect(noise.land(with_(4), 1), same(land));
+    expect(await chests(looted, on: false), isNull);
+    await expectLater(chests(pack), throwsA(isA<NoiseProblem>()));
+  });
+
   test('one region alone leaves the world of the dimension open', () {
     final Land all = noise.land(pack, 1);
     final String region = all.world.regions.last;

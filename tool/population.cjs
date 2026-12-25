@@ -61,6 +61,9 @@ async function main(){
     await click('Add supplies');
     await submit('maxPicked','3');
     await submit('Drop 1 maxAmount','7');
+    await page.getByText(/^[\d.]+% of chests$/).nth(3).waitFor();
+    await click('Roll');
+    await page.getByText('Chest 2',{exact:true}).waitFor();
     await page.screenshot({path:'build/population-loot.png'});
     if(process.env.IRIS_MODEL){
       await click('Back to Pack');
@@ -102,7 +105,7 @@ async function main(){
       assert.equal(read('spawners/web').initialSpawns[0].entity,'web');
     }
     assert.deepEqual(errors,[]);
-    console.log('Verified spawn windows, per-biome placement, equipment, loot and object markers.');
+    console.log('Verified spawn windows, per-biome placement, equipment, loot, chests and object markers.');
   }catch(e){
     console.error(errors,(await page.locator('body').innerText()).slice(-1500));
     throw e;

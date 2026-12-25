@@ -99,6 +99,20 @@ void main() {
     expect(asked.world(dimension, 2).revision, revision);
   });
 
+  test('the chests of the process are those of Iris', () {
+    final Uint8List table = utf8.encode('{"loot": [{"type": "bread"}, {"type": "EGG", "rarity": 4, "maxAmount": 90}]}');
+    expect(() => asked.chests('barn', 0, 1, const <int>[]), throwsA(isA<NoiseProblem>()));
+    for (final IrisPack pack in <IrisPack>[asked, direct]) {
+      pack.put('loot/barn.json', table);
+    }
+    final Int32List here = asked.chests('barn', 3, 43, const <int>[64, 16]);
+    expect(here, direct.chests('barn', 3, 43, const <int>[64, 16]));
+    expect(here.sublist(54), <int>[40, 10]);
+    expect(here, contains(16));
+    process.end();
+    expect(asked.chests('barn', 3, 43, const <int>[64, 16]), here);
+  });
+
   test('the next process gets the pack again', () {
     final IrisField field = asked.open(NoiseKind.generator, generator, 5);
     final IrisWorld world = asked.world(dimension, 5);

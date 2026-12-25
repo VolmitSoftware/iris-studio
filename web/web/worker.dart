@@ -18,7 +18,7 @@ external web.DedicatedWorkerGlobalScope get _scope;
 void main() {
   nextTurn = channelTurn;
   final ModuleRequest module = ModuleRequest(_send);
-  final SketchServer server = SketchServer(_send, module.open);
+  final SketchServer server = SketchServer(_send, module.open, fresh: () => module.open(fresh: true));
   _scope.onmessage = ((web.Event event) {
     final SketchMessage message = SketchMessage.read(event);
     switch (message.op) {

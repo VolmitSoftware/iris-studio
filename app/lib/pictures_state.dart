@@ -22,6 +22,10 @@ class _Pictures {
   _AtlasState? atlas;
   _DesignState? designs;
 
+  /// The objects of the area on the map take the place of the legend while [areaOpen].
+  _AreaState? area;
+  bool areaOpen = false;
+
   void close() => designs?.stop();
 
   /// The models belong to one revision of the pack.

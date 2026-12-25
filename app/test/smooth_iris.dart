@@ -24,7 +24,7 @@ Future<WorldMap> mapOf(Pack pack, int seed, MapRequest request, {CaveWater? pool
 /// land of Iris.
 class SmoothIris implements IrisNoise {
   /// What was asked of it.
-  int packs = 0, opened = 0, worlds = 0, cells = 0;
+  int packs = 0, opened = 0, worlds = 0, cells = 0, chests = 0;
 
   /// The paths it was given.
   final List<String> put = <String>[];
@@ -104,6 +104,36 @@ class _SmoothPack implements IrisPack {
     final String now = '$seed ${world.signature}';
     if (known.lastOrNull != now) known.add(now);
     return world..revision = known.length;
+  }
+
+  List<Json> _entries(Object? value) => switch (value) {
+    final List<dynamic> list => list.expand(_entries).toList(),
+    final String name => _entries(jsonDecode(utf8.decode(_files['$name.json']!))),
+    _ => <Json>[?value as Json?],
+  };
+
+  /// Of an entry with rarity 3 there is one in every third chest.
+  @override
+  Int32List chests(String table, int from, int to, List<int> sizes) {
+    _iris.chests += to - from;
+    final List<Json> entries = _entries(read('loot/$table.json')['loot']);
+    final Int32List filled = Int32List(27 * 2 + entries.length);
+    for (int slot = 0; slot < 27; slot++) {
+      filled[slot * 2] = -1;
+    }
+    for (final (int i, Json entry) in entries.indexed) {
+      final int rarity = entry['rarity'] ?? 1;
+      if (rarity < 1) throw NoiseProblem('loot/$table.json', '\$.loot[$i].rarity', 'Expected at least 1');
+      for (int chest = from; chest < to; chest++) {
+        if ((chest + i) % rarity != 0) continue;
+        filled[54 + i]++;
+        if (chest != from) continue;
+        final int slot = (chest + i * 4) % 27;
+        filled[slot * 2] = i;
+        filled[slot * 2 + 1] = math.min(entry['maxAmount'] ?? 1, i < sizes.length ? sizes[i] : 64);
+      }
+    }
+    return filled;
   }
 }
 

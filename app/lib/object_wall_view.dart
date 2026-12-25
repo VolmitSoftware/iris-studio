@@ -383,6 +383,7 @@ extension _ObjectWallView on _Studio {
           padding: 6,
           child: ArcaneIcon.eye(size: IconSize.sm),
         ),
+        ?leafTool(found),
         action('Import', importObjects),
       ] else if (!objectOpen)
         _Press('Edit in Pack', editObjects, outlined: true, tip: 'Edit in Pack (E)'),
@@ -400,6 +401,7 @@ extension _ObjectWallView on _Studio {
       })),
       tool('Export', some ? exportObjects : null),
       if (side == Side.pack) ...<Widget>[
+        ?leafTool(<WallObject>[for (final String key in ui.selected) ?wall[key]]),
         tool('Place', some ? placeSelected : null),
         tool('Delete', some ? deleteObjects : null),
       ],

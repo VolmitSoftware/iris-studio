@@ -211,7 +211,7 @@ extension _Shell on _Studio {
   Widget overlay(double w, double h) {
     final small = drawer == 'Theme';
     final wideDialog = drawer.isEmpty &&
-        (dialogName == 'Object placement' || dialogName == 'Create biome');
+        (dialogName == 'Object placement' || dialogName == 'Create biome' || dialogName == 'Fix leaves');
     final width = math.min(
       w - 18,
       small

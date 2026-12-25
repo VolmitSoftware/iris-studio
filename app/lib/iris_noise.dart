@@ -78,6 +78,13 @@ abstract interface class IrisPack {
 
   /// Throws a [NoiseProblem]. [dimension] is a key.
   IrisWorld world(String dimension, int seed);
+
+  static const int chestSlots = 27;
+
+  /// Fills the chests [from] to [to] with the loot [table], a key. First come the entry and the amount in each of the
+  /// [chestSlots] of chest [from], with entry -1 in an empty one, then for each entry how many of the chests hold it.
+  /// A slot takes as many of an entry as [sizes] says. Throws a [NoiseProblem].
+  Int32List chests(String table, int from, int to, List<int> sizes);
 }
 
 abstract interface class IrisField {

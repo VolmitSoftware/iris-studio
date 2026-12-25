@@ -31,4 +31,12 @@ void main() {
   test('A half rounds to the even neighbour', () {
     expect(<double>[.5, 1.5, -.5, -1.5, 2.4, -2.6].map(roundHalfEven), <double>[0, 2, 0, -2, 2, -3]);
   });
+
+  test('Random gives the numbers of Java', () {
+    final JavaRandom random = JavaRandom(const Long(0, 42));
+    expect(<double>[random.nextDouble(), random.nextDouble()], <double>[0.7275636800328681, 0.6832234717598454]);
+    expect(<bool>[for (int i = 0; i < 8; i++) random.nextBool()], <bool>[false, true, false, true, true, false, true, false]);
+    final JavaRandom far = JavaRandom(Long.parse('9f89ba14401300d9'));
+    expect(<double>[far.nextDouble(), far.nextDouble()], <double>[0.05406774407989945, 0.2697078479601027]);
+  });
 }

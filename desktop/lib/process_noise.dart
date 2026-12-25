@@ -42,7 +42,8 @@ enum _Operation {
   world(5),
   fillWorld(6),
   forget(9),
-  read(10);
+  read(10),
+  chests(11);
 
   /// Its number in Iris.
   final int number;
@@ -91,6 +92,19 @@ class _ProcessPack implements IrisPack {
   IrisWorld world(String dimension, int seed) => _ProcessWorld(this, (_Request request) => request
     ..string(utf8.encode(dimension))
     ..int64(seed));
+
+  @override
+  Int32List chests(String table, int from, int to, List<int> sizes) => _within(() {
+    _give();
+    final Uint8List numbers = _send(_Operation.chests, (_Request request) => request
+      ..string(utf8.encode(table))
+      ..int32(from)
+      ..int32(to)
+      ..int32(sizes.length)
+      ..bytes(Uint8List.sublistView(Int32List.fromList(sizes))));
+    // The answer may not start at a multiple of four.
+    return Uint8List.fromList(numbers).buffer.asInt32List();
+  });
 
   Uint8List _send(_Operation operation, void Function(_Request request) write) {
     final _Request request = _Request()

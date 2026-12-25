@@ -174,9 +174,9 @@ module.exports = {
     await settle(s);
     await s.still('world/map-screen', [
       [{x: 168, y: 3, width: 207, height: 30}, '', 'right'], [{x: 276, y: 41, width: 666, height: 32}, '', 'right'], ['Edit in Pack', '', 'below'],
-      [{x: 278, y: 84, width: 126, height: 28}, '', 'right'], [{x: 278, y: 662, width: 194, height: 32}, '', 'right'],
+      [{x: 278, y: 84, width: 126, height: 28}, '', 'right'], [{x: 278, y: 662, width: 224, height: 32}, '', 'right'],
       [{x: 354, y: 706, width: 160, height: 19}, '', 'right'], [{x: 1110, y: 706, width: 88, height: 19}, '', 'left'],
-      [{x: 958, y: 80, width: 318, height: 256}, '', 'left'], [{x: 958, y: 344, width: 318, height: 330}, '', 'left'],
+      [{x: 958, y: 80, width: 318, height: 294}, '', 'left'], [{x: 958, y: 382, width: 318, height: 292}, '', 'left'],
     ]);
     await s.click('Clear place');
     await go(s, 256, 256, 1);
@@ -288,6 +288,27 @@ module.exports = {
     await s.say('Right-click the map to remove the frame.');
     await s.click({x: 460, y: 300, width: 10, height: 10}, {button: 'right'});
     await s.wait(1);
+  },
+  'world/map-objects': async s => {
+    await s.create('Rolling hills', 'Amber Hills');
+    await layer(s, 'Biomes');
+    await go(s, 1100, 200, 4);
+    await s.roll();
+    await s.say('The tree below the map lists the objects of this area.');
+    await s.click('Objects in view');
+    await settle(s, .6);
+    await s.say('Every row is one object and the biome or region that places it.');
+    await s.wait(.8);
+    await s.say('Chance puts the most frequent objects first.');
+    await s.click('Chance');
+    await settle(s, .8);
+    await s.say('A search keeps the rows with that word.');
+    await s.type('Search objects', 'fallen');
+    await settle(s, .8);
+    await s.cut(async () => { await park(s); await s.still('world/map-objects'); });
+    await s.say('The sliders at the end of a row open its placement in Pack.');
+    await s.click(app => app.getByRole('button', {name: /^Edit .*[0-9]/}).first());
+    await settle(s, 1.4);
   },
   'world/map-highlight': async s => {
     await s.create('Rolling hills', 'Amber Hills');

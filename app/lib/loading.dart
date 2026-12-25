@@ -10,7 +10,10 @@ class _Loaded extends StatefulWidget {
 
   /// The data is there already.
   final bool ready;
-  const _Loaded(this.status, this.height, this.load, this.child, {this.reload, this.ready = false, super.key});
+
+  /// What shows under the status until then.
+  final Widget Function()? below;
+  const _Loaded(this.status, this.height, this.load, this.child, {this.reload, this.ready = false, this.below, super.key});
   @override
   State<_Loaded> createState() => _LoadedState();
 }
@@ -42,10 +45,38 @@ class _LoadedState extends State<_Loaded> {
           if (_problem != null)
             if (widget.reload case final void Function() reload?)
               Center(child: action('Reload', reload)),
+          ?widget.below?.call(),
         ], gap: 9);
 }
 
+/// A part of Studio that the browser fetches when somebody first opens it.
+enum _LaterPart {
+  noise,
+  leaves,
+  chests,
+  objects;
+
+  static final Set<_LaterPart> _here = <_LaterPart>{};
+
+  Future<void> _load() async {
+    try {
+      await switch (this) {
+        noise => noise_desk.loadLibrary(),
+        leaves => leaf_desk.loadLibrary(),
+        chests => loot_desk.loadLibrary(),
+        objects => area_desk.loadLibrary(),
+      }.timeout(const Duration(seconds: 20));
+      _here.add(this);
+    } on Object catch (error) {
+      throw AssetsUnavailable(name, error);
+    }
+  }
+}
+
 extension _Loading on _Studio {
+  Widget loadPart(_LaterPart part, double height, Widget Function() child, {Widget Function()? below, Key? key}) =>
+      _Loaded('Loading ${part.name}…', height, part._load, child, reload: host.reload, ready: _LaterPart._here.contains(part), below: below, key: key);
+
   /// Cached pictures show the old block images.
   void assetsChanged() {
     if (!mounted) return;

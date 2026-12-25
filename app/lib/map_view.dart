@@ -1,6 +1,7 @@
 part of 'studio.dart';
 
 const double _mapMargin = 1.35;
+const String _areaPanel = 'Objects in view';
 
 /// The room that the layers take beside each other, with the way into Pack.
 const double _layerTabs = 980;
@@ -424,8 +425,8 @@ extension _WorldMaps on _Studio {
             ))),
           if (inspector > 0) ...<Widget>[
             Positioned(right: inspector - 6, top: 0, width: 6, height: h,
-                child: paneDivider('Legend', inspector, h, 240, totalWidth - 350)),
-            Positioned(right: 0, top: 0, width: inspector - 6, height: h, child: mapSide(map, inspector - 6, h)),
+                child: paneDivider(areaOpen ? _areaPanel : 'Legend', inspector, h, areaOpen ? 280 : 240, totalWidth - 350)),
+            Positioned(right: 0, top: 0, width: inspector - 6, height: h, child: mapSide(map, inspector - 6, h, objects: areaOpen)),
           ],
         ],
       ],
@@ -508,6 +509,17 @@ extension _WorldMaps on _Studio {
     ),
   );
 
+  /// Whether the objects of the area are beside the map.
+  bool get areaOpen => viewPictures.areaOpen;
+
+  void showArea(bool open) {
+    setState(() => viewPictures.areaOpen = open);
+    // The map gets another width. Iris would count its picks again for that.
+    if (world?.picks.isEmpty == true) renderMap();
+  }
+
+  Widget areaSide(WorldMap map, double w, double h) => loadPart(_LaterPart.objects, h, () => area_desk.drawArea(this, map, w, h));
+
   Widget _mapTools(WorldMap map, double width, double inspector, double totalWidth) => island(Row(
     mainAxisSize: MainAxisSize.min,
     children: <Widget>[
@@ -516,12 +528,23 @@ extension _WorldMaps on _Studio {
       tool('Position', mapPosition, icon: ArcaneIcon.crosshair, tip: 'Map position and seed'),
       if (width > 350)
         tool('Legend', () {
-          if (inspector == 0 && (narrow || totalWidth < 610)) {
+          if (narrow || totalWidth < 610) {
             panel('Map legend', (double w, double h) => mapSide(map, w, h));
+          } else if (areaOpen) {
+            legend = true;
+            showArea(false);
           } else {
             setState(() => legend = !legend);
           }
-        }, active: inspector > 0, icon: ArcaneIcon.panelRight),
+        }, active: inspector > 0 && !areaOpen, icon: ArcaneIcon.panelRight),
+      if (width > 350)
+        tool(_areaPanel, () {
+          if (narrow || totalWidth < 610) {
+            panel(_areaPanel, (double w, double h) => world == null ? const SizedBox.shrink() : areaSide(world!, w, h));
+          } else {
+            showArea(!areaOpen);
+          }
+        }, active: inspector > 0 && areaOpen, icon: ArcaneIcon.treePine),
       if (winWidth < 940 && width > 450)
         tool('Refresh', () => renderMap(force: true), icon: ArcaneIcon.refreshCw),
       if (!rivers && host.hasEngine && width > 390)

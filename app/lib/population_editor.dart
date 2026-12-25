@@ -518,7 +518,7 @@ extension _PopulationEditor on _Studio {
 
   (Widget, Widget) lootEditor(_Fields f) {
     final rows = f.get('loot', []);
-    Widget item(int i) {
+    Widget item(int i, String? share) {
       final row = f.child('loot').child(i, prefix: 'Drop ${i + 1}');
       final id = row.get('type', IrisLoot.type);
       return stack([
@@ -547,13 +547,15 @@ extension _PopulationEditor on _Studio {
               width: 150,
               child: row.number(key, value, title: title, width: 42),
             ),
+          if (share != null) label(share, muted: true, size: 12),
         ]),
         rule(),
       ], gap: 4);
     }
 
     return (
-      stack([
+      withChest(pack, f.file, (Widget? chest, LootShares? shares) => stack([
+        ?chest,
         bar([
           action(
             'Add item',
@@ -587,10 +589,16 @@ extension _PopulationEditor on _Studio {
         ]),
         if (rows is List)
           for (final (i, row) in rows.indexed)
-            if (row is Json) item(i) else rowItem('$row', () => f.open('loot')),
+            if (row is Json)
+              item(i, shares?.ofRow(i))
+            else
+              rowItem('$row', () => f.open('loot'), trailing: switch (shares?.ofRow(i)) {
+                final String share => label(share, muted: true, size: 12),
+                null => null,
+              }),
         for (final issue in populationErrors('loot', f.doc))
           Text(issue, color: TextColor.error),
-      ]),
+      ])),
       stack([
         heading('Table rolls'),
         f.text('name'),

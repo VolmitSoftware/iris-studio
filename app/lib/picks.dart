@@ -34,8 +34,10 @@ Pixels _histogram(PickChart chart) => _chartCache[chart] ??= () {
 extension _Picks on _Studio {
   bool get pickView => layer == 'BIOME' || layer == 'REGION';
   /// The legend beside a map of [width].
-  double inspectorWidth(double width) => !legend || width < 610 || narrow
+  double inspectorWidth(double width) => !legend && !areaOpen || width < 610 || narrow
       ? 0
+      : areaOpen
+      ? paneWidth(_areaPanel, math.min(520, width * .45), 280, width - 350)
       : paneWidth('Legend', pickView ? math.min(330, width * .42) : 250, 240, width - 350);
 
   void highlight(String? next) {
@@ -190,15 +192,16 @@ extension _Picks on _Studio {
   /// What the map calls a color.
   String subjectName(MapSubject subject) => _fileName(subject.path, subject.name);
 
-  /// The clicked place above the legend.
-  Widget mapSide(WorldMap map, double width, double height) {
+  /// The clicked place above the legend, or above the [objects] of the area.
+  Widget mapSide(WorldMap map, double width, double height, {bool objects = false}) {
+    Widget below(double height) => objects ? areaSide(map, width, height) : mapInspector(map, height);
     final _Spot? at = spot;
-    if (at == null) return mapInspector(map, height);
+    if (at == null) return below(height);
     final double place = math.min(300, (height * .5).floorToDouble());
     return stack(<Widget>[
       Container(color: paint.panel, height: place, child: spotPanel(at, width, place)),
       rule(),
-      mapInspector(map, height - place - 1),
+      below(height - place - 1),
     ], gap: 0);
   }
 

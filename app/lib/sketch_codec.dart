@@ -11,6 +11,7 @@ import 'host.dart';
 import 'iris_noise.dart' show NoiseProblem;
 import 'land_map.dart';
 import 'map_drawing.dart';
+import 'noise_meter.dart' show CostRequest;
 import 'noise_grid.dart';
 import 'pixels.dart';
 import 'preview.dart';
@@ -310,6 +311,10 @@ class Parcel {
   T toValues<T extends TypedData>() => arrays.single as T;
 
   NoiseGrid toNoise() => NoiseGrid(arrays[0] as Float32List, meta['size']);
+
+  static Parcel costRequest(CostRequest r) => Parcel(<String, dynamic>{'wanted': r.wanted, 'all': r.all});
+  CostRequest toCostRequest() => (wanted: List<String>.from(meta['wanted']), all: List<String>.from(meta['all']));
+  static Parcel cost(String source, double? cost, double done) => Parcel(<String, dynamic>{'source': source, 'cost': cost, 'done': done});
 
   /// The page still shows [grid], so its samples travel as a copy.
   static Parcel shade(NoiseGrid grid, NoiseLook look) => Parcel(<String, dynamic>{

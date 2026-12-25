@@ -17,6 +17,9 @@ class PackNoise {
   Map<String, Uint8List> _given = <String, Uint8List>{};
   final LinkedHashMap<String, IrisField> _fields = LinkedHashMap<String, IrisField>();
   final Map<String, Land> _lands = <String, Land>{};
+
+  /// The loot tables that Iris has. It draws no land from them, so [_follow] leaves them out.
+  final Map<String, Uint8List> _tables = <String, Uint8List>{};
   PackNoise(this.iris);
 
   /// Brings the files of Iris to those of [pack].
@@ -54,6 +57,12 @@ class PackNoise {
     return _fields[key] = field;
   }
 
+  /// The same as [field], for a source that nobody asks for again.
+  IrisField once(Pack pack, NoiseKind kind, Object source, int seed) {
+    _follow(pack);
+    return _files.open(kind, source, seed);
+  }
+
   /// The dimension of [pack], or only its [region]. Throws a [NoiseProblem].
   Land land(Pack pack, int seed, {String? region}) {
     if (pack is PackTrace) pack.useLand();
@@ -71,6 +80,32 @@ class PackNoise {
     final Land? known = _lands[key];
     if (known != null && known.seed == seed && known.world.revision == world.revision) return known;
     return _lands[key] = Land(world, seed, iris.rows);
+  }
+
+  /// What [IrisPack.chests] says about the loot table [file]. Null once [active] is false.
+  Future<Int32List?> chests(Pack pack, String file, int from, int to, List<int> sizes, bool Function() active) async {
+    Int32List? all;
+    final bool done = await inPieces(from, to, 100, active, (int low, int high) {
+      final Int32List some = _chests(pack, file, low, high, sizes);
+      final Int32List sum = all ??= some;
+      if (identical(sum, some)) return;
+      for (int i = IrisPack.chestSlots * 2; i < sum.length; i++) {
+        sum[i] += some[i];
+      }
+    });
+    return done ? all : null;
+  }
+
+  // Another job may have brought its own files since the last piece.
+  Int32List _chests(Pack pack, String file, int from, int to, List<int> sizes) {
+    _follow(pack);
+    final Uint8List? table = pack.files[file];
+    if (table == null) {
+      if (_tables.remove(file) != null) _files.remove(file);
+    } else if (!identical(_tables[file], table)) {
+      _files.put(file, _tables[file] = table);
+    }
+    return _files.chests(file.substring('loot/'.length, file.length - '.json'.length), from, to, sizes);
   }
 
   static Json _within(Json dimension, String region) => <String, dynamic>{

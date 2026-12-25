@@ -117,6 +117,27 @@ const zipOf = files => {
   end.writeUInt32LE(list.length, 12); end.writeUInt32LE(at, 16);
   return Buffer.concat([...local, list, end]);
 };
+/** An oak whose crown is so wide that no log is near its edge. */
+const wideOak = () => {
+  const blocks = [], size = 23, height = 14, half = size >> 1, noise = (x, y, z) => (crc(Buffer.from([x, y, z])) & 255) / 255;
+  for (let y = 0; y < 11; y++) blocks.push([half, y, half, 'oak_log[axis=y]']);
+  for (let x = 0; x < size; x++) for (let y = 7; y < height; y++) for (let z = 0; z < size; z++) {
+    const far = Math.hypot(x - half, z - half) / (half - .4) + noise(x, y, z) * .12, up = (y - 8) / 5;
+    if (far * far + up * up < 1 && !(x === half && z === half && y < 11)) blocks.push([x, y, z, 'oak_leaves[distance=7,persistent=true]']);
+  }
+  const parts = [], names = [...new Set(blocks.map(block => block[3]))];
+  const int = n => { const b = Buffer.alloc(4); b.writeInt32BE(n); parts.push(b); };
+  const short = n => { const b = Buffer.alloc(2); b.writeInt16BE(n); parts.push(b); };
+  const text = words => { short(words.length); parts.push(Buffer.from(words, 'latin1')); };
+  int(size); int(height); int(size);
+  text('Iris V2 IOB;');
+  short(names.length);
+  names.forEach(name => text('minecraft:' + name));
+  int(blocks.length);
+  for (const [x, y, z, name] of blocks) { short(x - half); short(y - (height >> 1)); short(z - half); short(names.indexOf(name)); }
+  int(0);
+  return Buffer.concat(parts);
+};
 /** Opens a project of a template with some of its files changed, off camera. Edits are JSON values, functions of the old JSON or null. */
 const prepare = async (s, template, edits) => {
   await s.create(template, 'Amber Hills');
@@ -600,6 +621,36 @@ Object.assign(module.exports, {
     await s.quiet(); await s.wait(.8);
     await s.say('This is one placement. Iris picks one of the two for every copy.');
     await s.wait(1.6);
+  },
+  'blocks/objects-leaves': async s => {
+    await prepare(s, 'Rolling hills', {'objects/trees/oak/wide-oak.iob': wideOak()});
+    await open(s, 'Trees', 'Wide oak');
+    await s.roll();
+    await s.say('Fix leaves looks for leaves that no log reaches.');
+    await s.click('Fix leaves');
+    await settle(s, .8);
+    await s.say('Leaves hides them, so you see the wood.');
+    await s.click('Leaves');
+    await settle(s, .6);
+    await s.say('Original shows the tree without the new branches.');
+    await s.click('Original');
+    await settle(s, .8);
+    await s.click('Fixed');
+    await settle(s, .6);
+    await s.cut(() => s.still('blocks/objects-leaves'));
+    await s.say('Apply puts the branches into the object.');
+    await s.click('Apply');
+    await settle(s, 1.4);
+  },
+  'blocks/objects-leaves-several': async s => {
+    await prepare(s, 'Rolling hills', {'objects/trees/oak/wide-oak.iob': wideOak()});
+    await list(s, 'Objects');
+    await s.click('Object grid', {after: .3});
+    await s.quiet();
+    await s.click('objects/trees', {after: .3});
+    await s.click('Fix leaves');
+    await settle(s, 1);
+    await s.still('blocks/objects-leaves-several');
   },
   'blocks/objects-import': async s => {
     const files = await camps(s);

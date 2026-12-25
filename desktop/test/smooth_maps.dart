@@ -116,6 +116,10 @@ class SmoothMaps {
         final Float32List found = Float32List(places.length ~/ 3);
         field.read(found, places);
         values(found);
+      case 11:
+        final String table = request.string();
+        final int from = request.int32(), to = request.int32();
+        values(kept.pack.chests(table, from, to, <int>[for (int left = request.int32(); left > 0; left--) request.int32()]));
       default:
         throw StateError('Unknown operation $operation');
     }

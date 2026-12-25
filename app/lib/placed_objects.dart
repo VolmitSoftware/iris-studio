@@ -22,6 +22,9 @@ class PlacementRule {
   static const String _recipe = 'procedural/';
   final Json _row;
 
+  /// Where the document has it. A snippet that it comes from does not show here.
+  final List<Object> trail;
+
   /// The seat settings of the row, with their snippets opened.
   final Json _seat, _size;
 
@@ -34,7 +37,7 @@ class PlacementRule {
   final IrisHeadroomRule headroom;
   final int dx, dy, dz;
 
-  PlacementRule._(this._row, this._seat, this._size, this.recipe, this.names, Json shift)
+  PlacementRule._(this._row, this.trail, this._seat, this._size, this.recipe, this.names, Json shift)
       : chance = numberOr(_row['chance'], IrisObjectPlacement.chance).clamp(0, 1).toDouble(),
         density = numberOr(_row['density'], IrisObjectPlacement.density).round(),
         mode = '${_row['mode'] ?? IrisObjectPlacement.mode}',
@@ -50,22 +53,25 @@ class PlacementRule {
 
   /// What [doc] places, recipes first.
   static List<PlacementRule> of(Pack pack, Json doc) => <PlacementRule>[
-        for (final (bool recipe, Object? rows) in <(bool, Object?)>[
-          (true, resolveMaterial(pack, doc['proceduralObjects'])?['recipes']),
-          (false, doc['objects']),
-        ])
-          if (rows is List<dynamic>)
-            for (final dynamic item in rows)
-              if (resolveMaterial(pack, item) case final Json row)
-                if (row['place'] case final List<dynamic> place when place.isNotEmpty)
-                  PlacementRule._(
-                    row,
-                    resolveMaterial(pack, row['stiltSettings']) ?? const <String, dynamic>{},
-                    resolveMaterial(pack, row['scale']) ?? const <String, dynamic>{},
-                    recipe,
-                    <String>[for (final dynamic name in place) '$name'],
-                    resolveMaterial(pack, row['translate']) ?? IrisObjectPlacement.translate,
-                  ),
+        ...listed(pack, resolveMaterial(pack, doc['proceduralObjects'])?['recipes'], const <Object>['proceduralObjects', 'recipes'], recipe: true),
+        ...listed(pack, doc['objects'], const <Object>['objects']),
+      ];
+
+  /// The placements in [rows], a list that a document has at [trail].
+  static List<PlacementRule> listed(Pack pack, Object? rows, List<Object> trail, {bool recipe = false}) => <PlacementRule>[
+        if (rows is List<dynamic>)
+          for (final (int i, dynamic item) in rows.indexed)
+            if (resolveMaterial(pack, item) case final Json row)
+              if (row['place'] case final List<dynamic> place when place.isNotEmpty)
+                PlacementRule._(
+                  row,
+                  <Object>[...trail, i],
+                  resolveMaterial(pack, row['stiltSettings']) ?? const <String, dynamic>{},
+                  resolveMaterial(pack, row['scale']) ?? const <String, dynamic>{},
+                  recipe,
+                  <String>[for (final dynamic name in place) '$name'],
+                  resolveMaterial(pack, row['translate']) ?? IrisObjectPlacement.translate,
+                ),
       ];
 
   bool get hangs => mode == 'CEILING_HANG';

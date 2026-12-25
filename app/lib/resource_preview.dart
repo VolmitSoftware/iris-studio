@@ -3,7 +3,7 @@ part of 'studio.dart';
 extension _PreviewPane on _Studio {
   Widget resourcePreview(double height, {bool small = false}) =>
       part((
-        pack, path, seed, height, small, previewDetached, grid, widget.atlas,
+        pack, path, seed, height, small, previewDetached, grid, widget.atlas, widget.schemas,
       ), () => _ResourcePreview(
         this,
         pack,
@@ -254,6 +254,8 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                 height,
                 failed: problem != null,
               )
+            : current.table != null && widget.path.startsWith('loot/')
+            ? app.lootRules(widget.source, widget.path, current.table!, height, small: small)
             : current.table != null
             ? app.ruleTable(current.table!, height)
             : current.object != null || current.volume != null

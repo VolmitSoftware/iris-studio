@@ -69,6 +69,21 @@ final class Long {
   String toString() => '${high.toRadixString(16)}${low.toRadixString(16).padLeft(8, '0')}';
 }
 
+/// The numbers of java.util.Random for the same seed.
+class JavaRandom {
+  static const Long _factor = Long(0x5, 0xdeece66d), _bits = Long(0xffff, 0xffffffff);
+  Long _state;
+  JavaRandom(Long seed) : _state = (seed ^ _factor) & _bits;
+
+  int _next(int bits) {
+    _state = (_state * _factor + const Long(0, 11)) & _bits;
+    return (_state >>> (48 - bits)).low;
+  }
+
+  double nextDouble() => (_next(26) * 0x8000000 + _next(27)) / 0x20000000000000;
+  bool nextBool() => _next(1) == 1;
+}
+
 double hypotenuse(double a, double b) => math.sqrt(a * a + b * b);
 
 /// Rounds a half to the even neighbour, as Math.rint does.

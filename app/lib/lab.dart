@@ -397,6 +397,7 @@ extension _Lab on _Studio {
         bar(<Widget>[
           tool('Import objects', importObjects),
           tool('Replace object', replaceObject),
+          if (models.first.materials.keys.any(isLeaf)) tool('Fix leaves', () => showLeaves(<String>[path])),
         ]),
         doorEditor(path),
         objectPlacements(),

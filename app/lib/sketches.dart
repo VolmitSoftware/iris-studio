@@ -10,13 +10,18 @@ import 'geography.dart' show biomeSketch;
 import 'host.dart';
 import 'iris_noise.dart';
 import 'land_map.dart';
+import 'leaf_fix.dart' show LeafFix;
 import 'live_region.dart';
 import 'map_drawing.dart';
 import 'materials.dart' show PaletteSample;
+// Workers do this, so the page only loads the code where none starts.
+import 'noise_meter.dart' deferred as costing show measureCosts;
+import 'noise_meter.dart' show CostRequest, OnCost;
 import 'noise_graph.dart';
 import 'noise_grid.dart';
 import 'object_build.dart' show ObjectBuild;
 // Workers do this, so the page only loads the code where none starts.
+import 'leaf_fix.dart' deferred as leaf_fix show fixLeaves, leafSeed;
 import 'object_build.dart' deferred as builds show readBuild;
 import 'object_jobs.dart' deferred as schematics show objectSchematic;
 import 'object_jobs.dart' show growVariant, objectImage;
@@ -197,6 +202,9 @@ abstract interface class Sketches {
   /// [solo] is the place of the only layer to sample. [override] stands in for the document.
   SketchJob<NoiseGrid> noise(Pack pack, int seed, NoiseRequest request, {List<int>? solo, Json? override});
   SketchJob<Pixels> shade(NoiseGrid grid, NoiseLook look);
+
+  /// Measures the wanted noises one after the other, as [measureCosts] does. True once all are done.
+  SketchJob<bool> costs(Pack pack, CostRequest request, OnCost onCost);
   SketchJob<BlockSketch> blocks(Pack pack, int seed, BlockRequest request);
   SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc);
 
@@ -214,6 +222,12 @@ abstract interface class Sketches {
   /// The picture of an object file, at most [pixels] wide and high. Null for one without blocks.
   SketchJob<Pixels?> objectPicture(Uint8List object, Atlas atlas, int pixels);
   SketchJob<Uint8List> schematic(Uint8List object);
+
+  /// What [IrisPack.chests] says about the loot table [file].
+  SketchJob<Int32List> chests(Pack pack, String file, int from, int to, List<int> sizes);
+
+  /// The object with the [key] after fixLeaves.
+  SketchJob<LeafFix> leaves(String key, Uint8List object, int reach);
 
   /// Reads a build as [readBuild] does.
   SketchJob<ObjectBuild> build(String name, Uint8List bytes, {required bool air, Map<String, String> renamed = const <String, String>{}});
@@ -355,6 +369,19 @@ class LocalSketches with MapDrawing implements Sketches {
           colours: look.colours, relief: look.relief, turn: look.turn, elevation: look.elevation));
 
   @override
+  SketchJob<bool> costs(Pack pack, CostRequest request, OnCost onCost) => costsWith(pack, (PackNoise noise, bool Function() active) async {
+    await costing.loadLibrary();
+    await costing.measureCosts(noise, pack, request, active, onCost);
+  });
+
+  /// [costs] with the code of the caller.
+  SketchJob<bool> costsWith(Pack pack, Future<void> Function(PackNoise noise, bool Function() active) measure) =>
+      _run((bool Function() active) async {
+        await measure(await _ready(), active);
+        return true;
+      });
+
+  @override
   SketchJob<BlockSketch> blocks(Pack pack, int seed, BlockRequest request) =>
       _trace(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
         if (request.biome case final Json biome?) {
@@ -402,11 +429,21 @@ class LocalSketches with MapDrawing implements Sketches {
   });
 
   @override
+  SketchJob<LeafFix> leaves(String key, Uint8List object, int reach) => _run((bool Function() active) async {
+    await leaf_fix.loadLibrary();
+    return leaf_fix.fixLeaves(object, leaf_fix.leafSeed(key), reach: reach);
+  });
+
+  @override
   SketchJob<ObjectBuild> build(String name, Uint8List bytes, {required bool air, Map<String, String> renamed = const <String, String>{}}) =>
       _run((bool Function() active) async {
     await builds.loadLibrary();
     return builds.readBuild(name, bytes, air: air, renamed: renamed);
   });
+
+  @override
+  SketchJob<Int32List> chests(Pack pack, String file, int from, int to, List<int> sizes) => _run((bool Function() active) async =>
+      await (await _ready()).chests(pack, file, from, to, sizes, active) ?? (throw const SketchCancelled()));
 
   @override
   void prepare() {}

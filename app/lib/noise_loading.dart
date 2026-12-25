@@ -8,21 +8,5 @@ Widget drawNoise(State<Studio> studio, double w, double h) {
 }
 
 extension _NoiseLoading on _Studio {
-  static bool _loaded = false;
-
-  Widget noiseDesk(double w, double h) => _Loaded(
-    'Loading noise…',
-    h,
-    () async {
-      try {
-        await noise_desk.loadLibrary().timeout(const Duration(seconds: 20));
-        _loaded = true;
-      } on Object catch (error) {
-        throw AssetsUnavailable('noise', error);
-      }
-    },
-    () => noise_desk.drawNoise(this, w, h),
-    reload: host.reload,
-    ready: _loaded,
-  );
+  Widget noiseDesk(double w, double h) => loadPart(_LaterPart.noise, h, () => noise_desk.drawNoise(this, w, h));
 }

@@ -26,6 +26,11 @@ extension type _Files._(JSObject _) implements JSObject {
   external void remove(String path);
   external _Field open(JSObject noise);
   external _World world(_Dimension dimension);
+  external JSInt32Array chests(_Chests chests);
+}
+
+extension type _Chests._(JSObject _) implements JSObject {
+  external factory _Chests({String table, int from, int to, JSInt32Array sizes});
 }
 
 extension type _Dimension._(JSObject _) implements JSObject {
@@ -64,11 +69,22 @@ extension type _Problem(JSAny _) implements JSAny {
 }
 
 /// Starts the noise code of Iris from its bytes. Its loader has to be there.
-Future<IrisNoise> startNoise(Uint8List bytes) async {
-  if (noiseRunsWasm) return _ModuleNoise(await _load(_Build(wasm: bytes.toJS)).toDart);
+/// A browser compiles the same bytes once for all workers, and those of a [fresh] start again.
+Future<IrisNoise> startNoise(Uint8List bytes, {bool fresh = false}) async {
+  if (noiseRunsWasm) return _ModuleNoise(await _load(_Build(wasm: (fresh ? _marked(bytes) : bytes).toJS)).toDart);
   // Runs outside of all functions, in a page and in a worker.
   globalContext.callMethod<JSAny?>('eval'.toJS, utf8.decode(bytes).toJS);
   return _ModuleNoise(await _load().toDart);
+}
+
+/// [module] with a section at its end that says nothing, so a browser takes it for another one.
+Uint8List _marked(Uint8List module) {
+  final ByteData time = ByteData(8)..setFloat64(0, DateTime.now().microsecondsSinceEpoch.toDouble());
+  return (BytesBuilder(copy: false)
+        ..add(module)
+        ..add(<int>[0, 10, 1, 0x74])
+        ..add(time.buffer.asUint8List()))
+      .takeBytes();
 }
 
 /// The worker's end of the one copy that the page keeps.
@@ -80,12 +96,12 @@ class ModuleRequest {
 
   void receive(Parcel parcel) => _answer?.complete(parcel);
 
-  Future<IrisNoise> open() async {
+  Future<IrisNoise> open({bool fresh = false}) async {
     final Completer<Parcel> answer = _answer = Completer<Parcel>();
     _send(op, 0, Parcel(<String, dynamic>{'wasm': noiseRunsWasm}));
     final Parcel module = await answer.future;
     if (module.arrays.isEmpty) throw module.toFailure();
-    return startNoise(module.arrays.single as Uint8List);
+    return startNoise(module.arrays.single as Uint8List, fresh: fresh);
   }
 }
 
@@ -132,6 +148,10 @@ class _ModulePack implements IrisPack {
   @override
   IrisWorld world(String dimension, int seed) =>
       _ModuleWorld(_ask(() => _files.world(_Dimension(dimension: dimension, seed: '$seed'))));
+
+  @override
+  Int32List chests(String table, int from, int to, List<int> sizes) =>
+      _ask(() => _files.chests(_Chests(table: table, from: from, to: to, sizes: Int32List.fromList(sizes).toJS))).toDart;
 }
 
 class _ModuleField implements IrisField {

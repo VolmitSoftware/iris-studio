@@ -908,6 +908,24 @@ module.exports = {
     await s.say('Every failed roll costs an attempt. Leave more attempts than picks.');
     await s.wait(1.2);
   },
+  'generators/people-chest': async s => {
+    const item = (name, rarity, maxAmount) => ({type: 'minecraft:' + name, rarity, minAmount: 1, maxAmount});
+    await load(s, amber({files: {...people(), 'loot/hills/guard.json': {name: 'Hill Guard', minPicked: 1, maxPicked: 3, maxTries: 16, loot: [
+      item('bone', 1, 3), item('arrow', 1, 12), item('hay_block', 2, 4), item('iron_ingot', 3, 2), item('carved_pumpkin', 6, 1),
+    ]}}, dimension: {entitySpawners: ['hills/guard']}}));
+    await open(s, 'Loot', 'Hill Guard');
+    await s.roll();
+    await s.say('The chest above the list is filled as Iris fills it in a world.');
+    await s.wait(.6);
+    await s.say('Roll shows the next one.');
+    for (let i = 0; i < 4; i++) await s.click('Roll', {after: .7});
+    await s.say('With more picks, the same chest gets more.');
+    await s.type(input('maxPicked'), '10', {enter: true});
+    await s.type(input('minPicked'), '8', {enter: true});
+    await s.wait(.8);
+    await s.say('Each item says in how many chests it is.');
+    await s.wait(1.4);
+  },
   'generators/people-marker': async s => {
     await load(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}, biome: {objects: [{place: ['ruins/shrine'], chance: .02}]}}));
     await open(s, 'Markers', 'Guard');

@@ -975,7 +975,8 @@
         "Replace object": "Puts another `.iob`, `.schem` or `.nbt` file from your disk in the place of this object. The name and all links to it stay.",
         "Place …": "The biome or region that gets the object.",
         "Place … #…": "The biome or region that gets this one variant.",
-        "Import objects": "Asks for files with builds and opens the window that adds them to the pack."
+        "Import objects": "Asks for files with builds and opens the window that adds them to the pack.",
+        "Fix leaves": "Opens the window that grows branches to leaves without a log. Shown when the object has leaves."
       },
       "Recipe editor": {
         "Place object": "Asks for a biome or region, then opens the window where you try the object out there.",
@@ -1050,7 +1051,8 @@
         "Legend": "Shows or hides the list of colors with the share that each one has of the map.",
         "Map legend": "The colors of the map and the share of each one.",
         "Map layer": "The list of all maps with their keys. In a narrow window a button with this name opens it.",
-        "Draw with Iris": "Draws the map with Iris itself. The desktop app has it. A second click goes back to the faster map of Studio."
+        "Draw with Iris": "Draws the map with Iris itself. The desktop app has it. A second click goes back to the faster map of Studio.",
+        "Objects in view": "Shows the list of the objects that the biomes and regions on the map place. It takes the place of the legend."
       }
     },
     "noise_atlas_picture.dart": {
@@ -1985,6 +1987,50 @@
       "Map": {
         "View in 3D": "Opens the region around this place in the view **3D world**. Without a place, it is the region at your selection or at the center of the map.",
         "Dock": "Brings the picture back from its own window into the main window."
+      }
+    },
+    "area_objects_view.dart": {
+      "Map": {
+        "Save list": "Saves the rows that you see as a CSV file, with the size of every object.",
+        "Hide objects": "Closes the list of objects.",
+        "Search objects": "Keeps the rows that have your words in the name of the object, or of the biome or region that places it.",
+        "Object": "Sorts the list by the names of the objects. A second click turns the order around, as in every column.",
+        "Placed by": "Sorts by the biome or region that places the object.",
+        "Size": "Sorts by the number of blocks in the box around the object.",
+        "Chance": "Sorts by how likely the placement is in a chunk.",
+        "Density": "Sorts by how many objects Iris tries to place in a chunk when the chance hits.",
+        "Share": "Sorts by the share of the area that the biome or region covers.",
+        "Missing": "Stands in place of the size when the pack has no such object.",
+        "Edit …": "Opens the placement of this row in **Pack**."
+      }
+    },
+    "noise_cost_view.dart": {
+      "Noise atlas": {
+        "Measure cost": "Measures how long Iris takes for each picture. When all have a cost, it measures them again.",
+        "Sort by cost": "Puts the most expensive noise first. A second click brings the old order back.",
+        "Biomes": "Opens the list of biomes with the cost of all their terrain shapes together."
+      }
+    },
+    "leaf_panel.dart": {
+      "Objects": {
+        "Fixed": "Shows the object with the new branches.",
+        "Original": "Shows the object as it is in the pack.",
+        "Leaves": "Shows or hides the leaves, so that you see the branches.",
+        "Include …": "Fixes this object as well.",
+        "Leave out …": "Leaves this object as it is.",
+        "Reach": "How many blocks a group of leaves may be away from the next log. Farther ones get no branch. 0 has no limit.",
+        "Apply": "Puts the fixed object into the pack.",
+        "Apply to …": "Puts all fixed objects into the pack. One **Undo** takes them back."
+      }
+    },
+    "loot_chest.dart": {
+      "Creatures and loot": {
+        "Roll": "Shows the next chest. It changes nothing in the table."
+      }
+    },
+    "leaf_view.dart": {
+      "Object grid": {
+        "Fix leaves": "Opens the window that grows branches to leaves without a log, for all selected objects or for all that the grid shows."
       }
     }
   }

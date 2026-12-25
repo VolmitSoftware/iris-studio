@@ -12,6 +12,7 @@ import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/iris_noise.dart';
+import 'package:iris_studio/leaf_fix.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/object_build.dart';
 import 'package:iris_studio/pack.dart';
@@ -61,7 +62,13 @@ class _Wire implements SketchPort {
     final Parcel copy = _transfer(parcel);
     answered.add((op, id, copy));
     Timer.run(() => _receive(op, id, copy));
-  }, _open);
+  }, _open, fresh: () {
+    fresh++;
+    return _open();
+  });
+
+  /// How often the noise code was started only to measure it.
+  int fresh = 0;
   _Wire(this._receive);
   @override
   void post(String op, int id, Parcel parcel) {
@@ -93,6 +100,39 @@ Pack _forest(String block) {
 }
 
 void main() {
+  test('costs arrive while they are measured, and a noise that Iris cannot run stops no other', () async {
+    final _Sketches s = _Sketches();
+    final Pack pack = mixedWaterPack();
+    final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
+    final Map<String, double?> costs = <String, double?>{};
+    final List<double> progress = <double>[];
+    final List<String> wanted = <String>['generators/gone.json', field, 'SIMPLEX'];
+    expect(
+      await s.remote.costs(pack, (wanted: wanted, all: wanted), (String source, double? cost, double done) {
+        costs[source] = cost;
+        progress.add(done);
+      }).result,
+      isTrue,
+    );
+    expect(costs.keys, wanted);
+    expect(costs['generators/gone.json'], isNull);
+    expect(progress.first, closeTo(1 / 6, .001));
+    expect(progress.last, 1);
+    expect(s.wire.answered.where(((String, int, Parcel) sent) => sent.$1 == 'part'), hasLength(progress.length));
+  });
+
+  test('every measurement has a fresh start of the noise code', () async {
+    final _Sketches s = _Sketches();
+    final Pack pack = mixedWaterPack();
+    final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
+    await s.remote.noise(pack, 1, NoiseRequest(field, size: 16)).result;
+    expect(s.wire.fresh, 0);
+    for (int i = 1; i < 3; i++) {
+      await s.remote.costs(pack, (wanted: <String>[], all: <String>[]), (String source, double? cost, double done) {}).result;
+      expect(s.wire.fresh, i);
+    }
+  });
+
   test('every sketch matches the one drawn on the page', () async {
     final _Sketches s = _Sketches();
     final LocalSketches local = LocalSketches(_open);
@@ -269,6 +309,19 @@ void main() {
     expect(store.take('a', 0)!.buffer.lengthInBytes, 10);
   });
 
+  test('chests come from the thread as from the page, and so does their problem', () async {
+    final _Sketches s = _Sketches();
+    Pack table(int rarity) => create().write('loot/barn.json', <String, Object>{
+      'loot': <Object>[<String, Object>{'type': 'bread'}, <String, Object>{'type': 'egg', 'rarity': rarity}],
+    });
+    final Int32List there = await s.remote.chests(table(3), 'loot/barn.json', 0, 300, const <int>[1, 16]).result;
+    expect(there, await LocalSketches(_open).chests(table(3), 'loot/barn.json', 0, 300, const <int>[1, 16]).result);
+    expect(there.sublist(54), <int>[300, 100]);
+    await expectLater(s.remote.chests(table(0), 'loot/barn.json', 0, 300, const <int>[]).result,
+        throwsA(isA<NoiseProblem>().having((NoiseProblem it) => it.trail, 'trail', <Object>['loot', 1, 'rarity'])));
+    s.remote.stop();
+  });
+
   test('a failed sketch keeps the text of its problem', () async {
     final _Sketches s = _Sketches();
     final Pack pack = create();
@@ -317,6 +370,19 @@ void main() {
     expect((await s.remote.build('a.schem', schematic, air: false, renamed: const <String, String>{'minecraft:poppy': 'minecraft:rose'}).result).states,
         <String, int>{'minecraft:stone': 1, 'minecraft:rose': 1});
     await expectLater(s.remote.build('a.schem', object, air: false).result, throwsFormatException);
+
+    final Uint8List tree = encodeFixedObject(32, 8, 1, <Voxel>[
+      for (int y = 0; y < 3; y++) (x: 0, y: y, z: 0, block: 'minecraft:oak_log[axis=y]'),
+      (x: 8, y: 2, z: 0, block: 'minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]'),
+    ]);
+    final LeafFix fixed = await s.remote.leaves('trees/a', tree, 12).result, onPage = await local.leaves('trees/a', tree, 12).result;
+    expect(fixed.needed, isTrue);
+    expect(fixed.counts, onPage.counts);
+    expect(fixed.object, onPage.object);
+    final LeafFix kept = await s.remote.leaves('trees/a', tree, 3).result;
+    expect((kept.needed, kept.unreached, kept.left), (false, 1, 1));
+    // The whole file does not come back for nothing.
+    expect(kept.object, same(tree));
     expect(object, before);
     s.remote.stop();
   });

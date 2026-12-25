@@ -11,7 +11,9 @@ import 'caves.dart';
 import 'host.dart';
 import 'live_region.dart';
 import 'land_map.dart';
+import 'leaf_fix.dart' show LeafFix;
 import 'map_drawing.dart';
+import 'noise_meter.dart' show CostRequest, OnCost;
 import 'noise_grid.dart';
 import 'object_build.dart';
 import 'object_jobs.dart';
@@ -389,6 +391,12 @@ class RemoteSketches with MapDrawing implements Sketches {
   SketchJob<Pixels> shade(NoiseGrid grid, NoiseLook look) => _next.run<Pixels>(
     'shade', null, () => Parcel.shade(grid, look), (Parcel p) => p.toPixels(), () => page.shade(grid, look));
 
+  // The other jobs prefer a thread that is not measuring.
+  @override
+  SketchJob<bool> costs(Pack pack, CostRequest request, OnCost onCost) => _threads.last.run<bool>(
+    'costs', pack, () => Parcel.costRequest(request), (Parcel p) => p.meta['done'], () => page.costs(pack, request, onCost),
+    part: (Parcel p) => onCost(p.meta['source'], p.meta['cost'], p.meta['done']));
+
   @override
   SketchJob<BlockSketch> blocks(Pack pack, int seed, BlockRequest request) => _next.run<BlockSketch>(
     'ground', pack, () => Parcel.blockRequest(seed, request),
@@ -425,9 +433,19 @@ class RemoteSketches with MapDrawing implements Sketches {
     (Parcel p) => p.arrays.single as Uint8List, () => page.schematic(object));
 
   @override
+  SketchJob<LeafFix> leaves(String key, Uint8List object, int reach) => _next.run<LeafFix>(
+    'leaves', null, () => bytesParcel(object, <String, dynamic>{'key': key, 'reach': reach}),
+    (Parcel p) => parcelLeaves(p, object), () => page.leaves(key, object, reach));
+
+  @override
   SketchJob<ObjectBuild> build(String name, Uint8List bytes, {required bool air, Map<String, String> renamed = const <String, String>{}}) => _next.run<ObjectBuild>(
     'build', null, () => bytesParcel(bytes, <String, dynamic>{'name': name, 'air': air, 'renamed': renamed}),
     parcelBuild, () => page.build(name, bytes, air: air, renamed: renamed));
+
+  @override
+  SketchJob<Int32List> chests(Pack pack, String file, int from, int to, List<int> sizes) => _next.run<Int32List>(
+    'chests', pack, () => Parcel(<String, dynamic>{'file': file, 'from': from, 'to': to, 'sizes': sizes}),
+    (Parcel p) => p.toValues(), () => page.chests(pack, file, from, to, sizes));
 
   @override
   void prepare() => terrain.prepare();

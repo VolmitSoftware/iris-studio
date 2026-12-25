@@ -4,9 +4,12 @@ import 'dart:typed_data';
 
 import 'atlas.dart' show Atlas;
 import 'land_map.dart';
+import 'leaf_fix.dart' show fixLeaves, leafSeed;
+import 'noise_meter.dart';
 import 'object_build.dart' show readBuild;
 import 'object_jobs.dart';
 import 'pack.dart';
+import 'pack_noise.dart';
 import 'preview_inputs.dart';
 import 'region.dart';
 import 'resources.dart' show surveyPack;
@@ -54,7 +57,10 @@ class SketchServer {
   void Function()? _cancel;
   _Work? _running;
   Atlas? _atlas;
-  SketchServer(this._send, OpenNoise open) : _sketches = LocalSketches(open) {
+
+  /// Another start of the noise code. How fast a browser runs it depends on what it ran before.
+  final OpenNoise? _fresh;
+  SketchServer(this._send, OpenNoise open, {this._fresh}) : _sketches = LocalSketches(open) {
     _sketches.models = _need;
   }
 
@@ -156,6 +162,11 @@ class SketchServer {
         _sketches.samples(pack!, seed!, parcel.toNoiseRequest(), parcel.meta['from'], parcel.meta['to'],
             solo: (parcel.meta['solo'] as List<dynamic>?)?.cast<int>(), override: parcel.meta['override']),
         Parcel.values),
+      'costs' => _do(
+        (_fresh == null ? _sketches : LocalSketches(_fresh)).costsWith(pack!, (PackNoise noise, bool Function() active) =>
+            measureCosts(noise, pack, parcel.toCostRequest(), active,
+                (String source, double? cost, double done) => _send('part', id, Parcel.cost(source, cost, done)))),
+        (bool done) => Parcel(<String, dynamic>{'done': done})),
       'ground' => _do(_sketches.blocks(pack!, seed!, parcel.toBlockRequest()), Parcel.blockSketch),
       'shade' => _do(_sketches.shade(parcel.toNoise(), parcel.toLook()), Parcel.pixels),
       'cave' => _do(_sketches.cave(pack!, seed!, parcel.toCavePosition(), parcel.meta['doc']), Parcel.cave),
@@ -163,8 +174,12 @@ class SketchServer {
       'survey' => _survey(pack!, parcel),
       'variant' => _do(_sketches.variant(pack!, parcel.meta['file'], parcel.meta['number']), bytesParcel),
       'object' => _do(_sketches.objectPicture(parcel.arrays.single as Uint8List, _running!.atlas!, parcel.meta['pixels']), imageParcel),
+      'chests' => _do(
+        _sketches.chests(pack!, parcel.meta['file'], parcel.meta['from'], parcel.meta['to'], List<int>.from(parcel.meta['sizes'])),
+        Parcel.values),
       // Direct calls keep this code in the one file that a worker has.
       'schematic' => Future<Parcel>.sync(() => bytesParcel(objectSchematic(parcel.arrays.single as Uint8List))),
+      'leaves' => Future<Parcel>.sync(() => leavesParcel(fixLeaves(parcel.arrays.single as Uint8List, leafSeed(parcel.meta['key']), reach: parcel.meta['reach']))),
       'build' => Future<Parcel>.sync(
         () => buildParcel(readBuild(parcel.meta['name'], parcel.arrays.single as Uint8List, 
           air: parcel.meta['air'], renamed: Map<String, String>.from(parcel.meta['renamed'])))),
