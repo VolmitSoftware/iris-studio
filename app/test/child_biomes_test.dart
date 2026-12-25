@@ -1,19 +1,18 @@
 import 'dart:math' as math;
 
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/region.dart';
-import 'package:iris_studio/sketch.dart';
-import 'package:iris_studio/terrain_grid.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 void main() {
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   final Pack plain = (Creation(Foundation.blank)
         ..key = 'hills'
         ..name = 'Hills'
@@ -44,27 +43,10 @@ void main() {
   MapRequest around(String layer) => MapRequest(layer, size: 512, scale: 2, water: false, borders: false);
 
   test('land is divided into the children of its biome and their children', () async {
-    final Map<String, double> found = shares(await estimateTerrainMap(nested, 7, around('BIOME'), () => true, noise: noise));
+    final Map<String, double> found = shares(await mapOf(nested, 7, around('BIOME')));
     expect(found[home], inInclusiveRange(.3, .7));
     expect(found['biomes/grove.json'], inInclusiveRange(.1, .4));
     expect(found['biomes/glade.json'], inInclusiveRange(.1, .4));
-  });
-
-  test('a style that only Iris can sample leaves the rest of the map', () async {
-    const Json style = <String, dynamic>{'expression': 'engine'};
-    final Pack known = nested.write('expressions/engine.json', <String, dynamic>{
-      'expression': 'h * 0.01',
-      'variables': <Json>[<String, dynamic>{'name': 'h', 'engineValue': 'MAXIMUM_HEIGHT'}],
-    });
-    Pack styled(String file, String key) => known.write(file, <String, dynamic>{...known.read(file), key: style});
-    for (final Pack pack in <Pack>[
-      styled(known.dimension, 'regionStyle'),
-      styled(known.dimension, 'continentalStyle'),
-      styled(known.dimension, 'landBiomeStyle'),
-      styled(home, 'childStyle'),
-    ]) {
-      expect(shares(await estimateTerrainMap(pack, 7, around('BIOME'), () => true, noise: noise)), isNotEmpty);
-    }
   });
 
   test('the map of one region leaves out the biomes of the others', () async {
@@ -74,13 +56,13 @@ void main() {
         .write('regions/west.json', <String, dynamic>{'landBiomes': <String>['glade'], 'seaBiomes': <String>['glade'], 'shoreBiomes': <String>['glade']})
         .write(plain.dimension, <String, dynamic>{...dimension, 'regions': <Object?>[...dimension['regions'] as List<dynamic>, 'west']});
     final MapRequest west = MapRequest('BIOME', size: 512, scale: 2, water: false, borders: false, region: 'west');
-    expect(shares(await estimateTerrainMap(pack, 7, around('BIOME'), () => true, noise: noise)), hasLength(2));
-    expect(shares(await estimateTerrainMap(pack, 7, west, () => true, noise: noise)).keys, <String>['biomes/glade.json']);
+    expect(shares(await mapOf(pack, 7, around('BIOME'))), hasLength(2));
+    expect(shares(await mapOf(pack, 7, west)).keys, <String>['biomes/glade.json']);
   });
 
-  test('the views of one pool show the biomes that the region lists', () {
-    expect(shares(sketch(nested, around('BIOME_LAND'), 7, styles: noise)).keys, <String>[home]);
-    expect(shares(sketch(nested, around('BIOME'), 7, styles: noise)), hasLength(3));
+  test('the views of one pool show the biomes that the region lists', () async {
+    expect(shares(await mapOf(nested, 7, around('BIOME_LAND'))).keys, <String>[home]);
+    expect(shares(await mapOf(nested, 7, around('BIOME'))), hasLength(3));
   });
 
   test('the 3D world lays the layers of the children', () async {
@@ -109,8 +91,8 @@ void main() {
       ...region,
       'landBiomes': <String>[...(region['landBiomes'] as List<dynamic>).cast<String>(), 'other'],
     });
-    Map<String, int> colors(Pack pack, String layer) {
-      final WorldMap map = sketch(pack, MapRequest(layer, size: 512, scale: 8, borders: false, shading: false), 7, styles: noise);
+    Future<Map<String, int>> colors(Pack pack, String layer) async {
+      final WorldMap map = await mapOf(pack, 7, MapRequest(layer, size: 512, scale: 8, borders: false, shading: false));
       return <String, int>{
         for (int i = 0; i < 512 * 512; i += 37) map.at(i % 512, i ~/ 512)!.path: map.image.pixels().rgba[i] & 0xffffff,
       };
@@ -118,24 +100,24 @@ void main() {
 
     int distance(int a, int b) => <int>[0, 8, 16].map((int shift) => ((a >> shift & 255) - (b >> shift & 255)).abs()).reduce(math.max);
 
-    test('objects count with their density and their chance', () {
+    test('objects count with their density and their chance', () async {
       final List<Json> many = <Json>[for (int i = 0; i < 9; i++) place(1, .01)];
-      final Map<String, int> found = colors(pair(<String, dynamic>{'objects': many}, <String, dynamic>{'objects': <Json>[place(6, .5)]}), 'OBJECT_LOAD');
-      final Map<String, int> none = colors(pair(<String, dynamic>{'objects': <Json>[]}, <String, dynamic>{'objects': <Json>[place(1, 1)]}), 'OBJECT_LOAD');
+      final Map<String, int> found = await colors(pair(<String, dynamic>{'objects': many}, <String, dynamic>{'objects': <Json>[place(6, .5)]}), 'OBJECT_LOAD');
+      final Map<String, int> none = await colors(pair(<String, dynamic>{'objects': <Json>[]}, <String, dynamic>{'objects': <Json>[place(1, 1)]}), 'OBJECT_LOAD');
       expect(found['biomes/other.json'], none['biomes/other.json'], reason: 'the heaviest biome');
       expect(distance(found[home]!, none[home]!), lessThan(12), reason: 'nine rare entries');
     });
 
-    test('decorators count with their chance and their height', () {
-      final Map<String, int> found = colors(
+    test('decorators count with their chance and their height', () async {
+      final Map<String, int> found = await colors(
           pair(<String, dynamic>{'decorators': <Json>[grow(.5, 1)]}, <String, dynamic>{'decorators': <Json>[grow(.25, 4)]}), 'DECORATOR_LOAD');
-      final Map<String, int> even = colors(
+      final Map<String, int> even = await colors(
           pair(<String, dynamic>{'layers': <Json>[layer('stone')]}, <String, dynamic>{'layers': <Json>[layer('stone'), layer('dirt')]}), 'LAYER_LOAD');
       expect(found, even, reason: 'one is half of the other in both');
     });
 
-    test('a pack without objects has one plain colour', () {
-      expect(colors(pair(<String, dynamic>{'objects': <Json>[]}, const <String, dynamic>{}), 'OBJECT_LOAD').values.toSet(), hasLength(1));
+    test('a pack without objects has one plain colour', () async {
+      expect((await colors(pair(<String, dynamic>{'objects': <Json>[]}, const <String, dynamic>{}), 'OBJECT_LOAD')).values.toSet(), hasLength(1));
     });
   });
 }

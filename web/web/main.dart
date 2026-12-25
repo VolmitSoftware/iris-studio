@@ -18,7 +18,6 @@ import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
-import 'package:iris_studio/noise.dart' show NoiseAtlas;
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/turn.dart';
 
@@ -77,7 +76,7 @@ class Browser extends StudioHost {
   (double, double) get page =>
       (web.window.innerWidth.toDouble(), web.window.innerHeight.toDouble());
   @override
-  Sketches createSketches(NoiseAtlas atlas) => WorkerSketches(atlas);
+  Sketches createSketches() => WorkerSketches();
   @override
   PaneWindow createPaneWindow() => BrowserPaneWindow();
   @override

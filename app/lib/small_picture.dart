@@ -2,12 +2,13 @@ import 'atlas.dart';
 import 'caves.dart';
 import 'jigsaw.dart';
 import 'materials.dart';
-import 'noise.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'preview.dart';
+import 'preview_inputs.dart';
 import 'resource_render.dart';
 import 'schema.dart';
+import 'sketches.dart';
 
 /// The width of a small picture. Rows show it at half of that.
 const int smallPicture = 88;
@@ -17,29 +18,32 @@ const Set<String> _shapes = <String>{
 };
 
 /// A small picture of [file], or null where an icon says more.
-Raster? drawSmall(Pack pack, Atlas atlas, NoiseAtlas noise, int seed, String file) {
-  try {
-    return _draw(pack, atlas, noise, seed, file);
-  } on FormatException {
-    // An unfinished file has nothing to show yet.
-    return null;
-  }
+SketchJob<Raster?> drawSmall(Pack source, Atlas atlas, Sketches sketches, int seed, String file) {
+  final PackTrace pack = PackTrace(source);
+  return SketchSteps.job((SketchSteps steps) async {
+    try {
+      return await _draw(steps, pack, atlas, sketches, seed, file);
+    } on FormatException {
+      // An unfinished file has nothing to show yet.
+      return null;
+    }
+  }, reads: pack);
 }
 
-Raster? _draw(Pack pack, Atlas atlas, NoiseAtlas noise, int seed, String file) {
+Future<Raster?> _draw(SketchSteps steps, PackTrace pack, Atlas atlas, Sketches sketches, int seed, String file) async {
   final String type = Schemas.forPath(file);
   if (type == 'images') return _image(PngImage(pack.files[file]!));
   final bool shape = _shapes.contains(type);
-  final ResourceRenderer renderer = ResourceRenderer(
-    pack, atlas, noise, seed,
+  Future<ResourceImage> rendered() => steps(ResourceRenderer(
+    pack.source, atlas, sketches, seed,
     small: true, side: smallPicture ~/ 2, interactiveObjects: true,
     // A relief is as large in a row as on its own page.
     alternate: shape, //
-  );
-  if (shape) return renderer.render(file).image;
+  ).render(file));
+  if (shape) return (await rendered()).image;
   switch (type) {
     case 'dimensions' || 'regions' || 'image-maps':
-      return renderer.render(file).image;
+      return (await rendered()).image;
     case 'caves' || 'snippet/cave-profile' || 'snippet/cave-field-module':
       return _cave(pack, seed, file);
     case 'entities' || 'spawners' || 'markers' || 'mods':
@@ -50,7 +54,7 @@ Raster? _draw(Pack pack, Atlas atlas, NoiseAtlas noise, int seed, String file) {
       if (pack.read(file)['layout'] case final Json layout) return _layout(pack, atlas, seed, layout);
   }
   if (!file.endsWith('.iob') && !file.endsWith('.json')) return null;
-  return renderer.render(file).object?.render(atlas, pixels: smallPicture);
+  return (await rendered()).object?.render(atlas, pixels: smallPicture);
 }
 
 /// A browser scales the picture itself. A huge one would take too much memory for a row.

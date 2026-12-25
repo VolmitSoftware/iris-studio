@@ -2,10 +2,9 @@ import 'dart:math' as math;
 
 import 'atlas.dart';
 import 'cave_styles.dart';
-import 'expression.dart' show Sample;
 import 'iris_values.dart';
-import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
+import 'pack_noise.dart';
 import 'preview.dart';
 import 'water_config.dart' show numberOr;
 
@@ -187,15 +186,15 @@ class PaletteSample {
   PaletteSample(
     Pack pack,
     List<dynamic> layers,
-    int seed, {
+    int seed,
+    PackNoise noise, {
     int? isolate,
     int Function(int, int)? relief,
-    NoiseAtlas? noise,
     String channel = 'layers',
   }) {
     final CaveStyles styles = CaveStyles.seeded(pack, noise, seed);
-    final List<({int min, int max, CaveField blocks, Sample? thickness, List<(int, String)> rows})> prepared =
-        <({int min, int max, CaveField blocks, Sample? thickness, List<(int, String)> rows})>[];
+    final List<({int min, int max, CaveField blocks, FlatField? thickness, List<(int, String)> rows})> prepared =
+        <({int min, int max, CaveField blocks, FlatField? thickness, List<(int, String)> rows})>[];
     for (final (int i, Object? entry) in layers.indexed) {
       if (isolate != null && isolate != i) continue;
       final Json? layer = resolveMaterial(pack, entry);
@@ -239,8 +238,8 @@ class PaletteSample {
         blocks: switch (channel) {
           'rockPalette' || 'fluidPalette' => styles.column(layer['style']),
           'slab' || 'wall' => styles.field(layer['style'], zoom: numberOr(layer['zoom'], IrisBiomePaletteLayer.zoom)),
-          'deposits' => styles.rolls.at,
-          _ => styles.layer(layer, i) ?? styles.rolls.at,
+          'deposits' => styles.rolls,
+          _ => styles.layer(layer, i) ?? styles.rolls,
         },
         thickness: channel == 'deposits' ? null : styles.thickness(layer, i),
         rows: rows,
@@ -250,8 +249,8 @@ class PaletteSample {
       for (int z = 0; z < 14; z++) {
         int depth = 0;
         final int y0 = relief?.call(x, z) ?? 0;
-        for (final (int i, ({int min, int max, CaveField blocks, Sample? thickness, List<(int, String)> rows}) item) in prepared.indexed) {
-          final double share = item.min == item.max ? 0 : item.thickness?.call(x.toDouble(), z.toDouble()) ?? .5;
+        for (final (int i, ({int min, int max, CaveField blocks, FlatField? thickness, List<(int, String)> rows}) item) in prepared.indexed) {
+          final double share = item.min == item.max ? 0 : item.thickness?.call(x, z) ?? .5;
           final int thickness = (item.min + (item.max - item.min) * share).round();
           for (int y = 0; y < thickness && depth < 30; y++, depth++) {
             final String block = palettePick(item.rows, item.blocks(x, y, z, i));

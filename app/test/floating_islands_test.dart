@@ -1,18 +1,18 @@
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
 
 import 'object_fixture.dart' show biome, model;
+import 'smooth_iris.dart';
 
 typedef _Column = ({int x, int z, int top, List<String> blocks});
 
 void main() {
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   final Pack skylands = (Creation(Foundation.skylands)
         ..key = 'sky'
         ..name = 'Sky')
@@ -114,7 +114,7 @@ void main() {
         await draw(sky(<String, dynamic>{...flat(180), 'topShapeMode': 'BIOME', 'maxTopHeight': 12, 'edgeTaperWidth': 2}, <String, dynamic>{
           'generators': <Json>[<String, dynamic>{'generator': ((starter['generators'] as List<dynamic>).first as Json)['generator'], 'min': 0, 'max': 40}],
         })),
-        above: 100);
+        above: 110);
     final Set<int> tops = <int>{for (final _Column column in hilly) column.top};
     expect(tops.reduce((int a, int b) => a > b ? a : b), 192);
     expect(tops.length, greaterThan(5));

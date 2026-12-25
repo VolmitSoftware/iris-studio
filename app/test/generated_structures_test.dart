@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -81,8 +80,7 @@ void main() {
       final Pack silent = Pack(pack.key, <String, Uint8List>{
         for (final String path in pack.files.keys) path: Uint8List(1),
       });
-      final NoiseAtlas noise = NoiseAtlas()..names = schemas.values.noiseNames;
-      await inspector.prepare(silent, SketchJob<Parcel?>(Future<Parcel?>.value(found), () {}), noise);
+      await inspector.prepare(silent, SketchJob<Parcel?>(Future<Parcel?>.value(found), () {}));
       expect(inspector.index(silent).layouts, layouts);
       expect(inspector.index(silent).passages, <String>{'caves/tube.json'});
     });

@@ -2,12 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
@@ -18,15 +17,19 @@ import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio_desktop/sketch_isolate.dart';
 
 import '../../app/test/object_fixture.dart';
+import '../../app/test/smooth_iris.dart';
 import '../../app/test/water_fixture.dart';
+import 'smooth_maps.dart';
 
 void main() {
-  final NoiseAtlas atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
-  final LocalSketches local = LocalSketches(atlas);
+  final LocalSketches local = smoothSketches();
+  late SmoothWorlds worlds;
   late RemoteSketches remote;
   int refused = 0;
-  setUp(() => remote = RemoteSketches(
-    LocalSketches(atlas), () => SketchThread(sketchIsolate, atlas, onRefused: () => refused++)));
+  setUp(() {
+    worlds = SmoothWorlds();
+    remote = RemoteSketches(smoothSketches(), () => SketchThread(sketchIsolate(worlds), onRefused: () => refused++));
+  });
   tearDown(() {
     remote.stop();
     expect(refused, 0);
@@ -60,14 +63,11 @@ void main() {
   test('unsaved edits and colors reach the isolate', () async {
     final Pack pack = mixedWaterPack();
     final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
-    final Map<String, Json> overrides = <String, Json>{field: pack.read(field)..['zoom'] = 3.5};
-    const MapRequest height = MapRequest('HEIGHT', size: 64, scale: 8);
-    expect((await remote.map(pack, 7, height, overrides: overrides).result).image.pixels().rgba,
-        (await local.map(pack, 7, height, overrides: overrides).result).image.pixels().rgba);
+    final Json edited = pack.read(field)..['zoom'] = 3.5;
     final NoiseRequest request = NoiseRequest(field, size: 48);
-    final SketchJob<NoiseGrid> job = remote.noise(pack, 7, request, override: overrides[field]);
+    final SketchJob<NoiseGrid> job = remote.noise(pack, 7, request, override: edited);
     final NoiseGrid grid = await job.result;
-    expect(grid.data, (await local.noise(pack, 7, request, override: overrides[field]).result).data);
+    expect(grid.data, (await local.noise(pack, 7, request, override: edited).result).data);
     expect(job.inputs, isNotNull);
     final NoiseLook look = (colours: NoiseColours.values.first, fit: true, relief: true, turn: 1, elevation: 1);
     final Pixels shade = await remote.shade(grid, look).result;
@@ -99,15 +99,35 @@ void main() {
   test('an isolate reports a broken file and goes on', () async {
     final Pack pack = create();
     await expectLater(remote.noise(pack, 1, const NoiseRequest('generators/missing.json', size: 16)).result,
-        throwsA(isA<StateError>()));
+        throwsA(isA<NoiseProblem>().having((NoiseProblem it) => it.file, 'file', 'generators/missing.json')));
     final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
     expect((await remote.noise(pack, 1, NoiseRequest(field, size: 16)).result).size, 16);
+  });
+
+  test('an isolate goes on when the process of Iris ends', () async {
+    final Pack pack = create();
+    const MapRequest request = MapRequest('HEIGHT', size: 64, scale: 8, water: false);
+    await remote.map(pack, 3, request).result;
+    worlds.iris.end();
+    final MapRequest next = MapRequest('HEIGHT', x: 4096, size: 64, scale: 8, water: false);
+    expect((await remote.map(pack, 3, next).result).heights, (await local.map(pack, 3, next).result).heights);
+  });
+
+  test('a stopped isolate frees its packs', () async {
+    final Pack pack = create();
+    final String field = pack.files.keys.firstWhere((String f) => f.startsWith('generators/'));
+    await remote.noise(pack, 1, NoiseRequest(field, size: 16)).result;
+    expect(worlds.iris.packs, 1);
+    remote.stop();
+    await pumpEventQueue();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(worlds.iris.packs, 0);
   });
 
   test('closing a busy isolate ends its job', () async {
     final Completer<void> open = Completer<void>();
     int broken = 0, answers = 0;
-    final SketchPort port = (await sketchIsolate((String op, int id, Parcel parcel) {
+    final SketchPort port = (await sketchIsolate(SmoothWorlds())((String op, int id, Parcel parcel) {
       answers++;
       if (!open.isCompleted) open.complete();
     }, () => broken++))!;

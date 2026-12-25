@@ -250,7 +250,4 @@ extension _Things on _Studio {
       return SizedBox(height: h, child: inset(hint(readable(error.message))));
     }
   }
-
-  /// Leads to where Iris or a desktop with it can be connected, for a picture that cannot do without.
-  Widget? needsIris() => canSampleTools ? null : action('Connect Iris', () => showIris(connectionPage));
 }

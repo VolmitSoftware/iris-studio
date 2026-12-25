@@ -37,15 +37,13 @@ extension _Library on _Studio {
     if (mounted) load(input);
   }
 
-  /// Everything [load] needs, so that it does not hold up the page. Sketches
-  /// wait for their noise on their own.
+  /// Everything [load] needs, so that it does not hold up the page.
   Future<void> preparePack(Pack input, [SketchJob<Parcel?>? Function()? early]) async {
     unawaited(assets.media());
     final Future<void> shapes = assets.shapes()..ignore();
     await assets.editor();
-    await inspector.prepare(input, early?.call() ?? sketches.survey(input, assets.schemas), noiseAtlas);
+    await inspector.prepare(input, early?.call() ?? sketches.survey(input, assets.schemas));
     await nextTurn();
-    assets.fields(input).ignore();
     await shapes;
     await nextTurn();
   }
@@ -162,7 +160,7 @@ extension _Library on _Studio {
     height,
     () async {
       await assets.landscapes();
-      await assets.project(examplePack(type));
+      await assets.project();
     },
     () {
       final Creation draft = Creation(type, catalog: widget.catalog);

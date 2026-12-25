@@ -1,10 +1,11 @@
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/materials.dart';
-import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 void main() {
   final pack =
@@ -15,10 +16,10 @@ void main() {
   test('all material presets produce independent textured layer stacks', () {
     for (final name in materialPresets.keys) {
       final layers = materialLayers(name);
-      final first = PaletteSample(pack, layers, 33);
+      final first = PaletteSample(pack, layers, 33, smoothNoise());
       expect(first.unresolved, isEmpty);
       expect(first.counts.length, greaterThan(1));
-      expect(first.model.voxels, PaletteSample(pack, layers, 33).model.voxels);
+      expect(first.model.voxels, PaletteSample(pack, layers, 33, smoothNoise()).model.voxels);
       layers.first['palette'].clear();
       expect(materialLayers(name).first['palette'], isNotEmpty);
     }
@@ -39,7 +40,7 @@ void main() {
           });
       final sample = PaletteSample(input, [
         'snippet/biome-palette/litter',
-      ], 301);
+      ], 301, smoothNoise());
       expect(sample.counts['minecraft:oak_log[axis=x]'], greaterThan(245));
       expect(sample.counts['minecraft:dirt'], greaterThan(0));
       expect(sample.unresolved, isEmpty);
@@ -47,7 +48,7 @@ void main() {
   );
 
   group('the noise of a layer', () {
-    final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+    final PackNoise noise = smoothNoise();
     Json layer(String style, double zoom, {int min = 1, int max = 1, int? seed}) => <String, dynamic>{
           'minHeight': min,
           'maxHeight': max,
@@ -69,7 +70,7 @@ void main() {
     }
 
     PaletteSample draw(Json layer, {int seed = 3, String channel = 'layers'}) =>
-        PaletteSample(pack, <Json>[layer], seed, noise: noise, channel: channel);
+        PaletteSample(pack, <Json>[layer], seed, noise, channel: channel);
 
     test('patches follow the style and its zoom, STATIC rolls every block', () {
       int total(String style, double zoom) => <int>[for (int seed = 0; seed < 12; seed++) edges(draw(layer(style, zoom), seed: seed))].reduce((int a, int b) => a + b);

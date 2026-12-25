@@ -94,10 +94,10 @@ class WaterCourses {
         _kept = Float32List(land.ground.length);
 
   /// The water of a square of [blocks]. Every stretch of land gives the same water in every square.
-  factory WaterCourses(Pack pack, int seed, Json dimension, Map<String, Json> docs, NoiseAtlas? noise, double west, double north, double blocks) {
+  static Future<WaterCourses> of(LandDocs world, int seed, double west, double north, double blocks, bool Function() active) async {
     final int left = (west / cell).floor() - _margin, top = (north / cell).floor() - _margin, size = (blocks / cell).ceil() + 1 + 2 * _margin;
-    final WaterCourses courses = WaterCourses._(WaterSketch(objectOrEmpty(dimension['hydrology'])),
-        WaterLand.sample(pack, seed, dimension, docs, noise, left, top, size, cell), SketchNoise(seed), blocks <= 2048);
+    final WaterCourses courses = WaterCourses._(WaterSketch(objectOrEmpty(world.dimension['hydrology'])),
+        await WaterLand.sample(world, left, top, size, active, cell), SketchNoise(seed), blocks <= 2048);
     courses
       .._route()
       .._gather()
@@ -736,6 +736,9 @@ class WaterRaster {
     final double x = _west + index % _size * _scale, z = _north + index ~/ _size * _scale;
     return land.height(x, z) < -.5 ? null : column(index, _courses.land.policy(_courses.land.at(x, z)));
   }
+
+  /// Whether a river or a pond reaches [index].
+  bool wet(int index) => _of[index] != 0;
 
   /// The water at [index] under the policy [scope] of its place.
   WaterColumn? column(int index, Json scope) {

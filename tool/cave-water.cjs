@@ -39,7 +39,7 @@ async function check() {
     assert.equal((await pixels())===deep,true);
     await click('One fluid for all depths');
     await change(deep);
-    await wait(/Offline sketch/);
+    await wait(/Iris ground/);
     await shot('shallow');
     await click('Map');
     await wait(/Cave pool.*%/);

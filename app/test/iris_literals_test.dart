@@ -45,7 +45,6 @@ allowed = <(String, Set<String>, String)>[
   ('app/water_editor', <String>{'fluid'}, 'the text of an empty field'),
   ('app/water', <String>{'bed'}, 'a block for a palette that is unset'),
   ('app/schema', <String>{'minLength'}, 'a keyword of JSON Schema'),
-  ('app/resource_render', <String>{'type'}, 'the text of an empty field'),
   ('app/jigsaw', <String>{'key'}, 'a step of a replay'),
   // Iris has null here and exports no meaning for it.
   ('app/caves', <String>{'seed'}, 'null in Iris'),
@@ -138,6 +137,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/building_templates', <String>{'foundation', 'frame', 'chimney'}, 'the roles of a building'),
   ('app/snippet_samples', <String>{'grass', 'dirt'}, 'the roles of the ground in a sample'),
   ('app/region', <String>{'air'}, 'a block'),
+  ('app/tile_entity', <String>{'messages', 'patterns', 'UUID'}, 'the data of a block entity'),
   ('app/direct', <String>{'*'}, 'an answer of Iris'),
   ('app/distribution', <String>{'*'}, 'an answer of Iris'),
   ('app/export_editor', <String>{'*'}, 'an answer of Iris'),
@@ -176,11 +176,12 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/expression', <String>{'n', 'u', 'm', 'k'}, 'the letters of a number'),
   ('app/chrome', <String>{'tree', 'plant', 'castle', 'creature', 'spawn', 'shared', 'mod'}, 'the icon of a kind'),
   ('app/noise_designer_edit', <String>{'fit'}, 'a node of the noise canvas'),
-  ('app/noise_designer_fields', <String>{'f'}, 'a node of the noise canvas'),
   ('app/creation', <String>{'starter'}, 'a name in a new pack'),
   ('app/jigsaw_kits', <String>{'start', 'hall', 'fork'}, 'a name in a new pack'),
   ('app/layout_templates', <String>{'stone', 'altar', 'post', 'cottage', 'tower', 'well', 'lamp'}, 'a name in a new pack'),
   ('web/choice_box', <String>{'*'}, 'the page'),
+  ('web/noise_module', <String>{'wasm'}, 'a message to a worker or a view'),
+  ('web/worker_sketches', <String>{'wasm'}, 'a message to a worker or a view'),
   ('web/key_focus', <String>{'*'}, 'the page'),
   ('web/noise_sheet', <String>{'*'}, 'the page'),
   ('web/region_gl', <String>{'*'}, 'the shaders'),
@@ -203,7 +204,6 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
 
 /// The objects that can be of more classes than the constants beside them say.
 const List<(String, Set<String>, String)> mixed = <(String, Set<String>, String)>[
-  ('app/resource_render', <String>{'doc'}, 'a resource of any type'),
   ('app/water_sketch', <String>{'section'}, 'a river or a pond'),
   ('app/jigsaw', <String>{'raw'}, 'a pool or a piece'),
   ('app/noise_editor', <String>{'doc'}, 'a generator or an expression'),

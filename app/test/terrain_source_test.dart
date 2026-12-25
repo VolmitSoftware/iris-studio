@@ -4,10 +4,11 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/geography.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/terrain_source.dart';
 import 'package:iris_studio/water.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 void main() {
   const region = 'regions/check/isolated.json';
@@ -98,7 +99,7 @@ void main() {
 
   test(
     'focused water follows a direct weighted assignment before children',
-    () {
+    () async {
       final input = pack
           .write('biomes/starter.json', {
             ...pack.read('biomes/starter.json'),
@@ -124,26 +125,14 @@ void main() {
               ],
             },
           });
-      Set<String> fluids(Pack input) {
-        final result = <String>{};
-        sketch(
-          terrainSource(input, biome),
-          const MapRequest('RIVER', size: 128, scale: 12),
-          1337,
-          groundOffset: (_) => 10,
-          sample: (i, biome, height, water) {
-            if (water != null) result.add(water.fluid);
-          },
-        );
-        return result;
-      }
-
-      expect(fluids(input), {'lava'});
-      expect(fluids(input.write(region, {'landBiomes': []})), {'water'});
+      Future<Iterable<String>> fluids(Pack input) async =>
+          (await mapOf(terrainSource(input, biome), 1337, const MapRequest('RIVER', size: 512, scale: 2))).visible.materials.keys;
+      expect(await fluids(input), contains('minecraft:lava'));
+      expect(await fluids(input.write(region, {'landBiomes': []})), isNot(contains('minecraft:lava')));
     },
   );
 
-  test('unassigned region overrides a conflicting biome in offline maps', () {
+  test('unassigned region overrides a conflicting biome in offline maps', () async {
     const grid = MapRequest('BIOME', size: 32, x: -128, z: -3, scale: 16);
     const explicit = MapRequest(
       'BIOME',
@@ -154,13 +143,13 @@ void main() {
       region: 'check/isolated',
     );
     expect(
-      sketch(pack, grid, 1337).shares.single.subject.path,
+      (await mapOf(pack, 1337, grid)).shares.single.subject.path,
       'biomes/starter.json',
     );
     for (final map in [
-      sketch(pack, explicit, 1337),
+      await mapOf(pack, 1337, explicit),
       for (final path in [region, biome, other])
-        sketch(terrainSource(pack, path), grid, 1337),
+        await mapOf(terrainSource(pack, path), 1337, grid),
     ]) {
       expect(map.shares.single.subject.path, biome);
       expect(map.regionAt(null), (-1, -1));

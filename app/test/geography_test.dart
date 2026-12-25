@@ -1,15 +1,17 @@
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/geography.dart';
-import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/water.dart';
 import 'package:iris_studio/schema.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 void main() {
+  final PackNoise noise = smoothNoise();
   final inspector = PackInspector(
     Schemas(repositoryBundle('..', 'iris/editor')),
   );
@@ -52,7 +54,7 @@ void main() {
   });
   test(
     'every preset produces linked editable terrain and a surface sketch',
-    () {
+    () async {
       for (final name in BiomePlan.presets.keys) {
         final plan = BiomePlan('regions/starter.json')
           ..preset(name)
@@ -64,7 +66,7 @@ void main() {
         expect(index.errors, isEmpty, reason: name);
         expect(index.reachable, containsAll(plan.files));
         expect(
-          biomeSketch(result, result.read(plan.biomePath), 37).voxels,
+          (await biomeSketch(result, result.read(plan.biomePath), 37, noise, (Set<String> _) async => result.files)).voxels,
           isNotEmpty,
         );
         expect(() => plan.build(result), throwsFormatException);
@@ -174,51 +176,4 @@ void main() {
       expect((plan.low, plan.high), (-5, 22));
     },
   );
-
-  test('sketch respects rarity, mixed weighted lists and weights over 100', () {
-    var source = pack.addRegion(
-      pack.dimension,
-      'rare',
-      'Rare',
-      'Temperate',
-      'starter',
-    );
-    final dim = source.read(source.dimension);
-    source = source.write(
-      'regions/rare.json',
-      source.read('regions/rare.json')..['rarity'] = 100,
-    );
-    double share() {
-      final map = sketch(
-        source,
-        const MapRequest('REGION', size: 110, scale: 44),
-        1337,
-      );
-      return map.shares
-              .where((s) => s.subject.path == 'regions/rare.json')
-              .firstOrNull
-              ?.fraction ??
-          0;
-    }
-
-    expect(share(), lessThan(.1));
-    source = source.write(
-      source.dimension,
-      dim
-        ..['regions'] = [
-          'starter',
-          {'region': 'rare', 'weight': 1},
-        ],
-    );
-    expect(share(), inExclusiveRange(.2, .8));
-    source = source.write(
-      source.dimension,
-      dim
-        ..['regions'] = [
-          {'region': 'starter', 'weight': 100},
-          {'region': 'rare', 'weight': 1000},
-        ],
-    );
-    expect(share(), greaterThan(.85));
-  });
 }

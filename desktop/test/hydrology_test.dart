@@ -3,11 +3,11 @@ import 'dart:typed_data';
 
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
+import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
@@ -177,9 +177,10 @@ void main() {
                 ..key = 'highlands'
                 ..name = 'Highlands')
               .build();
+      Future<WorldMap> map(MapRequest grid, int seed) async => (await tester.runAsync(() => mapOf(pack, seed, grid)))!;
       final nearby = host.requests.single;
       expect(nearby.grid.layer, 'BIOME');
-      nearby.response.complete(sketch(pack, nearby.grid, nearby.seed));
+      nearby.response.complete(await map(nearby.grid, nearby.seed));
       await wait();
       final first = host.requests.last;
       final r = first.grid;
@@ -187,7 +188,7 @@ void main() {
         (r.layer, r.size, r.x, r.z, r.scale, r.shading),
         ('HEIGHT', 512, 256, 256, 6.0, true),
       );
-      first.response.complete(sketch(pack, r, first.seed));
+      first.response.complete(await map(r, first.seed));
       await wait();
       final rect = tester.getRect(find.byKey(key));
       await tester.dragFrom(
@@ -208,9 +209,9 @@ void main() {
       final sea = host.requests.last;
       expect(sea.grid.layer, 'BIOME_SEA');
       expect(host.disposed, greaterThan(0));
-      sea.response.complete(sketch(pack, sea.grid, sea.seed));
+      sea.response.complete(await map(sea.grid, sea.seed));
       await wait();
-      stale.response.complete(sketch(pack, stale.grid, stale.seed));
+      stale.response.complete(await map(stale.grid, stale.seed));
       await wait();
       expect(selected, findsOneWidget);
       await choose('Water');
@@ -219,7 +220,7 @@ void main() {
         (rivers.grid.layer, rivers.grid.scale, rivers.grid.water),
         ('RIVER', 6.0, true),
       );
-      rivers.response.complete(sketch(pack, rivers.grid, rivers.seed));
+      rivers.response.complete(await map(rivers.grid, rivers.seed));
       await wait();
       expect(selected, findsOneWidget);
       await choose('3D');
@@ -229,7 +230,7 @@ void main() {
       final recorded = host.requests.last;
       expect(recorded.grid.matches(rivers.grid), isTrue);
       expect(recorded.response, isNot(same(rivers.response)));
-      recorded.response.complete(sketch(pack, recorded.grid, recorded.seed));
+      recorded.response.complete(await map(recorded.grid, recorded.seed));
       await wait();
       expect(selected, findsOneWidget);
       await choose('3D');
@@ -285,7 +286,7 @@ void main() {
         (r.layer, r.size, r.x, r.z, r.scale),
         ('RIVER', 512, 256, 256, 1.0),
       );
-      final image = sketch(pack, r, first.seed);
+      final image = (await tester.runAsync(() => mapOf(pack, first.seed, r)))!;
       final labels = ByteData(2 * r.size * r.size)..setInt16(0, 1);
       WorldMap result(bool complete) =>
           WorldMap(r, image.image, labels, image.subjects, complete: complete);

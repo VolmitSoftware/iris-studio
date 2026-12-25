@@ -53,7 +53,7 @@ async function check() {
     await wait(/Pond.*%/);
     for (const name of ['Mountain stream','River delta','Winding river','Oases','Lake country','Underground river','Tidal caves','Sinking rivers']) await toggle(name);
     await choose('Channel fluid','lava');
-    await wait(/Approximate water sketch/);
+    await wait(/sketched rivers/);
     await wait(/Pond.*%/);
     await wait(/Lava.*%/);
     await wait(/Obsidian.*%/);
@@ -65,7 +65,7 @@ async function check() {
     await click('Show surface materials');
     await restored(samples,materials);
     await click('3D');
-    await wait(/Region 0, 0.*512 × 512 blocks/);
+    await wait(/Region 0, 0(?!.*Updating).*512 × 512 blocks(?!.*Updating)/);
     const mixed = await pixels('Water region');
     await shot('mixed');
     await choose('Pond fluid','lava');
@@ -78,7 +78,7 @@ async function check() {
     await click('Underground');
     await click('Winding passages');
     await click('Review');
-    await wait(/Region 0, 0.*512 × 512 blocks/);
+    await wait(/Region 0, 0(?!.*Updating).*512 × 512 blocks(?!.*Updating)/);
     const final = await pixels('Review region');
     await shot('review');
     await click('Create project');
@@ -97,7 +97,7 @@ async function check() {
     await page.getByRole('button',{name:'Show water features',exact:true}).first().waitFor();
     await shot('rivers');
     await click('View in 3D');
-    await wait(/r\.0\.0.*Approximate terrain/);
+    await wait(/r\.0\.0.*Iris ground/);
     await shot('opened');
     await click('Rivers in this region');
     await click('Edit in Pack');
@@ -110,7 +110,7 @@ async function check() {
     assert.equal(await page.locator('input[name="Valley reach"]').first().inputValue(),'30');
     assert.equal(await page.locator('input[name="Tier bankBand"]').count(),0);
     await click('3D');
-    await wait(/Region 0, 0.*512 × 512 blocks/);
+    await wait(/Region 0, 0(?!.*Updating).*512 × 512 blocks(?!.*Updating)/);
     assert.equal((await pixels('Hydrology terrain'))===final,true,'Reopened terrain differs from Review');
     await shot('reopened');
     await click('major');

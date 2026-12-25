@@ -6,11 +6,13 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/geography.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_values.dart' show IrisCrevasses;
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 Json _blocks(String key) => <String, dynamic>{
       'palette': <Json>[
@@ -39,7 +41,7 @@ void main() {
       })
       .write('biomes/room.json', <String, dynamic>{'name': 'Room'});
   final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   Set<String> blocks(CaveScene scene) => <String>{for (final int id in scene.blocks) scene.palette[id].split('[').first};
 
   test('cave biomes and their rooms are found through the regions', () {
@@ -49,14 +51,14 @@ void main() {
     expect(homeOf(index, 'den'), (biome: 'den', region: 'starter'));
   });
 
-  test('caves and ceiling or wall decorators are looked at under ground, the rest is not', () {
+  test('caves and ceiling or wall decorators are looked at under ground, the rest is not', () async {
     final Pack source = pack(const <String, dynamic>{})
         .write('snippet/decorator/lichen.json', <String, dynamic>{'partOf': 'WALL', 'chance': 1, ..._blocks('glow_lichen')})
         .write('snippet/decorator/flower.json', <String, dynamic>{..._blocks('poppy')});
     expect(CaveLook.of(source, 'caves/halls.json')!.at!.path, 'caves/halls.json');
     final CaveLook wall = CaveLook.of(source, 'snippet/decorator/lichen.json')!;
     expect(wall.at, isNull);
-    expect(blocks(wall.draw(noise, 7)), contains('minecraft:glow_lichen'));
+    expect(blocks(await wall.job(smoothSketches(), 7).result), contains('minecraft:glow_lichen'));
     expect(CaveLook.of(source, 'snippet/decorator/flower.json'), isNull);
     expect(CaveLook.of(source, 'biomes/den.json'), isNull);
   });

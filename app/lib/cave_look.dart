@@ -3,7 +3,6 @@ import 'cave_scene.dart';
 import 'caves.dart';
 import 'iris_values.dart';
 import 'materials.dart';
-import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
 import 'resources.dart';
 import 'schema.dart';
@@ -60,38 +59,10 @@ class CaveLook {
     }
   }
 
-  CaveScene draw(NoiseAtlas noise, int seed) {
+  /// The room around the cave, drawn on the thread for sketches.
+  SketchJob<CaveScene> job(Sketches sketches, int seed) => SketchSteps.job((SketchSteps steps) async {
     final CavePosition? at = this.at;
-    return CaveBuild(pack, noise, seed, at == null ? null : caveSketch(doc, pack.read(pack.dimension), at, seed, pack: pack), home: home).dress();
-  }
-
-  SketchJob<CaveScene> job(Sketches sketches, int seed) {
-    SketchJob<Object>? running;
-    bool stopped = false;
-    return SketchJob<CaveScene>(
-      sketch(sketches, seed, (SketchJob<Object> job) {
-        running = job;
-        if (stopped) job.cancel();
-      }),
-      () {
-        stopped = true;
-        running?.cancel();
-      },
-    );
-  }
-
-  /// The same drawing on the thread for sketches. [follow] gets every job, to
-  /// cancel it or to see what it read.
-  Future<CaveScene> sketch(Sketches sketches, int seed, void Function(SketchJob<Object> job) follow) async {
-    final CavePosition? at = this.at;
-    CaveVolume? cave;
-    if (at != null) {
-      final SketchJob<CaveVolume> shape = sketches.cave(pack, seed, at, doc);
-      follow(shape);
-      cave = await shape.result;
-    }
-    final SketchJob<CaveScene> dressing = sketches.dress(pack, seed, cave, home: home);
-    follow(dressing);
-    return dressing.result;
-  }
+    final CaveVolume? cave = at == null ? null : await steps(sketches.cave(pack, seed, at, doc));
+    return steps(sketches.dress(pack, seed, cave, home: home));
+  });
 }

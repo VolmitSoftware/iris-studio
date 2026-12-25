@@ -2,6 +2,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+import 'package:iris_studio/assets_unavailable.dart';
 import 'package:iris_studio/bundle.dart';
 import 'package:iris_studio/mojang_assets.dart';
 import 'package:iris_studio/studio_assets.dart';
@@ -22,6 +23,9 @@ String appFile(String name) => _path(name);
 
 Future<Uint8List> appData(String name, {int seconds = 60}) async =>
     (await _data(name.toJS, seconds.toJS).toDart).toDart;
+
+/// Runs the classic script [name].
+Future<void> appScript(String name) => _script(name.toJS, 60.toJS).toDart;
 
 /// Each script wraps its program in a function, because a script tag is the
 /// only way to load code from disk.
@@ -53,10 +57,6 @@ class BrowserAssets implements AssetSource {
 
   @override
   Future<Map<String, Uint8List>> bundle(String name) async => readBundle(await appData(name));
-
-  @override
-  Future<Map<String, Uint8List>> noise(String style) async =>
-      <String, Uint8List>{style: await appData('noise/$style')};
 
   @override
   Future<void> sketchCode() => workerScript(WorkerScript.worker);

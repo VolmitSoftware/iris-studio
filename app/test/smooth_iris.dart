@@ -1,0 +1,333 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:iris_studio/atlas.dart' show Json;
+import 'package:iris_studio/cave_water.dart';
+import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_noise.dart';
+import 'package:iris_studio/iris_options.dart';
+import 'package:iris_studio/iris_values.dart';
+import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
+import 'package:iris_studio/sketches.dart';
+import 'package:iris_studio/smooth_noise.dart';
+
+import 'formula_sample.dart';
+
+PackNoise smoothNoise() => PackNoise(SmoothIris());
+LocalSketches smoothSketches({ModelSource? models}) => LocalSketches(() async => SmoothIris())..models = models;
+Future<WorldMap> mapOf(Pack pack, int seed, MapRequest request, {CaveWater? pools}) =>
+    smoothSketches().map(pack, seed, request, pools: pools).result;
+
+/// Stands in for the noise of Iris. Its land follows the lists and heights of a pack and has no steps, but it is not the
+/// land of Iris.
+class SmoothIris implements IrisNoise {
+  /// What was asked of it.
+  int packs = 0, opened = 0, worlds = 0, cells = 0;
+
+  /// The paths it was given.
+  final List<String> put = <String>[];
+
+  @override
+  int get rows => 1;
+
+  @override
+  IrisPack pack() {
+    packs++;
+    return _SmoothPack(this);
+  }
+}
+
+int _hash(String text) => text.codeUnits.fold(7, (int hash, int unit) => (hash * 31 + unit) & 0x3fffffff);
+
+class _SmoothPack implements IrisPack {
+  final SmoothIris _iris;
+  final Map<String, Uint8List> _files = <String, Uint8List>{};
+  final Map<String, List<String>> _revisions = <String, List<String>>{};
+  _SmoothPack(this._iris);
+
+  @override
+  void put(String path, Uint8List text) {
+    _iris.put.add(path);
+    _files[path] = text;
+  }
+
+  @override
+  void remove(String path) => _files.remove(path);
+
+  Json read(String path) {
+    final Uint8List text = _files[path] ?? (throw NoiseProblem(path, '', 'File $path is missing'));
+    try {
+      return jsonDecode(utf8.decode(text)) as Json;
+    } on FormatException {
+      throw NoiseProblem(path, '', 'File $path is not JSON');
+    }
+  }
+
+  @override
+  IrisField open(NoiseKind kind, Object source, int seed) {
+    _iris.opened++;
+    final Json doc = switch (source) {
+      final String name when kind == NoiseKind.style => <String, dynamic>{'style': name},
+      final String key => read('${kind.name}s/$key.json'),
+      _ => source as Json,
+    };
+    final String file = source is String && kind != NoiseKind.style ? '${kind.name}s/$source.json' : '';
+    _check(doc, file, r'$');
+    Json formula = doc;
+    if (kind == NoiseKind.style && doc['expression'] is String) formula = read('expressions/${doc['expression']}.json');
+    final double zoom = kind == NoiseKind.style ? (doc['zoom'] as num? ?? 1).toDouble() : 1;
+    return _SmoothField(_iris, _hash('$seed ${jsonEncode(formula)}'), math.max(.01, zoom), kind != NoiseKind.generator, formula['expression'] as String?);
+  }
+
+  static void _check(Object? value, String file, String at) {
+    switch (value) {
+      case final List<dynamic> list:
+        for (final (int i, dynamic entry) in list.indexed) {
+          _check(entry, file, '$at[$i]');
+        }
+      case final Map<String, dynamic> doc:
+        if (doc['style'] case final String name when !IrisEnums.NoiseStyle.contains(name)) {
+          throw NoiseProblem(file, '$at.style', 'Style $name is unknown');
+        }
+        if (doc.containsKey('imageMap')) throw NoiseProblem(file, '$at.imageMap', 'Image maps need a world');
+        doc.forEach((String key, dynamic entry) => _check(entry, file, '$at.$key'));
+    }
+  }
+
+  @override
+  IrisWorld world(String dimension, int seed) {
+    _iris.worlds++;
+    final _SmoothWorld world = _SmoothWorld(_iris, this, read('dimensions/$dimension.json'), seed);
+    final List<String> known = _revisions[dimension] ??= <String>[];
+    final String now = '$seed ${world.signature}';
+    if (known.lastOrNull != now) known.add(now);
+    return world..revision = known.length;
+  }
+}
+
+class _SmoothField implements IrisField {
+  final SmoothIris _iris;
+  final SmoothNoise _noise;
+  @override
+  final bool volume;
+  Sample? _formula;
+  double _depth = -1;
+  _SmoothField(this._iris, int seed, double zoom, this.volume, String? formula) : _noise = SmoothNoise(seed, 48 * zoom) {
+    if (formula == null) return;
+    try {
+      _formula = FormulaSample(formula, const <String, Sample>{}, (_, _) => _depth).parse();
+    } on FormatException {
+      // It names variables, so it looks like any other noise.
+    }
+  }
+
+  /// A formula has x and z in a plane, and x, the height and z in space.
+  double _at(double x, double z, double? y) {
+    final Sample? formula = _formula;
+    if (formula == null) return .5 + .3 * _noise.at(x, volume ? y ?? 0 : 0, z);
+    _depth = y == null ? -1 : z;
+    return formula(x, y ?? z);
+  }
+
+  @override
+  void fill(Float32List target, NoiseArea area, int from, int to, [double? y]) {
+    int i = 0;
+    for (int row = from; row < to; row++) {
+      for (int column = 0; column < area.width; column++) {
+        target[i++] = _at(area.eastOf(column), area.southOf(row), y);
+      }
+    }
+    _iris.cells += i;
+  }
+
+  @override
+  void read(Float32List target, Float64List places) {
+    for (int i = 0; i < places.length ~/ 3; i++) {
+      target[i] = _at(places[i * 3], places[i * 3 + 1], places[i * 3 + 2]);
+    }
+    _iris.cells += places.length ~/ 3;
+  }
+}
+
+class _SmoothWorld implements IrisWorld {
+  static const int _side = 16;
+  final SmoothIris _iris;
+  final Json _dimension;
+  final int _seed;
+  final List<Json> _regions = <Json>[], _biomes = <Json>[];
+  final Map<String, Json> _generators = <String, Json>{};
+  @override
+  final List<String> regions = <String>[], biomes = <String>[];
+  @override
+  int revision = 0;
+  _SmoothWorld(this._iris, _SmoothPack pack, this._dimension, this._seed) {
+    Json read(String path) {
+      final Json doc = pack.read(path);
+      return <String, dynamic>{
+        for (final String key in worldReads[path.split('/').first]!)
+          if (doc.containsKey(key)) key: doc[key],
+      };
+    }
+    void biome(String key) {
+      if (biomes.contains(key)) return;
+      final Json doc = read('biomes/$key.json');
+      biomes.add(key);
+      _biomes.add(doc);
+      _names(doc, 'children').forEach(biome);
+      for (final Json row in _rows(doc)) {
+        final String name = '${row['generator']}';
+        if (pack._files.containsKey('generators/$name.json')) _generators[name] = read('generators/$name.json');
+      }
+    }
+
+    for (final String key in <String>{..._names(_dimension, 'regions'), ?_dimension['focusRegion'] as String?}) {
+      final Json doc = read('regions/$key.json');
+      regions.add(key);
+      _regions.add(doc);
+      for (final Ground kind in _lists.keys) {
+        _names(doc, _lists[kind]!).forEach(biome);
+      }
+    }
+    if (_dimension['focus'] case final String key) biome(key);
+  }
+
+  static const Map<Ground, String> _lists = <Ground, String>{
+    Ground.land: 'landBiomes',
+    Ground.sea: 'seaBiomes',
+    Ground.shore: 'shoreBiomes',
+    Ground.cave: 'caveBiomes',
+  };
+  static List<String> _names(Json doc, String key) => <String>[
+        for (final dynamic entry in doc[key] as List<dynamic>? ?? const <dynamic>[]) '${entry is Json ? entry['region'] ?? entry['biome'] : entry}',
+      ];
+  static List<Json> _rows(Json biome) => (biome['generators'] as List<dynamic>? ?? const <dynamic>[]).cast<Json>();
+
+  /// Everything that the land depends on.
+  String get signature => jsonEncode(<Object?>[
+        fluid,
+        _land,
+        _dimension['focus'],
+        _dimension['focusRegion'],
+        <Object?>[for (final Json region in _regions) <Object?>[region['shoreHeightMax'], region['shoreMinimumWidth'], for (final String list in _lists.values) region[list]]],
+        <Object?>[for (final Json biome in _biomes) <Object?>[biome['children'], biome['generators']]],
+        _generators,
+      ]);
+
+  @override
+  late final int fluid = (_dimension['fluidHeight'] as num? ?? IrisDimension.fluidHeight).toInt();
+  @override
+  late final int bottom = _edge('min', IrisDimension.dimensionHeight['min'] as num);
+  @override
+  late final int top = _edge('max', IrisDimension.dimensionHeight['max'] as num);
+  int _edge(String key, num fallback) => ((_dimension['dimensionHeight'] as Json?)?[key] as num? ?? fallback).toInt();
+  late final double _land = (_dimension['landChance'] as num? ?? IrisDimension.landChance).toDouble();
+
+  @override
+  List<String> get missing => <String>[
+        if ((_dimension['hydrology'] as Json?)?['enabled'] == true) 'rivers',
+        if ((_dimension['terrain3D'] as Json?)?['enabled'] == true) 'terrain3D',
+      ];
+
+  late final SmoothNoise _regionNoise = SmoothNoise(_seed ^ 17, 900);
+  late final SmoothNoise _continent = SmoothNoise(_seed ^ 29, 500);
+  late final SmoothNoise _biomeNoise = SmoothNoise(_seed ^ 43, 300);
+  late final SmoothNoise _childNoise = SmoothNoise(_seed ^ 71, 120);
+  late final Map<String, SmoothNoise> _hills = <String, SmoothNoise>{
+    for (final MapEntry<String, Json> entry in _generators.entries) entry.key: SmoothNoise(_hash('$_seed ${jsonEncode(entry.value)}'), 96),
+  };
+  static double _share(SmoothNoise noise, double x, double z) => (noise.at(x, 0, z) + 1) / 2;
+  static int _pick(double share, int count) => math.min(count - 1, (share * count).floor());
+
+  /// The only biome and the only region, or -1.
+  late final int _focus = biomes.indexOf('${_dimension['focus']}');
+  late final int _alone = regions.length == 1
+      ? 0
+      : _focus < 0
+          ? regions.indexOf('${_dimension['focusRegion']}')
+          : math.max(0, _regions.indexWhere((Json region) => _lists.values.any((String list) => _ids(region, list).contains(_focus))));
+
+  int _region(double x, double z) => _alone >= 0 ? _alone : _pick(_share(_regionNoise, x, z), regions.length);
+
+  List<int> _ids(Json doc, String key) => <int>[for (final String name in _names(doc, key)) biomes.indexOf(name)];
+  late final Map<Ground, List<List<int>>> _listedIds = <Ground, List<List<int>>>{
+    for (final MapEntry<Ground, String>(key: Ground kind, value: String list) in _lists.entries)
+      kind: <List<int>>[for (final Json region in _regions) _ids(region, list)],
+  };
+  late final List<List<int>> _children = <List<int>>[for (final Json biome in _biomes) _ids(biome, 'children')];
+
+  int _listed(Ground kind, int region, double x, double z) {
+    final List<int> ids = _listedIds[kind]![region];
+    return ids.isEmpty ? Ground.none : ids.length == 1 ? ids[0] : ids[_pick(_share(_biomeNoise, x, z), ids.length)];
+  }
+
+  int _child(int biome, double x, double z, [int hops = 0]) {
+    if (biome == Ground.none || hops == IrisBiome.CHILD_HOPS) return biome;
+    final List<int> ids = _children[biome];
+    if (ids.isEmpty) return biome;
+    final int pick = _pick(_share(_childNoise, x, z), ids.length + 1);
+    return pick == 0 ? biome : _child(ids[pick - 1], x + 1000, z, hops + 1);
+  }
+
+  int _biome(double x, double z) {
+    if (_focus >= 0) return _focus;
+    final int region = _region(x, z);
+    final bool land = _share(_continent, x, z) <= _land;
+    int found = _listed(land ? Ground.land : Ground.sea, region, x, z);
+    if (found == Ground.none) found = _listed(land ? Ground.sea : Ground.land, region, x, z);
+    return _child(found == Ground.none ? 0 : found, x, z);
+  }
+
+  final Map<(int, int), double> _corners = <(int, int), double>{};
+  double _corner(int u, int v) => _corners[(u, v)] ??= () {
+        final double x = (u * _side).toDouble(), z = (v * _side).toDouble();
+        double height = fluid.toDouble();
+        for (final Json row in _rows(_biomes[_biome(x, z)])) {
+          final double low = (row['min'] as num? ?? 0).toDouble(), high = (row['max'] as num? ?? 0).toDouble();
+          final SmoothNoise? hills = _hills['${row['generator']}'];
+          height += low + (high - low) * (hills == null ? .5 : _share(hills, x, z));
+        }
+        return height;
+      }();
+
+  double _height(double x, double z) {
+    final int u = (x / _side).floor(), v = (z / _side).floor();
+    final double s = x / _side - u, t = z / _side - v;
+    return (_corner(u, v) * (1 - s) + _corner(u + 1, v) * s) * (1 - t) + (_corner(u, v + 1) * (1 - s) + _corner(u + 1, v + 1) * s) * t;
+  }
+
+  int _surface(double x, double z) {
+    final int biome = _biome(x, z), region = _region(x, z);
+    if (_focus >= 0) return biome;
+    final int shore = _listed(Ground.shore, region, x, z);
+    final Json coast = _regions[region];
+    final num reach = (coast['shoreHeightMax'] as num? ?? IrisRegion.shoreHeightMax) +
+        (coast['shoreMinimumWidth'] as num? ?? IrisRegion.shoreMinimumWidth) / 4;
+    return shore != Ground.none && (_height(x, z) - fluid).abs() < reach ? _child(shore, x, z) : biome;
+  }
+
+  @override
+  void fill(Map<Ground, TypedData> targets, NoiseArea area, int from, int to) {
+    int i = 0;
+    for (int row = from; row < to; row++) {
+      for (int column = 0; column < area.width; column++, i++) {
+        final double x = area.eastOf(column).floorToDouble(), z = area.southOf(row).floorToDouble();
+        for (final MapEntry<Ground, TypedData>(key: Ground ground, value: TypedData target) in targets.entries) {
+          if (ground == Ground.height) {
+            (target as Float32List)[i] = _height(x, z);
+            continue;
+          }
+          (target as Uint16List)[i] = switch (ground) {
+            Ground.region => _region(x, z),
+            Ground.biome => _biome(x, z),
+            Ground.surface => _surface(x, z),
+            Ground.cave => _child(_listed(ground, _region(x, z), x, z), x, z),
+            _ => _listed(ground, _region(x, z), x, z),
+          };
+        }
+      }
+    }
+    _iris.cells += i;
+  }
+}

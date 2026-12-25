@@ -5,9 +5,9 @@ import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
 import 'choices.dart';
+import 'host.dart' show NoiseRequest;
 import 'iris_data.dart' show NoiseStyle;
 import 'iris_values.dart';
-import 'noise.dart';
 import 'noise_graph.dart';
 import 'noise_grid.dart';
 import 'pack.dart';
@@ -97,21 +97,6 @@ class WallGrid {
   }
 }
 
-/// The samples that Iris took of a style.
-NoiseGrid styleGrid(Uint8List tile) =>
-    NoiseGrid(Float32List.fromList(<double>[for (final int v in tile) v / 255]), math.sqrt(tile.length).round());
-
-Pixels stylePicture(Uint8List tile, NoiseColours colours) {
-  final Uint8List every = Uint8List.fromList(List<int>.generate(256, (int v) => v));
-  final Uint32List table = styleGrid(every).image(colours: colours).rgba;
-  final int size = math.sqrt(tile.length).round();
-  final Pixels picture = Pixels(size, size);
-  for (int i = 0; i < tile.length; i++) {
-    picture.rgba[i] = table[tile[i]];
-  }
-  return picture;
-}
-
 /// Mixes each four pixels into one. An empty one counts for the opacity only.
 Pixels halfSize(Pixels image) {
   final Pixels half = Pixels(image.width ~/ 2, image.height ~/ 2);
@@ -151,27 +136,29 @@ int _blend(List<int> pixels) {
 /// longest ago goes first.
 class PictureShelf {
   final int limit;
-  final LinkedHashMap<Object, Pixels> _pictures = LinkedHashMap<Object, Pixels>();
+  final LinkedHashMap<Object, Raster> _pictures = LinkedHashMap<Object, Raster>();
   int get bytes => _bytes;
   int _bytes = 0;
   PictureShelf(this.limit);
 
-  Pixels? take(Object key) {
-    final Pixels? picture = _pictures.remove(key);
+  Raster? take(Object key) {
+    final Raster? picture = _pictures.remove(key);
     if (picture != null) _pictures[key] = picture;
     return picture;
   }
 
-  void put(Object key, Pixels picture) {
+  static int _size(Raster? picture) => picture == null ? 0 : picture.width * picture.height * 4;
+
+  void put(Object key, Raster picture) {
     _drop(key);
     _pictures[key] = picture;
-    _bytes += picture.rgba.lengthInBytes;
+    _bytes += _size(picture);
     while (_bytes > limit && _pictures.length > 1) {
       _drop(_pictures.keys.first);
     }
   }
 
-  void _drop(Object key) => _bytes -= _pictures.remove(key)?.rgba.lengthInBytes ?? 0;
+  void _drop(Object key) => _bytes -= _size(_pictures.remove(key));
 
   void clear() {
     _pictures.clear();
@@ -181,25 +168,26 @@ class PictureShelf {
 
 class _Order {
   final Object key;
-  final SketchJob<Pixels> Function() draw;
-  final void Function(Pixels? picture) done;
-  SketchJob<Pixels>? job;
+  final SketchJob<Raster?> Function() draw;
+  final void Function(Raster? picture) done;
+  SketchJob<Raster?>? job;
   _Order(this.key, this.draw, this.done);
 }
 
 /// Draws what is asked for in its order, a few pictures at a time.
 class PictureQueue {
-  final PictureShelf shelf;
+  /// Holds the pictures that are done, for one that keeps them.
+  final PictureShelf? shelf;
   final int lanes;
   final LinkedHashMap<Object, _Order> _orders = LinkedHashMap<Object, _Order>();
   int _running = 0;
   bool _woken = false;
-  PictureQueue(this.shelf, {this.lanes = 4});
+  PictureQueue({this.shelf, this.lanes = 4});
 
   bool get idle => _orders.isEmpty;
 
   /// [done] gets null when the picture cannot be drawn. Each [owner] waits for one picture.
-  void ask(Object owner, Object key, SketchJob<Pixels> Function() draw, void Function(Pixels? picture) done) {
+  void ask(Object owner, Object key, SketchJob<Raster?> Function() draw, void Function(Raster? picture) done) {
     drop(owner);
     _orders[owner] = _Order(key, draw, done);
     _next();
@@ -207,7 +195,7 @@ class PictureQueue {
 
   /// [owner] left the screen.
   void drop(Object owner) {
-    final SketchJob<Pixels>? job = _orders.remove(owner)?.job;
+    final SketchJob<Raster?>? job = _orders.remove(owner)?.job;
     if (job == null) return;
     job.cancel();
     _running--;
@@ -229,8 +217,8 @@ class PictureQueue {
 
   Future<void> _draw(Object owner, _Order order) async {
     _running++;
-    final SketchJob<Pixels> job = order.job = order.draw();
-    Pixels? picture;
+    final SketchJob<Raster?> job = order.job = order.draw();
+    Raster? picture;
     try {
       picture = await job.result;
     } catch (_) {
@@ -239,7 +227,7 @@ class PictureQueue {
     if (!identical(_orders[owner], order)) return;
     _orders.remove(owner);
     _running--;
-    if (picture != null) shelf.put(order.key, picture);
+    if (picture != null) shelf?.put(order.key, picture);
     order.done(picture);
     _next();
   }
@@ -248,6 +236,9 @@ class PictureQueue {
 /// A style with the settings it is looked at with. The pack does not know them.
 class StyleTrial {
   static const String path = 'generators/trial.json';
+
+  /// The seed of the world that styles are shown in.
+  static const int world = 1337;
   final String style;
   double zoom = IrisGeneratorStyle.zoom, exponent = IrisGeneratorStyle.exponent;
   int octaves = IrisGeneratorStyle.octaves, seed = IrisNoiseGenerator.seed;
@@ -268,6 +259,10 @@ class StyleTrial {
 
   Json get generator => <String, dynamic>{NoiseGraph.root: <dynamic>[layer]};
 
+  /// The style as it is shown among others.
+  static SketchJob<NoiseGrid> sample(Sketches sketches, Pack pack, String style) =>
+      sketches.noise(pack, world, const NoiseRequest(path, size: 160), override: StyleTrial(style).generator);
+
   /// Holds only this generator, at [path].
   Pack pack(String project) {
     final Object now = (project, zoom, exponent, octaves, seed);
@@ -276,21 +271,4 @@ class StyleTrial {
     _made = (now, made);
     return made;
   }
-
-  static final Map<int, int> _middles = <int, int>{};
-
-  /// The preview seed at which a sketch reads tiles of [length] samples from
-  /// their middle, so a style starts as the picture on the wall.
-  static int middle(int length) => _middles.putIfAbsent(length, () {
-    const int tries = 1000;
-    const String mark = 'A';
-    final int size = math.sqrt(length).round(), half = size ~/ 2;
-    final NoiseAtlas atlas = NoiseAtlas(<String, Uint8List>{mark: Uint8List(length)..[half * size + half] = 255});
-    final StyleTrial trial = StyleTrial(mark);
-    final Pack alone = trial.pack('trial');
-    for (int seed = 0; seed < tries; seed++) {
-      if (NoiseSketch(alone, atlas, seed).sampler(path, override: trial.generator)(0, 0) == 1) return seed;
-    }
-    return 0;
-  });
 }

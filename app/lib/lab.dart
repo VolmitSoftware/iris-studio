@@ -45,11 +45,8 @@ class _Drawn extends StatefulWidget {
 
   /// Shows the old picture until the new one is drawn.
   final bool keep;
-
-  /// Stands in for a picture that is not there.
-  final Widget? blank;
   const _Drawn(this.subject, this.ready, this.draw,
-      {required this.alt, required this.height, this.width, this.keep = false, this.blank});
+      {required this.alt, required this.height, this.width, this.keep = false});
   @override
   State<_Drawn> createState() => _DrawnState();
 }
@@ -93,7 +90,7 @@ class _DrawnState extends State<_Drawn> {
 
   @override
   Widget build(BuildContext context) => _image == null
-      ? widget.blank ?? SizedBox(
+      ? SizedBox(
           width: widget.width,
           height: widget.height,
           child: _unreadable ? const Center(child: Text('Unreadable')) : null,
@@ -105,6 +102,79 @@ class _DrawnState extends State<_Drawn> {
           height: widget.height,
           fillWidth: widget.width == null,
         );
+}
+
+/// A picture that a sketch makes once it is on the screen.
+class _Sketched extends StatefulWidget {
+  final PictureQueue queue;
+
+  /// What the picture depends on.
+  final Object subject;
+
+  /// The last picture stays for the same one until the next is there.
+  final Object thing;
+
+  /// The picture where it is known.
+  final Raster? ready;
+  final SketchJob<Raster?> Function() draw;
+  final double width, height;
+  final String alt;
+
+  /// Stand in for a picture that is not there yet, and for one that cannot be drawn.
+  final Widget? blank, missing;
+  const _Sketched(this.queue, this.subject, this.thing, this.draw,
+      {required this.width, required this.height, this.ready, this.alt = '', this.blank, this.missing});
+  @override
+  State<_Sketched> createState() => _SketchedState();
+}
+
+class _SketchedState extends State<_Sketched> {
+  Raster? _image;
+  bool _missing = false;
+
+  void _take() {
+    _missing = false;
+    final Raster? ready = widget.ready ?? widget.queue.shelf?.take(widget.subject);
+    if (ready != null) {
+      widget.queue.drop(this);
+      _image = ready;
+      return;
+    }
+    widget.queue.ask(this, widget.subject, widget.draw, (Raster? picture) {
+      if (!mounted) return;
+      setState(() {
+        _image = picture;
+        _missing = picture == null;
+      });
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _take();
+  }
+
+  @override
+  void didUpdateWidget(_Sketched old) {
+    super.didUpdateWidget(old);
+    if (old.queue != widget.queue) old.queue.drop(this);
+    if (old.subject == widget.subject) return;
+    if (old.thing != widget.thing) _image = null;
+    _take();
+  }
+
+  @override
+  void dispose() {
+    widget.queue.drop(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_image) {
+    final Raster image? => picture(image, alt: widget.alt, width: widget.width, height: widget.height),
+    _ => SizedBox(width: widget.width, height: widget.height, child: _missing ? widget.missing ?? widget.blank : widget.blank),
+  };
 }
 
 /// A picture that can be pressed, with its name under it.

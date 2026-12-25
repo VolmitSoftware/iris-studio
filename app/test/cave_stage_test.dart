@@ -1,12 +1,13 @@
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/cave_stage.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/creation.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 Json _of(String block) => <String, dynamic>{
       'palette': <Json>[
@@ -43,7 +44,7 @@ void main() {
         ..caves = true
         ..rivers = true)
       .build();
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   Pack pack(Json own, {List<String> caves = const <String>['fog', 'galleries', 'own', 'hall'], Json water = const <String, dynamic>{}}) => hills
       .write('caves/fog.json', <String, dynamic>{'noise': <String, dynamic>{}})
       .write('caves/galleries.json', <String, dynamic>{..._cavern(size: 34, height: 15), 'tunnel': <String, dynamic>{'width': 5}})

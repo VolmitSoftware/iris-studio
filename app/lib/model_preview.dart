@@ -51,7 +51,7 @@ class _ModelMonitor extends _ModelPreview {
   Model? model;
   Pack? source;
   int? seed, cut;
-  Model Function(Pack, int)? resolve;
+  Future<Model> Function(Pack, int)? resolve;
   String? error;
 
   /// Whether Studio drew the blocks, so Iris can place others.
@@ -62,7 +62,7 @@ class _ModelMonitor extends _ModelPreview {
     int worldSeed,
     String title,
     Model sample,
-    Model Function(Pack, int) load, {
+    Future<Model> Function(Pack, int) load, {
     required String kind,
     required bool sketch,
     int? initial,
@@ -78,24 +78,29 @@ class _ModelMonitor extends _ModelPreview {
     error = null;
   }
 
-  Widget preview(_Studio app, double height) {
-    if (source != app.pack || seed != app.seed) {
-      source = app.pack;
-      seed = app.seed;
-      model = null;
-      error = null;
-      try {
-        if (!app.pack.files.containsKey(file)) {
-          throw const FormatException(
-            'This resource is missing from the draft.',
-          );
-        }
-        model = resolve?.call(app.pack, app.seed);
-        sketch = kind != 'piece';
-      } on FormatException catch (e) {
-        error = e.message;
-      }
+  /// The last model stays until the one of the edited pack is there.
+  Future<void> _follow(_Studio app) async {
+    final Pack now = source = app.pack;
+    final int at = seed = app.seed;
+    Model? next;
+    String? problem;
+    try {
+      if (!now.files.containsKey(file)) throw const FormatException('This resource is missing from the draft.');
+      next = await resolve?.call(now, at);
+    } on FormatException catch (e) {
+      problem = e.message;
+    } on SketchCancelled {
+      return;
     }
+    if (source != now || seed != at || !app.mounted) return;
+    model = next;
+    error = problem;
+    sketch = kind != 'piece';
+    app.refresh();
+  }
+
+  Widget preview(_Studio app, double height) {
+    if (source != app.pack || seed != app.seed) unawaited(_follow(app));
     if (model == null) {
       return Center(child: hint(error ?? 'Choose a model to preview.'));
     }

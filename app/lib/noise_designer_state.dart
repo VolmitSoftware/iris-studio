@@ -6,7 +6,7 @@ typedef _DesignShot = ({Design design, Map<int, Spot> places, bool arranged, Obj
 
 class _DesignState {
   static const int _coarse = 32, _fine = 64;
-  static const Duration _rest = Duration(milliseconds: 160), _still = Duration(milliseconds: 400);
+  static const Duration _pause = Duration(milliseconds: 160), _still = Duration(milliseconds: 400);
   static const String _store = 'noise-designs';
   static const int _storedDesigns = 60;
 
@@ -61,6 +61,7 @@ class _DesignState {
     _slice?.cancel();
     _calm?.cancel();
     _keeping?.cancel();
+    fields.stop();
   }
 
   // The file
@@ -396,20 +397,19 @@ class _DesignState {
       if (_subject != subject) shown.source = null;
       _subject = subject;
     }
-    // An engine reads the file, so it only knows the design that is written.
-    final bool own = staged || solo != null || !app.host.hasEngine, sketched = own && app.host.hasEngine;
-    if (shown.solo != sketched) {
+    // A world reads the file, so it only knows the design that is written.
+    final bool world = !staged && solo == null && app.host.hasEngine && needsWorld(design, Design.output);
+    if ((shown.trial == null) != world) {
       shown.source = null;
-    } else if (own && shown.source != null && shown.source != app.pack && !_readsFiles) {
+    } else if (!world && shown.source != null && shown.source != app.pack && !_readsFiles) {
       // The picture is made from this document and not from the pack.
       shown
         ..source = app.pack
         ..inputs = NoiseInputs(app.index, path);
     }
     shown
-      ..trial = own ? _document : null
-      ..solo = sketched
-      ..load(path, app.index, app.noiseAtlas.revision);
+      ..trial = world ? null : _document
+      ..load(path, app.index);
   }
 
   bool get _readsFiles => design.nodes.values.any((DesignNode node) => node.style != null && readsFiles(node.style));
@@ -437,15 +437,13 @@ class _DesignState {
 
   // The pictures of the nodes
 
-  late final DesignFields fields = _fields();
-  late final DesignFields _trials = _fields();
-  DesignFields _fields() => DesignFields(
-    (Object? style) => NoiseSketch.style(app.pack, app.noiseAtlas, shown.seed, style),
-  );
-  final Set<void Function()> watchers = <void Function()>{};
+  late final DesignFields fields = DesignFields(_sample, _onField);
 
-  /// The pictures of the finished mixes.
-  final Map<String, Pixels> mixes = <String, Pixels>{};
+  SketchJob<NoiseGrid> _sample(Json document, DesignArea area, int size) => app.sketches.noise(
+      app.pack, shown.seed, NoiseRequest(path, x: area.x, z: area.z, span: area.span, size: size), override: document);
+  final Set<void Function()> watchers = <void Function()>{};
+  final PictureQueue operations = PictureQueue(shelf: PictureShelf(4 << 20));
+
   final Expando<(NoiseColours, Pixels)> _images = Expando<(NoiseColours, Pixels)>();
   Timer? _slice, _calm;
   Object? _asked, _drawn;
@@ -454,13 +452,12 @@ class _DesignState {
 
   DesignArea get area => (x: shown.x, z: shown.z, span: shown.span);
 
-  Object _inputs(Object? style) =>
-      (shown.seed, app.noiseAtlas.revision, readsFiles(style) ? app.pack : null);
+  Object _inputs(Object? style) => (shown.seed, readsFiles(style) ? app.pack : null);
 
   /// Draws the node pictures again where something behind them changed.
   void sample() {
     if (_area != null && _area != area) {
-      _calm ??= Timer(_rest, () {
+      _calm ??= Timer(_pause, () {
         _calm = null;
         if (!app.mounted) return;
         _area = area;
@@ -469,7 +466,7 @@ class _DesignState {
       return;
     }
     _area ??= area;
-    final Object wanted = (design, _area, shown.seed, app.noiseAtlas.revision);
+    final Object wanted = (design, _area, shown.seed);
     if (_asked == wanted) return;
     _asked = wanted;
     // A moving slider would never get to the last node of a long chain.
@@ -478,24 +475,28 @@ class _DesignState {
   }
 
   void _follow(int size) {
+    _slice?.cancel();
     _drawn = _asked;
     _fast = size == _coarse;
     fields.follow(design, _area!, _inputs, size);
-    _slice?.cancel();
-    _slice = Timer(Duration.zero, _work);
+    _rest();
   }
 
-  void _work() {
+  void _onField() {
     if (!app.mounted || app.history == null) return;
-    if (fields.work(6)) _tell();
-    if (fields.busy) {
-      _slice = Timer(Duration.zero, _work);
-    } else if (_drawn != _asked) {
-      _follow(_coarse);
-    } else if (_fast) {
-      _tell();
-      _slice = Timer(_rest, () => _follow(_fine));
-    }
+    _tell();
+    _rest();
+  }
+
+  /// Follows the edits that were made meanwhile, and then goes on to the fine pictures.
+  void _rest() {
+    if (fields.busy) return;
+    if (_drawn != _asked) return _follow(_coarse);
+    if (!_fast) return;
+    _slice?.cancel();
+    _slice = Timer(_pause, () {
+      if (app.mounted && app.history != null) _follow(_fine);
+    });
   }
 
   void _tell() {
@@ -516,7 +517,7 @@ class _DesignState {
       (grid.min < -1 || grid.max > 2 ? grid.fitted() : grid).image(colours: shown.palette);
 
   /// What [kind] makes of node [from], for the list to choose from.
-  Pixels operationPicture(NodeKind kind, int? from) {
+  SketchJob<Pixels> operationPicture(NodeKind kind, int? from) {
     Design trial = design;
     int? source = from;
     if (source == null) {
@@ -535,13 +536,7 @@ class _DesignState {
       if (kind.group == KindGroup.mix || warp) 1: Wire(other),
       if (warp) 2: Wire(other),
     });
-    _trials.follow(made, area, _inputs, _coarse, only: <int>{id});
-    while (_trials.busy) {
-      _trials.work(1000);
-    }
-    final NodeField field = _trials[id]!;
-    if (field.grid case final NoiseGrid grid) return _draw(grid);
-    throw FormatException(field.problem);
+    return _sample(made.write(of: id), area, _fine).map(_draw);
   }
 }
 

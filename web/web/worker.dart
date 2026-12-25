@@ -9,6 +9,7 @@ import 'package:web/web.dart' as web;
 import 'archive_streams.dart';
 import 'block_streams.dart';
 import 'channel_turn.dart';
+import 'noise_module.dart';
 import 'sketch_message.dart';
 
 @JS('self')
@@ -16,7 +17,8 @@ external web.DedicatedWorkerGlobalScope get _scope;
 
 void main() {
   nextTurn = channelTurn;
-  final SketchServer server = SketchServer(_send);
+  final ModuleRequest module = ModuleRequest(_send);
+  final SketchServer server = SketchServer(_send, module.open);
   _scope.onmessage = ((web.Event event) {
     final SketchMessage message = SketchMessage.read(event);
     switch (message.op) {
@@ -24,6 +26,8 @@ void main() {
         unawaited(_answer(message.id, () => runArchive(message.op, message.parcel)));
       case 'blocks':
         unawaited(_answer(message.id, () => runBlocks(message.parcel)));
+      case ModuleRequest.op:
+        module.receive(message.parcel);
       default:
         server.receive(message.op, message.id, message.parcel);
     }

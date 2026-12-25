@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
 import 'cave_styles.dart';
-import 'expression.dart' show Sample;
 import 'iris_values.dart';
 import 'materials.dart';
 import 'pack.dart';
@@ -15,7 +14,7 @@ typedef BlockPick = int Function(int x, int y, int z);
 /// A class, because JavaScript checks every field of a record that is passed on.
 class _Layer {
   final int min, max;
-  final Sample? thickness;
+  final FlatField? thickness;
   final num gentlest, steepest;
   final BlockPick blocks;
   const _Layer(this.min, this.max, this.thickness, this.gentlest, this.steepest, this.blocks);
@@ -74,7 +73,7 @@ class SurfaceLayers {
   int _thickness(_Layer layer, int x, int z, double slope) {
     if ((layer.gentlest > 0 || layer.steepest < IrisSlopeClip.maximumSlope) && (slope < layer.gentlest || slope > layer.steepest)) return 0;
     if (layer.min == layer.max) return layer.min;
-    return (layer.min + (layer.max - layer.min) * (layer.thickness?.call(x.toDouble(), z.toDouble()) ?? .5)).round();
+    return (layer.min + (layer.max - layer.min) * (layer.thickness?.call(x, z) ?? .5)).round();
   }
 
   /// Fills [starts] and [blocks] for a column whose highest block is [height], and returns their number.

@@ -3,16 +3,18 @@ import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
 import 'cave_styles.dart';
-import 'expression.dart' show Sample;
-import 'height_fields.dart';
+import 'iris_noise.dart';
 import 'iris_values.dart';
 import 'materials.dart';
-import 'noise.dart';
 import 'pack.dart';
+import 'pack_noise.dart';
 import 'placed_objects.dart' show PlacementRule;
 import 'surface_layers.dart';
 import 'turn.dart';
 import 'water_config.dart' show flagOr, numberOr;
+
+/// The noise of a generator, the lowest height it gives and the range above it.
+typedef _Hills = ({FieldReader noise, num low, num range});
 
 /// One entry of `floatingChildBiomes` and the noise that shapes its islands.
 class IslandKind {
@@ -20,16 +22,16 @@ class IslandKind {
 
   /// The biome of the islands, and the one below them.
   final Json biome, parent;
-  final Sample footprint, picker, altitude, bottom;
-  final Sample? edge, top;
+  final FieldReader footprint, picker, altitude, bottom;
+  final FieldReader? edge, top;
   final CaveField? warp;
-  final List<HeightField> heights;
+  final List<_Hills> hills;
   final int rarity, taper, lowest, highest, rise, shallowest, deepest, thickest;
   final int? floor, ceiling;
   final double threshold, taperPower, taperSway, riseShare, bottomPower, warpReach;
   final bool flat;
 
-  IslandKind._(this.row, this.biome, this.parent, WorldHeight bounds, HeightFields ranges, CaveStyles styles, Sample Function(String key, Object usual, int salt) noise)
+  IslandKind._(this.row, this.biome, this.parent, WorldHeight bounds, List<_Hills> Function(Json biome) hillsOf, CaveStyles styles, FieldReader Function(String key, Object usual, int salt) noise)
       : footprint = noise('footprintStyle', IrisFloatingChildBiomes.footprintStyle, 0x17b),
         picker = noise('pickerStyle', IrisFloatingChildBiomes.pickerStyle, 0x2d1),
         altitude = noise('altitudeStyle', IrisFloatingChildBiomes.altitudeStyle, 0x3eb),
@@ -39,7 +41,7 @@ class IslandKind {
             : null,
         top = _shape(row) == 'NOISE' ? noise('topShapeStyle', IrisFloatingChildBiomes.topShapeStyle, 0x6ef) : null,
         warp = row['wallWarpStyle'] == null ? null : styles.pattern(row['wallWarpStyle'], seed: 0x70f),
-        heights = _shape(row) == 'BIOME' ? ranges.of(biome) : const <HeightField>[],
+        hills = _shape(row) == 'BIOME' ? hillsOf(biome) : const <_Hills>[],
         flat = _shape(row) == 'FLAT',
         rarity = math.max(1, _number(row, 'rarity', IrisFloatingChildBiomes.rarity).round()),
         threshold = _number(row, 'footprintThreshold', IrisFloatingChildBiomes.footprintThreshold).clamp(0, 1).toDouble(),
@@ -90,18 +92,18 @@ class IslandKind {
   int get reach => math.min(IrisFloatingChildBiomes.edgeTaperWidthRange.max.toInt(), (taper + taperSway).ceil());
 
   /// The share of its full height that an island has [distance] blocks from its edge.
-  double _fade(int distance, double x, double z) {
+  double _fade(int distance, int x, int z) {
     if (distance <= 1) return 0;
-    final double wide = taper + (edge == null ? 0 : (edge!(x, z).clamp(0, 1) * 2 - 1) * taperSway);
+    final double wide = taper + (edge == null ? 0 : (edge!.at(x, z).clamp(0, 1) * 2 - 1) * taperSway);
     final double at = math.min(1.0, (distance - 1) / wide), smooth = at * at * (3 - 2 * at);
     return taperPower == 1 ? smooth : math.pow(smooth, taperPower).toDouble();
   }
 
-  int _rise(double x, double z) => rise == 0 || flat
+  int _rise(int x, int z) => rise == 0 || flat
       ? rise
       : top != null
-      ? (top!(x, z).clamp(0, 1) * riseShare * rise).round()
-      : HeightFields.at(heights, x, z).round().clamp(0, rise);
+      ? (top!.at(x, z).clamp(0, 1) * riseShare * rise).round()
+      : hills.fold(0.0, (double sum, _Hills hill) => sum + hill.low + hill.range * hill.noise.at(x, z)).round().clamp(0, rise);
 }
 
 /// A plant of the ground, and whether it grows at a place.
@@ -199,7 +201,7 @@ class FloatingIslands {
     int x0,
     int z0,
     WorldHeight bounds,
-    NoiseAtlas? noise,
+    PackNoise noise,
     Uint16List surface,
     Map<int, Json> docs,
     bool Function() active,
@@ -209,17 +211,17 @@ class FloatingIslands {
         if (doc['floatingChildBiomes'] case final List<dynamic> list)
           if (<Json>[for (final Object? raw in list) ?resolveMaterial(pack, raw)] case final List<Json> read when read.isNotEmpty) id: read,
     };
-    if (noise == null || rows.isEmpty) return null;
+    if (rows.isEmpty) return null;
     final FloatingIslands islands = FloatingIslands();
-    final HeightFields ranges = HeightFields(pack, noise, seed ^ 0x1c);
+    List<_Hills> hills(Json biome) => _hills(pack, noise, biome, seed ^ 0x1c);
     final CaveStyles styles = CaveStyles.seeded(pack, noise, seed);
     for (final MapEntry<int, List<Json>>(key: int id, value: List<Json> entries) in rows.entries) {
       if (!surface.contains(id)) continue;
       final Json parent = docs[id]!;
       final List<IslandKind> kinds = <IslandKind>[
         for (final Json row in entries)
-          IslandKind._(row, _target(pack, row, parent), parent, bounds, ranges, styles,
-              (String key, Object usual, int salt) => _style(pack, noise, seed ^ salt, row[key], usual)),
+          IslandKind._(row, _target(pack, row, parent), parent, bounds, hills, styles,
+              (String key, Object usual, int salt) => styles.flat(row[key], usual, seed ^ salt)),
       ];
       final int first = islands.kinds.length;
       if (first + kinds.length > 255) break;
@@ -245,16 +247,27 @@ class FloatingIslands {
     return pack.files.containsKey(path) ? pack.read(path) : parent;
   }
 
-  /// 0 where another biome or another entry has the ground, 1 in open air and 2 on an island.
-  /// The noise of [style], or the usual one for a style that only Iris can sample.
-  static Sample _style(Pack pack, NoiseAtlas noise, int seed, Object? style, Object usual) {
-    try {
-      return NoiseSketch.style(pack, noise, seed, style ?? usual);
-    } on FormatException {
-      return NoiseSketch.style(pack, noise, seed, usual);
+  /// What the generators of [biome] add up to. Those that Iris cannot draw here are left out.
+  static List<_Hills> _hills(Pack pack, PackNoise noise, Json biome, int seed) {
+    final List<_Hills> found = <_Hills>[];
+    for (final Object? raw in layersFor(biome, 'generators')) {
+      final Json? link = resolveMaterial(pack, raw);
+      if (link == null || !pack.files.containsKey('generators/${link['generator']}.json')) continue;
+      try {
+        final num low = numberOr(link['min'], IrisBiomeGeneratorLink.min);
+        found.add((
+          noise: FieldReader(noise.field(pack, NoiseKind.generator, '${link['generator']}', seed)),
+          low: low,
+          range: numberOr(link['max'], IrisBiomeGeneratorLink.max) - low,
+        ));
+      } on NoiseProblem {
+        continue;
+      }
     }
+    return found;
   }
 
+  /// 0 where another biome or another entry has the ground, 1 in open air and 2 on an island.
   static Uint8List _mask(List<IslandKind> kinds, int own, bool merged, int margin, Uint16List surface, int id, int x0, int z0) {
     final int wide = size + 2 * margin;
     final Uint8List mask = Uint8List(wide * wide);
@@ -268,17 +281,17 @@ class FloatingIslands {
     }
     final double from = stops.isEmpty || own == 0 ? 0 : stops[own - 1] / stops.last, to = stops.isEmpty ? 1 : stops[own] / stops.last;
     for (int j = 0; j < wide; j++) {
-      final double z = (z0 + j - margin).toDouble();
+      final int z = z0 + j - margin;
       for (int i = 0; i < wide; i++) {
         final int u = i - margin, v = j - margin;
         // Beyond the region its biomes go on.
         if (u >= 0 && v >= 0 && u < size && v < size && surface[v * size + u] != id) continue;
-        final double x = (x0 + u).toDouble();
+        final int x = x0 + u;
         if (stops.isNotEmpty) {
-          final double pick = kinds.first.picker(x, z).clamp(0, 1).toDouble();
+          final double pick = kinds.first.picker.at(x, z).clamp(0, 1).toDouble();
           if (pick < from || pick >= to && to < 1) continue;
         }
-        mask[j * wide + i] = kind.footprint(x, z) > kind.threshold ? 2 : 1;
+        mask[j * wide + i] = kind.footprint.at(x, z) > kind.threshold ? 2 : 1;
       }
     }
     // A single hole in an island closes.
@@ -341,13 +354,13 @@ class FloatingIslands {
       for (int u = 0; u < size; u++) {
         final int k = (v + margin) * wide + u + margin, away = distance[k];
         if (away < 2 || away == 2 && !_supported(distance, k, wide)) continue;
-        final double x = (x0 + u).toDouble(), z = (z0 + v).toDouble();
+        final int x = x0 + u, z = z0 + v;
         final double fade = kind._fade(away, x, z);
         if (fade <= 0) continue;
-        final int middle = kind.lowest + (kind.altitude(x, z).clamp(0, 1) * math.max(0, kind.highest - kind.lowest)).round();
+        final int middle = kind.lowest + (kind.altitude.at(x, z).clamp(0, 1) * math.max(0, kind.highest - kind.lowest)).round();
         final int full = kind._rise(x, z);
         final int spare = math.max(0, kind.deepest - kind.shallowest);
-        final double depth = kind.shallowest + math.pow(kind.bottom(x, z).clamp(0, 1), kind.bottomPower) * spare.toDouble();
+        final double depth = kind.shallowest + math.pow(kind.bottom.at(x, z).clamp(0, 1), kind.bottomPower) * spare.toDouble();
         int above = (full * fade).round(), below = (depth * fade).round();
         if (above == 0 && below == 0) {
           if (depth > 0) {
@@ -369,8 +382,8 @@ class FloatingIslands {
         if (kind.warp case final CaveField warp? when away <= kind.warpReach * fade + 1) {
           bool solid(int y) {
             final double reach = kind.warpReach * fade;
-            final double dx = (warp(x0 + u, y, z0 + v, 0) * 2 - 1) * reach, dz = (warp(x0 + u + 1987, y, z0 + v + 2341, 0) * 2 - 1) * reach;
-            return kind.footprint(x + dx, z + dz) > kind.threshold;
+            final double dx = (warp(x, y, z, 0) * 2 - 1) * reach, dz = (warp(x + 1987, y, z + 2341, 0) * 2 - 1) * reach;
+            return kind.footprint.near(x + dx, z + dz) > kind.threshold;
           }
 
           while (base <= top && !solid(base)) {

@@ -6,6 +6,7 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
 import 'package:flutter/widgets.dart';
 import 'desktop_widgets.dart';
+import 'package:iris_studio/assets_unavailable.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
@@ -28,8 +29,6 @@ class _Held implements AssetSource {
   @override
   Future<Map<String, Uint8List>> bundle(String name) =>
       (bundles[name] = Completer<Map<String, Uint8List>>()).future;
-  @override
-  Future<Map<String, Uint8List>> noise(String style) => bundle('iris/noise');
   @override
   Future<StudioMedia> media() {
     asked = true;
@@ -244,8 +243,6 @@ void main() {
       ]);
       expect(loaded.schemas.types, isNotEmpty);
       expect(loaded.atlas.blocks, contains('stone'));
-      await loaded.styles(<String>{'IRIS'});
-      expect(loaded.noise.tiles.keys, containsAll(loaded.schemas.values.noiseNames));
       expect(await packed.bundle('media'), contains('index.json'));
       for (final Foundation type in Foundation.values) {
         for (final String kind in <String>['', '-2x', '-places']) {

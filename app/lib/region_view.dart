@@ -174,6 +174,8 @@ extension _Regions on _Studio {
             pick: pickSpot,
             save: saveAs('r.${area.regionX}.${area.regionZ}${caves ? "-caves" : ""}'),
           )
+        else if (session.problem case final NoiseProblem problem?)
+          problemLine(problem.message, problem)
         else
           _RegionLoader(
             session.error ?? session.status,
@@ -1811,11 +1813,14 @@ class _DraftWorldState extends State<_DraftWorld> {
     final location = 'Region ${widget.rx}, ${widget.rz}   ·   512 × 512 blocks   ·   Seed ${widget.seed}';
     return stack([
       if (area == null)
-        _RegionLoader(
-          region.error ?? region.status,
-          widget.height,
-          failed: region.error != null,
-        )
+        if (region.problem case final NoiseProblem problem?)
+          app.problemLine(problem.message, problem)
+        else
+          _RegionLoader(
+            region.error ?? region.status,
+            widget.height,
+            failed: region.error != null,
+          )
       else ...[
         _TerrainView(
           key: ValueKey(widget.cavities),

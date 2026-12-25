@@ -8,9 +8,10 @@ import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/setting_options.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/water.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 void main() {
   final pack =
@@ -126,7 +127,7 @@ void main() {
 
   test(
     'biome source policies apply to the same water mask as the river map',
-    () {
+    () async {
       final wet = pack.write(pack.dimension, {
         ...pack.read(pack.dimension),
         'landChance': 1,
@@ -137,8 +138,8 @@ void main() {
         'hydrologyPolicy': waterPolicies['No local sources'],
       });
       const request = MapRequest('RIVER', size: 128, x: 256, z: 256, scale: 4);
-      expect(sketch(wet, request, 1337).shares, isNotEmpty);
-      expect(sketch(empty, request, 1337).shares, isEmpty);
+      expect((await mapOf(wet, 1337, request)).shares, isNotEmpty);
+      expect((await mapOf(empty, 1337, request)).shares, isEmpty);
     },
   );
 
@@ -250,39 +251,35 @@ void main() {
       }
     },
   );
-  test('river sketches return water labels and respect disabled hydrology, density and scale', () {
+  test('river sketches return water labels and respect disabled hydrology, density and scale', () async {
     const request = MapRequest('RIVER', size: 160, scale: 6);
-    final empty = sketch(pack, request, 310);
+    final empty = await mapOf(pack, 310, request);
     expect(empty.shares, isEmpty);
     final draft = pack.write(pack.dimension, {
       ...pack.read(pack.dimension),
       'hydrology': {'enabled': true, 'density': 0},
     });
-    expect(sketch(draft, request, 310).shares, isEmpty);
+    expect((await mapOf(draft, 310, request)).shares, isEmpty);
     final wet = pack.write(pack.dimension, {
       ...pack.read(pack.dimension),
       'hydrology': {'enabled': true, 'density': 1},
     });
-    final sample = sketch(wet, request, 310);
+    final sample = await mapOf(wet, 310, request);
     expect(sample.shares, isNotEmpty);
     expect(
       sample.shares.every((s) => s.subject.path.startsWith('water/')),
       isTrue,
     );
     expect(
-      sketch(wet, const MapRequest('RIVER', size: 32, scale: 32), 310).shares,
+      (await mapOf(wet, 310, const MapRequest('RIVER', size: 32, scale: 32))).shares,
       isEmpty,
     );
   });
 
   test(
     'region navigation uses the center sample and floors negative coordinates',
-    () {
-      final map = sketch(
-        pack,
-        const MapRequest('RIVER', size: 32, scale: 1, x: -512, z: 0),
-        42,
-      );
+    () async {
+      final map = await mapOf(pack, 42, const MapRequest('RIVER', size: 32, scale: 1, x: -512, z: 0));
       expect(map.regionAt(null), (-1, 0));
       expect(map.regionAt(const MapBounds(15, 15, 16, 16)), (-2, -1));
       expect(map.regionAt(const MapBounds(16, 16, 22, 22)), (-1, 0));
@@ -298,9 +295,9 @@ void main() {
         ..low=offset
         ..high=offset).build();
       final sea=WorldHeight.read(source.read(source.dimension),source).sea;
-      final grid=sketch(source,const MapRequest('HEIGHT',size:32),1337);
+      final grid=await mapOf(source, 1337, const MapRequest('HEIGHT',size:32));
       expect(grid.heights!.toSet(),{sea+offset});
-      final region=await estimateRegion((pack:source,seed:1337,x:0,z:0),()=>true);
+      final region=await estimateRegion((pack:source,seed:1337,x:0,z:0),()=>true,noise:smoothNoise());
       expect(region.block(128,128,sea)=='minecraft:water',offset<0);
       expect(region.block(128,128,sea+offset),isNot('minecraft:water'));
       expect(region.block(128,128,sea+offset+1),offset<0 ? 'minecraft:water' : 'minecraft:air');
@@ -348,17 +345,13 @@ void main() {
             ],
           },
         });
-        final map = sketch(
-          draft,
-          MapRequest('RIVER', x: rx * 512 + 256, z: 256, size: 512, scale: 1),
-          1337,
-        );
+        final map = await mapOf(draft, 1337, MapRequest('RIVER', x: rx * 512 + 256, z: 256, size: 512, scale: 1));
         final region = await estimateRegion((
           pack: draft,
           seed: 1337,
           x: rx * 32,
           z: 0,
-        ), () => true);
+        ), () => true, noise: smoothNoise());
         int expected = 0, matched = 0, deep = 0, extra = 0;
         int shores = 0, banks = 0;
         for (int z = 0; z < 512; z++) {

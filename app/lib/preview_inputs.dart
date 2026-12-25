@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'atlas.dart';
-import 'noise.dart';
+import 'iris_noise.dart' show IrisNoise;
+import 'iris_options.dart' show worldReads;
 import 'pack.dart';
 import 'pack_files.dart';
 
@@ -11,33 +12,33 @@ import 'pack_files.dart';
 /// document, and the files it looked for in vain.
 class PreviewInputs {
   final String _project;
-  final NoiseAtlas? noise;
-  // A style whose tile is still missing is drawn flat until it arrives.
-  final int _tiles;
   // No set means every byte. An empty one means the file only had to exist.
   final Map<String, Set<String>?> _reads;
   final Map<String, Uint8List?> _files;
   final bool _all;
 
-  PreviewInputs._(Pack pack, this.noise, this._tiles, this._reads, this._all)
+  /// The files of the pack when all that Iris draws its worlds from count.
+  PackFiles? _land;
+
+  PreviewInputs._(Pack pack, this._reads, this._all, bool land)
     : _project = pack.key,
+      _land = land ? pack.files : null,
       _files = <String, Uint8List?>{for (final String path in _reads.keys) path: pack.files[path]};
 
-  /// Rebuilds what another thread sent, with the page's own files. [tiles] is
-  /// the noise revision that the thread had.
-  factory PreviewInputs.read(Json sent, Pack pack, NoiseAtlas noise, int tiles) => PreviewInputs._(
+  /// Rebuilds what another thread sent, with the page's own files.
+  factory PreviewInputs.read(Json sent, Pack pack) => PreviewInputs._(
     pack,
-    noise,
-    tiles,
     <String, Set<String>?>{
       for (final MapEntry<String, dynamic> e in (sent['reads'] as Json).entries)
         e.key: e.value == null ? null : <String>{...(e.value as List<dynamic>).cast<String>()},
     },
     sent['all'],
+    sent['land'],
   );
 
   Json toJson() => <String, dynamic>{
     'all': _all,
+    'land': _land != null,
     'reads': <String, List<String>?>{
       for (final MapEntry<String, Set<String>?> e in _reads.entries) e.key: e.value?.toList(),
     },
@@ -48,7 +49,14 @@ class PreviewInputs {
   /// True when a preview of [next] would read the same values. The changed
   /// files are kept, so asking again for that revision is only a lookup.
   bool matches(Pack next) {
-    if (_all || next.key != _project || _tiles != (noise?.revision ?? 0)) return false;
+    if (_all || next.key != _project) return false;
+    if (_land case final PackFiles land when !identical(land, next.files)) {
+      for (final String path in next.files.difference(land)) {
+        if (!IrisNoise.reads(path)) continue;
+        final Uint8List? old = land[path], now = next.files[path];
+        if (old == null || now == null || !_same(old, now, worldReads[path.substring(0, path.indexOf('/'))])) return false;
+      }
+    }
     final Map<String, Uint8List> changed = <String, Uint8List>{};
     for (final MapEntry<String, Set<String>?> e in _reads.entries) {
       final Uint8List? old = _files[e.key], now = next.files[e.key];
@@ -57,6 +65,7 @@ class PreviewInputs {
       changed[e.key] = now;
     }
     _files.addAll(changed);
+    if (_land != null) _land = next.files;
     return true;
   }
 
@@ -86,25 +95,22 @@ class PreviewInputs {
 /// A pack that notes everything read from it.
 class PackTrace implements Pack {
   final Pack source;
-  final NoiseAtlas? noise;
-  final int _tiles;
   final Map<String, Set<String>?> _reads = <String, Set<String>?>{};
-  bool _all = false;
+  bool _all = false, _land = false;
   @override
   late final PackFiles files = _TracedFiles(this);
 
-  PackTrace(this.source, this.noise) : _tiles = noise?.revision ?? 0;
-  factory PackTrace.of(Pack pack, NoiseAtlas? noise) => pack is PackTrace ? pack : PackTrace(pack, noise);
+  PackTrace(this.source);
+  factory PackTrace.of(Pack pack) => pack is PackTrace ? pack : PackTrace(pack);
 
   PreviewInputs get inputs => PreviewInputs._(
     source,
-    noise,
-    _tiles,
     <String, Set<String>?>{
       for (final MapEntry<String, Set<String>?> e in _reads.entries)
         e.key: e.value == null ? null : <String>{...e.value!},
     },
     _all,
+    _land,
   );
 
   Set<String>? _fields(String path) => _reads.putIfAbsent(path, () => <String>{});
@@ -116,16 +122,23 @@ class PackTrace implements Pack {
     }
   }
 
+  /// Everything that the world of a dimension comes from.
+  void useLand() => _land = true;
+
+  /// The whole pack, for a reader that failed without telling what it read.
+  void useAll() => _all = true;
+
   /// Takes over what a kept part of the preview was made from.
   void absorb(PreviewInputs part) {
     _all |= part._all;
+    _land |= part._land != null;
     part._reads.forEach((String path, Set<String>? fields) {
       fields == null ? _reads[path] = null : _fields(path)?.addAll(fields);
     });
   }
 
   Pack _whole() {
-    _all = true;
+    useAll();
     return source;
   }
 

@@ -1108,7 +1108,7 @@ module.exports = {
     await tap(s, 'Views');
     await view(s, 'Decorator Load'); await tap(s, 'Zoom out'); await s.wait(1); await s.quiet();
     await s.still('generators/load', [
-      ['Decorator Load', 'Views'], [{x: 290, y: 84, width: 726, height: 560}, 'Map'], ['Local sketch', 'Source'], [{x: 1038, y: 46, width: 238, height: 324}, 'In view'],
+      ['Decorator Load', 'Views'], [{x: 290, y: 84, width: 726, height: 560}, 'Map'], ['Iris', 'Source'], [{x: 1038, y: 46, width: 238, height: 324}, 'In view'],
     ]);
     for (const name of ['Object Load', 'Decorator Load', 'Layer Load']) {
       await view(s, name); await s.wait(1); await s.quiet();

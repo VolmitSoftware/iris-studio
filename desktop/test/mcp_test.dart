@@ -8,7 +8,6 @@ import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart' show Report;
 import 'package:iris_studio/mojang_io.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/resources.dart';
@@ -17,6 +16,7 @@ import 'package:iris_studio_desktop/engine.dart';
 import 'package:iris_studio_desktop/mcp_port.dart';
 import 'package:iris_studio_desktop/mcp_workspace.dart';
 
+import '../../app/test/smooth_iris.dart';
 import 'crypt.dart';
 
 class _Atlas implements Atlas {
@@ -74,7 +74,7 @@ void main() {
   AgentDraft grant(bool edit, [Atlas Function() atlas = _Atlas.new]) => AgentDraft(
     atlas: atlas,
     schemas: schemas,
-    noise: NoiseAtlas(),
+    sketches: smoothSketches(),
     current: () => pack,
     index: () => inspector.index(pack),
     selection: () => {'seed': 42},

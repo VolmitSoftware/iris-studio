@@ -21,7 +21,7 @@ class KeptStep<T> {
       return value;
     }
     _last = null;
-    final PackTrace trace = PackTrace(pack.source, pack.noise);
+    final PackTrace trace = PackTrace(pack.source);
     final T value = await make(trace);
     _last = (key, trace, value);
     return value;

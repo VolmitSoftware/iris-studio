@@ -13,24 +13,22 @@ import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/mojang_io.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/noise_graph.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/population.dart';
 import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/resource_render.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
-import 'package:iris_studio/sketch.dart';
-import 'package:iris_studio/terrain_grid.dart';
 import 'package:iris_studio/water.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
 import 'watched_pack.dart';
 
 /// The classes and names that one piece of code asks for though only some of its objects have them.
 const Set<String> shared = <String>{
-  'regions generators',
   'spawners palette', 'loot palette', 'entities palette',
   'markers palette',
   'irisstructurelayout place', 'irissitelayout place',
@@ -41,7 +39,7 @@ const Set<String> shared = <String>{
 
 Future<void> main() async {
   final Atlas atlas = await repositoryAtlas('..');
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final LandscapeCatalog catalog = LandscapeCatalog(repositoryBundle('..', 'landscapes'));
 
@@ -118,19 +116,13 @@ Future<void> main() async {
     for (final Foundation base in <Foundation>[Foundation.standard, Foundation.underworld]) {
       final WatchedPack pack = WatchedPack(start(base), schemas, strangers);
       for (final MapTile tile in mapTiles) {
-        final MapRequest request = MapRequest(tile.id, size: 48, scale: 8);
-        sketch(pack, request, 1337);
-        if (usesTerrainGrid(pack, request)) {
-          await estimateTerrainMap(pack, 1337, request, () => true, noise: noise);
-        }
+        await mapOf(pack, 1337, MapRequest(tile.id, size: 48, scale: 8));
       }
       await estimateRegion((pack: pack, seed: 1337, x: 0, z: 0), () => true, noise: noise);
-      final ResourceRenderer cards = ResourceRenderer(pack, atlas, noise, 1337, small: true);
+      final ResourceRenderer cards = ResourceRenderer(pack, atlas, smoothSketches(), 1337, small: true);
       final Set<String> seen = <String>{};
       for (final String path in pack.files.keys) {
-        // Only Iris samples expressions that bring noise of their own.
-        if (path.startsWith('expressions/')) continue;
-        if (seen.add(Schemas.forPath(path))) cards.render(path);
+        if (seen.add(Schemas.forPath(path))) await cards.render(path).result;
       }
     }
     expect(strangers.difference(shared), isEmpty, reason: 'Studio reads what the class does not have');

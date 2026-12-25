@@ -217,7 +217,6 @@ extension _ImagePicture on _Studio {
               }),
               icon: ArcaneIcon.download,
             ),
-          if (world != null && !world.field.categorical) ?needsIris(),
         ]),
         if (viewError.isNotEmpty) hint(viewError),
         if (ui.issue.isNotEmpty) hint(ui.issue),

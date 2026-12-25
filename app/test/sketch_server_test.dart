@@ -11,8 +11,8 @@ import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/region.dart';
@@ -25,9 +25,10 @@ import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
 
 import 'object_fixture.dart';
+import 'smooth_iris.dart';
 import 'water_fixture.dart';
 
-final NoiseAtlas _atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+Future<IrisNoise> _open() async => SmoothIris();
 
 /// What a transfer does: the other side gets the bytes and the sender's are gone.
 Parcel _transfer(Parcel parcel) {
@@ -58,7 +59,7 @@ class _Wire implements SketchPort {
     final Parcel copy = _transfer(parcel);
     answered.add((op, id, copy));
     Timer.run(() => _receive(op, id, copy));
-  });
+  }, _open);
   _Wire(this._receive);
   @override
   void post(String op, int id, Parcel parcel) {
@@ -77,9 +78,8 @@ class _Wire implements SketchPort {
 
 class _Sketches {
   late _Wire wire;
-  late final RemoteSketches remote = RemoteSketches(LocalSketches(_atlas), () {
-    return SketchThread((SketchPost receive, void Function() broken) async => wire = _Wire(receive),
-        _atlas);
+  late final RemoteSketches remote = RemoteSketches(LocalSketches(_open), () {
+    return SketchThread((SketchPost receive, void Function() broken) async => wire = _Wire(receive));
   });
 }
 
@@ -93,7 +93,7 @@ Pack _forest(String block) {
 void main() {
   test('every sketch matches the one drawn on the page', () async {
     final _Sketches s = _Sketches();
-    final LocalSketches local = LocalSketches(_atlas);
+    final LocalSketches local = LocalSketches(_open);
     final Pack pack = mixedWaterPack();
     final RegionInput input = (pack: pack, seed: 1337, x: 0, z: 0);
     final RegionSketch a = await s.remote.region(input).result, b = await local.region(input).result;
@@ -111,7 +111,7 @@ void main() {
 
   test('a region sends its land before the rest, which stays the same', () async {
     final _Sketches s = _Sketches();
-    final LocalSketches local = LocalSketches(_atlas);
+    final LocalSketches local = LocalSketches(_open);
     for (final Pack pack in <Pack>[_forest('minecraft:oak_log'), mixedWaterPack(), create(caves: true)]) {
       final RegionInput input = (pack: pack, seed: 1337, x: 0, z: 0);
       final List<RegionVolume> land = <RegionVolume>[];
@@ -152,7 +152,7 @@ void main() {
 
   test('a dressed cave and the room of a biome match the ones drawn on the page', () async {
     final _Sketches s = _Sketches();
-    final LocalSketches local = LocalSketches(_atlas);
+    final LocalSketches local = LocalSketches(_open);
     final Pack pack = create(caves: true);
     final CaveVolume halls = await local.cave(pack, 5, const CavePosition('caves/halls.json'), pack.read('caves/halls.json')).result;
     for (final CaveVolume? cave in <CaveVolume?>[halls, null]) {
@@ -168,7 +168,7 @@ void main() {
 
   test('a map leaves the tiles behind it intact', () async {
     final _Sketches s = _Sketches();
-    final LocalSketches local = LocalSketches(_atlas);
+    final LocalSketches local = LocalSketches(_open);
     final Pack pack = mixedWaterPack(), other = mixedWaterPack();
     for (final (int size, double scale) in <(int, double)>[(512, 1), (256, .5), (512, 1), (256, 1)]) {
       final MapRequest request = MapRequest('RIVER', x: 256, z: 256, size: size, scale: scale);
@@ -195,7 +195,7 @@ void main() {
     }
     await slow;
     expect((await queued).image.pixels().rgba,
-        (await LocalSketches(_atlas).map(pack, 2, request).result).image.pixels().rgba);
+        (await LocalSketches(_open).map(pack, 2, request).result).image.pixels().rgba);
     s.remote.stop();
   });
 
@@ -236,11 +236,9 @@ void main() {
     dropped.cancel();
     await cancelled;
     final PackInspector inspector = PackInspector(schemas);
-    final NoiseAtlas noise = NoiseAtlas()..names = schemas.values.noiseNames;
     final SketchJob<Parcel?> survey = s.remote.survey(pack, schemas);
     await survey.result;
-    await inspector.prepare(pack, survey, noise);
-    expect(noise.stylesIn(pack), (NoiseAtlas()..names = schemas.values.noiseNames).stylesIn(pack));
+    await inspector.prepare(pack, survey);
     final ResourceIndex index = inspector.index(pack), plain = PackInspector(schemas).index(pack);
     expect(index.uses.keys, plain.uses.keys);
     expect(index.exportErrors, plain.exportErrors);

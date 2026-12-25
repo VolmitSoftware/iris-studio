@@ -7,7 +7,7 @@ import 'cave_water_style.dart' show CavePoolStyle, CrevasseStyle;
 import 'caves.dart';
 import 'iris_engine.dart' show CaveCrevasses;
 import 'iris_values.dart' show IrisCrevasses;
-import 'noise.dart' show SmoothNoise;
+import 'smooth_noise.dart';
 import 'pack.dart';
 
 const int _size = CaveVolume.n;

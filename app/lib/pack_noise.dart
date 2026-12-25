@@ -1,0 +1,241 @@
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'atlas.dart' show Json;
+import 'iris_noise.dart';
+import 'pack.dart';
+import 'preview_inputs.dart';
+
+/// The noise of Iris for the packs of Studio. It hands Iris each file once and keeps what is still true after an edit.
+class PackNoise {
+  static const int _mostFields = 256;
+  final IrisNoise iris;
+  late final IrisPack _files = iris.pack();
+  Pack? _pack;
+  Map<String, Uint8List> _given = <String, Uint8List>{};
+  final LinkedHashMap<String, IrisField> _fields = LinkedHashMap<String, IrisField>();
+  final Map<String, Land> _lands = <String, Land>{};
+  PackNoise(this.iris);
+
+  /// Brings the files of Iris to those of [pack].
+  void _follow(Pack pack) {
+    final Pack source = pack is PackTrace ? pack.source : pack;
+    if (identical(_pack, source)) return;
+    final Map<String, Uint8List> wanted = <String, Uint8List>{
+      for (final MapEntry<String, Uint8List> file in source.files.entries)
+        if (IrisNoise.reads(file.key)) file.key: file.value,
+    };
+    bool noisy = false;
+    void changed(String path) => noisy |= !path.startsWith('dimensions/') && !path.startsWith('regions/') && !path.startsWith('biomes/');
+    for (final String path in _given.keys) {
+      if (wanted.containsKey(path)) continue;
+      _files.remove(path);
+      changed(path);
+    }
+    wanted.forEach((String path, Uint8List text) {
+      if (identical(_given[path], text)) return;
+      _files.put(path, text);
+      changed(path);
+    });
+    _given = wanted;
+    _pack = source;
+    if (noisy) _fields.clear();
+  }
+
+  /// Throws a [NoiseProblem]. [source] is a key in [pack] or the document itself.
+  IrisField field(Pack pack, NoiseKind kind, Object source, int seed) {
+    if (pack is PackTrace) pack.use(noiseFiles(pack.source, kind, source));
+    _follow(pack);
+    final String key = '${kind.name} $seed ${source is String ? source : jsonEncode(source)}';
+    final IrisField field = _fields.remove(key) ?? _files.open(kind, source, seed);
+    if (_fields.length >= _mostFields) _fields.remove(_fields.keys.first);
+    return _fields[key] = field;
+  }
+
+  /// The dimension of [pack], or only its [region]. Throws a [NoiseProblem].
+  Land land(Pack pack, int seed, {String? region}) {
+    if (pack is PackTrace) pack.useLand();
+    _follow(pack);
+    final String key;
+    if (region == null) {
+      key = pack.dimension.substring('dimensions/'.length, pack.dimension.length - '.json'.length);
+    } else {
+      // Its own name keeps the world of the whole dimension open.
+      key = 'studio-region';
+      final Json dimension = (pack is PackTrace ? pack.source : pack).read(pack.dimension);
+      _files.put('dimensions/$key.json', encodeDocument(_within(dimension, region)));
+    }
+    final IrisWorld world = _files.world(key, seed);
+    final Land? known = _lands[key];
+    if (known != null && known.seed == seed && known.world.revision == world.revision) return known;
+    return _lands[key] = Land(world, seed, iris.rows);
+  }
+
+  static Json _within(Json dimension, String region) => <String, dynamic>{
+    for (final MapEntry<String, dynamic> entry in dimension.entries)
+      if (entry.key != 'focus' && entry.key != 'focusRegion') entry.key: entry.value,
+    'regions': <String>[region],
+  };
+}
+
+/// The files that [source] leads to, with those that are missing.
+Set<String> noiseFiles(Pack pack, NoiseKind kind, Object source) {
+  final Set<String> files = <String>{};
+  late final void Function(Object? value) walk;
+  void open(String path) {
+    if (!files.add(path) || !pack.files.containsKey(path)) return;
+    try {
+      walk(pack.read(path));
+    } on FormatException {
+      return;
+    }
+  }
+
+  walk = (Object? value) {
+    switch (value) {
+      case final List<dynamic> list:
+        list.forEach(walk);
+      case final Map<String, dynamic> doc:
+        for (final MapEntry<String, dynamic>(:String key, :dynamic value) in doc.entries) {
+          // An expression file keeps its formula under the same name.
+          if (key == 'expression' && value is String && pack.files.containsKey('expressions/$value.json')) open('expressions/$value.json');
+          walk(value);
+        }
+      case final String text when text.startsWith('snippet/'):
+        // A reference may leave out the kind of the snippet.
+        final String name = '${text.substring('snippet'.length)}${text.endsWith('.json') ? '' : '.json'}';
+        pack.files.keys.where((String path) => path.startsWith('snippet/') && path.endsWith(name)).forEach(open);
+        files.add('snippet$name');
+    }
+  };
+  source is String && kind != NoiseKind.style ? open('${kind.name}s/$source.json') : walk(source);
+  return files;
+}
+
+/// A world of Iris with the ground that was read from it.
+class Land {
+  static const int _side = 16, _most = 1600;
+  final IrisWorld world;
+  final int seed, _rows;
+  final LinkedHashMap<(int, int, int), LandTile> _tiles = LinkedHashMap<(int, int, int), LandTile>();
+  Land(this.world, this.seed, this._rows);
+
+  /// The rows worth asking for at once.
+  int get rows => _rows;
+
+  /// Blocks [step] apart, from ([left], [top]) counted in steps, with their regions, biomes and heights. The next
+  /// stretch of land often shows most of them again.
+  Future<LandCells?> cells(int step, int left, int top, int size, bool Function() active) async {
+    final LandCells out = LandCells(size);
+    final int west = (left / _side).floor(), east = ((left + size - 1) / _side).floor();
+    final int north = (top / _side).floor(), south = ((top + size - 1) / _side).floor();
+    for (int v = north; v <= south; v++) {
+      final bool on = await inPieces(west, east + 1, 1, active, (int u, int _) {
+        final LandTile tile = _tile(step, u, v);
+        final int x0 = math.max(left, u * _side), x1 = math.min(left + size, (u + 1) * _side);
+        for (int z = math.max(top, v * _side); z < math.min(top + size, (v + 1) * _side); z++) {
+          final int from = (z - v * _side) * _side + x0 - u * _side, to = (z - top) * size + x0 - left, count = x1 - x0;
+          out.regions.setRange(to, to + count, tile.regions, from);
+          out.biomes.setRange(to, to + count, tile.biomes, from);
+          out.heights.setRange(to, to + count, tile.heights, from);
+        }
+      });
+      if (!on) return null;
+    }
+    return out;
+  }
+
+  LandTile _tile(int step, int u, int v) {
+    final (int, int, int) key = (step, u, v);
+    final LandTile? known = _tiles.remove(key);
+    if (known != null) return _tiles[key] = known;
+    final LandTile tile = LandTile();
+    world.fill(<Ground, TypedData>{Ground.region: tile.regions, Ground.biome: tile.biomes, Ground.height: tile.heights},
+        NoiseArea(step: step.toDouble(), width: _side, height: _side, column: -u * _side, row: -v * _side), 0, _side);
+    if (_tiles.length >= _most) _tiles.remove(_tiles.keys.first);
+    return _tiles[key] = tile;
+  }
+
+  final Map<(int, int), double> _single = <(int, int), double>{};
+  final Float32List _height = Float32List(1);
+
+  /// The height of one block.
+  double height(int x, int z) => _single[(x, z)] ??= _read(x, z);
+  double _read(int x, int z) {
+    if (_single.length > 40000) _single.clear();
+    world.fill(<Ground, TypedData>{Ground.height: _height}, NoiseArea(x: x.toDouble(), z: z.toDouble(), width: 1, height: 1), 0, 1);
+    return _height[0];
+  }
+}
+
+class LandTile extends LandCells {
+  LandTile() : super(Land._side);
+}
+
+/// Square cells of land, row by row.
+class LandCells {
+  final Uint16List regions, biomes;
+  final Float32List heights;
+  LandCells(int size)
+      : regions = Uint16List(size * size),
+        biomes = Uint16List(size * size),
+        heights = Float32List(size * size);
+}
+
+/// Reads single places of a field that lie [step] apart. It takes them in squares, because neighbours follow.
+class FieldReader {
+  // Under ground only the walls are read, and each layer has squares of its own.
+  static const int _wide = 16, _small = 4, _most = 4096;
+  final IrisField field;
+  final double step;
+  final LinkedHashMap<(int, int, double), Float32List> _squares = LinkedHashMap<(int, int, double), Float32List>();
+  int _u = 0, _v = 0;
+  double _y = 0;
+  Float32List? _last;
+  FieldReader(this.field, [this.step = 1]);
+
+  double at(int i, int j, [double y = 0]) {
+    if (!field.volume) y = 0;
+    final int side = y == 0 ? _wide : _small;
+    final int u = (i / side).floor(), v = (j / side).floor();
+    Float32List? square = _last;
+    if (square == null || u != _u || v != _v || y != _y) {
+      _u = u;
+      _v = v;
+      _y = y;
+      square = _last = _square(side, u, v, y);
+    }
+    return square[(j - v * side) * side + i - u * side];
+  }
+
+  /// The values at scattered places: i, j and y of one after the other.
+  Float32List all(Float64List places) {
+    for (int at = 0; at < places.length; at += 3) {
+      places[at] *= step;
+      places[at + 1] *= step;
+    }
+    final Float32List values = Float32List(places.length ~/ 3);
+    field.read(values, places);
+    return values;
+  }
+
+  /// The value at a place between the others.
+  double near(double x, double z) {
+    field.fill(_one, NoiseArea(x: x * step, z: z * step, width: 1, height: 1), 0, 1);
+    return _one[0];
+  }
+
+  final Float32List _one = Float32List(1);
+
+  Float32List _square(int side, int u, int v, double y) {
+    final (int, int, double) key = (u, v, y);
+    final Float32List? known = _squares.remove(key);
+    if (known != null) return _squares[key] = known;
+    final Float32List square = Float32List(side * side);
+    field.fill(square, NoiseArea(step: step, width: side, height: side, column: -u * side, row: -v * side), 0, side, y == 0 ? null : y);
+    if (_squares.length >= _most) _squares.remove(_squares.keys.first);
+    return _squares[key] = square;
+  }
+}

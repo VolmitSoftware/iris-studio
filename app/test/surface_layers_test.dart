@@ -1,16 +1,16 @@
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
 
 import 'object_fixture.dart' show biome;
+import 'smooth_iris.dart';
 
 void main() {
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
 
   Pack land({int low = 96, int high = 96, required Json surface, Json world = const <String, dynamic>{}}) {
     final Pack pack = (Creation(Foundation.blank)
@@ -107,7 +107,7 @@ void main() {
     final RegionVolume area = await draw(land(low: 70, high: 180, surface: <String, dynamic>{
       'layers': <Json>[
         layer(<String>['snow_block'], slope: <String, dynamic>{'maximumSlope': 1.5}),
-        layer(<String>['tuff'], slope: <String, dynamic>{'minimumSlope': 1.5}),
+        layer(<String>['tuff'], slope: <String, dynamic>{'minimumSlope': 1.5, 'maximumSlope': 99}),
         layer(<String>['dirt'], min: 2, max: 2),
       ],
     }));

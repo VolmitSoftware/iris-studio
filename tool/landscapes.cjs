@@ -117,7 +117,7 @@ async function main() {
     await page.setViewportSize({width:1360,height:906});
     await click('Soul glass barrens');
     await click('Pale Pines');
-    await page.getByText(/512 × 512.*Offline sketch/).first().waitFor();
+    await page.getByText(/512 × 512.*Iris ground/).first().waitFor();
     await page.getByRole('slider',{name:'Region slice',exact:true}).waitFor();
     await shot('underworld');
     await click('Use Underworld');

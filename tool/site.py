@@ -9,11 +9,11 @@ from pathlib import Path
 import re
 import shutil
 
-from bundles import unpack
 from icon_font import studio_fonts
 
 root = Path(__file__).resolve().parents[1]
 assets = root / "app/lib/assets"
+module = root / "build/iris/browser"
 build = root / "web/build"
 work = build / "work"
 output = {}
@@ -53,17 +53,20 @@ def folder(name, entries):
 
 for name in ("landscapes", "media"):
     single(name, receive((assets / f"{name}.gz").read_bytes()))
-# Workers start from a Blob, because a page on disk cannot load one.
-for name, variable in (("worker", b"irisWorker"), ("mesh", b"irisMesh")):
-    single(name, b"window." + variable + b"=function(){self.scheduleImmediate=queueMicrotask.bind(self);\n"
-           + (work / f"{name}.js").read_bytes() + b"\n};\n")
 if not (assets / "iris").is_dir():
     raise SystemExit("Run tool/data.sh for app/lib/assets/iris.")
+loader = (module / "noise.js").read_bytes()
+# Workers start from a Blob, because a page on disk cannot load one.
+for name, variable, before in (("worker", b"irisWorker", loader), ("mesh", b"irisMesh", b"")):
+    single(name, b"window." + variable + b"=function(){self.scheduleImmediate=queueMicrotask.bind(self);\n"
+           + before + (work / f"{name}.js").read_bytes() + b"\n};\n")
 folder("iris", {f"{name}.js": receive((assets / f"iris/{name}.gz").read_bytes()) for name in ("editor", "shapes")})
 for name in ("regions", "samples"):
     folder(name, {f"{file.stem}.js": receive(file.read_bytes()) for file in (assets / name).glob("*.gz")})
-folder("noise", {f"{style}.js": receive(gzip.compress(tile, 9, mtime=0))
-                 for style, tile in unpack((assets / "iris/noise.gz").read_bytes()).items()})
+# One of the two builds is loaded, and only once something needs noise.
+folder("noise", {"loader.js": loader, **{
+    f"{name}.js": receive(gzip.compress((module / file).read_bytes(), 9, mtime=0))
+    for name, file in (("wasm", "noise.wasm"), ("script", "noise-script.js"))}})
 folder("stills", {file.name: file.read_bytes() for file in (assets / "stills").glob("*.webp")})
 # One character outside Latin-1 makes a browser keep all of a script in two bytes each.
 program = (root / "web/web/support.js").read_text() + (work / "main.js").read_text()

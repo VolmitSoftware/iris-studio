@@ -4,14 +4,11 @@ import 'dart:math' as math;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
-import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/opening.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
@@ -19,6 +16,7 @@ import 'package:iris_studio/surface.dart';
 import 'package:iris_studio_desktop/choice_box.dart';
 import 'package:iris_studio_desktop/surface.dart';
 
+import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'repository_assets.dart';
 
@@ -41,16 +39,16 @@ class _Worker implements MapWorker {
   void cancel() => running = 0;
 }
 
-typedef _Draft = ({Pack pack, int seed, MapRequest request, Map<String, Json>? overrides, Completer<WorldMap> result});
+typedef _Draft = ({Pack pack, int seed, MapRequest request, Completer<WorldMap> result});
 
 /// Sketches that arrive when the test says so.
 class _Sketches extends LocalSketches {
-  _Sketches(super.atlas);
+  _Sketches() : super(() async => SmoothIris());
   final List<_Draft> drafts = <_Draft>[];
   int cancelled = 0;
   @override
-  SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request, {CaveWater? pools, Map<String, Json>? overrides}) {
-    final _Draft draft = (pack: pack, seed: seed, request: request, overrides: overrides, result: Completer<WorldMap>());
+  SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request, {CaveWater? pools, void Function(WorldMap part)? onPart}) {
+    final _Draft draft = (pack: pack, seed: seed, request: request, result: Completer<WorldMap>());
     drafts.add(draft);
     return SketchJob<WorldMap>(draft.result.future, () => cancelled++);
   }
@@ -59,7 +57,7 @@ class _Sketches extends LocalSketches {
 class _Host extends StudioHost {
   late final _Sketches sketches;
   @override
-  Sketches createSketches(NoiseAtlas atlas) => sketches = _Sketches(atlas);
+  Sketches createSketches() => sketches = _Sketches();
   final List<_Worker> workers = <_Worker>[];
   final List<_Job> jobs = <_Job>[];
   int get running => workers.fold(0, (int sum, _Worker worker) => sum + worker.running);
@@ -80,7 +78,7 @@ class _Host extends StudioHost {
 }
 
 const Key _heights = ValueKey<String>('heights');
-const String _loading = 'Draft sketch  ·  Loading Iris…';
+const String _loading = 'Iris  ·  Refining…';
 
 Future<void> _wait(WidgetTester tester) async {
   await tester.pump();
@@ -121,9 +119,12 @@ Future<_Host> _geography(WidgetTester tester) async {
   return host;
 }
 
+Future<WorldMap> _map(WidgetTester tester, Pack pack, int seed, MapRequest request) async =>
+    (await tester.runAsync(() => mapOf(pack, seed, request)))!;
+
 /// The picture that Iris gives for [job].
-WorldMap _exact(_Job job) {
-  final WorldMap map = sketch(job.pack, job.request, job.seed);
+Future<WorldMap> _exact(WidgetTester tester, _Job job) async {
+  final WorldMap map = await _map(tester, job.pack, job.seed, job.request);
   return WorldMap(map.request, map.image, map.labels, map.subjects, heights: map.heights);
 }
 
@@ -135,9 +136,8 @@ void main() {
     expect(sketches.drafts, hasLength(1));
     Future<void> draw() async {
       final _Draft draft = sketches.drafts.last;
-      expect(draft.overrides, isEmpty);
       expect(draft.request.layer, 'HEIGHT');
-      draft.result.complete(sketch(draft.pack, draft.request, draft.seed));
+      draft.result.complete(await _map(tester, draft.pack, draft.seed, draft.request));
       await _wait(tester);
     }
 
@@ -147,7 +147,7 @@ void main() {
     expect(find.text(_loading), findsOneWidget);
     expect(host.jobs, hasLength(1));
 
-    host.jobs.last.response.complete(_exact(host.jobs.last));
+    host.jobs.last.response.complete(await _exact(tester, host.jobs.last));
     await _wait(tester);
     await _wait(tester);
     expect(host.jobs, hasLength(2));
@@ -155,7 +155,7 @@ void main() {
     await draw();
     expect(find.text(_loading), findsOneWidget);
 
-    host.jobs.last.response.complete(_exact(host.jobs.last));
+    host.jobs.last.response.complete(await _exact(tester, host.jobs.last));
     await _wait(tester);
     expect(find.text(_loading), findsNothing);
     expect(find.text('Iris'), findsOneWidget);
@@ -175,15 +175,15 @@ void main() {
   testWidgets('a sketch that comes after the map of Iris is ignored', (WidgetTester tester) async {
     final _Host host = await _geography(tester);
     final _Sketches sketches = host.sketches;
-    host.jobs.last.response.complete(_exact(host.jobs.last));
+    host.jobs.last.response.complete(await _exact(tester, host.jobs.last));
     await _wait(tester);
     final int before = sketches.cancelled;
-    host.jobs.last.response.complete(_exact(host.jobs.last));
+    host.jobs.last.response.complete(await _exact(tester, host.jobs.last));
     await _wait(tester);
     expect(find.text('Iris'), findsOneWidget);
     expect(sketches.cancelled, before + 1);
     final _Draft late = sketches.drafts.last;
-    late.result.complete(sketch(late.pack, late.request, late.seed));
+    late.result.complete(await _map(tester, late.pack, late.seed, late.request));
     await _wait(tester);
     expect(find.text('Iris'), findsOneWidget);
     expect(find.text(_loading), findsNothing);
@@ -209,9 +209,9 @@ void main() {
     final String arrival = early ? 'before' : 'after';
     testWidgets('a wheel turn is kept when the last map arrives $arrival it is sent', (WidgetTester tester) async {
       final _Host host = await _geography(tester);
-      void answer() {
+      Future<void> answer() async {
         final _Job job = host.jobs.last;
-        job.response.complete(sketch(job.pack, job.request, job.seed));
+        job.response.complete(await _map(tester, job.pack, job.seed, job.request));
       }
 
       Future<void> nextJob(int before) async {
@@ -222,10 +222,10 @@ void main() {
         expect(host.jobs.length, before + 1);
       }
 
-      answer();
+      await answer();
       await _wait(tester);
       final double scale = host.jobs.last.request.scale;
-      answer();
+      await answer();
       await _wait(tester);
       final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
       pointer.hover(tester.getCenter(find.byKey(_heights)));
@@ -237,12 +237,12 @@ void main() {
       sent = host.jobs.length;
       await turn();
       if (!early) await tester.pump(const Duration(milliseconds: 150));
-      answer();
+      await answer();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
       await nextJob(sent);
       expect(host.jobs.last.request.scale, closeTo(scale * math.exp(-.5), .001));
-      answer();
+      await answer();
       await _wait(tester);
       sent = host.jobs.length;
       await turn();

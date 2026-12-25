@@ -5,13 +5,14 @@ import 'dart:io';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/agent_port.dart';
 import 'package:iris_studio/mojang_io.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/sketches.dart';
 
 import 'lib/engine.dart';
 import 'lib/mcp_port.dart';
+import 'lib/sketch_isolate.dart';
 
 Future<void> main(List<String> args) async {
   final dir = await Directory.systemTemp.createTemp('studio-test-');
@@ -21,10 +22,11 @@ Future<void> main(List<String> args) async {
   final atlas = await repositoryAtlas('..');
   var pack = Pack.unzip(File(args.first).readAsBytesSync());
   final port = DesktopAgentPort(dir, engine, () => []);
+  final Sketches sketches = irisSketches(engine.worlds);
   final agent = AgentDraft(
     atlas: () => atlas,
     schemas: schemas,
-    noise: NoiseAtlas(repositoryBundle('..', 'iris/noise')),
+    sketches: sketches,
     current: () => pack,
     index: () => inspector.index(pack),
     selection: () => <String, dynamic>{'seed': 1337},
@@ -52,6 +54,7 @@ Future<void> main(List<String> args) async {
     exitCode = await proc.exitCode;
   } finally {
     port.stop();
+    sketches.stop();
     await engine.close();
     await dir.delete(recursive: true);
   }

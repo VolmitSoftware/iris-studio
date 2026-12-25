@@ -18,11 +18,8 @@ class _TerrainTile {
       features = Int8List(grid.courses.length),
       waterMaterials = grid.waterMaterials {
     for (int i = 0; i < features.length; i++) {
-      features[i] = grid.courses[i]?.feature.code ?? -1;
+      features[i] = grid.courses[i]?.feature.code ?? grid.hidden[i] ?? -1;
     }
-    grid.hidden.forEach((int i, int feature) {
-      if (features[i] < 0) features[i] = feature;
-    });
     grid.falls.forEach((i, fall) {
       features[i] = fall.feature.code;
       water[i] = fall.top;
@@ -57,7 +54,7 @@ void _remember(_KeptTile value) {
 Future<_KeptTile> _tile(
   Pack pack,
   int seed,
-  NoiseAtlas? noise,
+  PackNoise noise,
   int x,
   int z,
   bool Function() active,
@@ -66,12 +63,11 @@ Future<_KeptTile> _tile(
     if (kept.seed == seed &&
         kept.x == x &&
         kept.z == z &&
-        identical(kept.inputs.noise, noise) &&
         kept.inputs.matches(pack)) {
       return kept;
     }
   }
-  final PackTrace trace = PackTrace(pack, noise);
+  final PackTrace trace = PackTrace(pack);
   final Json dimension = trace.read(trace.dimension);
   final TerrainGrid grid = await sampleTerrainGrid(
     trace,
@@ -94,6 +90,9 @@ Future<_KeptTile> _tile(
 /// In JavaScript `>> 9` turns a negative coordinate into a large positive one.
 int _region(int block) => (block / 512).floor();
 
+/// Whether a map shows single blocks of at most four regions.
+bool _inTiles(MapRequest request) => request.scale <= 1 && request.size * request.scale <= 512;
+
 /// A cropped basin has a different low point. Resolve each complete MCA
 /// once, then look up the same block the hover readout and 3D volume use.
 Future<_TerrainTile> _mapTile(
@@ -103,17 +102,11 @@ Future<_TerrainTile> _mapTile(
   WorldHeight bounds,
   Json dimension,
   bool Function() active,
-  NoiseAtlas? noise,
+  PackNoise noise,
 ) async {
-  final n = request.size, scale = request.scale;
-  if (n < 4 ||
-      n % 4 != 0 ||
-      scale > 1 ||
-      n * scale > 512 ||
-      !flagOr(
-        objectOrEmpty(dimension['hydrology'])['enabled'],
-        IrisHydrology.enabled,
-      )) {
+  final int n = request.size;
+  final double scale = request.scale;
+  if (!_inTiles(request) || !_flows(objectOrEmpty(dimension['hydrology']), scale)) {
     return _TerrainTile(
       await sampleTerrainGrid(
         pack,
@@ -173,9 +166,9 @@ Future<_TerrainTile> _mapTile(
             palette.putIfAbsent(block, () => palette.length + 1),
       ];
       for (int z = z0; z < z1; z++) {
-        final row = (zs[z] & 511) * 512;
+        final row = (zs[z] % 512) * 512;
         for (int x = x0; x < x1; x++) {
-          final i = z * n + x, j = row + (xs[x] & 511);
+          final i = z * n + x, j = row + (xs[x] % 512);
           window.surface[i] = tile.surface[j];
           window.regions[i] = tile.regions[j];
           window.heights[i] = tile.heights[j];

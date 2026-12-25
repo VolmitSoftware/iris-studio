@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:iris_studio/noise.dart' show NoiseAtlas;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketch_thread.dart';
@@ -33,9 +32,8 @@ class _Bench {
   final List<_Port> ports = <_Port>[];
   final bool refuse;
   int local = 0;
-  final NoiseAtlas noise = NoiseAtlas();
   final Duration beat, idle;
-  late final SketchThread thread = SketchThread(_open, noise, idle: idle, beat: beat);
+  late final SketchThread thread = SketchThread(_open, idle: idle, beat: beat);
   // A busy computer may take longer than a short beat to answer.
   _Bench({this.refuse = false, this.beat = _long, this.idle = _long});
   _Port get port => ports.last;
@@ -112,12 +110,12 @@ void main() {
     final Pack pack = _pack('{}');
     final SketchJob<String> job = bench.run('a', pack: pack);
     await bench.ready();
-    expect(bench.port.ops, <String>['start', 'pack', 'noise tiles', 'noise']);
+    expect(bench.port.ops, <String>['start', 'pack', 'noise']);
     bench.port.fail();
     await bench.ready();
     expect(bench.ports, hasLength(2));
     expect(bench.ports.first.closed, isTrue);
-    expect(bench.port.ops, <String>['start', 'pack', 'noise tiles', 'noise']);
+    expect(bench.port.ops, <String>['start', 'pack', 'noise']);
     expect(bench.port.heard[1].parcel.toFiles().keys, contains(pack.dimension));
     bench.port.done(bench.port.jobs.single);
     expect(await job.result, 'ok');
@@ -205,37 +203,13 @@ void main() {
     final SketchJob<String> next = bench.run('b', pack: pack);
     await bench.ready();
     expect(bench.ports, hasLength(2));
-    expect(bench.port.ops, <String>['start', 'pack', 'noise tiles', 'noise']);
+    expect(bench.port.ops, <String>['start', 'pack', 'noise']);
     bench.port.done(bench.port.jobs.single);
     expect(await next.result, 'ok');
   });
 
-  test('a thread gets each noise tile once', () async {
+  test('an answer names what it read', () async {
     final _Bench bench = _Bench();
-    final Pack pack = _pack('{}');
-    Iterable<Iterable<String>> tiles() => bench.port.heard
-        .where((_Message m) => m.op == 'noise tiles')
-        .map((_Message m) => m.parcel.toFiles().keys);
-    bench.noise
-      ..names = <String>['IRIS', 'SIMPLEX']
-      ..add(<String, Uint8List>{'IRIS': Uint8List(4)});
-    unawaited(bench.run('a', pack: pack).result);
-    unawaited(bench.run('b', pack: pack).result);
-    await bench.ready();
-    expect(tiles(), <List<String>>[<String>['IRIS']]);
-    expect(bench.port.heard[2].parcel.meta['styles'], bench.noise.names);
-    bench.noise.add(<String, Uint8List>{'SIMPLEX': Uint8List(4)});
-    unawaited(bench.run('c', pack: pack).result);
-    expect(tiles(), <List<String>>[<String>['IRIS'], <String>['SIMPLEX']]);
-    bench.port.fail();
-    await bench.ready();
-    expect(tiles(), <List<String>>[<String>['IRIS', 'SIMPLEX']]);
-    bench.port.jobs.toList().forEach(bench.port.done);
-  });
-
-  test('an answer names what it read, until a missing noise tile arrives', () async {
-    final _Bench bench = _Bench();
-    bench.noise.failed('CELLULAR');
     final Pack pack = _pack('{"a": 1, "b": 2}');
     final SketchJob<String> job = bench.run('a', pack: pack);
     await bench.ready();
@@ -243,6 +217,7 @@ void main() {
       'text': 'ok',
       'reads': <String, dynamic>{
         'all': false,
+        'land': false,
         'reads': <String, dynamic>{
           'dimensions/trial.json': <dynamic>['a'],
         },
@@ -251,23 +226,6 @@ void main() {
     await job.result;
     expect(job.inputs!.matches(_pack('{"a": 1, "b": 3}')), isTrue);
     expect(job.inputs!.matches(_pack('{"a": 2, "b": 2}')), isFalse);
-    bench.noise.add(<String, Uint8List>{'CELLULAR': Uint8List(160 * 160)});
-    expect(job.inputs!.matches(pack), isFalse);
-  });
-
-  test('a tile that arrives while its job runs drops the answer', () async {
-    final _Bench bench = _Bench();
-    bench.noise.failed('CELLULAR');
-    final Pack pack = _pack('{}');
-    final SketchJob<String> job = bench.run('a', pack: pack);
-    await bench.ready();
-    bench.noise.add(<String, Uint8List>{'CELLULAR': Uint8List(160 * 160)});
-    bench.port.answer('done', bench.port.jobs.single.id, Parcel(<String, dynamic>{
-      'text': 'ok',
-      'reads': <String, dynamic>{'all': false, 'reads': <String, dynamic>{}},
-    }));
-    await job.result;
-    expect(job.inputs!.matches(pack), isFalse);
   });
 
   test('preparing starts one thread, which rests like any other', () async {

@@ -6,14 +6,14 @@ import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/pixels.dart';
-import 'package:iris_studio/terrain_grid.dart';
 import 'package:iris_studio/water.dart';
 import 'package:iris_studio/water_map.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
 import 'water_fixture.dart' show waterDraft;
 
 void main() {
@@ -116,18 +116,12 @@ void main() {
       ..biomePolicies['starter'] = 'Wetlands'
       ..channelFluid = 'lava';
     final p = Pack.unzip(d.build().zip());
-    final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
-    Future<WorldMap> frame(String layer) => estimateTerrainMap(
-      p,
-      1337,
-      MapRequest(layer, x: 256, z: 256, size: 512, scale: 1),
-      () => true,
-      noise: noise,
-    );
+    final PackNoise noise = smoothNoise();
+    Future<WorldMap> frame(String layer) => mapOf(p, 8, MapRequest(layer, x: 256, z: 256, size: 512, scale: 1));
     final rivers = await frame('RIVER');
     final heights = (await frame('HEIGHT')).heights!;
     final volume = await estimateRegion(
-      (pack: p, seed: 1337, x: 0, z: 0),
+      (pack: p, seed: 8, x: 0, z: 0),
       () => true,
       noise: noise,
     );

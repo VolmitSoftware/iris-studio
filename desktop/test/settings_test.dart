@@ -1,10 +1,12 @@
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
+import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
@@ -14,6 +16,8 @@ import 'package:iris_studio_desktop/surface.dart';
 import 'repository_assets.dart';
 
 class _Host extends StudioHost {
+  @override
+  Sketches createSketches() => LocalSketches(() async => SmoothIris());
   @override
   Future<String?> read(String key) async => null;
   @override

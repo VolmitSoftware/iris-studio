@@ -6,6 +6,8 @@ import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 void main() {
   final inspector = PackInspector(
     Schemas(repositoryBundle('..', 'iris/editor')),
@@ -133,11 +135,7 @@ void main() {
     expect(view.id, 'minecraft:oak_stairs');
     expect(view.states, {'half': 'top', 'facing': 'west'});
     expect(inspector.index(linked).reachable, contains('blocks/steps.json'));
-    final sample = PaletteSample(
-      linked,
-      linked.read('biomes/starter.json')['layers'],
-      1,
-    );
+    final sample = PaletteSample(linked, linked.read('biomes/starter.json')['layers'], 1, smoothNoise());
     expect(sample.counts.keys.single, view.key);
     final cycle = linked.write('blocks/steps.json', {'block': 'roof'});
     expect(resolveBlock(cycle, 'roof').cyclic, isTrue);

@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_geography.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/sketches.dart';
 
 import 'lib/engine.dart';
 import 'lib/river_jobs.dart';
+import 'lib/sketch_isolate.dart';
 
 Future<void> settled(LiveGeography preview) async {
   final done = Completer<void>();
@@ -43,8 +43,9 @@ Future<void> main(List<String> args) async {
           pool: ['check/isolated'],
       });
   final engine = Engine(File('../build/engine-path').readAsStringSync().trim());
-  final a = LiveGeography(GeographyWorker(engine), region, -1, 0, sketches: LocalSketches(NoiseAtlas()));
-  final b = LiveGeography(GeographyWorker(engine), focused ?? other, -1, 0, sketches: LocalSketches(NoiseAtlas()));
+  final Sketches sketches = irisSketches(engine.worlds);
+  final a = LiveGeography(GeographyWorker(engine), region, -1, 0, sketches: sketches);
+  final b = LiveGeography(GeographyWorker(engine), focused ?? other, -1, 0, sketches: sketches);
   try {
     a.follow(pack, 1337);
     b.follow(pack, 1337);
@@ -140,6 +141,7 @@ Future<void> main(List<String> args) async {
   } finally {
     a.dispose();
     b.dispose();
+    sketches.stop();
     await engine.close();
   }
 }

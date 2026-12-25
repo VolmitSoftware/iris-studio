@@ -26,7 +26,7 @@ extension _GeographyDesign on _Studio {
               tool('Create region', () => createRegion(path))
             else if (!biome)
               tool('Create biome', () => planBiome(path)),
-            tool('Fit sketch',()=>setState((){
+            tool('Fit map',()=>setState((){
               geography.fit++;
               geography.area=(x:0,z:0,span:3072.0);
             }),icon:ArcaneIcon.maximize),
@@ -46,16 +46,16 @@ extension _GeographyDesign on _Studio {
                   active: geography.layer == key,
                 ),
           ]),
-          if (geography.error.isNotEmpty) hint(geography.error),
+          if (geography.error.isNotEmpty) problemLine(geography.error, geography.problem),
           if (map != null)
             LayoutBuilder(builder:(_,bounds)=>_FieldView(map.image,title,bounds.maxWidth,height,
               (x:map.request.x,z:map.request.z,span:map.request.scale*map.request.size),
               (area)=>setState(()=>geography.area=area),
               key:ValueKey((path,geography.fit)),overscan:1.28))
           else if (geography.error.isEmpty)
-            _RegionLoader('Drawing sketch…',height),
+            _RegionLoader('Sampling…',height),
           hint(
-            '$title   ·   Estimate   ·   Seed $seed',
+            [title,?map?.source,'Seed $seed'].join('   ·   '),
           ),
         ],gap:7),
       ),

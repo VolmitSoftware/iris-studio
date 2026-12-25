@@ -8,6 +8,8 @@ import 'package:iris_studio/noise_designer.dart';
 import 'package:iris_studio/noise_designer_formula.dart';
 import 'package:test/test.dart';
 
+import 'formula_sample.dart';
+
 /// Any smooth function does for a noise here.
 double patternAt(int seed, double x, double y) => .5 + .5 * math.sin(x / (9 + seed) + seed) * math.cos(y / (7 + seed));
 
@@ -23,7 +25,7 @@ Sample evaluate(Json doc) {
           : (double _, double _) => number;
     }
   }
-  return Formula(doc['expression'] as String, named, (double _, double _) => -1, called).parse();
+  return FormulaSample(doc['expression'] as String, named, (double _, double _) => -1, called).parse();
 }
 
 Json noiseEntry(String name, [int seed = 0]) => <String, dynamic>{

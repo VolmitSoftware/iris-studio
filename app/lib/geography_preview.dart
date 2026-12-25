@@ -18,7 +18,6 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       widget.app.cx,
       widget.app.cz,
       sketches: widget.app.sketches,
-      noise: widget.app.noiseAtlas,
     ),
   );
   bool get layers => preview.layer == GeographyLayer.layers;
@@ -303,6 +302,9 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       );
     }
     final frame = preview.frame;
+    if (preview.problem case final NoiseProblem problem?) {
+      return SizedBox(height: height, child: Center(child: inset(app.problemLine(preview.error!, problem))));
+    }
     if (frame == null || preview.error != null) {
       return _RegionLoader(
         preview.error ?? preview.status,

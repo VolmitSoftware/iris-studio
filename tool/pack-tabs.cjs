@@ -60,7 +60,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await page.getByText('Y '+(limit-9),{exact:true}).waitFor();
     await click('Surface');
     await page.setViewportSize({width:2560,height:1410});
-    const status=page.getByText(/512 × 512 blocks.*Approximate terrain/).first();
+    const status=page.getByText(/512 × 512 blocks.*Iris ground/).first();
     await status.waitFor();
     await page.waitForTimeout(200);
     const controls = await button('Download').boundingBox();

@@ -6,8 +6,8 @@ import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/preview_inputs.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/region_steps.dart';
@@ -15,9 +15,10 @@ import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
 
 import 'pack_edits.dart';
+import 'smooth_iris.dart';
 
 void main() {
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   const String biome = 'biomes/temperate/meadows.json';
   final Pack overworld = (Creation(Foundation.standard, catalog: LandscapeCatalog(repositoryBundle('..', 'landscapes')))
         ..key = 'example'
@@ -37,7 +38,7 @@ void main() {
       step = KeptStep<int>();
       made = 0;
     });
-    Future<int> run(Pack pack, {Object key = 1, bool holds = true}) => step.of(key, PackTrace(pack, noise), (PackTrace pack) async {
+    Future<int> run(Pack pack, {Object key = 1, bool holds = true}) => step.of(key, PackTrace(pack), (PackTrace pack) async {
           pack.read(pack.dimension)['fluidHeight'];
           return ++made;
         }, holds: (int _) async => holds);
@@ -56,14 +57,14 @@ void main() {
     });
 
     test('is not kept when it fails', () async {
-      final PackTrace pack = PackTrace(meadows, noise);
+      final PackTrace pack = PackTrace(meadows);
       await expectLater(step.of(1, pack, (_) async => throw const FormatException('Estimate cancelled')), throwsFormatException);
       expect(await run(meadows), 1);
     });
 
     test('tells a later estimate what it read', () async {
       await run(meadows);
-      final PackTrace pack = PackTrace(meadows, noise);
+      final PackTrace pack = PackTrace(meadows);
       await step.of(1, pack, (_) async => 9);
       step.report(pack);
       expect(pack.inputs.matches(edit(meadows, meadows.dimension, (Json d) => d['fluidHeight'] = 40)), isFalse);
@@ -90,7 +91,7 @@ void main() {
 
   test('a region after a chain of edits equals a fresh one', () async {
     final math.Random random = math.Random(20261224);
-    LocalSketches fresh() => LocalSketches(NoiseAtlas(repositoryBundle('..', 'iris/noise')));
+    LocalSketches fresh() => smoothSketches();
     final LocalSketches kept = fresh();
     for (final (Pack start, int x, int z) in <(Pack, int, int)>[(meadows, 32, -64), (overworld, 0, 32)]) {
       Pack pack = start;
@@ -141,13 +142,13 @@ void main() {
     }).edit(<String, Uint8List?>{'objects/thing.iob': one});
     Uint8List file = one;
     ModelSource source() => (Set<String> paths) async => <String, Uint8List>{for (final String path in paths) path: file};
-    final LocalSketches kept = LocalSketches(noise, models: source());
+    final LocalSketches kept = smoothSketches(models: source());
     Future<String> draw(LocalSketches sketches) async => regionDigest(await sketches.region((pack: pack, seed: 3, x: 0, z: 0)).result);
     final String before = await draw(kept);
     expect(await draw(kept), before);
     file = two;
     final String after = await draw(kept);
     expect(after, isNot(before));
-    expect(after, await draw(LocalSketches(noise, models: source())));
+    expect(after, await draw(smoothSketches(models: source())));
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

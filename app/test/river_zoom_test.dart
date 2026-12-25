@@ -1,10 +1,8 @@
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/noise.dart';
-import 'package:iris_studio/terrain_grid.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
 import 'water_fixture.dart';
 
 void main() {
@@ -12,7 +10,6 @@ void main() {
     'zoom and pan keep river features, fluids and beds on their MCA blocks',
     () async {
       final pack = mixedWaterPack();
-      final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
       Future<WorldMap> map(
         String layer,
         int x,
@@ -20,14 +17,7 @@ void main() {
         double scale, {
         CaveWater? pools,
         int seed = 1337,
-      }) => estimateTerrainMap(
-        pack,
-        seed,
-        MapRequest(layer, x: x, z: z, scale: scale, size: 512),
-        () => true,
-        noise: noise,
-        pools: pools,
-      );
+      }) => mapOf(pack, seed, MapRequest(layer, x: x, z: z, scale: scale, size: 512), pools: pools);
       final west = await map('RIVER', -256, 256, 1);
       final westBed = await map('HEIGHT', -256, 256, 1);
       final westBiomes = await map('BIOME', -256, 256, 1);

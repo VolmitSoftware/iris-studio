@@ -1,5 +1,5 @@
 import 'atlas.dart';
-import 'noise.dart';
+import 'sketches.dart';
 import 'pack.dart';
 import 'resources.dart';
 import 'schema.dart';
@@ -10,7 +10,7 @@ class AgentDraft {
   final Atlas Function() _atlas;
   Atlas get atlas => _atlas();
   final Schemas schemas;
-  final NoiseAtlas noise;
+  final Sketches sketches;
   final Pack Function() current;
   final ResourceIndex Function() index;
   final Json Function() selection;
@@ -20,7 +20,7 @@ class AgentDraft {
   const AgentDraft({
     required this._atlas,
     required this.schemas,
-    required this.noise,
+    required this.sketches,
     required this.current,
     required this.index,
     required this.selection,

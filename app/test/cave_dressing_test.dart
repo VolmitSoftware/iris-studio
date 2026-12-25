@@ -1,15 +1,16 @@
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/cave_dressing.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iris_engine.dart';
 import 'package:iris_studio/materials.dart' show inlineStates;
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 
 const int _size = 16;
@@ -43,14 +44,13 @@ void main() {
         ..name = 'Hills')
       .build();
 
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
 
   CaveDressing dress(Json biome, {CaveSpace? space, Json post = const <String, dynamic>{}, Json? expression}) {
     final Pack source = expression == null ? blank : blank.write('expressions/strata.json', expression);
     final Pack pack = source.write('biomes/den.json', <String, dynamic>{'name': 'Den', ...biome}).write(
         'biomes/post.json', <String, dynamic>{'name': 'Post', ...post});
-    return CaveDressing(pack, <String, dynamic>{'rockPalette': _blocks(<String>['minecraft:deepslate'])}, space ?? _room(), 5,
-        noise: noise);
+    return CaveDressing(pack, <String, dynamic>{'rockPalette': _blocks(<String>['minecraft:deepslate'])}, space ?? _room(), 5, noise);
   }
 
   String name(String key) => key.split('[').first;

@@ -6,21 +6,22 @@ import 'package:image/image.dart' as im;
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
-import 'package:iris_studio/expression.dart';
 import 'package:iris_studio/host.dart' show MapSubject;
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/landscapes.dart';
+import 'package:iris_studio/map_colours.dart';
 import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview_map.dart';
 import 'package:iris_studio/recipes.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/water.dart';
 import 'package:test/test.dart';
+
+import 'formula_sample.dart';
 
 /// Every value that Iris exports has its own behaviour where Studio draws it.
 void main() {
@@ -489,13 +490,13 @@ void main() {
     for (final Json function in (options['expressionFunctions'] as List<Object?>).cast<Json>()) {
       final String arguments = List<String>.filled(function['arguments'] as int, 'x').join(', ');
       expect(
-        Formula('${function['name']}($arguments)').parse()(.5, .5).isFinite,
+        FormulaSample('${function['name']}($arguments)').parse()(.5, .5).isFinite,
         isTrue,
         reason: function['name'] as String,
       );
     }
     for (final Json constant in (options['expressionConstants'] as List<Object?>).cast<Json>()) {
-      expect(Formula(constant['name'] as String).parse()(0, 0), constant['value']);
+      expect(FormulaSample(constant['name'] as String).parse()(0, 0), constant['value']);
     }
   });
 }

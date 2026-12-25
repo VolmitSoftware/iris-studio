@@ -1,90 +1,60 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/live_noise.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/resources.dart';
-import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/sketches.dart';
 
 import 'lib/engine.dart';
+import 'lib/sketch_isolate.dart';
 
-/// Compare the long-lived field worker to a full Iris workspace after changes
-/// to the authored generator, nested snippets and expressions. Run after
-/// tool/noise-graph.cjs.
+/// Compares the noise of Studio's pictures to a full Iris workspace after changes to the authored generator, nested
+/// snippets and expressions. Run it after tool/noise-graph.cjs.
 Future<void> main(List<String> args) async {
-  final home = File('../build/engine-path').readAsStringSync().trim();
-  final full = Engine(home), field = Engine(home);
-  final inspector = PackInspector(
-    Schemas(repositoryBundle('..', 'iris/editor')),
-  );
-  const terrain = 'generators/terrain.json';
-  const expression = 'expressions/check.json';
-  bool equal(Uint8List a, Uint8List b) {
-    if (a.length != b.length) return false;
+  final Engine engine = Engine(File('../build/engine-path').readAsStringSync().trim());
+  final Sketches sketches = irisSketches(engine.worlds);
+  const String terrain = 'generators/terrain.json';
+  const String expression = 'expressions/check.json';
+  bool equal(Float32List a, Float32List b) {
     for (int i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;
     }
-    return true;
+    return a.length == b.length;
   }
 
-  Future<Uint8List> compare(
-    Pack pack,
-    String path, {
-    int seed = 1337,
-    Uint8List? previous,
-  }) async {
-    final inputs = NoiseInputs(inspector.index(pack), path);
-    final deps = inputs.standalone;
-    if (deps == null) throw StateError('Missing dependency for $path');
-    final request = NoiseRequest(path, size: 128, span: 96, x: -12, z: 21);
-    final values = await Future.wait([
-      full.noise(pack, seed, request),
-      field.sampleField(deps, seed, request),
-    ]);
-    final data = Uint8List.view(values.last.buffer);
-    if (!equal(Uint8List.view(values.first.buffer), data) ||
-        values.last.any((n) => !n.isFinite) ||
-        values.last.every((n) => n == values.last.first)) {
+  Future<Float32List> compare(Pack pack, String path, {int seed = 1337, Float32List? previous}) async {
+    final NoiseRequest request = NoiseRequest(path, size: 128, span: 96, x: -12, z: 21);
+    final Float32List full = await engine.noise(pack, seed, request);
+    final Float32List data = (await sketches.noise(pack, seed, request).result).data;
+    if (!equal(full, data) || data.any((double n) => !n.isFinite) || data.every((double n) => n == data.first)) {
       throw StateError('Unexpected or inconsistent field for $path');
     }
-    if (previous != null && equal(data, previous)) {
-      throw StateError('Stale samples for $path');
-    }
-    stdout.writeln(
-      'Matched ${values.last.length} samples for $path with ${deps.files.keys.join(", ")}',
-    );
+    if (previous != null && equal(data, previous)) throw StateError('Stale samples for $path');
+    stdout.writeln('Matched ${data.length} samples for $path');
     return data;
   }
 
   try {
-    final pack = Pack.unzip(File(args.single).readAsBytesSync());
-    final initial = await compare(pack, terrain);
-    final edited = pack.write(terrain, {...pack.read(terrain), 'zoom': 1.25});
-    final changed = await compare(edited, terrain, previous: initial);
+    final Pack pack = Pack.unzip(File(args.single).readAsBytesSync());
+    final Float32List initial = await compare(pack, terrain);
+    final Pack edited = pack.write(terrain, <String, dynamic>{...pack.read(terrain), 'zoom': 1.25});
+    final Float32List changed = await compare(edited, terrain, previous: initial);
     await compare(edited, terrain, seed: 481, previous: changed);
-    final nested = pack
-        .write(expression, {'expression': '0.5 + 0.4 * sin(x/12) * cos(y/8)'})
-        .write('snippet/style/field.json', {'expression': 'check'})
-        .write('snippet/generator/warp.json', {
-          'seed': 0,
-          'style': 'snippet/style/field',
-        })
-        .write(terrain, {
-          'seed': 100,
-          'composite': ['snippet/generator/warp'],
-        });
-    final linked = await compare(nested, terrain);
-    final modified = nested.write(expression, {
-      'expression': '0.5 + 0.2 * cos(x/7) * sin(y/13)',
+    final Pack nested = pack
+        .write(expression, <String, dynamic>{'expression': '0.5 + 0.4 * sin(x/12) * cos(y/8)'})
+        .write('snippet/style/field.json', <String, dynamic>{'expression': 'check'})
+        .write('snippet/generator/warp.json', <String, dynamic>{'seed': 0, 'style': 'snippet/style/field'})
+        .write(terrain, <String, dynamic>{
+      'seed': 100,
+      'composite': <String>['snippet/generator/warp'],
     });
+    final Float32List linked = await compare(nested, terrain);
+    final Pack modified = nested.write(expression, <String, dynamic>{'expression': '0.5 + 0.2 * cos(x/7) * sin(y/13)'});
     await compare(modified, terrain, previous: linked);
     await compare(modified, expression);
-    if (!equal(initial, await compare(pack, terrain))) {
-      throw StateError('Reseeding changed the original field');
-    }
+    if (!equal(initial, await compare(pack, terrain))) throw StateError('Reseeding changed the original field');
   } finally {
-    await Future.wait([full.close(), field.close()]);
+    sketches.stop();
+    await engine.close();
   }
 }

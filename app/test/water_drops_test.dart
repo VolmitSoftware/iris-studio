@@ -1,13 +1,13 @@
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
-import 'package:iris_studio/terrain_grid.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/water.dart';
 import 'package:iris_studio/water_sketch.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 void main() {
   test('an upstream threshold separates falls from cascades and riffles', () {
@@ -79,14 +79,8 @@ void main() {
         shading: false,
         borders: false,
       );
-      final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
-      final map = await estimateTerrainMap(
-        pack,
-        1337,
-        request,
-        () => true,
-        noise: noise,
-      );
+      final PackNoise noise = smoothNoise();
+      final map = await mapOf(pack, 1337, request);
       final region = await estimateRegion(
         (pack: pack, seed: 1337, x: 0, z: 0),
         () => true,
@@ -119,13 +113,7 @@ void main() {
         ...pack.read(pack.dimension),
         'disabledComponents': ['RIVER_HYDROLOGY'],
       });
-      final noFalls = await estimateTerrainMap(
-        dry,
-        1337,
-        request,
-        () => true,
-        noise: noise,
-      );
+      final noFalls = await mapOf(dry, 1337, request);
       expect(noFalls.shares, isNotEmpty);
       expect(
         noFalls.shares.any((row) => seen.containsKey(row.subject.path)),

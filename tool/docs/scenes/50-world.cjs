@@ -102,7 +102,7 @@ module.exports = {
     await go(s, 1100, 200, 4);
     await s.move(map, {x: .25, y: .7});
     await s.still('world/map-screen', [
-      [{x: 168, y: 4, width: 208, height: 28}, '', 'right'], ['Local sketch', '', 'right'], [{x: 278, y: 662, width: 190, height: 32}, '', 'right'],
+      [{x: 168, y: 4, width: 208, height: 28}, '', 'right'], ['Iris  ·  sketched rivers', '', 'right'], [{x: 278, y: 662, width: 190, height: 32}, '', 'right'],
       [{x: 350, y: 706, width: 150, height: 19}, '', 'right'], [{x: 1118, y: 706, width: 80, height: 19}, '', 'left'],
       [{x: 960, y: 98, width: 310, height: 180}, '', 'inside'], [{x: 956, y: 396, width: 322, height: 280}, '', 'above'],
     ]);
@@ -472,7 +472,7 @@ module.exports = {
     await s.click('Geography');
     await settle(s, 1);
     await s.still('world/geo-screen', [
-      [{x: 276, y: 76, width: 206, height: 480}, '', 'inside'], ['Create region', '', 'below'], ['View map', '', 'above'], ['Fit sketch', '', 'below'], ['Save as template', '', 'above'],
+      [{x: 276, y: 76, width: 206, height: 480}, '', 'inside'], ['Create region', '', 'below'], ['View map', '', 'above'], ['Fit map', '', 'below'], ['Save as template', '', 'above'],
       [{x: 506, y: 128, width: 412, height: 566}, '', 'inside'], [{x: 948, y: 70, width: 320, height: 48}, '', 'inside'], [{x: 948, y: 124, width: 320, height: 66}, '', 'left'],
       [await both(s, 'Edit material layers', 'Edit hydrology'), '', 'left'], [{x: 948, y: 238, width: 320, height: 122}, '', 'left'], [{x: 948, y: 404, width: 320, height: 290}, '', 'left'],
     ]);

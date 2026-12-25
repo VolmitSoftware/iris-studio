@@ -1,33 +1,32 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/land_map.dart';
 import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
 
 import 'object_fixture.dart';
+import 'smooth_iris.dart';
 import 'water_fixture.dart';
 
 void main() {
   final Pack pack = mixedWaterPack();
-  final LocalSketches sketches =
-      LocalSketches(NoiseAtlas(repositoryBundle('..', 'iris/noise')));
+  final LocalSketches sketches = smoothSketches();
 
   test('a region keeps its blocks, pools and sampling mark', () async {
     final RegionSketch source = await sketches.region((pack: pack, seed: 1337, x: 0, z: 0)).result;
     final CaveWater pools = CaveWater(0, 0)..columns.addAll(<int, String>{7: 'minecraft:lava', 900: 'minecraft:water'});
     final RegionSketch result = Parcel.region(
-        (volume: source.volume, pools: pools, sampled: true)).toRegion();
+        (volume: source.volume, pools: pools, sampled: true, missing: const <String>['terrain3D'])).toRegion();
     expect(result.sampled, isTrue);
+    expect(result.missing, <String>['terrain3D']);
     expect(result.pools!.columns, pools.columns);
     expect(result.volume.palette, source.volume.palette);
     expect(result.volume.runs, source.volume.runs);
@@ -49,6 +48,23 @@ void main() {
         source.shares.map((Share s) => (s.subject.path, s.fraction)));
   });
 
+  test('the water of a map keeps its beds and banks', () {
+    MapWater sent(MapWater water) {
+      final Parcel parcel = Parcel.water(water);
+      return Parcel(jsonDecode(jsonEncode(parcel.meta)) as Map<String, dynamic>, parcel.arrays).toWater();
+    }
+
+    const MapSubject bank = MapSubject(7, 0x123456, 'biomes/bank.json', 'Bank');
+    final Int8List features = Int8List.fromList(<int>[-1, 2]);
+    final Int16List heights = Int16List.fromList(<int>[dryGround, 60]);
+    final Uint16List surface = Uint16List.fromList(<int>[1, 7]);
+    for (final (Int16List? beds, Uint16List? biomes) in <(Int16List?, Uint16List?)>[(null, null), (heights, null), (null, surface), (heights, surface)]) {
+      final MapWater water = sent((features: features, heights: beds, surface: biomes, banks: const <MapSubject>[bank]));
+      expect((water.features, water.heights, water.surface), (features, beds, biomes));
+      expect((water.banks.single.id, water.banks.single.color, water.banks.single.path, water.banks.single.name), (7, 0x123456, 'biomes/bank.json', 'Bank'));
+    }
+  });
+
   test('a region brings its cavities along', () async {
     final RegionSketch source = await sketches.region((pack: create(caves: true), seed: 1337, x: 0, z: 0)).result;
     final RegionVolume sent = Parcel.region(source).toRegion().volume, own = source.volume;
@@ -59,15 +75,6 @@ void main() {
     expect(sent.cavities.palette, own.cavities.palette);
     expect(sent.cavities.diagnosticColors, own.cavities.diagnosticColors);
     expect(sent.hasOpenings, own.hasOpenings);
-  });
-
-  test('a map with replaced files keeps them', () async {
-    const MapRequest request = MapRequest('CONTINENT', size: 64, scale: 16);
-    final Json doc = pack.read(pack.dimension)..['continentZoom'] = 3.5;
-    final Map<String, Json> overrides = <String, Json>{pack.dimension: doc};
-    expect(Parcel.mapRequest(1, request, overrides: overrides).toOverrides(), overrides);
-    expect((await sketches.map(pack, 1, request, overrides: overrides).result).image.pixels().rgba,
-        sketch(pack, request, 1, overrides: overrides, styles: sketches.atlas).image.pixels().rgba);
   });
 
   test('a shaded field matches the one drawn in place', () async {

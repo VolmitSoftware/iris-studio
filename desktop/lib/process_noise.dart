@@ -1,143 +1,326 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:iris_studio/host.dart';
-import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/resources.dart';
+import 'package:iris_studio/iris_noise.dart';
 
-/// Hands Iris a request about a pack. Null once the process that knew the pack is gone.
-typedef AskIris = Future<String?> Function(int pack, Uint8List line);
+/// Hands Iris the request of a pack and waits for the answer: a line that starts with [ProcessNoise.reply], nothing
+/// when the process that knew the pack is gone, else the reason why there is none.
+typedef AskIris = Uint8List Function(int pack, Uint8List line);
 
-/// Samples generators and expressions in the Studio process of Iris, which needs no world for them. The requests are
-/// those of StudioMaps in Iris.
-class ProcessNoise {
+/// The noise code of Iris in its Studio process. The requests are those of StudioMaps in Iris.
+class ProcessNoise implements IrisNoise {
+  static final Uint8List command = ascii.encode('maps ');
   static const String reply = 'STUDIO_MAPS ';
-  static const int _files = 2, _open = 3, _fill = 4, _forget = 9;
-
-  // Between two parts a newer request can take over.
-  static const int _rows = 32;
-
   final AskIris _ask;
-  final int _pack;
-  Map<String, Uint8List> _known = const <String, Uint8List>{};
-  Future<void> _last = Future<void>.value();
-  int _turn = 0;
-  ProcessNoise(this._ask, this._pack);
+  int _pack;
+
+  /// The packs count from [first], so that no other isolate uses their numbers.
+  ProcessNoise(this._ask, int first) : _pack = first;
 
   /// The pack that a [line] of Iris answers.
   static int packOf(String line) =>
       ByteData.sublistView(base64.decode(line.substring(reply.length, reply.length + 8))).getInt32(0, Endian.little);
 
   /// The line with which Iris drops a pack.
-  static Uint8List forget(int pack) => (_Request(pack, _forget)).line();
+  static Uint8List forget(int pack) => (_Request()
+        ..int32(pack)
+        ..byte(_Operation.forget.number))
+      .line();
 
-  void cancel() => _turn++;
+  @override
+  int get rows => 32;
+  @override
+  IrisPack pack() => _ProcessPack(_ask, _pack++);
+}
 
-  /// Ends the request before it.
-  Future<Float32List> sample(Pack pack, int seed, NoiseRequest grid) {
-    final int turn = ++_turn;
-    final Future<Float32List> result = _last.then((_) async {
-      try {
-        return await _sample(pack, seed, grid, turn);
-      } on _Gone {
-        // The next process has none of the files.
-        _known = const <String, Uint8List>{};
-        return _sample(pack, seed, grid, turn);
+enum _Operation {
+  files(2),
+  open(3),
+  fill(4),
+  world(5),
+  fillWorld(6),
+  forget(9),
+  read(10);
+
+  /// Its number in Iris.
+  final int number;
+  const _Operation(this.number);
+}
+
+/// The process that knew a pack ended.
+class _Gone implements Exception {
+  const _Gone();
+}
+
+class _ProcessPack implements IrisPack {
+  final AskIris _ask;
+  final int _number;
+
+  /// The files that Iris has, and what it still has to hear about them. Null removes a file.
+  final Map<String, Uint8List> _files = <String, Uint8List>{};
+  Map<String, Uint8List?> _changes = <String, Uint8List?>{};
+  final Queue<int> _unused = Queue<int>();
+  late final Finalizer<int> _dropped = Finalizer<int>(_unused.add);
+
+  /// Counts the processes that had this pack.
+  int _life = 0;
+  int _handles = 0;
+  _ProcessPack(this._ask, this._number);
+
+  @override
+  void put(String path, Uint8List text) => _changes[path] = text;
+  @override
+  void remove(String path) => _changes[path] = null;
+
+  @override
+  IrisField open(NoiseKind kind, Object source, int seed) {
+    final Object document = kind == NoiseKind.style && source is String && !source.startsWith('snippet/')
+        ? <String, dynamic>{'style': source}
+        : source;
+    final bool key = document is String && kind != NoiseKind.style;
+    return _ProcessField(this, (_Request request) => request
+      ..byte(kind.index)
+      ..byte(key ? 0 : 1)
+      ..string(utf8.encode(key ? document : jsonEncode(document)))
+      ..int64(seed));
+  }
+
+  @override
+  IrisWorld world(String dimension, int seed) => _ProcessWorld(this, (_Request request) => request
+    ..string(utf8.encode(dimension))
+    ..int64(seed));
+
+  Uint8List _send(_Operation operation, void Function(_Request request) write) {
+    final _Request request = _Request()
+      ..int32(_number)
+      ..byte(operation.number);
+    write(request);
+    final Uint8List answer = _ask(_number, request.line());
+    if (answer.isEmpty) throw const _Gone();
+    final String line = latin1.decode(answer);
+    if (!line.startsWith(ProcessNoise.reply)) throw StateError(utf8.decode(answer));
+    final Uint8List bytes = base64.decode(line.substring(ProcessNoise.reply.length));
+    final Uint8List body = Uint8List.sublistView(bytes, 5);
+    if (bytes[4] == 0) return body;
+    final _Answer problem = _Answer(body);
+    throw NoiseProblem(problem.string(), problem.string(), problem.string());
+  }
+
+  void _give() {
+    if (_changes.isEmpty) return;
+    final Map<String, Uint8List?> changes = _changes;
+    final List<String> gone = <String>[for (final String path in changes.keys) if (changes[path] == null) path];
+    _send(_Operation.files, (_Request request) {
+      request.int32(changes.length - gone.length);
+      changes.forEach((String path, Uint8List? text) {
+        if (text != null) request..string(utf8.encode(path))..string(text);
+      });
+      request.int32(gone.length);
+      for (final String path in gone) {
+        request.string(utf8.encode(path));
       }
     });
-    _last = result.then((_) {}, onError: (_) {});
-    return result;
+    changes.forEach((String path, Uint8List? text) => text == null ? _files.remove(path) : _files[path] = text);
+    _changes = <String, Uint8List?>{};
   }
 
-  Future<Float32List> _sample(Pack pack, int seed, NoiseRequest grid, int turn) async {
-    final List<String> changed = <String>[
-      for (final MapEntry<String, Uint8List> e in pack.files.entries) if (!identical(_known[e.key], e.value)) e.key,
-    ];
-    final List<String> removed = <String>[for (final String path in _known.keys) if (!pack.files.containsKey(path)) path];
-    if (changed.isNotEmpty || removed.isNotEmpty) {
-      final _Request files = _Request(_pack, _files)..int32(changed.length);
-      for (final String path in changed) {
-        files
-          ..string(utf8.encode(path))
-          ..string(pack.files[path]!);
+  /// Runs [work] again when the process ended, once the next one has the files.
+  T _within<T>(T Function() work) {
+    try {
+      return work();
+    } on _Gone {
+      _life++;
+      _changes = <String, Uint8List?>{..._files, ..._changes};
+      try {
+        return work();
+      } on _Gone {
+        throw StateError('Iris stopped.');
       }
-      files.int32(removed.length);
-      for (final String path in removed) {
-        files.string(utf8.encode(path));
-      }
-      await _send(files, turn);
-      _known = Map<String, Uint8List>.of(pack.files);
     }
-    await _send(
-      _Request(_pack, _open)
-        ..int32(0)
-        ..byte(grid.path.startsWith('expressions/') ? 1 : 0)
-        ..byte(0)
-        ..string(utf8.encode(loadKey(grid.path)))
-        ..int64(seed),
-      turn,
-    );
-    final Float32List values = Float32List(grid.size * grid.size);
-    for (int row = 0; row < grid.size; row += _rows) {
-      final _Request part = _Request(_pack, _fill)
-        ..int32(0)
-        ..float64(grid.x.toDouble())
-        ..float64(grid.z.toDouble())
-        ..float64(grid.span / grid.size);
-      for (final int value in <int>[grid.size ~/ 2, grid.size ~/ 2, grid.size, row, math.min(row + _rows, grid.size)]) {
-        part.int32(value);
-      }
-      part
-        ..byte(0)
-        ..float64(0);
-      Uint8List.sublistView(values, row * grid.size).setAll(0, await _send(part, turn));
-    }
-    return values;
-  }
-
-  Future<Uint8List> _send(_Request request, int turn) async {
-    if (turn != _turn) throw const PreviewCancelled();
-    final String? line = await _ask(_pack, request.line());
-    if (turn != _turn) throw const PreviewCancelled();
-    if (line == null) throw const _Gone();
-    final Uint8List answer = base64.decode(line.substring(reply.length));
-    final Uint8List body = Uint8List.sublistView(answer, 5);
-    if (answer[4] == 0) return body;
-    // The file, the place in it and what is wrong there.
-    final List<String> problem = <String>[];
-    final ByteData data = ByteData.sublistView(body);
-    for (int at = 0; at < body.length;) {
-      final int end = at + 4 + data.getInt32(at, Endian.little);
-      problem.add(utf8.decode(Uint8List.sublistView(body, at + 4, end)));
-      at = end;
-    }
-    throw FormatException(problem.where((String part) => part.isNotEmpty).join(' · '));
   }
 }
 
-class _Gone implements Exception {
-  const _Gone();
+/// Something that is open in the process under a number. The next process has to open it again.
+abstract class _Opened {
+  final _ProcessPack _pack;
+  final int _handle;
+  final void Function(_Request request) _source;
+  int _life = -1;
+  _Opened(this._pack, this._source)
+      : _handle = _pack._unused.isEmpty ? _pack._handles++ : _pack._unused.removeFirst() {
+    _pack._within(_open);
+    _pack._dropped.attach(this, _handle);
+  }
+
+  _Operation get _operation;
+  void _read(_Answer answer);
+
+  void _open() {
+    _pack._give();
+    _read(_Answer(_pack._send(_operation, (_Request request) {
+      request.int32(_handle);
+      _source(request);
+    })));
+    _life = _pack._life;
+  }
+
+  Uint8List _fill(_Operation operation, void Function(_Request request) write) => _pack._within(() {
+    if (_life != _pack._life) _open();
+    return _pack._send(operation, (_Request request) {
+      request.int32(_handle);
+      write(request);
+    });
+  });
+}
+
+class _ProcessField extends _Opened implements IrisField {
   @override
-  String toString() => 'Iris stopped.';
+  late bool volume;
+  _ProcessField(super._pack, super._source);
+  @override
+  _Operation get _operation => _Operation.open;
+  @override
+  void _read(_Answer answer) => volume = answer.byte() != 0;
+
+  @override
+  void fill(Float32List target, NoiseArea area, int from, int to, [double? y]) {
+    final Uint8List values = _fill(_Operation.fill, (_Request request) => request
+      ..grid(area, from, to)
+      ..byte(y == null ? 0 : 1)
+      ..float64(y ?? 0));
+    Uint8List.sublistView(target).setAll(0, values);
+  }
+
+  @override
+  void read(Float32List target, Float64List places) {
+    final Uint8List values = _fill(_Operation.read, (_Request request) => request
+      ..int32(places.length ~/ 3)
+      ..bytes(Uint8List.sublistView(places)));
+    Uint8List.sublistView(target).setAll(0, values);
+  }
+}
+
+class _ProcessWorld extends _Opened implements IrisWorld {
+  // The next process counts its revisions from the start.
+  static const int _lives = 1 << 32;
+  @override
+  late int revision, bottom, top, fluid;
+  @override
+  late List<String> regions, biomes, missing;
+  _ProcessWorld(super._pack, super._source);
+  @override
+  _Operation get _operation => _Operation.world;
+  @override
+  void _read(_Answer answer) {
+    revision = _pack._life * _lives + answer.int32();
+    bottom = answer.int32();
+    top = answer.int32();
+    fluid = answer.int32();
+    regions = answer.strings();
+    biomes = answer.strings();
+    missing = answer.strings();
+  }
+
+  @override
+  void fill(Map<Ground, TypedData> targets, NoiseArea area, int from, int to) {
+    final List<Ground> wanted = <Ground>[for (final Ground ground in Ground.values) if (targets.containsKey(ground)) ground];
+    final Uint8List values = _fill(_Operation.fillWorld, (_Request request) => request
+      ..int32(wanted.fold(0, (int bits, Ground ground) => bits | 1 << ground.index))
+      ..grid(area, from, to));
+    final int cells = (to - from) * area.width;
+    int at = 0;
+    for (final Ground ground in wanted) {
+      final TypedData target = targets[ground]!;
+      final int size = cells * target.elementSizeInBytes;
+      Uint8List.sublistView(target).setRange(0, size, values, at);
+      at += size;
+    }
+  }
 }
 
 /// The bytes of a request, little endian.
 class _Request {
-  final BytesBuilder _bytes = BytesBuilder();
-  _Request(int pack, int operation) {
-    int32(pack);
-    byte(operation);
+  Uint8List _bytes = Uint8List(256);
+  late ByteData _data = ByteData.sublistView(_bytes);
+  int _size = 0;
+
+  int _room(int count) {
+    final int at = _size;
+    _size += count;
+    if (_size > _bytes.length) {
+      final Uint8List more = Uint8List(math.max(_size, _bytes.length * 2))..setRange(0, at, _bytes);
+      _bytes = more;
+      _data = ByteData.sublistView(more);
+    }
+    return at;
   }
 
-  void byte(int value) => _bytes.addByte(value);
-  void int32(int value) => _bytes.add(Uint8List.sublistView(ByteData(4)..setInt32(0, value, Endian.little)));
-  void int64(int value) => _bytes.add(Uint8List.sublistView(ByteData(8)..setInt64(0, value, Endian.little)));
-  void float64(double value) => _bytes.add(Uint8List.sublistView(ByteData(8)..setFloat64(0, value, Endian.little)));
+  // Making room can replace the bytes, so it comes first.
+  void byte(int value) {
+    final int at = _room(1);
+    _bytes[at] = value;
+  }
+
+  void int32(int value) {
+    final int at = _room(4);
+    _data.setInt32(at, value, Endian.little);
+  }
+
+  void int64(int value) {
+    final int at = _room(8);
+    _data.setInt64(at, value, Endian.little);
+  }
+
+  void float64(double value) {
+    final int at = _room(8);
+    _data.setFloat64(at, value, Endian.little);
+  }
+
+  void bytes(Uint8List bytes) {
+    final int at = _room(bytes.length);
+    _bytes.setRange(at, at + bytes.length, bytes);
+  }
+
   void string(Uint8List text) {
     int32(text.length);
-    _bytes.add(text);
+    bytes(text);
   }
 
-  Uint8List line() => ascii.encode('maps ${base64.encode(_bytes.toBytes())}\n');
+  void grid(NoiseArea area, int from, int to) {
+    float64(area.x);
+    float64(area.z);
+    float64(area.step);
+    for (final int value in <int>[area.column, area.row, area.width, from, to]) {
+      int32(value);
+    }
+  }
+
+  Uint8List line() => (BytesBuilder(copy: false)
+        ..add(ProcessNoise.command)
+        ..add(ascii.encode(base64.encode(Uint8List.sublistView(_bytes, 0, _size))))
+        ..addByte(10))
+      .takeBytes();
+}
+
+class _Answer {
+  final Uint8List _bytes;
+  late final ByteData _data = ByteData.sublistView(_bytes);
+  int _at = 0;
+  _Answer(this._bytes);
+
+  int byte() => _bytes[_at++];
+  int int32() {
+    _at += 4;
+    return _data.getInt32(_at - 4, Endian.little);
+  }
+
+  String string() {
+    final int size = int32();
+    _at += size;
+    return utf8.decode(Uint8List.sublistView(_bytes, _at - size, _at));
+  }
+
+  List<String> strings() => <String>[for (int left = int32(); left > 0; left--) string()];
 }

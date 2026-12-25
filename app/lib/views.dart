@@ -200,6 +200,7 @@ extension _Views on _Studio {
     late (String, int, int) shown;
     setState(() {
       viewError = '';
+      viewProblem = null;
       watch
         ..reset()
         ..start();
@@ -218,7 +219,10 @@ extension _Views on _Studio {
     } on PreviewCancelled {
       if (valid()) activity = '';
     } catch (error) {
-      if (valid()) viewError = readable(error.toString());
+      if (valid()) {
+        viewError = readable(error.toString());
+        viewProblem = error is NoiseProblem ? error : null;
+      }
     } finally {
       if (valid()) {
         setState(() {

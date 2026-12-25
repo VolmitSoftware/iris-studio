@@ -6,7 +6,7 @@ import 'caves.dart' show CaveCell, caveNumber;
 import 'iris_engine.dart';
 import 'iris_values.dart';
 import 'java_numbers.dart';
-import 'noise.dart' show SmoothNoise;
+import 'smooth_noise.dart';
 import 'pixels.dart';
 
 /// The lowest and the highest open block edge of a room at one place.

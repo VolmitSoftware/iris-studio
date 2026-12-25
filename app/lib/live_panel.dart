@@ -72,6 +72,8 @@ extension _LivePanel on _Studio {
                   example: false,
                   save: saveAs('r.${area.regionX}.${area.regionZ}'),
                 )
+              else if (session.problem case final NoiseProblem problem?)
+                inset(problemLine(problem.message, problem))
               else
                 _RegionLoader(
                   session.error ?? state,

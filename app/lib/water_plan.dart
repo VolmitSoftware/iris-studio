@@ -2,17 +2,13 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
-import 'bound_maps.dart';
-import 'height_fields.dart';
-import 'host.dart';
 import 'iris_data.dart';
 import 'iris_options.dart';
 import 'iris_values.dart';
-import 'noise.dart';
-import 'pack.dart';
-import 'preview_inputs.dart';
-import 'sketch.dart';
+import 'land_docs.dart';
+import 'pack_noise.dart';
 import 'sketch_noise.dart';
+import 'turn.dart';
 import 'water_config.dart';
 import 'water_sketch.dart';
 
@@ -101,14 +97,13 @@ class WaterPlan {
   double get _density => _rivers.density;
 
   /// The water of a square of [blocks] and the open water that reaches it from the squares around, or null where nothing but plain rivers and ponds can be.
-  static WaterPlan? of(WaterCourses courses, Pack pack, int seed, Json dimension, Map<String, Json> docs, WorldHeight bounds, NoiseAtlas? noise,
-      double west, double north, double blocks) {
+  static Future<WaterPlan?> of(WaterCourses courses, LandDocs world, int seed, double west, double north, double blocks, bool Function() active) async {
     final Json hydro = courses.rivers.hydro;
     final Json underground = objectOrEmpty(hydro['underground']);
     final Json inlets = objectOrEmpty(underground['seaInlets']),
         grottos = objectOrEmpty(underground['grottos']),
         sinking = objectOrEmpty(underground['sinkingRivers']);
-    final bool carved = mantleWaterEnabled(dimension);
+    final bool carved = mantleWaterEnabled(world.dimension);
     final bool hasInlets = flagOr(inlets['enabled'], IrisSeaInlets.enabled),
         hasGrottos = carved && flagOr(grottos['enabled'], IrisGrottos.enabled),
         hasSinking = carved && flagOr(sinking['enabled'], IrisSinkingRivers.enabled);
@@ -122,10 +117,12 @@ class WaterPlan {
     final int size = (math.max(x1 - x0, z1 - z0) + 1) * _cells + 2 * margin;
     final WaterPlan plan = WaterPlan._(
         courses,
-        WaterLand.sample(pack, seed, dimension, docs, noise, x0 * _cells - margin, z0 * _cells - margin, size),
-        SketchNoise(seed), bounds.sea - bounds.floor, bounds.floor);
+        await WaterLand.sample(world, x0 * _cells - margin, z0 * _cells - margin, size, active),
+        SketchNoise(seed), world.land.world.fluid - world.land.world.bottom, world.land.world.bottom);
     for (int wz = z0; wz <= z1; wz++) {
       for (int wx = x0; wx <= x1; wx++) {
+        await nextTurn();
+        if (!active()) throw const FormatException('Estimate cancelled');
         final _Square square = _Square(plan, wx * _cells, wz * _cells);
         final bool beside = (wx + 1) * _square <= west || wx * _square >= west + blocks || (wz + 1) * _square <= north || wz * _square >= north + blocks;
         if (square.hasCoast) {

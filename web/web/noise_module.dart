@@ -1,0 +1,175 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
+
+import 'package:iris_studio/iris_noise.dart';
+import 'package:iris_studio/sketch_codec.dart';
+import 'package:iris_studio/sketch_thread.dart';
+
+@JS('IrisNoise.wasm')
+external bool get noiseRunsWasm;
+@JS('IrisNoise.load')
+external JSPromise<_Module> _load([_Build? build]);
+
+extension type _Build._(JSObject _) implements JSObject {
+  external factory _Build({JSUint8Array wasm});
+}
+
+extension type _Module._(JSObject _) implements JSObject {
+  external _Files pack();
+}
+
+extension type _Files._(JSObject _) implements JSObject {
+  external void put(String path, String text);
+  external void remove(String path);
+  external _Field open(JSObject noise);
+  external _World world(_Dimension dimension);
+}
+
+extension type _Dimension._(JSObject _) implements JSObject {
+  external factory _Dimension({String dimension, String seed});
+}
+
+extension type _Grid._(JSObject _) implements JSObject {
+  external factory _Grid({double x, double z, double step, int width, int height, int column, int row});
+  external set y(double value);
+
+  factory _Grid.of(NoiseArea area) => _Grid(
+    x: area.x, z: area.z, step: area.step, width: area.width, height: area.height, column: area.column, row: area.row);
+}
+
+extension type _Field._(JSObject _) implements JSObject {
+  external bool get volume;
+  external void fill(JSFloat32Array target, _Grid grid, int from, int to);
+  external void read(JSFloat32Array target, JSFloat64Array places);
+}
+
+extension type _World._(JSObject _) implements JSObject {
+  external int get revision;
+  external int get bottom;
+  external int get top;
+  external int get fluid;
+  external JSArray<JSString> get regions;
+  external JSArray<JSString> get biomes;
+  external JSArray<JSString> get missing;
+  external void fill(JSObject targets, _Grid grid, int from, int to);
+}
+
+extension type _Problem(JSAny _) implements JSAny {
+  external String? get file;
+  external String? get at;
+  external String get message;
+}
+
+/// Starts the noise code of Iris from its bytes. Its loader has to be there.
+Future<IrisNoise> startNoise(Uint8List bytes) async {
+  if (noiseRunsWasm) return _ModuleNoise(await _load(_Build(wasm: bytes.toJS)).toDart);
+  // Runs outside of all functions, in a page and in a worker.
+  globalContext.callMethod<JSAny?>('eval'.toJS, utf8.decode(bytes).toJS);
+  return _ModuleNoise(await _load().toDart);
+}
+
+/// The worker's end of the one copy that the page keeps.
+class ModuleRequest {
+  static const String op = 'module';
+  final SketchPost _send;
+  Completer<Parcel>? _answer;
+  ModuleRequest(this._send);
+
+  void receive(Parcel parcel) => _answer?.complete(parcel);
+
+  Future<IrisNoise> open() async {
+    final Completer<Parcel> answer = _answer = Completer<Parcel>();
+    _send(op, 0, Parcel(<String, dynamic>{'wasm': noiseRunsWasm}));
+    final Parcel module = await answer.future;
+    if (module.arrays.isEmpty) throw module.toFailure();
+    return startNoise(module.arrays.single as Uint8List);
+  }
+}
+
+T _ask<T>(T Function() work) {
+  try {
+    return work();
+  } catch (error) {
+    // dart2js catches an Error of JavaScript as the object that was thrown.
+    final _Problem problem = _Problem(error as JSAny);
+    final String? file = problem.file;
+    if (file == null) rethrow;
+    throw NoiseProblem(file, problem.at!, problem.message);
+  }
+}
+
+List<String> _names(JSArray<JSString> names) => <String>[for (final JSString name in names.toDart) name.toDart];
+
+class _ModuleNoise implements IrisNoise {
+  final _Module _module;
+  const _ModuleNoise(this._module);
+  @override
+  int get rows => 1;
+  @override
+  IrisPack pack() => _ModulePack(_module.pack());
+}
+
+class _ModulePack implements IrisPack {
+  final _Files _files;
+  const _ModulePack(this._files);
+
+  @override
+  void put(String path, Uint8List text) => _files.put(path, utf8.decode(text, allowMalformed: true));
+  @override
+  void remove(String path) => _files.remove(path);
+
+  @override
+  IrisField open(NoiseKind kind, Object source, int seed) {
+    final JSObject noise = JSObject()
+      ..[kind.name] = source.jsify()
+      ..['seed'] = '$seed'.toJS;
+    return _ModuleField(_ask(() => _files.open(noise)));
+  }
+
+  @override
+  IrisWorld world(String dimension, int seed) =>
+      _ModuleWorld(_ask(() => _files.world(_Dimension(dimension: dimension, seed: '$seed'))));
+}
+
+class _ModuleField implements IrisField {
+  final _Field _field;
+  @override
+  final bool volume;
+  _ModuleField(this._field) : volume = _field.volume;
+
+  @override
+  void fill(Float32List target, NoiseArea area, int from, int to, [double? y]) {
+    final _Grid grid = _Grid.of(area);
+    if (y != null) grid.y = y;
+    _ask(() => _field.fill(target.toJS, grid, from, to));
+  }
+
+  @override
+  void read(Float32List target, Float64List places) => _ask(() => _field.read(target.toJS, places.toJS));
+}
+
+class _ModuleWorld implements IrisWorld {
+  final _World _world;
+  @override
+  final int revision, bottom, top, fluid;
+  @override
+  final List<String> regions, biomes, missing;
+  _ModuleWorld(this._world)
+      : revision = _world.revision,
+        bottom = _world.bottom,
+        top = _world.top,
+        fluid = _world.fluid,
+        regions = _names(_world.regions),
+        biomes = _names(_world.biomes),
+        missing = _names(_world.missing);
+
+  @override
+  void fill(Map<Ground, TypedData> targets, NoiseArea area, int from, int to) {
+    final JSObject arrays = JSObject();
+    targets.forEach((Ground ground, TypedData target) => arrays[ground.name] = target.jsify());
+    _ask(() => _world.fill(arrays, _Grid.of(area), from, to));
+  }
+}

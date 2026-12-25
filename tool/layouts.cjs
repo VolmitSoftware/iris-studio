@@ -113,7 +113,8 @@ async function check() {
   const drawn = key => page.locator(`img[alt="${key}"]`);
   const button = name => page.getByRole('button',{name,exact:true});
   const pair = async () => {
-    await click('Connect Iris');
+    await click('Iris');
+    await click('Connection');
     await page.getByLabel('Preview code',{exact:true}).last().fill('IRP1.41739.'+'A'.repeat(43));
     await click('Connect preview');
   };
@@ -200,8 +201,8 @@ async function check() {
     assert.deepEqual((await source()).dungeon,{levels:2,entrance:{way:'SHAFT'},corridor:{width:2,doors:.5},
       chambers:[{shape:'HALL',furniture:[{blocks:[{}],at:'CORNER'}],zone:[0,.5]}],contents:[{area:'END'}]});
 
-    await button('Connect Iris').waitFor();
-    assert.equal(await button('Connect Iris').count(),1);
+    await page.getByText('Needs Iris',{exact:true}).waitFor();
+    assert.equal(await button('Connect Iris').count(),0);
     await page.screenshot({path:'build/layout-empty.png'});
 
     await open('structures/village.json');
@@ -211,8 +212,7 @@ async function check() {
     for (const gone of ['Footprint','Textured model','Start','Final layout','Next','Assemble','Next seed'])
       assert.equal(await page.getByRole('button',{name:gone,exact:true}).count(),0,gone+' is still there');
     assert.equal(await page.locator('input[name="Assembly seed"]').count(),0);
-    for (const kept of ['Structure templates','Connect Iris'])
-      assert.equal(await page.getByRole('button',{name:kept,exact:true}).count(),1,kept+' is gone');
+    assert.equal(await button('Structure templates').count(),1);
     await shots('layout-sketch',1500);
     const sound = await drawn('House').getAttribute('src');
     await page.getByRole('slider',{name:'Decay',exact:true}).press('End');
@@ -242,7 +242,7 @@ async function check() {
       await named('New '+kind.toLowerCase());
       await click('Create');
       await click('Design');
-      await button('Connect Iris').waitFor();
+      await page.getByText(kind === 'Dungeon' ? 'Needs Iris' : 'Sketch · 1 object',{exact:true}).waitFor();
       assert.deepEqual(await source(),layout);
     }
     // A template brings the recipes of what it places.
@@ -291,7 +291,7 @@ async function check() {
     await page.getByText('Sampling with Iris on desktop',{exact:true}).first().waitFor();
     assert.equal(await page.locator('canvas').count(),1);
     await click('Cancel');
-    await button('Connect Iris').or(button('Assemble')).last().waitFor();
+    await button('Assemble').waitFor();
     assert.equal(await page.locator('canvas').count(),0);
     await page.waitForTimeout(900);
     assert.equal(asked.length,2,'A cancelled plan was asked for again');

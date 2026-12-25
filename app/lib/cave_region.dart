@@ -3,14 +3,12 @@ import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
 import 'cave_dressing.dart';
+import 'cave_land.dart';
 import 'cave_pools.dart' show CaveWaterworks;
 import 'caves.dart';
-import 'host.dart' show MapRequest, MapSubject, WorldMap;
 import 'iris_values.dart';
-import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
-import 'resources.dart' show loadKey;
-import 'sketch.dart';
+import 'pack_noise.dart';
 import 'sketches.dart' show ModelSource;
 import 'turn.dart';
 import 'water_config.dart' show flagOr;
@@ -36,32 +34,23 @@ class RegionCaves {
 
   /// Null where no cave is cut. [x] and [z] are the blocks of the corner.
   static Future<RegionCaves?> sample(Pack pack, int seed, int x, int z, bool Function() active,
-      {NoiseAtlas? noise, ModelSource? models, int Function(int x, int z)? ground}) async {
+      {required PackNoise noise, ModelSource? models, int Function(int x, int z)? ground}) async {
     final Json dimension = pack.read(pack.dimension);
     if (!flagOr(dimension['carvingEnabled'], IrisDimension.carvingEnabled)) return null;
-    final Uint16List regions = Uint16List(cells * cells);
-    const int half = cells * step ~/ 2;
-    final WorldMap map = sketch(
-      pack,
-      MapRequest('CAVE_LAND', size: cells, scale: step.toDouble(), x: x + half, z: z + half),
-      seed,
-      styles: noise,
-      described: false,
-      sampleRegion: (int index, int region) => regions[index] = region,
-    );
-    final Map<int, String> keys = <int, String>{
-      for (final MapEntry<int, MapSubject>(key: int id, value: MapSubject subject) in map.subjects.entries)
-        id: loadKey(subject.path),
-    };
-    String key(int id) => keys[id] ?? '';
+    final CaveLand? land = CaveLand.of(noise, pack, seed, x, z, step, cells);
+    if (land == null) return null;
     int column(int blockX, int blockZ) => (blockZ - z) ~/ step * cells + (blockX - x) ~/ step;
     final Map<String, Json> designs = <String, Json>{};
-    final Map<(int, int), Set<String>> chosen = <(int, int), Set<String>>{};
+    final Map<(String, String), Set<String>> chosen = <(String, String), Set<String>>{};
     final List<Set<String>> caves = <Set<String>>[
       for (int i = 0; i < cells * cells; i++)
-        chosen.putIfAbsent((map.labels.getUint16(i * 2), regions[i]), () {
-          final (int biome, int region) = (map.labels.getUint16(i * 2), regions[i]);
-          final List<CaveCut> cuts = pack.cavesUnder(<String>[pack.dimension, 'regions/${key(region)}.json', 'biomes/${key(biome)}.json']);
+        chosen.putIfAbsent((land.region(x + i % cells * step, z + i ~/ cells * step), land.biome(x + i % cells * step, z + i ~/ cells * step)), () {
+          final int blockX = x + i % cells * step, blockZ = z + i ~/ cells * step;
+          final List<CaveCut> cuts = pack.cavesUnder(<String>[
+            pack.dimension,
+            'regions/${land.region(blockX, blockZ)}.json',
+            'biomes/${land.biome(blockX, blockZ)}.json',
+          ]);
           designs.addEntries(<MapEntry<String, Json>>[for (final (String path, Json design) in cuts) MapEntry<String, Json>(path, design)]);
           return <String>{for (final (String path, Json _) in cuts) path};
         }),
@@ -96,8 +85,8 @@ class RegionCaves {
     final CaveObjects objects = CaveObjects(
       pack,
       <String>{
-        for (final String biome in space.biomes.followedBy(keys.values)) 'biomes/$biome.json',
-        for (final String region in keys.values) 'regions/$region.json',
+        for (final String biome in space.biomes.followedBy(land.biomes)) 'biomes/$biome.json',
+        for (final String region in land.regions) 'regions/$region.json',
       },
       ground: ground,
     );
@@ -120,11 +109,11 @@ class RegionCaves {
       },
       space,
       seed,
-      noise: noise,
+      noise,
       share: space.height / math.max(space.height, underground),
       objects: objects,
-      biomeAt: (int blockX, int blockZ) => key(map.labels.getUint16(column(blockX, blockZ) * 2)),
-      regionAt: (int blockX, int blockZ) => key(regions[column(blockX, blockZ)]),
+      biomeAt: land.biome,
+      regionAt: land.region,
       flood: (CaveWaterworks works) {
         works.run();
         for (final int cell in works.surfaces.keys) {

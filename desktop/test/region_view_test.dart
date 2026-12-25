@@ -7,11 +7,11 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart';
@@ -82,10 +82,10 @@ Uint8List _flat(int x, int z, int chunks, int top) {
 }
 
 class _LowSketches extends LocalSketches {
-  _LowSketches(super.atlas);
+  _LowSketches() : super(() async => SmoothIris());
   @override
   SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) => SketchJob<RegionSketch>(
-      Future<RegionSketch>.value((volume: RegionVolume.read(_flat(input.x, input.z, 32, 100)), pools: null, sampled: false)), () {});
+      Future<RegionSketch>.value((volume: RegionVolume.read(_flat(input.x, input.z, 32, 100)), pools: null, sampled: false, missing: const <String>[])), () {});
 }
 
 /// Sketches low land. The chunks of Iris arrive when the test says so.
@@ -94,7 +94,7 @@ class _LandHost extends _Host {
   @override
   bool get hasEngine => true;
   @override
-  Sketches createSketches(NoiseAtlas atlas) => _LowSketches(atlas);
+  Sketches createSketches() => _LowSketches();
   @override
   void cancelLiveRegion() {}
   @override
@@ -342,7 +342,7 @@ void main() {
     }
 
     // The land is a block of stone, so its sides and its foot tell where the camera is.
-    final Finder draft = find.textContaining('Draft sketch', findRichText: true);
+    final Finder draft = find.textContaining('Draft · ', findRichText: true);
     expect(draft, findsWidgets);
     final Raster low = view().source;
     final ({int left, int right, int top, int bottom}) first = _extent(low);

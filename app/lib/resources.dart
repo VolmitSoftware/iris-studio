@@ -11,7 +11,6 @@ import 'iris_values.dart';
 import 'materials.dart' show blockStates;
 import 'natural_blocks.dart';
 import 'navigation.dart' show trailLabel;
-import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
 import 'pack_files.dart';
 import 'pack_keys.dart';
@@ -117,7 +116,7 @@ class PackInspector {
 
   /// Makes the next [index] of a new pack in turns short enough for the UI.
   /// Reads the documents until another thread has the [survey] of them.
-  Future<void> prepare(Pack pack, [SketchJob<Parcel?>? survey, NoiseAtlas? noise]) async {
+  Future<void> prepare(Pack pack, [SketchJob<Parcel?>? survey]) async {
     Parcel? found;
     survey?.result.then<void>((Parcel? value) => found = value).ignore();
     await nextTurn();
@@ -128,7 +127,7 @@ class PackInspector {
     for (final String path in paths.files) {
       if (found case final Parcel answer) {
         found = null;
-        await _adopt(pack, answer, noise!);
+        await _adopt(pack, answer);
       }
       if (_factsOf(pack, path) case final ResourceFacts read) facts[path] = read;
       if (turn.elapsedMilliseconds < 8) continue;

@@ -12,7 +12,10 @@ import 'package:iris_studio/iris_engine.dart';
 import 'package:iris_studio/iris_values.dart';
 import 'package:iris_studio/materials.dart' show inlineStates;
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 const int _size = 48;
 
@@ -41,6 +44,7 @@ Json _plant(String part, String block, [Json extra = const <String, dynamic>{}])
     <String, dynamic>{'partOf': part, 'chance': 1, ..._blocks(block), ...extra};
 
 void main() {
+  final PackNoise noise = smoothNoise();
   final Pack blank = (Creation(Foundation.blank)
         ..key = 'hills'
         ..name = 'Hills')
@@ -66,7 +70,7 @@ void main() {
       });
   CaveDressing flooded(CaveSpace space, Json policy, void Function(CaveWaterworks works) flood) {
     final Pack source = pack(den: policy);
-    return CaveDressing(source, source.read('dimensions/hills.json'), space, 7, regionAt: (int x, int z) => 'deep', flood: flood);
+    return CaveDressing(source, source.read('dimensions/hills.json'), space, 7, noise, regionAt: (int x, int z) => 'deep', flood: flood);
   }
 
   CaveDressing pool(CaveSpace space, Json pools, {int x = 24, int y = 12, int z = 24}) =>
@@ -102,7 +106,7 @@ void main() {
     expect(scopes.pool('rimWidth'), (5, 'dimensions/hills.json'));
     expect(scopes.pool('bed'), isNull);
     expect(scopes.crevasses!.$2, 'regions/deep.json');
-    final CaveDressing cave = CaveDressing(source, dimension, _hall((int x, int z) => 11), 7, flood: (_) {});
+    final CaveDressing cave = CaveDressing(source, dimension, _hall((int x, int z) => 11), 7, noise, flood: (_) {});
     final CavePoolStyle style = CavePoolStyle(cave.materials, scopes);
     expect((style.cut, style.steps, style.rimWidth), (2, 3, 5));
     expect((style.maxArea, style.crustCover), (IrisCavePools.maxArea, CavePoolUnset.crustCover));
@@ -238,7 +242,7 @@ void main() {
         'cavePools': <String, dynamic>{'cut': 2},
       },
     });
-    final CaveWaterStyles water = CaveWaterStyles(CaveMaterials(source, CaveStyles(source, null, const CaveRolls(1)), (_) => 0));
+    final CaveWaterStyles water = CaveWaterStyles(CaveMaterials(source, CaveStyles(source, noise, const CaveRolls(1)), (_) => 0));
     expect(water.at('paint', 'deep').pools!.fluid, 'water');
     final CavePoolStyle painted = water.at('paint', 'deep', under: 'den').pools!;
     expect((painted.fluid, painted.cut), ('lava', 2));
@@ -248,12 +252,12 @@ void main() {
     final Pack source = pack(den: const <String, dynamic>{
       'cavePools': <String, dynamic>{'density': 0},
     });
-    final CaveDressing cave = CaveDressing(source, dimension, _hall((int x, int z) => 11), 7, regionAt: (int x, int z) => 'deep');
+    final CaveDressing cave = CaveDressing(source, dimension, _hall((int x, int z) => 11), 7, noise, regionAt: (int x, int z) => 'deep');
     expect(found(cave, 'water'), isEmpty);
     final Pack wet = pack(den: const <String, dynamic>{
       'cavePools': <String, dynamic>{'density': 8, 'cut': 1, 'minArea': 10, 'radius': <int>[6, 9]},
     });
-    expect(found(CaveDressing(wet, dimension, _hall((int x, int z) => 11), 7, regionAt: (int x, int z) => 'deep'), 'water'), isNotEmpty);
+    expect(found(CaveDressing(wet, dimension, _hall((int x, int z) => 11), 7, noise, regionAt: (int x, int z) => 'deep'), 'water'), isNotEmpty);
   });
 
   test('a site takes every floor of a place with its own pools and one floor elsewhere', () {
@@ -283,7 +287,7 @@ void main() {
           'underground': <String, dynamic>{'cavePools': base},
         },
       });
-      final CaveDressing cave = CaveDressing(source, source.read('dimensions/hills.json'), storeys(), 7, regionAt: (int x, int z) => 'deep');
+      final CaveDressing cave = CaveDressing(source, source.read('dimensions/hills.json'), storeys(), 7, noise, regionAt: (int x, int z) => 'deep');
       return <(int, int, int)>{for (final (int x, int y, int z) in found(cave, 'water')) (x ~/ 16, y ~/ 11, z ~/ 16)};
     }
 
@@ -315,7 +319,7 @@ void main() {
     ]) {
       final Pack source = pack(den: den);
       final Pack dry = source.write('dimensions/hills.json', <String, dynamic>{...source.read('dimensions/hills.json'), ...off});
-      final CaveWaterStyle style = CaveWaterStyles(CaveMaterials(dry, CaveStyles(dry, null, const CaveRolls(1)), (_) => 0)).at('den', 'deep');
+      final CaveWaterStyle style = CaveWaterStyles(CaveMaterials(dry, CaveStyles(dry, noise, const CaveRolls(1)), (_) => 0)).at('den', 'deep');
       expect((style.pools, style.crevasses), (null, null), reason: '$off');
     }
   });
@@ -331,7 +335,7 @@ void main() {
         },
       },
     });
-    final CaveDressing cave = CaveDressing(source, source.read('dimensions/hills.json'), _hall((int x, int z) => 11), 7, flood: (_) {});
+    final CaveDressing cave = CaveDressing(source, source.read('dimensions/hills.json'), _hall((int x, int z) => 11), 7, noise, flood: (_) {});
     final CaveWaterStyles water = CaveWaterStyles(cave.materials);
     expect(water.fluid(null, -20), cave.id('minecraft:lava'));
     expect(water.fluid(null, -19), cave.id('minecraft:water'));

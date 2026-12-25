@@ -5,14 +5,18 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
 import 'package:iris_studio_desktop/surface.dart';
 
+import '../../app/test/smooth_iris.dart';
 import 'repository_assets.dart';
 
 class _Host extends StudioHost {
+  @override
+  Sketches createSketches() => LocalSketches(() async => SmoothIris());
   @override
   Future<String?> read(String key) async => null;
   @override
@@ -55,7 +59,14 @@ void main() {
       'create:cogwheel': <String, dynamic>{'axis': <String>['x', 'y', 'z']},
       'create:shaft': <String, dynamic>{},
     });
-    host.onKey!('U', false, false);
+    await settle();
+    await tester.tap(text('Pack').first);
+    await settle();
+    await tester.tap(text('Blocks').first);
+    await settle();
+    await tester.tap(text('Gear').first);
+    await settle();
+    await tester.tap(text('Design').first);
     await settle();
     expect(text('create:cogwheel[axis=x]'), findsWidgets);
     expect(text('Unknown'), findsOneWidget);

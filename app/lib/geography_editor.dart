@@ -9,6 +9,7 @@ class _GeographyState {
   _FieldArea area=(x:0,z:0,span:3072.0);
   String layer = 'BIOME_LAND';
   String error = '';
+  NoiseProblem? problem;
 
   /// The last sketch of the same layer stays up until the next one arrives.
   void update(_Studio app, String file) {
@@ -19,6 +20,7 @@ class _GeographyState {
     key = next;
     _job?.cancel();
     error = '';
+    problem = null;
     if (_subject != (file, layer)) map = null;
     _subject = (file, layer);
     if (file.startsWith('biomes/')) return;
@@ -45,14 +47,19 @@ class _GeographyState {
       await nextTurn();
       if (key != next) return;
       try {
-        final SketchJob<WorldMap> job = _job = app.sketches.map(source, seed, request, overrides: const <String, Json>{});
+        final SketchJob<WorldMap> job = _job = app.sketches.map(source, seed, request, onPart: (WorldMap part) {
+          if (key != next) return;
+          map = part;
+          app.refresh();
+        });
         final WorldMap result = await kept.keepMap(seed, job);
         if (key != next) return;
         map = result;
       } catch (e) {
         if (key != next) return;
         map = null;
-        error = 'Could not draw the sketch. $e';
+        error = '$e';
+        problem = e is NoiseProblem ? e : null;
       }
       app.refresh();
     }

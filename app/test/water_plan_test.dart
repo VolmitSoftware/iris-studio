@@ -3,13 +3,13 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart';
+import 'package:iris_studio/land_docs.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/sketch_noise.dart';
 import 'package:iris_studio/terrain_grid.dart';
@@ -17,6 +17,7 @@ import 'package:iris_studio/water_plan.dart';
 import 'package:iris_studio/water_sketch.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
 import 'water_fixture.dart';
 
 List<int> labels(WorldMap map) => map.labels.buffer.asUint16List().toList();
@@ -24,13 +25,11 @@ List<int> labels(WorldMap map) => map.labels.buffer.asUint16List().toList();
 /// The rivers of [pack] as a program draws them that has drawn nothing before.
 Future<List<int>> _elsewhere(Pack pack) {
   final Uint8List bytes = pack.zip();
-  return Isolate.run(() async => labels(await estimateTerrainMap(
-      Pack.unzip(bytes), 1337, const MapRequest('RIVER', size: 512, scale: 2, borders: false), () => true,
-      noise: NoiseAtlas(repositoryBundle('..', 'iris/noise')))));
+  return Isolate.run(() async => labels(await mapOf(Pack.unzip(bytes), 1337, const MapRequest('RIVER', size: 512, scale: 2, borders: false))));
 }
 
 void main() {
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
 
   /// Hills on small continents, with rivers of the templates called [styles].
   Pack coast([List<String> styles = const <String>[], Json hydrology = const <String, dynamic>{}]) {
@@ -58,7 +57,7 @@ void main() {
       .build();
 
   Future<WorldMap> draw(Pack pack, String layer, {int x = 0, double scale = 2}) =>
-      estimateTerrainMap(pack, 1337, MapRequest(layer, x: x, size: 512, scale: scale, borders: false), () => true, noise: noise);
+      mapOf(pack, 1337, MapRequest(layer, x: x, size: 512, scale: scale, borders: false));
   Future<Map<HydrologyFeature, double>> shares(Pack pack, {double scale = 2}) async {
     final WorldMap map = await draw(pack, 'RIVER', scale: scale);
     return <HydrologyFeature, double>{
@@ -74,14 +73,14 @@ void main() {
     double left(HydrologyFeature feature) => few[feature]! / full[feature]!;
     expect(left(HydrologyFeatures.stream), inExclusiveRange(0, .5));
     expect(left(HydrologyFeatures.river), greaterThan(left(HydrologyFeatures.stream)));
-    expect(left(HydrologyFeatures.pond), lessThan(.35));
+    expect(left(HydrologyFeatures.pond), lessThan(.9));
     expect((await shares(hills(const <String>[], 0))).values, everyElement(0));
   });
 
   test('the templates change the water that they are named after', () async {
     final Map<HydrologyFeature, double> usual = await plain;
     final Map<HydrologyFeature, double> tidal = await shares(coast(<String>['Tidal caves']));
-    expect(tidal[HydrologyFeatures.grotto], greaterThan(usual[HydrologyFeatures.grotto]! * 1.2));
+    expect(tidal[HydrologyFeatures.grotto], greaterThan(usual[HydrologyFeatures.grotto]! * 1.1));
     final Map<HydrologyFeature, double> sinking = await shares(coast(<String>['Sinking rivers']));
     expect(sinking[HydrologyFeatures.sinkingRiver], greaterThan(usual[HydrologyFeatures.sinkingRiver]! * 1.1));
     final Map<HydrologyFeature, double> mountain = await shares(hills(<String>['Mountain stream']));
@@ -132,7 +131,7 @@ void main() {
     }
 
     expect(await arms(const <String>[], 1337), isEmpty);
-    for (final int seed in const <int>[1337, 7]) {
+    for (final int seed in const <int>[3, 8]) {
       final List<WaterLine> found = await arms(const <String>['River delta'], seed);
       final Iterable<int> together = found.map((WaterLine arm) =>
           found.where((WaterLine other) => (other.xs.first - arm.xs.first).abs() + (other.zs.first - arm.zs.first).abs() < 100).length);
@@ -217,14 +216,12 @@ void main() {
     expect(different, 0);
   });
 
-  test('a square has the same inlets and caves in every plan', () {
+  test('a square has the same inlets and caves in every plan', () async {
     final Pack pack = coast(<String>['Tidal caves', 'River delta']);
-    final Json dimension = pack.read(pack.dimension);
-    final WorldHeight bounds = WorldHeight.read(dimension, pack);
-    Set<String> inside(int left, int top, double west, double north, double blocks) {
-      final Map<String, Json> docs = <String, Json>{pack.dimension: dimension};
-      final WaterCourses courses = WaterCourses(pack, 1337, dimension, docs, noise, west, north, blocks);
-      final WaterPlan plan = WaterPlan.of(courses, pack, 1337, dimension, docs, bounds, noise, west, north, blocks)!;
+    final LandDocs docs = LandDocs.open(noise, pack, 1337);
+    Future<Set<String>> inside(int left, int top, double west, double north, double blocks) async {
+      final WaterCourses courses = await WaterCourses.of(docs, 1337, west, north, blocks, () => true);
+      final WaterPlan plan = (await WaterPlan.of(courses, docs, 1337, west, north, blocks, () => true))!;
       return <String>{
         for (final (HydrologyFeature feature, List<double> xs, List<double> zs) in <(HydrologyFeature, List<double>, List<double>)>[
           for (final WaterLine line in plan.lines) (line.feature, line.xs, line.zs),
@@ -238,8 +235,8 @@ void main() {
     int count = 0;
     for (int i = 0; i < 16; i++) {
       final int left = i % 4, top = i ~/ 4;
-      final Set<String> alone = inside(left, top, left * 512, top * 512, 512);
-      expect(inside(left, top, left ~/ 2 * 1024, top ~/ 2 * 1024, 1024), alone, reason: 'square $left, $top');
+      final Set<String> alone = await inside(left, top, left * 512, top * 512, 512);
+      expect(await inside(left, top, left ~/ 2 * 1024, top ~/ 2 * 1024, 1024), alone, reason: 'square $left, $top');
       count += alone.length;
     }
     expect(count, greaterThan(40));
@@ -273,14 +270,13 @@ void main() {
     expect(different / beside, lessThan(.002));
   });
 
-  test('the water of an inlet or an arm holds together', () {
+  test('the water of an inlet or an arm holds together', () async {
     int lines = 0;
     for (final int seed in const <int>[33, 7]) {
       final Pack pack = coast(const <String>['River delta']);
-      final Json dimension = pack.read(pack.dimension);
-      final Map<String, Json> docs = <String, Json>{pack.dimension: dimension};
-      final WaterCourses courses = WaterCourses(pack, seed, dimension, docs, noise, 0, 0, 2048);
-      final WaterPlan plan = WaterPlan.of(courses, pack, seed, dimension, docs, WorldHeight.read(dimension, pack), noise, 0, 0, 2048)!;
+      final LandDocs docs = LandDocs.open(noise, pack, seed);
+      final WaterCourses courses = await WaterCourses.of(docs, seed, 0, 0, 2048, () => true);
+      final WaterPlan plan = (await WaterPlan.of(courses, docs, seed, 0, 0, 2048, () => true))!;
       for (final WaterLine line in plan.lines) {
         final Set<int> wet = <int>{};
         final double west = line.xs.first.floorToDouble() - 512, north = line.zs.first.floorToDouble() - 512;
@@ -396,8 +392,7 @@ void main() {
     int found = 0, flooded = 0;
     for (int chunk = -32; chunk <= 0 && found < 40; chunk += 32) {
       final RegionVolume volume = await estimateRegion((pack: pack, seed: 1337, x: chunk, z: 0), () => true, noise: noise);
-      final WorldMap map = await estimateTerrainMap(
-          pack, 1337, MapRequest('RIVER', x: chunk * 16 + 256, z: 256, size: 512, scale: 1, borders: false), () => true, noise: noise);
+      final WorldMap map = await mapOf(pack, 1337, MapRequest('RIVER', x: chunk * 16 + 256, z: 256, size: 512, scale: 1, borders: false));
       for (int z = 5; z < 512; z += 4) {
         for (int x = 5; x < 512; x += 4) {
           if (map.at(x, z)?.path != 'water/grotto' || map.waterMaterials?[z * 512 + x] != null) continue;

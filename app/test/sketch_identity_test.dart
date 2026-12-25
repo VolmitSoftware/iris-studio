@@ -5,31 +5,28 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/resources.dart';
-import 'package:iris_studio/sketch.dart';
-import 'package:iris_studio/terrain_grid.dart';
 import 'package:test/test.dart';
 
 import 'object_fixture.dart' as objects;
 import 'render_scene.dart';
+import 'smooth_iris.dart';
 
-/// Recorded from estimates in the scale of Iris. The assignment and
-/// the terrain hold a RIVER map, whose labels are the feature codes of Iris.
+/// Recorded on the land of [SmoothIris]. The assignment and the terrain hold a RIVER map, whose labels are the feature
+/// codes of Iris.
 const Map<String, String> recorded = <String, String>{
-  'assignment': '89d75a86438c22eb51fd',
-  'focus': '2e16ed5dd815f9f974d8',
-  'terrain': '94bc48075ccb96b0fc3a',
-  'volumes': '6af9e3a9cce791171d61',
+  'assignment': 'e35a6e69e201f2cd075c',
+  'focus': '5e3ddb036cc65db29eec',
+  'terrain': '4468e56e185011394cf3',
+  'volumes': '47072af8b79b00f2a84f',
 };
 
 void main() {
-  final NoiseAtlas noise = NoiseAtlas(
-    repositoryBundle('..', 'iris/noise'),
-  );
+  final PackNoise noise = smoothNoise();
   final LandscapeCatalog catalog = LandscapeCatalog(
     repositoryBundle('..', 'landscapes'),
   );
@@ -78,7 +75,7 @@ void main() {
   void check(FrameDigest digest, String name) =>
       expect('$digest', recorded[name], reason: name);
 
-  test('assignment layers at three scales', () {
+  test('assignment layers at three scales', () async {
     final FrameDigest digest = FrameDigest();
     for (final String layer in <String>[
       'BIOME',
@@ -96,11 +93,7 @@ void main() {
       for (final double scale in <double>[1, 4, 32]) {
         addMap(
           digest,
-          sketch(
-            overworld,
-            MapRequest(layer, x: -900, z: 420, size: 96, scale: scale),
-            1337,
-          ),
+          await mapOf(overworld, 1337, MapRequest(layer, x: -900, z: 420, size: 96, scale: scale)),
         );
       }
     }
@@ -108,7 +101,7 @@ void main() {
     check(digest, 'assignment');
   });
 
-  test('a focused region, a highlight, borders and shading', () {
+  test('a focused region, a highlight, borders and shading', () async {
     final FrameDigest digest = FrameDigest();
     final String region = overworld.files.keys.firstWhere(
       (String path) => path.startsWith('regions/'),
@@ -120,7 +113,7 @@ void main() {
       const MapRequest('HEIGHT', size: 128, scale: 2, shading: false),
       const MapRequest('BIOME', size: 128, scale: 2, water: false),
     ]) {
-      addMap(digest, sketch(overworld, request, 99));
+      addMap(digest, await mapOf(overworld, 99, request));
     }
     check(digest, 'focus');
   });
@@ -141,16 +134,9 @@ void main() {
             size: 128,
             scale: scale,
           );
-          if (!usesTerrainGrid(pack, request)) continue;
           addMap(
             digest,
-            await estimateTerrainMap(
-              pack,
-              1337,
-              request,
-              () => true,
-              noise: noise,
-            ),
+            await mapOf(pack, 1337, request),
           );
         }
       }

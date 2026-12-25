@@ -10,8 +10,10 @@ const home=pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','i
 const file='build/workers.zip';
 
 // Runs before the page. Counts what the page holds and plays the bad browser.
-function browser({refuse,late,crash,silent}) {
+function browser({refuse,late,crash,silent,old}) {
   const Native=window.Worker;
+  // Two workers draw, whatever computer runs this.
+  Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>3});
   const trace=window.trace=[], urls=window.urls=new Set();
   const make=URL.createObjectURL.bind(URL), drop=URL.revokeObjectURL.bind(URL);
   URL.createObjectURL=blob=>{const url=make(blob);urls.add(url);return url;};
@@ -29,22 +31,29 @@ function browser({refuse,late,crash,silent}) {
   });
   let started=0;
   const doomed=new Set();
-  // The small sketch before a map has a worker of its own.
-  const whole=message=>message.op==='map' && !JSON.parse(message.meta).overrides;
+  const rivers=message=>message.op==='water' && JSON.parse(message.meta).layer==='RIVER';
+  // A browser that cannot run the WebAssembly build of the noise.
+  const dated=url=>{
+    const read=new XMLHttpRequest();
+    read.open('GET',url,false);
+    read.send();
+    return make(new Blob(['WebAssembly=undefined;'+read.responseText]));
+  };
   window.Worker=class extends Native {
     constructor(url) {
       if(refuse) throw new Error('Workers are blocked');
       const mute=silent && !started;
       super(late ? 'data:text/javascript,throw 1' : mute ? make(new Blob([
-        'onmessage=e=>{if(e.data.op==="start")postMessage({op:"ready",id:0,meta:"{}",arrays:[]})}'])) : url);
+        'onmessage=e=>{if(e.data.op==="start")postMessage({op:"ready",id:0,meta:"{}",arrays:[]})}'])) : old ? dated(url) : url);
       this.number=++started;
       this.addEventListener('message',e=>trace.push({from:this.number,op:e.data.op,id:e.data.id}));
     }
     postMessage(message,transfer) {
       trace.push({to:this.number,op:message.op,id:message.id});
       super.postMessage(message,transfer);
-      if(whole(message)) window.mapping?.();
-      if(whole(message) && (doomed.has(this.number) || doomed.size<(crash||0))) {
+      if(!rivers(message)) return;
+      window.mapping?.();
+      if(doomed.has(this.number) || doomed.size<(crash||0)) {
         doomed.add(this.number);
         super.postMessage(null);
       }
@@ -73,7 +82,13 @@ async function main() {
         return trace.filter(e=>e.op==='start' && !archives.includes(e.to)).length;
       };
       page.map=name=>picture(page,name+' map field').first();
-      page.whole=name=>until(page.map(name),now=>now.width>320,name+' stayed a small sketch');
+      // The land shows before all of it is drawn.
+      page.whole=async name=>{
+        await page.map(name).waitFor();
+        await page.finished();
+        return readPicture(page.map(name));
+      };
+      page.finished=()=>page.getByRole('button',{name:'Cancel',exact:true}).first().waitFor({state:'detached'});
       await page.goto(home);
       await page.getByRole('button',{name:'Open ZIP',exact:true}).first().waitFor();
       return page;
@@ -103,9 +118,9 @@ async function main() {
     await page.press('Review');
     await page.press('Create project');
     await page.press('Rivers');
-    await page.map('Rivers').waitFor();
+    await page.whole('Rivers');
     const drawn=await page.trace();
-    assert(drawn.some(e=>e.from===1 && e.op==='done'),'The worker drew nothing');
+    assert(drawn.some(e=>e.op==='done'),'The workers drew nothing');
     // At one block per pixel a map is put together from regions. Wider maps are drawn in one go.
     for(const at of [-768,768]) {
       const shades=[];
@@ -115,7 +130,7 @@ async function main() {
         for(const [name,value] of [['Block X',at],['Block Z',at],['Blocks per pixel',scale]]) await page.getByLabel(name,{exact:true}).last().fill(String(value));
         await page.press('Go to position');
         await until(page.map('Rivers'),now=>now.pixels!==old.pixels,'The map stayed where it was');
-        await page.waitForTimeout(1500);
+        await page.finished();
         shades.push(await page.map('Rivers').evaluate(node=>{
           const small=document.createElement('canvas');
           small.width=small.height=24;
@@ -140,7 +155,7 @@ async function main() {
     await page.press('Open ZIP');
     const choice=await picker;
     await page.waitForFunction(()=>window.trace.some(e=>e.op==='ready'));
-    assert((await page.trace()).every(e=>e.op!=='map'));
+    assert((await page.trace()).every(e=>e.op!=='land'));
     await choice.setFiles(file);
     await page.map('Biomes').waitFor();
     assert.equal(await page.starts(),2);
@@ -148,13 +163,14 @@ async function main() {
     await page.getByRole('img',{name:'Biomes map field',exact:true}).first().waitFor();
     await page.press('Rivers');
     await page.map('Rivers').waitFor();
-    const rivers=await readPicture(page.map('Rivers'));
+    const rivers=await page.whole('Rivers');
     await page.press('Height');
     const height=await page.whole('Height');
     await close(page,'ready before the first map');
     const same=async (page,name,old)=>{
       await page.press(name);
       await until(page.map(name),now=>now.pixels===old.pixels,name+' differs from the worker map');
+      await page.whole(name);
     };
 
     for(const [name,options] of [
@@ -182,18 +198,23 @@ async function main() {
       await close(page,name);
     }
 
+    page=await open({old:true});
+    await same(page,'Rivers',rivers);
+    await same(page,'Height',height);
+    assert((await page.trace()).some(e=>e.op==='done'));
+    await close(page,'no WebAssembly');
+
     page=await open({crash:1});
     await same(page,'Rivers',rivers);
     await same(page,'Height',height);
     assert.equal(await page.starts(),3);
     await close(page,'crash');
 
-    page=await visit({crash:2});
-    const chooser=page.waitForEvent('filechooser');
-    await page.press('Open ZIP');
-    await (await chooser).setFiles(file);
+    page=await open({crash:2});
+    await page.press('Rivers');
     await page.getByText('The sketch stopped. Change a setting or reload the page.').first().waitFor();
-    await same(page,'Rivers',rivers);
+    await page.press('Refresh');
+    await until(page.map('Rivers'),now=>now.pixels===rivers.pixels,'Rivers differs after two crashes');
     await close(page,'repeated crash');
 
     page=await visit({silent:true},true);
@@ -201,12 +222,12 @@ async function main() {
     await page.press('Open ZIP');
     await (await files).setFiles(file);
     await page.map('Biomes').waitFor();
-    assert.equal((await readPicture(page.map('Biomes'))).width,320);
+    const half=await readPicture(page.map('Biomes'));
     for(let i=0;i<9;i++) {
       await page.clock.runFor(5000);
       await page.waitForTimeout(50);
     }
-    await page.whole('Biomes');
+    assert.notEqual((await page.whole('Biomes')).pixels,half.pixels,'The silent worker drew its half');
     await same(page,'Rivers',rivers);
     await close(page,'silent');
 
@@ -237,7 +258,8 @@ async function main() {
       await p.press('Views');
     }
     await refused.press('Rivers');
-    const dunes=await until(refused.map('Rivers'),now=>now.pixels!==rivers.pixels,'Dunes changed nothing');
+    const dunes=await refused.whole('Rivers');
+    assert.notEqual(dunes.pixels,rivers.pixels,'Dunes changed nothing');
     await close(refused,'edited on the page');
     const from=(await page.trace()).length;
     // The page presses Undo itself, before the map can be finished.
@@ -250,7 +272,7 @@ async function main() {
     await page.press('Rivers');
     await until(page.map('Rivers'),now=>now.pixels===rivers.pixels,'Undo kept the replaced pack');
     const jobs=(await page.trace()).slice(from);
-    const first=jobs.find(e=>e.op==='map');
+    const first=jobs.find(e=>e.op==='water');
     assert(jobs.some(e=>e.op==='cancel' && e.id===first.id),'The replaced map ran to its end');
     await page.press('Redo');
     await until(page.map('Rivers'),now=>now.pixels===dunes.pixels,'Redo differs from the page map');
@@ -269,6 +291,7 @@ async function main() {
       await page.keyboard.press(i%2 ? 'Shift+ArrowRight' : 'Shift+ArrowDown');
       await changed(page.map('Height'),old);
     }
+    await page.whole('Height');
     assert.deepEqual(await held(),before,'Maps left something behind');
     await page.press('3D world');
     await page.getByRole('img',{name:/^Iris region/}).first().waitFor();

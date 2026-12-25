@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -7,25 +8,26 @@ import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/view_list.dart';
 
+import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'editing.dart';
 
 /// Counts what is drawn, and lets a test keep a map waiting.
 class _Counted extends LocalSketches {
   int maps = 0, regions = 0, caves = 0, cancelled = 0;
-  _Counted(super.atlas);
+  Completer<void>? gate;
+  _Counted() : super(() async => SmoothIris());
 
   @override
-  SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request, {CaveWater? pools, Map<String, Json>? overrides}) {
+  SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request, {CaveWater? pools, void Function(WorldMap part)? onPart}) {
     maps++;
-    final SketchJob<WorldMap> job = super.map(pack, seed, request, pools: pools, overrides: overrides);
-    return SketchJob<WorldMap>(job.result, () {
+    final SketchJob<WorldMap> job = super.map(pack, seed, request, pools: pools, onPart: onPart);
+    return SketchJob<WorldMap>(gate?.future.then((_) => job.result) ?? job.result, () {
       cancelled++;
       job.cancel();
     });
@@ -49,7 +51,7 @@ class _Counted extends LocalSketches {
 class _SideHost extends EditingHost {
   late final _Counted sketches;
   @override
-  Sketches createSketches(NoiseAtlas atlas) => sketches = _Counted(atlas);
+  Sketches createSketches() => sketches = _Counted();
 }
 
 /// A draft that was open when Studio closed.
@@ -263,9 +265,9 @@ void main() {
     expect(desk.mapped, isTrue);
     expect(sketches.all, drawn);
 
+    sketches.gate = Completer<void>();
     desk.host.onKey!('6', false, false);
-    await tester.pump();
-    expect(sketches.all, greaterThan(drawn));
+    await desk.wait(() => sketches.all > drawn);
     final int asked = sketches.all, before = sketches.cancelled;
     await desk.press('Pack');
     expect(sketches.cancelled, greaterThan(before));

@@ -4,9 +4,10 @@ import 'dart:typed_data';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/water.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 void main() {
   test('aquatic decorators preserve both halves, waterlogging and the top threshold', () {
@@ -103,17 +104,13 @@ void main() {
     expect(column[0], 'minecraft:water');
     expect(column[1], 'minecraft:lily_pad');
     expect(section.materials.keys, contains('minecraft:sugar_cane'));
-    final map = sketch(
-      pack,
-      const MapRequest('RIVER', x: 256, z: 256, size: 512, scale: 1),
-      1337,
-    );
+    final map = await mapOf(pack, 1337, const MapRequest('RIVER', x: 256, z: 256, size: 512, scale: 1));
     final volume = await estimateRegion((
       pack: pack,
       seed: 1337,
       x: 0,
       z: 0,
-    ), () => true);
+    ), () => true, noise: smoothNoise());
     expect(volume.palette, isNot(contains('minecraft:seagrass')));
     int wet = 0, stacks = 0, reeds = 0;
     final levels = Int32List(512 * 512);

@@ -6,17 +6,6 @@ import 'noise_grid.dart';
 import 'pack.dart';
 import 'resources.dart';
 
-/// Hosts with Iris's standalone pack runtime can sample independent fields
-/// without creating a world or loading unrelated resources.
-abstract interface class StandaloneNoiseWorker implements NoiseWorker {
-  Future<Float32List> sampleField(
-    Pack dependencies,
-    int seed,
-    NoiseRequest request, {
-    Report? report,
-  });
-}
-
 /// Track the immutable bytes of this field, including missing references.
 /// Engine streams can use any part of a dimension, so keep those fields
 /// tied to the full revision.
@@ -24,6 +13,9 @@ class NoiseInputs {
   final String path, project;
   final _files = <String, Uint8List?>{};
   Pack? _dynamic;
+
+  /// Whether some value of the field comes from a world or an image.
+  bool get needsWorld => _dynamic != null || _files.keys.any((String file) => file.startsWith('image-maps/'));
 
   NoiseInputs(ResourceIndex index, this.path) : project = index.pack.key {
     final pack = index.pack;
@@ -56,24 +48,9 @@ class NoiseInputs {
       project == pack.key &&
       (_dynamic == null || _dynamic == pack) &&
       _files.entries.every((e) => identical(pack.files[e.key], e.value));
-
-  /// The files of a field that Iris samples without a world. Null for one that
-  /// needs a world or an image, or lacks a file.
-  late final Pack? standalone =
-      _dynamic != null ||
-          _files.values.any((bytes) => bytes == null) ||
-          _files.keys.any(
-            (name) => !const {
-              'generators',
-              'expressions',
-              'snippet',
-            }.contains(name.split('/').first),
-          )
-      ? null
-      : Pack(project, _files.cast<String, Uint8List>());
 }
 
-/// One visible field owns one sampler. Changes to palette, layout or selection
+/// Samples a field that needs a world. One visible field owns one sampler. Changes to palette, layout or selection
 /// never invalidate the underlying samples or start another engine.
 class LiveNoise {
   final NoiseWorker worker;
@@ -120,13 +97,7 @@ class LiveNoise {
     _timer = Timer(delay, () async {
       _running = true;
       try {
-        final host = worker;
-        final dependencies = host is StandaloneNoiseWorker
-            ? inputs?.standalone
-            : null;
-        final data = host is StandaloneNoiseWorker && dependencies != null
-            ? await host.sampleField(dependencies, seed, request)
-            : await host.noise(pack, seed, request);
+        final Float32List data = await worker.noise(pack, seed, request);
         if (revision != _revision) return;
         if (data.length != request.size * request.size) {
           throw const FormatException('Incomplete noise samples.');

@@ -1,16 +1,16 @@
 import 'dart:typed_data';
 
-import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/landscapes.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/opening.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 void main() {
   final LandscapeCatalog catalog = LandscapeCatalog(repositoryBundle('..', 'landscapes'));
@@ -58,11 +58,11 @@ void main() {
   });
 
   test('every foundation opens on land with several biomes', () async {
-    final LocalSketches sketches = LocalSketches(NoiseAtlas(repositoryBundle('..', 'iris/noise')));
+    final LocalSketches sketches = smoothSketches();
     for (final Foundation base in Foundation.values.skip(1)) {
       final Pack pack = Creation(base, catalog: catalog).sketch();
       for (final int seed in <int>[1337, 1, -90210, 445566]) {
-        final (int rx, int rz) = openingRegion(pack, await sketches.map(pack, seed, nearbyLand, overrides: const <String, Json>{}).result);
+        final (int rx, int rz) = openingRegion(pack, await sketches.map(pack, seed, nearbyLand).result);
         final WorldMap map = await sketches
             .map(pack, seed, MapRequest('BIOME', size: 64, scale: 8, x: rx * 512 + 256, z: rz * 512 + 256, water: false))
             .result;

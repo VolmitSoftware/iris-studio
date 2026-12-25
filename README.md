@@ -193,14 +193,14 @@ The sample builder uses the bundled engine at seed 1337. `app/tool/showcase.dart
 
 Block textures come from Mojang. The desktop app and the browser build read only the parts of the Minecraft Java Edition client download that hold block textures and models, not the whole JAR. `app/lib/assets/media.gz` lists those byte ranges with their SHA-256 for one Minecraft version. The desktop app caches the ranges in its application support directory and writes a block-only archive for the Java preview window. The browser caches them in their own IndexedDB database. Command-line tools and tests cache them in `.cache/mojang`, which is ignored by Git. Studio opens without them and draws plain colors until they arrive. If Mojang is unreachable, **Textures offline** in the footer tries again, and the desktop app also accepts a resource pack ZIP there. Never commit or bundle Mojang files. `tool/pin.sh` writes the index for a new Minecraft version with `cd app && dart run tool/mojang_index.dart`. Run `cd desktop && dart run check_textures.dart` to check cache and selection behavior offline.
 
-Settings, options, registries, defaults, limits and noise tiles come from Iris. `tool/data.sh` runs `:probe:studioData` in the Iris checkout, checks the resulting `iris.zip` and writes files that Git ignores:
+Settings, options, registries, defaults, limits and noise come from Iris. `tool/data.sh` runs `:probe:studioData` in the Iris checkout, checks the resulting `iris.zip` and writes files that Git ignores:
 
-- `app/lib/assets/iris/editor.gz` holds the schemas, registries and option lists. `app/lib/assets/iris/noise.gz` holds one tile per noise style. `app/lib/assets/iris/shapes.gz` holds the blockstates and models that Iris draws blocks with, the usual state and the tints of each block, and the credits and GPL license of the shapes. It contains no textures. Studio draws a block with the model of the game first and with the shape of Iris when the game has none.
+- `app/lib/assets/iris/editor.gz` holds the schemas, registries and option lists. `app/lib/assets/iris/shapes.gz` holds the blockstates and models that Iris draws blocks with, the usual state and the tints of each block, and the credits and GPL license of the shapes. It contains no textures. Studio draws a block with the model of the game first and with the shape of Iris when the game has none.
 - `app/lib/iris_options.dart` holds the short lists that code needs, such as curve shapes and map tiles.
 - `app/lib/iris_values.dart` holds every scalar default and limit as a constant, grouped by Iris class. If Iris renames or removes a setting that Studio uses, Studio no longer compiles.
 - `app/lib/iris_tiles.dart` holds the block entity of each block and the number types of its tile data, for schematics.
 - `app/lib/iris_release.dart` holds the versions.
-- `build/iris/` holds the whole export. Tests compare the expressions, validation and noise of Studio with the results in `golden/`.
+- `build/iris/` holds the whole export. The browser build ships the noise code of Iris from `browser/`, and the desktop app asks its Iris process instead. Tests compare the expressions and validation of Studio with the results in `golden/`.
 
 Never copy a list, a default or a limit from Iris into Dart. If something is missing, add it to the `probe` module of Iris. `cd app && dart test` fails when a text setting has neither options nor the `x-free-text` mark, and when Studio does not handle an exported value.
 

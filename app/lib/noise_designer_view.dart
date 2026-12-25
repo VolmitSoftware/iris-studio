@@ -30,67 +30,31 @@ class _DesignViewState extends State<_DesignView> {
 }
 
 /// A finished mix as land.
-class _MixCard extends StatefulWidget {
+class _MixCard extends StatelessWidget {
   final _Studio app;
   final String name;
   final double width;
   const _MixCard(this.app, this.name, this.width, {super.key});
-  @override
-  State<_MixCard> createState() => _MixCardState();
-}
 
-class _MixCardState extends State<_MixCard> {
-  late final Map<String, Pixels> _drawn = widget.app.designUI.mixes;
-  SketchJob<Object>? _job;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!_drawn.containsKey(widget.name)) unawaited(_draw());
-  }
-
-  Future<void> _draw() async {
-    final _Studio app = widget.app;
-    try {
-      final SketchJob<NoiseGrid> field = app.sketches.noise(app.pack, 1337, const NoiseRequest('expressions/mix.json', span: 1024, size: 256), override: startingMixes[widget.name]);
-      _job = field;
-      final NoiseGrid grid = await field.result;
-      if (!mounted) return;
-      final SketchJob<Pixels> relief = app.sketches.shade(grid, (colours: NoiseColours.terrain, fit: false, relief: true, turn: 0, elevation: .45));
-      _job = relief;
-      final Pixels image = await relief.result;
-      if (mounted) setState(() => _drawn[widget.name] = image);
-    } on SketchCancelled {
-      return;
-    }
-  }
-
-  @override
-  void dispose() {
-    _job?.cancel();
-    super.dispose();
-  }
+  SketchJob<Pixels> _draw() => SketchSteps.job((SketchSteps steps) async {
+    final NoiseGrid land = await steps(app.sketches.noise(app.pack, StyleTrial.world, const NoiseRequest('expressions/mix.json', span: 1024, size: 256), override: startingMixes[name]));
+    return steps(app.sketches.shade(land, (colours: NoiseColours.terrain, fit: false, relief: true, turn: 0, elevation: .45)));
+  });
 
   @override
   Widget build(BuildContext context) {
-    final double height = (widget.width - 6) * WallGrid.reliefShape;
+    final double height = (width - 6) * WallGrid.reliefShape;
     return SizedBox(
-      width: widget.width,
+      width: width,
       child: _Press(
-        widget.name,
-        () => widget.app._startWith(widget.name),
+        name,
+        () => app._startWith(name),
         fill: true,
         height: height + 32,
         padding: 3,
         child: stack(<Widget>[
-          SizedBox(
-            height: height,
-            child: switch (_drawn[widget.name]) {
-              final Pixels image? => picture(image, alt: '', width: widget.width - 6, height: height),
-              null => null,
-            },
-          ),
-          SizedBox(height: 26, child: Center(child: label(widget.name, size: 12))),
+          _Sketched(app.smallPictures.styles, 'mix $name', name, _draw, width: width - 6, height: height),
+          SizedBox(height: 26, child: Center(child: label(name, size: 12))),
         ], gap: 0),
       ),
     );
@@ -231,11 +195,9 @@ extension _NoiseDesignView on _Studio {
       )),
       rule(),
       _resultPicture(w, height),
-      if (stats != null) SizedBox(height: reading, child: inset(stack(noiseReading(shown, stats, _awaitsIris), gap: 2), x: 10, y: 4)),
+      if (stats != null) SizedBox(height: reading, child: inset(stack(noiseReading(shown, stats), gap: 2), x: 10, y: 4)),
     ], gap: 0);
   }
-
-  bool get _awaitsIris => host.hasEngine && !designUI.shown.solo && !designUI.shown.exact && designUI.shown.sampleError == null;
 
   List<Widget> _resultTools({required bool wide}) {
     final _NoiseState shown = designUI.shown;
@@ -275,10 +237,10 @@ extension _NoiseDesignView on _Studio {
 
   Widget _resultPicture(double w, double h) {
     final _NoiseState shown = designUI.shown;
-    if (shown.sampleError ?? (shown.error.isEmpty ? null : shown.error) case final String error?) {
-      return SizedBox(height: h, child: Center(child: inset(hint(error))));
+    if (shown.error.isNotEmpty) {
+      return SizedBox(height: h, child: Center(child: inset(problemLine(shown.error, shown.problem))));
     }
-    if (shown.image == null) return _RegionLoader(_awaitsIris ? 'Sampling with Iris…' : 'Sampling…', h);
+    if (shown.image == null) return _RegionLoader('Sampling…', h);
     return noiseViewport(shown, h, detached: true);
   }
 
@@ -303,7 +265,7 @@ extension _NoiseDesignView on _Studio {
           rule(),
           _resultPicture(w, picture),
           if (ui.shown.stats case final NoiseStats stats?)
-            inset(stack(noiseReading(ui.shown, stats, _awaitsIris), gap: 2), x: 10, y: 4),
+            inset(stack(noiseReading(ui.shown, stats), gap: 2), x: 10, y: 4),
         ],
         Container(
           color: paint.panel,

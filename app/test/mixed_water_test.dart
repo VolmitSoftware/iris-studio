@@ -1,11 +1,10 @@
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/terrain_grid.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
 import 'water_fixture.dart';
 
 void main() {
@@ -13,14 +12,8 @@ void main() {
     'underwater and floating decorators stay in the water of a mixed region',
     () async {
       final pack = Pack.unzip(mixedWaterPack(vegetation: true).zip());
-      final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
-      final rivers = await estimateTerrainMap(
-        pack,
-        1337,
-        const MapRequest('RIVER', x: -768, z: 256, size: 512, scale: 1),
-        () => true,
-        noise: noise,
-      );
+      final PackNoise noise = smoothNoise();
+      final rivers = await mapOf(pack, 1337, const MapRequest('RIVER', x: -768, z: 256, size: 512, scale: 1));
       final volume = await estimateRegion(
         (pack: pack, seed: 1337, x: -64, z: 0),
         () => true,
@@ -34,19 +27,13 @@ void main() {
     'a biome fluid override survives export and matches the western 3D region',
     () async {
       final pack = Pack.unzip(mixedWaterPack().zip());
-      final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
-      Future<WorldMap> frame(String layer) => estimateTerrainMap(
-        pack,
-        1337,
-        MapRequest(layer, x: -256, z: 256, size: 512, scale: 1),
-        () => true,
-        noise: noise,
-      );
+      final PackNoise noise = smoothNoise();
+      Future<WorldMap> frame(String layer) => mapOf(pack, 126, MapRequest(layer, x: -256, z: 256, size: 512, scale: 1));
       final rivers = await frame('RIVER');
       final biomes = await frame('BIOME');
       final heights = (await frame('HEIGHT')).heights!;
       final volume = await estimateRegion(
-        (pack: pack, seed: 1337, x: -32, z: 0),
+        (pack: pack, seed: 126, x: -32, z: 0),
         () => true,
         noise: noise,
       );

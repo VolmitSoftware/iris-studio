@@ -2,8 +2,9 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/placement.dart';
 import 'package:iris_studio/preview_map.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 void main() {
   final blank =
@@ -25,12 +26,12 @@ void main() {
     'spacing': 16,
     'separation': 6,
   };
-  WorldMap map({
+  Future<WorldMap> map({
     Map<String, dynamic> change = const {},
     int seed = 32,
     MapRequest request = grid,
     String? owner,
-  }) {
+  }) async {
     final file = owner ?? blank.dimension;
     final source = blank.write(file, {
       ...blank.read(file),
@@ -38,13 +39,13 @@ void main() {
         {...placement, ...change},
       ],
     });
-    return sketch(source, request, seed);
+    return await mapOf(source, seed, request);
   }
 
   test(
     'spread uses world cells, stable across negative coordinates, zoom and pan',
-    () {
-      final base = map();
+    () async {
+      final base = await map();
       expect(base.exact, isFalse);
       expect(base.starts, hasLength(16));
       for (final c in base.starts) {
@@ -52,7 +53,7 @@ void main() {
         expect(c.z % 16, lessThan(10));
         expect(base.nearest(base.startX(c), base.startZ(c)), c);
       }
-      final window = map(
+      final window = await map(
         request: const MapRequest(
           'BIOME',
           water: false,
@@ -67,36 +68,36 @@ void main() {
         window.starts,
         unorderedEquals(base.within(const MapBounds(0, 0, 64, 64))),
       );
-      expect(map(seed: 31).starts, isNot(equals(base.starts)));
+      expect((await map(seed: 31)).starts, isNot(equals(base.starts)));
       expect(
-        map(change: {'placementId': 'ford'}).starts,
+        (await map(change: {'placementId': 'ford'})).starts,
         isNot(equals(base.starts)),
       );
-      expect(map(change: {'salt': 13}).starts, isNot(equals(base.starts)));
-      expect(map(owner: 'regions/starter.json').starts, base.starts);
+      expect((await map(change: {'salt': 13})).starts, isNot(equals(base.starts)));
+      expect((await map(owner: 'regions/starter.json')).starts, base.starts);
       expect(
-        map(
+        (await map(
           change: {
             'structures': ['ford'],
           },
-        ).starts,
+        )).starts,
         isEmpty,
       );
-      expect(map().starts, base.starts);
+      expect((await map()).starts, base.starts);
     },
   );
   test(
     'density, rings and per-structure selection use the same bounded map',
-    () {
+    () async {
       expect(
-        map(change: {'distribution': 'DENSITY', 'density': 0}).starts,
+        (await map(change: {'distribution': 'DENSITY', 'density': 0})).starts,
         isEmpty,
       );
       expect(
-        map(change: {'distribution': 'DENSITY', 'density': 1}).starts,
+        (await map(change: {'distribution': 'DENSITY', 'density': 1})).starts,
         hasLength(4096),
       );
-      final rings = map(
+      final rings = await map(
         change: {
           'distribution': 'CONCENTRIC_RINGS',
           'ringDistance': 12,
@@ -115,7 +116,7 @@ void main() {
       );
     },
   );
-  test('paired map requests and responses validate filter, extent and unique start chunks', () {
+  test('paired map requests and responses validate filter, extent and unique start chunks', () async {
     final options = PreviewMap.options(grid);
     expect(PreviewMap.request(blank, options).matches(grid), isTrue);
     for (final change in [
@@ -128,7 +129,7 @@ void main() {
         throwsFormatException,
       );
     }
-    final result = map(), encoded = PreviewMap.encode(result, 32);
+    final result = await map(), encoded = PreviewMap.encode(result, 32);
     expect(PreviewMap.decode(encoded, grid, 32).starts, result.starts);
     for (final invalid in [
       null,

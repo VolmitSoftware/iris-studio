@@ -29,9 +29,7 @@ import 'package:iris_studio/region.dart' show PaintHost, RegionCut, RegionVolume
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
-import 'package:iris_studio/sketch_thread.dart';
 import 'package:iris_studio/sketches.dart';
-import 'package:iris_studio/noise.dart' show NoiseAtlas;
 import 'package:path_provider/path_provider.dart';
 
 import 'assets.dart';
@@ -220,8 +218,7 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   double get titleInset=>Platform.isMacOS ? 82 : 0;
   @override
-  Sketches createSketches(NoiseAtlas atlas) =>
-      RemoteSketches(LocalSketches(atlas), () => SketchThread(sketchIsolate, atlas));
+  Sketches createSketches() => irisSketches(engine.worlds);
 
   late final DesktopAssets assets;
   @override

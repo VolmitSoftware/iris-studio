@@ -1,19 +1,19 @@
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_options.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/sketch.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/terrain_grid.dart';
 import 'package:iris_studio/water_sketch.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 void main() {
-  final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   Creation draft() => Creation(Foundation.blank)
     ..name = 'Height study'
     ..key = 'study'
@@ -153,7 +153,7 @@ void main() {
         },
       });
       const r = MapRequest('RIVER', x: -256, z: 256, size: 256, scale: 1.45);
-      final rivers = sketch(pack, r, 1337, styles: noise);
+      final rivers = await mapOf(pack, 1337, r);
       final dim = pack.read(pack.dimension);
       final grid = await sampleTerrainGrid(
         pack,
@@ -166,7 +166,7 @@ void main() {
       );
       expect(rivers.shares, isNotEmpty);
       for (int i = 0; i < grid.courses.length; i++) {
-        if (grid.courses[i]?.feature.code !=
+        if ((grid.falls[i]?.feature ?? grid.courses[i]?.feature)?.code !=
             rivers.at(i % r.size, i ~/ r.size)?.id) {
           fail('Channel mismatch at pixel $i');
         }
@@ -189,44 +189,11 @@ void main() {
       z: 509,
       scale: 1.45,
     );
-    final a = await estimateTerrainMap(
-      first,
-      1337,
-      request,
-      () => true,
-      noise: noise,
-    );
-    final b = await estimateTerrainMap(
-      second,
-      1337,
-      request,
-      () => true,
-      noise: noise,
-    );
+    final a = await mapOf(first, 1337, request);
+    final b = await mapOf(second, 1337, request);
     expect(a.heights, isNot(orderedEquals(b.heights!)));
-    final again = await estimateTerrainMap(
-      first,
-      1337,
-      request,
-      () => true,
-      noise: noise,
-    );
+    final again = await mapOf(first, 1337, request);
     expect(again.heights, orderedEquals(a.heights!));
     expect(again.image.pixels().rgba, orderedEquals(a.image.pixels().rgba));
-  });
-
-  test('changing the camera interrupts the terrain calculation', () async {
-    var calls = 0;
-    await expectLater(
-      estimateTerrainMap(
-        draft().build(),
-        1337,
-        const MapRequest('HEIGHT', size: 512),
-        () => ++calls < 3,
-        noise: noise,
-      ),
-      throwsFormatException,
-    );
-    expect(calls, 3);
   });
 }

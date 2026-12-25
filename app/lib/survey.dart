@@ -8,16 +8,13 @@ Future<Parcel> surveyPack(
   bool Function() active = _always,
 ]) async {
   final PackInspector inspector = PackInspector(Schemas(editor));
-  final NoiseAtlas noise = NoiseAtlas()..names = inspector.schemas.values.noiseNames;
   final WordWriter out = WordWriter();
   final List<Uint8List> searched = <Uint8List>[];
   final Stopwatch turn = Stopwatch()..start();
   for (final MapEntry<String, Uint8List> file in pack.files.entries) {
     final MapEntry(key: String path, value: Uint8List bytes) = file;
-    if (!NoiseAtlas.namesStyles(path)) continue;
-    out
-      ..text(path)
-      ..list(noise.stylesOf(bytes));
+    if (!path.endsWith('.json') || path.startsWith('.')) continue;
+    out.text(path);
     final bool checked = inspector._checks(path);
     out.add(checked ? 1 : 0);
     if (checked) {
@@ -38,7 +35,7 @@ Future<Parcel> surveyPack(
 bool _always() => true;
 
 extension _Survey on PackInspector {
-  Future<void> _adopt(Pack pack, Parcel survey, NoiseAtlas noise) async {
+  Future<void> _adopt(Pack pack, Parcel survey) async {
     final WordReader input = WordReader(survey.arrays.last as Int32List, survey.list<String>(4));
     final List<Uint8List> searched = <Uint8List>[];
     final Map<String, Json> documents = <String, Json>{};
@@ -46,7 +43,6 @@ extension _Survey on PackInspector {
     while (!input.done) {
       final String path = input.text();
       final Uint8List bytes = pack.files[path]!;
-      noise.know(bytes, input.list().toSet());
       if (input.next() == 1) {
         final ResourceFacts facts = _Record._read(input, path, documents);
         (_facts[bytes] ??= <String, ResourceFacts>{})[path] ??=

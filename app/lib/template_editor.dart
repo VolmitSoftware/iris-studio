@@ -11,18 +11,12 @@ extension _Templates on _Studio {
   Future<Raster?> templatePreview(StudioTemplate item) async {
     final source = item.source;
     if (item.project || item.type == 'regions') {
-      final WorldMap map = await sketches.map(
-        source,
-        seed,
-        MapRequest(
-          'BIOME',
-          region: item.project ? null : loadKey(item.root),
-          size: 96,
-          scale: 12,
-        ),
-        overrides: const <String, Json>{},
-      ).result;
-      return map.image;
+      final MapRequest request = MapRequest('BIOME', region: item.project ? null : loadKey(item.root), size: 96, scale: 12);
+      try {
+        return (await sketches.map(source, seed, request).result).image;
+      } on NoiseProblem {
+        // Its blocks stand in for a world that Iris cannot draw here.
+      }
     }
     final object = item.index
         .targets('objects')
@@ -511,11 +505,8 @@ extension _Templates on _Studio {
                               final biome = kind == 'regions'
                                   ? 'biomes/${item.source.read(file)["landBiomes"].first}.json'
                                   : file;
-                              final model = biomeSketch(
-                                item.source,
-                                item.source.read(biome),
-                                seed,
-                              );
+                              final BlockRequest request = BlockRequest.ground(item.source.read(biome));
+                              final Model model = (await sketches.blocks(item.source, seed, request).result).model;
                               if (model.voxels.isNotEmpty) {
                                 preview = model.render(
                                   widget.atlas,

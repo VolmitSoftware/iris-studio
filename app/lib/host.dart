@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'assets_unavailable.dart';
 import 'atlas.dart';
 import 'agent_port.dart';
 import 'block_cut.dart';
@@ -10,7 +11,6 @@ import 'pixels.dart';
 import 'distribution.dart';
 import 'drafts.dart';
 import 'preview.dart';
-import 'noise.dart' show NoiseAtlas;
 import 'sketches.dart';
 import 'studio_assets.dart' show StudioMedia;
 import 'caves.dart';
@@ -204,6 +204,13 @@ class _Tally {
   int operator [](int value) => _counts[value & 0xffff];
 }
 
+/// A part of the land of a pack that Iris leaves out without a world.
+String gapName(String gap) => switch (gap) {
+  'terrain3D' => 'no 3D terrain',
+  'terrainTransform' => 'no terrain transform',
+  _ => 'no $gap',
+};
+
 class WorldMap {
   final MapRequest request;
   final Raster image;
@@ -214,6 +221,22 @@ class WorldMap {
   final List<StartChunk> starts;
   final Int16List? heights;
   final WaterMaterials? waterMaterials;
+
+  /// What a map that is not [exact] leaves out of the ground.
+  final List<String>? missing;
+
+  /// Who drew the map, with what it leaves out of the layer.
+  String get source {
+    final String layer = request.layer;
+    final bool heights = layer == 'HEIGHT', biomes = layer == 'BIOME' || layer == 'SURFACE_BLOCK';
+    final bool rivers = layer == 'RIVER' || heights || biomes && request.water && request.display == 'PICKS';
+    return <String>[
+      'Iris',
+      for (final String gap in missing ?? const <String>[])
+        if (gap == 'rivers' ? rivers : heights) gap == 'rivers' ? 'sketched rivers' : gapName(gap),
+    ].join('  ·  ');
+  }
+
   String describe(int x, int z) {
     final cell = at(x, z);
     if (cell == null) return '';
@@ -292,6 +315,7 @@ class WorldMap {
     this.starts = const [],
     this.heights,
     this.waterMaterials,
+    this.missing,
   });
 
   MapSubject? at(int x, int z) {
@@ -360,7 +384,7 @@ abstract class StudioHost implements RegionWorker {
   /// Called once a completed map is accepted by the active view, including
   /// maps computed within Studio and cached maps restored during navigation.
   void mapReady(WorldMap map) {}
-  Sketches createSketches(NoiseAtlas atlas) => LocalSketches(atlas);
+  Sketches createSketches() => LocalSketches(() => throw const AssetsUnavailable('noise', 'This host has no noise code.'));
   PaneWindow? createPaneWindow() => null;
   bool get canDetachRegion => false;
   RegionWindow? createRegionWindow() => null;

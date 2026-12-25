@@ -2,11 +2,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'block_request.dart';
 import 'cave_look.dart';
 import 'cave_scene.dart';
 import 'caves.dart';
 import 'counted.dart';
-import 'geography.dart';
 import 'host.dart';
 import 'image_map.dart';
 import 'image_preview.dart';
@@ -14,17 +14,17 @@ import 'iob.dart';
 import 'iris_values.dart';
 import 'jigsaw.dart';
 import 'materials.dart';
-import 'noise.dart';
 import 'noise_grid.dart';
 import 'pack.dart';
 import 'preview.dart';
+import 'preview_inputs.dart';
 import 'recipes.dart';
 import 'pixels.dart';
 import 'region.dart';
 import 'resources.dart';
 import 'rule_table.dart';
 import 'schema.dart';
-import 'sketch.dart';
+import 'sketches.dart';
 import 'water.dart';
 
 class ResourceImage {
@@ -65,9 +65,9 @@ class ResourceImage {
 /// A resource is sampled directly from the draft. It need not be reachable
 /// from a dimension or occur in a generated region.
 class ResourceRenderer {
-  final Pack pack;
+  final PackTrace pack;
   final Atlas atlas;
-  final NoiseAtlas noise;
+  final Sketches sketches;
   final int seed, turn;
   final bool alternate, small;
 
@@ -75,16 +75,16 @@ class ResourceRenderer {
   final int? side;
   final bool interactiveObjects;
   final ({int x,int z,double span})? area;
-  final NoiseGrid? cachedNoise;
-  final bool exactNoise;
-  final CaveScene? cachedCave;
+
+  /// The samples of a noise that needs a world.
+  final NoiseGrid? samples;
 
   /// The place a cave is shown in. The region map decides without one.
   final CaveHome? home;
   ResourceRenderer(
-    this.pack,
+    Pack pack,
     this.atlas,
-    this.noise,
+    this.sketches,
     this.seed, {
     this.turn = 0,
     this.alternate = false,
@@ -92,17 +92,31 @@ class ResourceRenderer {
     this.small = false,
     this.side,
     this.area,
-    this.cachedNoise,
-    this.exactNoise = false,
-    this.cachedCave,
+    this.samples,
     this.home,
-  });
+  }) : pack = PackTrace(pack);
+
+  /// The document of [path] for a job. What a job gets cannot note its reads.
+  Json _whole(String path) {
+    pack.use(<String>[path]);
+    return pack.source.read(path);
+  }
+
+  CaveLook? _look(String path) {
+    final CaveLook? look = CaveLook.of(pack.source, path, home: home);
+    // A cave can have its profile in another file.
+    look?.at == null ? pack.use(<String>[path]) : CaveLook.of(pack, path);
+    return look;
+  }
 
   List<Json> _rows(dynamic items) => items is List
       ? [for (final row in items) ?resolveMaterial(pack, row)]
       : [];
 
-  ResourceImage render(String path) {
+  SketchJob<ResourceImage> render(String path) =>
+      SketchSteps.job((SketchSteps steps) => _render(steps, path), reads: pack);
+
+  Future<ResourceImage> _render(SketchSteps steps, String path) async {
     final type = Schemas.forPath(path), key = loadKey(path);
     if (path.endsWith('.iob')) return _object(path, 'Fixed object');
     if (path.endsWith('.png')) {
@@ -124,32 +138,29 @@ class ResourceRenderer {
         final regional = type == 'regions';
         final field=area??(x:0,z:0,span:3072.0);
         final size = side ?? (small ? 160 : 512);
-        final map = sketch(
-          pack,
+        final WorldMap map = await steps(sketches.map(
+          regional ? pack.source : pack.source.edit(const <String, Uint8List?>{}, key: key),
+          seed,
           MapRequest(
             alternate ? 'HEIGHT' : 'BIOME',
             region: regional ? key : null,
             size: size,
             x:field.x,z:field.z,scale: field.span / size,
           ),
-          seed,
-          styles: noise,
-          overrides: {if (!regional) pack.dimension: doc},
-        );
+        ));
         return ResourceImage(
           map.image,
           alternate ? 'Height map' : 'Biome map',
-          'Estimate   ·   X ${field.x}   Z ${field.z}   ·   ${field.span.round()} blocks',
+          '${map.source}   ·   X ${field.x}   Z ${field.z}   ·   ${field.span.round()} blocks',
           field:field,
           alternate: alternate ? 'Biomes' : 'Height',
         );
       case 'biomes':
-        final model = alternate
-            ? PaletteSample(pack, layersFor(doc, 'layers'), seed, noise: noise).model
-            : biomeSketch(pack, doc, seed, noise: noise);
+        final BlockRequest request =
+            alternate ? BlockRequest.layers(layersFor(doc, 'layers')) : BlockRequest.ground(_whole(path));
         return _model(
-          model,
-          alternate ? 'Layers' : 'Biome sketch',
+          (await steps(sketches.blocks(pack.source, seed, request))).model,
+          alternate ? 'Layers' : 'Surface',
           mode: alternate ? 'Surface' : 'Layers',
         );
       case 'blocks':
@@ -210,32 +221,35 @@ class ResourceRenderer {
       case 'snippet/generator-layer':
       case 'snippet/style':
       case 'snippet/terrain-3d':
-        final source = switch (type) {
+        final Json own = _whole(path);
+        final Json? source = switch (type) {
           'snippet/style' => <String, dynamic>{
             'composite': [
-              {'style': doc},
+              {'style': own},
             ],
           },
           'snippet/generator' || 'snippet/generator-layer' => <String, dynamic>{
-            'composite': [doc],
+            'composite': [own],
           },
           'snippet/terrain-3d' => <String, dynamic>{
-            'seed': doc['seed'] ?? IrisTerrain3D.seed,
+            'seed': own['seed'] ?? IrisTerrain3D.seed,
             'composite': [
-              {'style': doc['densityStyle'] ?? IrisTerrain3D.densityStyle},
+              {'style': own['densityStyle'] ?? IrisTerrain3D.densityStyle},
             ],
-            'zoom': numberOr(doc['horizontalScale'], IrisTerrain3D.horizontalScale) / 128,
-            'opacity': flagOr(doc['enabled'], IrisTerrain3D.enabled)
-                ? numberOr(doc['amplitude'], IrisTerrain3D.amplitude) / 32
+            'zoom': numberOr(own['horizontalScale'], IrisTerrain3D.horizontalScale) / 128,
+            'opacity': flagOr(own['enabled'], IrisTerrain3D.enabled)
+                ? numberOr(own['amplitude'], IrisTerrain3D.amplitude) / 32
                 : 0,
           },
-          _ => doc,
+          _ => null,
         };
         final field=area??(x:0,z:0,span:512.0);
-        final grid = cachedNoise ?? NoiseSketch(pack, noise, seed).sample(
+        final NoiseGrid grid = samples ?? await steps(sketches.noise(
+          pack.source,
+          seed,
           NoiseRequest(path, size: side ?? (small ? 224 : 512),x:field.x,z:field.z,span:field.span),
           override: source,
-        );
+        ));
         if (grid.invalid == grid.data.length) {
           throw const FormatException('No finite samples.');
         }
@@ -247,7 +261,7 @@ class ResourceRenderer {
             turn: turn,
             colours: grid.min < 0 ? NoiseColours.signed : NoiseColours.terrain,
           ),
-          alternate ? 'Noise map' : grid.min==grid.max ? 'Constant field' : exactNoise ? 'Relief' : 'Relief sketch',
+          alternate ? 'Noise map' : grid.min==grid.max ? 'Constant field' : 'Relief',
           '${grid.min==grid.max ? "Constant ${grid.min.toStringAsFixed(4)}" : range}   ·   X ${field.x}   Z ${field.z}   ·   ${field.span.round()} blocks',
           field:alternate ? field : null,
           samples:grid,
@@ -257,7 +271,7 @@ class ResourceRenderer {
       case 'caves':
       case 'snippet/cave-profile':
       case 'snippet/cave-field-module':
-        return _cave(CaveLook.of(pack, path, home: home)!, 'Cave cutaway');
+        return _cave(steps, _look(path)!, 'Cave cutaway');
       case 'image-maps':
         return _imageMap(key);
       case 'snippet/object-placer':
@@ -277,15 +291,15 @@ class ResourceRenderer {
         if (file == null || !pack.files.containsKey(file)) {
           throw FormatException('Missing placement model $file.');
         }
-        return render(file);
+        return _render(steps, file);
       case 'snippet/decorator':
-        if (CaveLook.of(pack, path) case final CaveLook look?) return _cave(look, 'Cave growth');
+        if (_look(path) case final CaveLook look?) return _cave(steps, look, 'Cave growth');
         final layers = pack.read(pack.dimension)['rockPalette'];
         final sample = <String, dynamic>{
           'layers': [layers ?? IrisDimension.rockPalette],
-          'decorators': [doc],
+          'decorators': [_whole(path)],
         };
-        return _model(biomeSketch(pack, sample, seed, noise: noise), 'Ground cover');
+        return _model((await steps(sketches.blocks(pack.source, seed, BlockRequest.ground(sample)))).model, 'Ground cover');
       case 'mods':
       case 'snippet/object-block-replacer':
         final rules = type == 'mods' ? _rows(doc['blockReplacers']) : [doc];
@@ -293,7 +307,8 @@ class ResourceRenderer {
     }
     if (doc['palette'] is List) {
       final String channel = type == 'snippet/deposit' ? 'deposits' : 'layers';
-      return _model(PaletteSample(pack, [doc], seed, noise: noise, channel: channel).model, 'Material sample');
+      final BlockRequest request = BlockRequest.layers(<dynamic>[_whole(path)], channel: channel);
+      return _model((await steps(sketches.blocks(pack.source, seed, request))).model, 'Material sample');
     }
     return _rules(type, doc);
   }
@@ -380,10 +395,10 @@ class ResourceRenderer {
     );
   }
 
-  ResourceImage _cave(CaveLook look, String name) {
-    final CaveScene scene = cachedCave ?? look.draw(noise, seed);
+  Future<ResourceImage> _cave(SketchSteps steps, CaveLook look, String name) async {
+    final CaveScene scene = await steps(look.job(sketches, seed));
     final RegionVolume volume = scene.volume;
-    final String place = look.at == null ? 'Sketch' : 'Sketch   ·   Y ${scene.y} to ${scene.y + CaveScene.size - 1}';
+    final String place = look.at == null ? 'Sketched caves' : 'Sketched caves   ·   Y ${scene.y} to ${scene.y + CaveScene.size - 1}';
     if (alternate || !scene.open) {
       return ResourceImage(
         scene.slice(atlas, CavePlane.x, CaveScene.size ~/ 2),

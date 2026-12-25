@@ -44,7 +44,7 @@ async function check() {
     await click('Connect to noise 0');
     await button('Select noise 0.0').waitFor();
     await click('Solo');
-    await page.getByText('Layer sketch',{exact:true}).waitFor();
+    await page.getByText('Layer',{exact:true}).waitFor();
     await click('Solo');
     await click('Connect noise');
     await click('Connect to output');
@@ -77,7 +77,7 @@ async function check() {
     await click('Measure area');
     const samples = p => picture(p,'Noise samples field').first();
     const settled = async p => {
-      await p.getByText('Sketch',{exact:true}).first().waitFor();
+      await p.getByText('Iris',{exact:true}).first().waitFor();
       await samples(p).waitFor();
     };
     await settled(page);

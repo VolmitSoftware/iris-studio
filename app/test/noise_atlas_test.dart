@@ -6,7 +6,6 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart' show NoiseRequest;
 import 'package:iris_studio/iris_data.dart' show NoiseStyle;
 import 'package:iris_studio/live_noise.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/noise_atlas.dart';
 import 'package:iris_studio/pack.dart';
@@ -17,10 +16,11 @@ import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 void main() {
   final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final List<NoiseStyle> styles = schemas.values.noiseStyles;
-  final Map<String, Uint8List> tiles = repositoryBundle('..', 'iris/noise');
   final PackInspector inspector = PackInspector(schemas);
   Pack example() => (Creation(Foundation.overworld)
         ..key = 'field'
@@ -134,16 +134,18 @@ void main() {
   });
 
   group('pictures', () {
-    test('a style shows its Iris samples in the colors of the wall', () {
-      final Uint8List tile = tiles['SIMPLEX']!;
-      for (final NoiseColours colours in NoiseColours.values) {
-        final Pixels picture = stylePicture(tile, colours);
-        expect(picture.rgba, styleGrid(tile).image(colours: colours).rgba);
-      }
+    test('a style is sampled as its trial starts', () async {
+      final LocalSketches sketches = smoothSketches();
+      final Pack pack = example();
+      final NoiseGrid shown = await StyleTrial.sample(sketches, pack, 'SIMPLEX').result;
+      final NoiseRequest request = NoiseRequest(StyleTrial.path, size: shown.size);
+      expect(shown.data, (await sketches.noise(StyleTrial('SIMPLEX').pack('field'), StyleTrial.world, request).result).data);
+      expect(shown.min, lessThan(shown.max));
+      expect((await StyleTrial.sample(sketches, pack, 'CLOUDS').result).data, isNot(shown.data));
     });
 
     test('relief has the shape that the wall leaves room for', () {
-      final Pixels full = styleGrid(tiles['PLATEAU']!).image(relief: true);
+      final Pixels full = NoiseGrid(Float32List(160 * 160), 160).image(relief: true);
       expect(full.height / full.width, closeTo(WallGrid.reliefShape, .001));
       final Pixels half = halfSize(full);
       expect((half.width, half.height), (full.width ~/ 2, full.height ~/ 2));
@@ -186,27 +188,27 @@ void main() {
   group('the queue', () {
     late PictureShelf shelf;
     late PictureQueue queue;
-    late List<(Object, Completer<Pixels>)> started;
+    late List<(Object, Completer<Raster?>)> started;
     late List<Object> cancelled, shown;
     void ask(Object owner, Object key) => queue.ask(owner, key, () {
-      final Completer<Pixels> work = Completer<Pixels>();
+      final Completer<Raster?> work = Completer<Raster?>();
       started.add((key, work));
-      return SketchJob<Pixels>(work.future, () {
+      return SketchJob<Raster?>(work.future, () {
         cancelled.add(key);
         work.completeError(const SketchCancelled());
       });
-    }, (Pixels? picture) => shown.add((key, picture != null)));
+    }, (Raster? picture) => shown.add((key, picture != null)));
     void askAll(int count) {
       for (int i = 0; i < count; i++) {
         ask(i, i);
       }
     }
 
-    Iterable<Object> running() => started.map(((Object, Completer<Pixels>) e) => e.$1);
+    Iterable<Object> running() => started.map(((Object, Completer<Raster?>) e) => e.$1);
     setUp(() {
       shelf = PictureShelf(1 << 20);
-      queue = PictureQueue(shelf, lanes: 2);
-      started = <(Object, Completer<Pixels>)>[];
+      queue = PictureQueue(shelf: shelf, lanes: 2);
+      started = <(Object, Completer<Raster?>)>[];
       cancelled = <Object>[];
       shown = <Object>[];
     });
@@ -271,35 +273,6 @@ void main() {
       });
     });
 
-    test('is sampled as the generator it would become', () {
-      final NoiseAtlas atlas = NoiseAtlas(tiles);
-      NoiseGrid sample(StyleTrial trial) => NoiseSketch(trial.pack('field'), atlas, 1337)
-          .sample(NoiseRequest(StyleTrial.path, size: 32));
-      final NoiseGrid plain = sample(StyleTrial('CELLULAR'));
-      expect(plain.min, lessThan(plain.max));
-      for (final void Function(StyleTrial) change in <void Function(StyleTrial)>[
-        (StyleTrial t) => t.zoom = 3,
-        (StyleTrial t) => t.exponent = 2,
-        (StyleTrial t) => t.octaves = 3,
-        (StyleTrial t) => t.seed = 5,
-      ]) {
-        final StyleTrial trial = StyleTrial('CELLULAR');
-        change(trial);
-        expect(sample(trial).data, isNot(plain.data));
-      }
-    });
-
-    test('starts as the picture on the wall', () {
-      final NoiseAtlas atlas = NoiseAtlas(tiles);
-      for (final String style in <String>['CELLULAR', 'SHARDS', 'HEXAGON']) {
-        final StyleTrial trial = StyleTrial(style);
-        final Uint8List tile = tiles[style]!;
-        final NoiseGrid shown = NoiseSketch(trial.pack('field'), atlas, StyleTrial.middle(tile.length))
-            .sample(const NoiseRequest(StyleTrial.path, size: 160));
-        expect(<int>[for (final double v in shown.data) (v * 255).round()], tile, reason: style);
-      }
-    });
-
     test('the same settings keep the same pack, so nothing is sampled twice', () {
       final StyleTrial trial = StyleTrial('SIMPLEX');
       final Pack first = trial.pack('field');
@@ -318,7 +291,7 @@ void main() {
     test('is found by its own file alone, so Iris can sample it without the pack', () {
       final Pack alone = StyleTrial('SIMPLEX').pack('field');
       final NoiseInputs inputs = NoiseInputs(ResourceIndex(alone, inspector), StyleTrial.path);
-      expect(inputs.standalone!.files.keys, <String>[StyleTrial.path]);
+      expect(inputs.needsWorld, isFalse);
       expect(inputs.matches(alone, StyleTrial.path), isTrue);
     });
   });

@@ -21,9 +21,6 @@ class RepositoryAssets implements AssetSource {
 
   @override
   Future<Map<String, Uint8List>> bundle(String name) async => repositoryBundle('..', name);
-  late final Map<String, Uint8List> _noise = repositoryBundle('..', 'iris/noise');
-  @override
-  Future<Map<String, Uint8List>> noise(String style) async => _noise;
   @override
   Future<StudioMedia> media() async => _media;
   @override

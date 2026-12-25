@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
+import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
@@ -10,6 +11,7 @@ import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/screen_part.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
@@ -19,6 +21,8 @@ import 'package:iris_studio_desktop/surface.dart';
 import 'repository_assets.dart';
 
 class _Host extends StudioHost {
+  @override
+  Sketches createSketches() => LocalSketches(() async => SmoothIris());
   @override
   Future<String?> read(String key) async => null;
   @override
@@ -33,8 +37,6 @@ class _Untextured implements AssetSource {
   _Untextured(this._files);
   @override
   Future<Map<String, Uint8List>> bundle(String name) => _files.bundle(name);
-  @override
-  Future<Map<String, Uint8List>> noise(String style) => _files.noise(style);
   @override
   Future<StudioMedia> media() => Completer<StudioMedia>().future;
   @override
@@ -155,7 +157,7 @@ void main() {
       matching: find.byType(EditableText),
     );
     final Set<Element> typed = await tester.built(() => tester.enterText(search.first, 'regions'));
-    expect(find.bySemanticsLabel(RegExp('^Open regions in ')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('^Open Regions in ')), findsWidgets);
     expect(typed.intersection(behind), isEmpty);
     await tester.close();
   });
@@ -178,11 +180,11 @@ void main() {
     }
 
     await press('Pack');
-    await press('objects');
-    await press('objects/block.iob');
+    await press('Objects');
+    await press('Open Block');
     await press('Manage resource');
     await press('Delete');
-    await press('Delete resource');
+    await press('Delete object');
     await press('History');
     await press('Review Revision 1');
     final Finder picture = find.byWidgetPredicate((Widget w) => w is _Shown && w.picture.label == 'objects/block.iob');

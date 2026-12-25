@@ -4,11 +4,12 @@ import 'dart:typed_data';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_geography.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 class _Worker implements MapWorker, RegionWorker {
   @override
@@ -62,7 +63,7 @@ void main() {
   const file = 'regions/starter.json';
   late _Worker worker;
   late LiveGeography preview;
-  final LocalSketches sketches = LocalSketches(NoiseAtlas());
+  final LocalSketches sketches = smoothSketches();
   Future<void> pump() => Future<void>.delayed(Duration.zero);
   setUp(() {
     worker = _Worker();
@@ -88,6 +89,7 @@ void main() {
       expect((terrain.x, terrain.z), (-32, -64));
       expect(terrain.pack.read(pack.dimension)['focus'], 'starter');
       preview.select(GeographyLayer.layers);
+      await pumpEventQueue();
       expect(preview.materialLayers!.voxels, isNotEmpty);
       expect(preview.availableLayers, isNot(contains(GeographyLayer.biomes)));
       preview.nextSeed();

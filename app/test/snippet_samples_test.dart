@@ -1,12 +1,12 @@
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/resource_render.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 typedef Doc = Map<String, dynamic>;
 
@@ -184,9 +184,9 @@ Future<void> main() async {
   });
 
   test('every snippet of a recipe or structure has a picture', () async {
-    final ResourceRenderer renderer = ResourceRenderer(pack, await repositoryAtlas('..'), NoiseAtlas(repositoryBundle('..', 'iris/noise')), 7, small: true);
+    final ResourceRenderer renderer = ResourceRenderer(pack, await repositoryAtlas('..'), smoothSketches(), 7, small: true);
     for (final String key in snippets.keys) {
-      final ResourceImage picture = renderer.render('snippet/$key.json');
+      final ResourceImage picture = await renderer.render('snippet/$key.json').result;
       expect(picture.title, isNot('Settings'), reason: key);
       expect(picture.image.png(), isNotEmpty, reason: key);
     }

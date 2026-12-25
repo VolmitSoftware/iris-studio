@@ -14,7 +14,7 @@ extension _NoisePicture on _Studio {
 
   void sampleNoise(_NoiseState ui) {
     setState(() => ui.solo = false);
-    ui.load(ui.file, index, noiseAtlas.revision);
+    ui.load(ui.file, index);
     final key = ui.key, request = ui.request(480), source = pack;
     generateView<Float32List>(
       (report) => renderTool(
@@ -24,28 +24,21 @@ extension _NoisePicture on _Studio {
       ),
       (values) {
         if (source != pack || key != ui.key) return;
-        ui.receive(NoiseGrid(values, request.size), request, request.size);
-        ui.exact = true;
-        ui.sampleError = null;
-        ui.error = ui.note = '';
+        ui
+          ..receive(NoiseGrid(values, request.size), request, _NoiseState.fine)
+          ..error = ui.note = ''
+          ..problem = null;
       },
     );
   }
 
   void chooseNoise(String selected, void Function(String) update) {
-    final SettingValues values = widget.schemas.values;
-    unawaited(assets.styles(values.noiseNames.toSet()).catchError(assetsFailed));
     pickChoice(
       'Noise styles',
       selected,
-      values.noise,
+      widget.schemas.values.noise,
       update,
-      art: (Choice style) => picture(
-        noiseAtlas.icon(style.key),
-        width: 57,
-        height: 57,
-        alt: '',
-      ),
+      art: (Choice style) => stylePicture(style.key, 57),
       artHeight: 64,
     );
   }
@@ -108,29 +101,22 @@ extension _NoisePicture on _Studio {
   }
 
   Widget detachedNoise(_NoiseState ui, double h) {
-    ui.load(ui.file, index, noiseAtlas.revision);
+    ui.load(ui.file, index);
     final String name = nameOf(ui.file).full;
     final height = math.max(1.0, h - 35);
-    final error = ui.sampleError ?? ui.error;
-    final pending =
-        host.hasEngine && !ui.exact && !ui.solo && ui.sampleError == null;
-    final status = ui.exact
-        ? 'Iris'
-        : pending
-        ? 'Iris…'
+    final error = ui.error;
+    final status = error.isNotEmpty
+        ? ''
+        : ui.provisional
+        ? 'Sampling…'
         : ui.solo
         ? 'Solo'
-        : ui.provisional
-        ? 'Refining…'
-        : 'Sketch';
-    final waiting = pending || error.isEmpty;
+        : 'Iris';
     final surface = ui.image != null
         ? noiseViewport(ui, height, detached: true)
-        : _RegionLoader(
-            pending ? 'Sampling with Iris…' : waiting ? 'Sampling…' : error,
-            height,
-            failed: !waiting,
-          );
+        : error.isNotEmpty
+        ? SizedBox(height: height, child: Center(child: inset(problemLine(error, ui.problem))))
+        : _RegionLoader('Sampling…', height);
     final stats = ui.stats;
     final measurement = ui.selection != null && stats != null
         ? '${stats.box.samples} selected · Mean ${stats.mean.toStringAsFixed(4)}'
@@ -156,12 +142,7 @@ extension _NoisePicture on _Studio {
                   ),
                 ),
               ),
-              Tooltip(
-                message: error.isNotEmpty && !pending
-                    ? error
-                    : 'Seed ${ui.seed}',
-                child: label(status, muted: true, size: 11),
-              ),
+              label(status, muted: true, size: 11),
               tool(
                 ui.relief ? '2D' : '3D',
                 () => setState(() => ui.relief = !ui.relief),
@@ -208,6 +189,16 @@ extension _NoisePicture on _Studio {
 
   String layerName(Object? layer) => layer is Json ? noiseName(layer['style']) : sharedName(layer);
 
+  /// What Iris cannot sample, and the way to a world where only that is missing.
+  List<Widget> noiseTrouble(_NoiseState ui) => <Widget>[
+    if (viewError.isNotEmpty) inset(problemLine(viewError, viewProblem)),
+    if (ui.error.isNotEmpty) inset(problemLine(ui.error, ui.problem)),
+  ];
+
+  Widget? sampleWithIris(_NoiseState ui) => ui.needsWorld && !host.hasEngine && canSampleTools
+      ? action('Sample with Iris', generating ? null : () => sampleNoise(ui), primary: true)
+      : null;
+
   Widget measureNoise(_NoiseState ui) => tool(
     'Measure area',
     () => setState(() => ui.measuring = !ui.measuring),
@@ -217,7 +208,7 @@ extension _NoisePicture on _Studio {
   );
 
   /// The chart of the values and what is known about them.
-  List<Widget> noiseReading(_NoiseState ui, NoiseStats stats, bool sampling) => [
+  List<Widget> noiseReading(_NoiseState ui, NoiseStats stats) => [
     if (ui.histogram != null)
       picture(
         ui.histogram!,
@@ -227,15 +218,11 @@ extension _NoisePicture on _Studio {
       ),
     bar([
       label(
-        ui.exact
-            ? 'Iris'
+        ui.provisional
+            ? 'Refining…'
             : ui.solo
-            ? 'Layer sketch'
-            : sampling
-            ? 'Sketch · Sampling with Iris…'
-            : ui.provisional
-            ? 'Refining sketch…'
-            : 'Sketch',
+            ? 'Layer'
+            : 'Iris',
         bold: true,
         size: 12,
       ),

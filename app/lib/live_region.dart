@@ -3,17 +3,18 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
-import 'bound_maps.dart';
+import 'block_map.dart';
 import 'cave_region.dart';
 import 'cave_styles.dart';
 import 'cave_water.dart';
 import 'floating_islands.dart';
 import 'host.dart';
+import 'iris_noise.dart' show NoiseProblem;
 import 'iris_values.dart';
 import 'kept_sketches.dart';
 import 'materials.dart';
-import 'noise.dart';
 import 'pack.dart';
+import 'pack_noise.dart';
 import 'placed_objects.dart';
 import 'preview.dart';
 import 'preview_inputs.dart';
@@ -173,9 +174,14 @@ class LiveRegion {
   Timer? _timer;
   int _version = 0;
   bool _closed = false;
+  // Rivers, caves and all that stands on the ground come from Studio.
+  static const String _ground = 'Iris ground · sketched details';
   String _status = '';
-  String get status => _rough && !ready && _engine && area != null ? 'Draft sketch · $_status' : _status;
+  String get status => _rough && !ready && _engine && area != null ? 'Draft · $_status' : _status;
   String? error;
+
+  /// What Iris found, where [error] is about a file of the pack.
+  NoiseProblem? problem;
   bool exact = false;
   bool ready = false;
   // Iris records cave pools while building the chunks. The completed
@@ -243,6 +249,7 @@ class LiveRegion {
     _inputs = null;
     exact = ready = false;
     error = null;
+    problem = null;
     _iris = null;
     _behind = pictured
         ? last == null ? null : (volume: last, rough: false, bare: false)
@@ -285,9 +292,12 @@ class LiveRegion {
     _pools = estimate.pools;
     _settle(estimate.volume, generated: false);
     waterChanged = _pools != null;
-    _status = estimate.sampled
-        ? 'Offline sketch · Approximate terrain · Sampled objects'
-        : 'Offline sketch · Approximate terrain';
+    _status = <String>[
+      _ground,
+      for (final String gap in estimate.missing)
+        if (gap != 'rivers') gapName(gap),
+      if (estimate.sampled) 'sampled objects',
+    ].join(' · ');
   }
 
   void _finish(RegionVolume volume) {
@@ -309,7 +319,7 @@ class LiveRegion {
         if (!current()) return;
         _behind = (volume: land, rough: true, bare: true);
         _draw();
-        if (alone) _status = 'Offline sketch · Approximate terrain · Updating…';
+        if (alone) _status = '$_ground · Updating…';
         refresh();
       });
       final RegionSketch estimate = await job.result;
@@ -327,6 +337,7 @@ class LiveRegion {
     } catch (e) {
       if (!current() || !alone) return;
       error = '$e';
+      problem = e is NoiseProblem ? e : null;
       _status = 'Estimate unavailable';
       refresh();
     }
@@ -472,13 +483,13 @@ Future<RegionVolume> _outline(
   };
   // The depth and the block of every layer in a cell, from the ground down.
   final List<List<(int, int)>> cells = List<List<(int, int)>>.generate(n * n, (int i) {
-    final int u = i % n * 4, v = i ~/ n * 4, height = shape.heights[v * 512 + u];
+    final int u = i % n * 4, v = i ~/ n * 4, height = shape.height(u, v);
     final SurfaceLayers stack = layers[shape.biome(u, v)]!;
     final int count = stack.lay(source.x * 16 + u, source.z * 16 + v, height, 0);
     return <(int, int)>[for (int k = 0; k < count; k++) (height + 1 - stack.starts[k], stack.blocks[k])];
   });
   return RegionVolume.estimate(source.x, source.z, bounds.floor, bounds.span, names.keys.toList(), (int u, int v, void Function(int y, int id) emit) {
-    final int height = shape.heights[v * 512 + u];
+    final int height = shape.height(u, v);
     final List<(int, int)> cell = cells[(v >> 2) * n + (u >> 2)];
     emit(0, stone);
     for (int k = cell.length - 1, last = 0; k >= 0; k--) {
@@ -497,14 +508,14 @@ Future<RegionVolume> _outline(
 Future<RegionVolume> estimateRegion(
   RegionInput source,
   bool Function() active, {
-  NoiseAtlas? noise,
+  required PackNoise noise,
   ModelSource? models,
   RegionSteps? steps,
   void Function(RegionVolume land)? onLand,
   void Function()? onSampled,
   void Function(CaveWater)? onPools,
 }) async {
-  final PackTrace pack = PackTrace.of(source.pack, noise);
+  final PackTrace pack = PackTrace.of(source.pack);
   source = (pack: pack, seed: source.seed, x: source.x, z: source.z);
   final dimension = pack.read(pack.dimension);
   final bool decorated = flagOr(dimension['decorate'], IrisDimension.decorate);
@@ -657,11 +668,11 @@ Future<RegionVolume> estimateRegion(
   }
   // The blocks that an image map lays on the ground.
   Int32List? painted;
-  if (BoundMaps.of(pack, dimension) case final BoundMaps maps when maps.paintsBlocks) {
+  if (BlockMap.of(pack, dimension) case final BlockMap map) {
     final Map<String?, int> marks = <String?, int>{null: -1};
     painted = Int32List(heights.length);
     for (int i = 0; i < painted.length; i++) {
-      final String? block = maps.block(source.x * 16.0 + i % 512, source.z * 16.0 + i ~/ 512);
+      final String? block = map.at(source.x * 16.0 + i % 512, source.z * 16.0 + i ~/ 512);
       painted[i] = marks[block] ??= register(resolveBlock(pack, block!).key);
     }
   }

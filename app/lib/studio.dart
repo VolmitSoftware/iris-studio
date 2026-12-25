@@ -8,7 +8,9 @@ import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
 import 'agent_port.dart';
+import 'assets_unavailable.dart';
 import 'block_cut.dart';
+import 'block_request.dart';
 import 'counted.dart';
 import 'creation.dart';
 import 'landscapes.dart';
@@ -50,7 +52,6 @@ import 'preview_inputs.dart';
 import 'preview_link.dart';
 import 'preview_tools.dart';
 import 'screen_part.dart';
-import 'noise.dart';
 import 'noise_graph.dart';
 import 'noise_grid.dart';
 import 'noise_atlas.dart';
@@ -75,7 +76,6 @@ import 'image_preview.dart';
 import 'expression.dart';
 import 'schema.dart';
 import 'setting_options.dart';
-import 'setting_values.dart';
 import 'setting_guide.dart';
 import 'resources.dart';
 import 'rule_table.dart';
@@ -87,6 +87,7 @@ import 'studio_theme.dart';
 import 'surface.dart';
 import 'iris_data.dart';
 import 'iris_engine.dart' show CavePoolUnset;
+import 'iris_noise.dart' show NoiseProblem;
 import 'iris_options.dart';
 import 'iris_release.dart';
 import 'iris_values.dart';
@@ -147,6 +148,7 @@ part 'compare.dart';
 part 'noise_state.dart';
 part 'noise_picture.dart';
 part 'noise_loading.dart';
+part 'problem_line.dart';
 part 'noise_editor.dart';
 part 'expression_editor.dart';
 part 'noise_graph_view.dart';
@@ -216,7 +218,6 @@ class _Studio extends State<Studio> {
     _ => _landscape = Landscape(widget.atlas),
   };
   late Atlas _drawnAtlas = widget.atlas;
-  int _drawnNoise = 0;
   Timer? _prefetch;
   final thumbnails = <Foundation, Pixels>{};
   (Foundation, Pack)? galleryPack;
@@ -290,8 +291,7 @@ class _Studio extends State<Studio> {
   late DraftWriter writer = DraftWriter(host.drafts);
   String historyWarning = '';
   final Map<String, Json> savedParts = <String, Json>{};
-  NoiseAtlas get noiseAtlas => assets.noise;
-  late final Sketches sketches = ReadySketches(assets, host.createSketches(noiseAtlas));
+  late final Sketches sketches = host.createSketches();
   SketchJob<WorldMap>? _mapJob, _firstMapJob;
   late final noiseWindows = <String, _NoiseState>{};
 
@@ -382,6 +382,7 @@ class _Studio extends State<Studio> {
   String get hover => readout.text;
   set hover(String text) => readout.text = text;
   String viewError = '';
+  NoiseProblem? viewProblem;
   bool get generating => tick != null;
   Widget Function(double, double)? dialog;
   String dialogName = '';
@@ -458,7 +459,7 @@ class _Studio extends State<Studio> {
     host.onAppearance = refresh;
     if (widget.initialPack case final Pack pack?) {
       unawaited(run(() async {
-        await assets.project(pack);
+        await assets.project();
         if (mounted) load(pack, 'preview-check');
       }));
     }
@@ -732,7 +733,7 @@ class _Studio extends State<Studio> {
   void start(Foundation template) => run(() async {
     sketches.prepare();
     await assets.landscapes();
-    await assets.project(examplePack(template));
+    await assets.project();
     if (!mounted) return;
     setState(() {
       selectTemplate(template);

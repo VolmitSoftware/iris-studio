@@ -1,51 +1,118 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:isolate';
+import 'dart:typed_data';
 
+import 'package:iris_studio/assets_unavailable.dart';
+import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketch_server.dart';
 import 'package:iris_studio/sketch_thread.dart';
+import 'package:iris_studio/sketches.dart';
+import 'package:native_synchronization/mailbox.dart';
+import 'package:native_synchronization/sendable.dart';
+
+import 'iris_worlds.dart';
+import 'process_noise.dart';
 
 typedef _Message = (String op, int id, Parcel parcel);
 
+/// A request for the process of Iris. The isolate waits for its answer in the mailbox.
+typedef _Request = (int pack, Uint8List line);
+typedef _Start = ({SendPort page, Sendable<Mailbox> answers, int first});
+
 class _IsolatePort implements SketchPort {
-  final Isolate _isolate;
-  final SendPort _out;
-  final RawReceivePort _in;
-  const _IsolatePort(this._isolate, this._out, this._in);
+  // No isolate opens more packs than this.
+  static const int _packs = 1 << 8;
+  static int _count = 0;
+  final IrisWorlds _worlds;
+  final RawReceivePort _in = RawReceivePort();
+  final Mailbox _answers = Mailbox();
+  final Set<int> _known = <int>{};
+  bool _ended = false;
+  late final Isolate _isolate;
+  late final SendPort _out;
+  _IsolatePort(this._worlds);
+
+  Future<void> open(SketchPost receive, void Function() broken) async {
+    final Completer<SendPort> opened = Completer<SendPort>();
+    _in.handler = (Object? message) {
+      switch (message) {
+        case (final String op, final int id, final Parcel parcel):
+          receive(op, id, parcel);
+        case (final int pack, final Uint8List line):
+          _known.add(pack);
+          unawaited(_ask(pack, line));
+        case final SendPort out:
+          opened.complete(out);
+        default:
+          _end();
+          broken();
+      }
+    };
+    _isolate = await Isolate.spawn(_serve, (page: _in.sendPort, answers: _answers.asSendable, first: _count++ * _packs),
+        onExit: _in.sendPort, debugName: 'Sketches');
+    _out = await opened.future;
+  }
+
+  Future<void> _ask(int pack, Uint8List line) async {
+    Uint8List answer;
+    try {
+      final String? found = await _worlds.maps(pack, line);
+      answer = found == null ? Uint8List(0) : latin1.encode(found);
+    } catch (error) {
+      answer = utf8.encode('$error');
+    }
+    if (!_ended) _answers.put(answer);
+  }
+
+  void _end() {
+    _ended = true;
+    _in.close();
+    _answers.close();
+    _worlds.forget(_known);
+  }
 
   @override
   void post(String op, int id, Parcel parcel) => _out.send((op, id, parcel));
 
   @override
   void close() {
-    _in.close();
+    if (_ended) return;
+    // An isolate that waits for an answer only ends once it has one.
+    _in.handler = (Object? message) {
+      if (message is _Request) {
+        _answers.put(Uint8List(0));
+      } else if (message == null) {
+        _end();
+      }
+    };
     _isolate.kill(priority: Isolate.immediate);
   }
 }
 
-/// An [OpenPort] for a long-lived isolate.
-Future<SketchPort?> sketchIsolate(SketchPost receive, void Function() broken) async {
-  final RawReceivePort port = RawReceivePort();
-  final Completer<SendPort> opened = Completer<SendPort>();
-  port.handler = (Object? message) {
-    switch (message) {
-      case (final String op, final int id, final Parcel parcel):
-        receive(op, id, parcel);
-      case final SendPort out:
-        opened.complete(out);
-      default:
-        port.close();
-        broken();
-    }
-  };
-  final Isolate isolate =
-      await Isolate.spawn(_serve, port.sendPort, onExit: port.sendPort, debugName: 'Sketches');
-  return _IsolatePort(isolate, await opened.future, port);
-}
+/// The drawings of a project, on isolates that ask the process of [worlds].
+Sketches irisSketches(IrisWorlds worlds) => RemoteSketches(
+    LocalSketches(() => throw const AssetsUnavailable('noise', 'Only an isolate can wait for Iris.')),
+    () => SketchThread(sketchIsolate(worlds)));
 
-void _serve(SendPort page) {
+/// Opens long-lived isolates that take their noise from the process of [worlds].
+OpenPort sketchIsolate(IrisWorlds worlds) => (SketchPost receive, void Function() broken) async {
+  final _IsolatePort port = _IsolatePort(worlds);
+  await port.open(receive, broken);
+  return port;
+};
+
+void _serve(_Start start) {
+  final Mailbox answers = start.answers.materialize();
+  final SendPort page = start.page;
+  final IrisNoise noise = ProcessNoise((int pack, Uint8List line) {
+    final _Request request = (pack, line);
+    page.send(request);
+    return answers.take();
+  }, start.first);
   final SketchServer server =
-      SketchServer((String op, int id, Parcel parcel) => page.send((op, id, parcel)));
+      SketchServer((String op, int id, Parcel parcel) => page.send((op, id, parcel)), () async => noise);
   final RawReceivePort port = RawReceivePort();
   port.handler = (_Message message) => server.receive(message.$1, message.$2, message.$3);
   page.send(port.sendPort);

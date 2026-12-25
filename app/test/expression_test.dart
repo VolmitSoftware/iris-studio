@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:iris_studio/expression.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:test/test.dart';
+
+import 'formula_sample.dart';
 
 void main() {
   test('expressions give what Iris gives', () {
@@ -13,11 +14,11 @@ void main() {
     for (final Json item in cases.cast<Json>()) {
       final String expression = item['expression'] as String;
       if (item['error'] == true) {
-        expect(() => Formula(expression).parse(), throwsFormatException, reason: expression);
+        expect(() => FormulaSample(expression).parse(), throwsFormatException, reason: expression);
         continue;
       }
       expect(item['z'], -1, reason: 'the third value of a noise expression');
-      final double value = Formula(expression).parse()(
+      final double value = FormulaSample(expression).parse()(
         (item['x'] as num).toDouble(),
         (item['y'] as num).toDouble(),
       );
@@ -27,7 +28,7 @@ void main() {
   });
 
   test('a minus before a digit belongs to the number', () {
-    double at(String expression) => Formula(expression).parse()(.75, .25);
+    double at(String expression) => FormulaSample(expression).parse()(.75, .25);
     expect(at('2-3^2'), 11);
     expect(at('2 - 3^2'), -7);
     expect(at('x-3'), -2.25);
@@ -38,7 +39,7 @@ void main() {
   });
 
   test('comments, signs and powers of ten', () {
-    double at(String expression) => Formula(expression).parse()(.75, .25);
+    double at(String expression) => FormulaSample(expression).parse()(.75, .25);
     expect(at('x // width\n + 1'), 1.75);
     expect(at('x /* width */ + 1'), 1.75);
     expect(at('+3 + +(2)'), 5);
@@ -50,7 +51,7 @@ void main() {
     expect(at('sqrt(x - 1) < y'), 0);
     expect(at('1 / -0'), double.infinity);
     for (final String bad in <String>['1 == 1', '3g', '1_', '2.5.5', '|x|||y|', 'x /*', 'sin x', '1 -']) {
-      expect(() => Formula(bad).parse(), throwsFormatException, reason: bad);
+      expect(() => FormulaSample(bad).parse(), throwsFormatException, reason: bad);
     }
   });
 }

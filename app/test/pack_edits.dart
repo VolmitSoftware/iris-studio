@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_noise.dart';
+import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview_inputs.dart';
 import 'package:iris_studio/sketches.dart';
@@ -26,14 +28,30 @@ String mapDigest(WorldMap value) => <Object?>[
   for (final MapSubject s in value.subjects.values) <Object>[s.id, s.color, s.path, s.name],
 ].join(' ');
 
+/// The fields that a preview read from each file, or null for all of a file.
+Map<String, List<dynamic>?> _readsOf(Pack pack, PreviewInputs inputs) {
+  final Json sent = inputs.toJson();
+  final Map<String, List<dynamic>?> reads = (sent['reads'] as Json).cast<String, List<dynamic>?>();
+  if (sent['land'] != true) return reads;
+  return <String, List<dynamic>?>{
+    ...reads,
+    for (final String path in pack.files.keys)
+      if (IrisNoise.reads(path))
+        path: switch (worldReads[path.split('/').first]) {
+          final Set<String> land when !reads.containsKey(path) || reads[path] != null => <dynamic>{...land, ...?reads[path]}.toList(),
+          _ => null,
+        },
+  };
+}
+
 /// The same preview of a pack in which everything it did not read is different.
 Pack scrambled(Pack pack, PreviewInputs inputs) {
-  final Json reads = inputs.toJson()['reads'];
+  final Map<String, List<dynamic>?> reads = _readsOf(pack, inputs);
   return Pack(pack.key, <String, Uint8List>{
     'loot/scrambled.json': encodeDocument(<String, Object>{'tables': <Object>[]}),
-    for (final MapEntry<String, dynamic> e in reads.entries)
+    for (final MapEntry<String, List<dynamic>?> e in reads.entries)
       if (pack.files[e.key] case final Uint8List bytes)
-        e.key: switch (e.value as List<dynamic>?) {
+        e.key: switch (e.value) {
           null => bytes,
           List<dynamic>(isEmpty: true) => Uint8List.fromList(<int>[1, 2, 3]),
           final List<dynamic> fields => _scramble(pack.read(e.key), fields),
@@ -67,9 +85,9 @@ class PackEdit {
     ];
     // Files that gave more fields are hit more often, or most edits would
     // land in one of the hundreds of biomes that were only checked for links.
-    final Json reads = inputs.toJson()['reads'];
+    final Map<String, List<dynamic>?> reads = _readsOf(pack, inputs);
     final List<String> read = <String>[
-      for (final MapEntry<String, dynamic> e in reads.entries)
+      for (final MapEntry<String, List<dynamic>?> e in reads.entries)
         if (e.key.endsWith('.json') && pack.files.containsKey(e.key))
           for (int i = 0; i < _weight(e.value); i++) e.key,
     ];
@@ -96,8 +114,8 @@ class PackEdit {
     return PackEdit(pack.write(path, doc), '$path $field');
   }
 
-  static int _weight(Object? fields) {
-    final int count = fields is List<dynamic> ? fields.length : 12;
+  static int _weight(List<dynamic>? fields) {
+    final int count = fields?.length ?? 12;
     return count * count * count ~/ 8 + 1;
   }
 

@@ -34,8 +34,7 @@ files = {
         }},
     "options.json": {
         "enums": {"Mode": [{"id": "A", "description": "First."}]},
-        "noiseStyles": [{"id": "FLAT", "description": "None.", "family": "Static"},
-                        {"id": "DUST", "description": "Rolls.", "family": "Static"}],
+        "noiseStyles": [{"id": "FLAT", "description": "None.", "family": "Static"}],
         "interpolators": [], "exportTargets": ["26.4.1"], "exportModes": ["preset"], "componentFlags": ["OBJECT"],
         "curveShapes": [{"id": "power", "parameters": [{"name": "exponent", "default": 2.0}]}],
         "mapTileTypes": [{"id": "HEIGHT", "label": "Height", "description": "It's $high", "group": "World"},
@@ -81,15 +80,14 @@ files["tiles.json"] = {"blockEntities": {"minecraft:beehive": ["minecraft:bee_ne
                        "numbers": {"Delay": "short", "Slot": "byte"}, "dyeColors": ["white", "light_blue"]}
 files = {name: json.dumps(value).encode() for name, value in files.items()}
 files["noise/FLAT"] = bytes(4)
-files["noise/DUST"] = b"".join(hashlib.sha256(bytes([row])).digest() for row in range(64))
-files["noise/WAVE"] = bytes(abs(place % 200 - 100) for place in range(2048))
-files["golden/noise.json"] = b"[1]"
+files["golden/engine.json"] = b"[1]"
+files["browser/reads.json"] = b'{"biomes": ["children", "rarity"]}'
 files["engine.dart"] = b"enum Shape { ROUND }\n"
 files["tints.json"] = b'{"vine":{"0":{"":7842607}}}'
 files["shapes.json"] = b'{"assets/minecraft/blockstates/stone.json": {"variants": {}}}'
 entries = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
 if sys.argv[2] == "damaged":
-    files["golden/noise.json"] = b"[2]"
+    files["golden/engine.json"] = b"[2]"
 files["manifest.json"] = json.dumps({
     "irisVersion": "9.8.7", "minecraftVersion": "26.4.1", "dataVersion": 0 if sys.argv[2] == "unversioned" else 5141, "irisCommit": "abcdef0123456789", "entries": entries}).encode()
 with zipfile.ZipFile(sys.argv[1], "w") as archive:
@@ -167,12 +165,9 @@ void main() {
     expect(read('options.json'), <String, Object>{
       'noiseStyles': <Object>[
         <String, Object>{'id': 'FLAT', 'description': 'None.', 'family': 'Static'},
-        <String, Object>{'id': 'DUST', 'description': 'Rolls.', 'family': 'Static'},
       ],
     });
     expect(read('registries.json'), (jsonDecode(text('build/iris/registries.json')) as Map<String, dynamic>)..remove('default_state'));
-    expect(bundle('noise').keys, unorderedEquals(<String>['FLAT', 'DUST', 'WAVE']));
-    expect(bundle('noise')['FLAT'], <int>[0, 0, 0, 0]);
   });
 
   test('the shapes travel with their credits and their license', () {
@@ -225,7 +220,6 @@ void main() {
     expect(options, contains("  PartShape('cluster', built: false, copies: true, needsCopy: true, roles: <String>[]),"));
     expect(options, contains("  PartShape('roof', built: true, copies: false, needsCopy: false, roles: <String>['trim', 'roof']),"));
     expect(options, contains("  BuildRole('trim', next: 'wall'),\n  BuildRole('light', block: 'minecraft:lantern'),"));
-    expect(options, contains("const List<String> rolledStyles = <String>[\n  'DUST',\n];"));
     expect(options, contains("const List<String> wholeBlocks = <String>[\n  'minecraft:stone',\n];"));
     expect(options, contains("const List<String> unjoinedBlocks = <String>[\n  'minecraft:vine',\n];"));
     expect(options, contains("const List<String> postBlocks = <String>[\n  'minecraft:wall',\n];"));
@@ -268,6 +262,12 @@ void main() {
     );
   });
 
+  test('the properties behind the ground of a world become a constant', () {
+    expect(run('whole').exitCode, 0);
+    expect(text('app/lib/iris_options.dart'),
+        endsWith("const Map<String, Set<String>> worldReads = <String, Set<String>>{\n  'biomes': <String>{'children', 'rarity'},\n};\n"));
+  });
+
   test('the data version and the tile data rules become constants', () {
     expect(run('whole').exitCode, 0);
     expect(text('app/lib/iris_release.dart'), contains('const int dataVersion = 5141;'));
@@ -301,7 +301,7 @@ void main() {
 
   test('the raw files stay outside the app and equal files are left alone', () {
     expect(run('whole').exitCode, 0);
-    expect(text('build/iris/golden/noise.json'), '[1]');
+    expect(text('build/iris/golden/engine.json'), '[1]');
     expect(File('${work.path}/build/iris/noise/FLAT').existsSync(), isFalse);
     File('${work.path}/build/iris/old.json').writeAsStringSync('{}');
     final File kept = File('${work.path}/app/lib/iris_values.dart');
@@ -320,9 +320,9 @@ void main() {
       'lib/iris_engine.dart',
       'lib/iris_tiles.dart',
       'lib/assets/iris/editor.gz',
-      'lib/assets/iris/noise.gz',
       'lib/assets/iris/shapes.gz',
-      '../build/iris/golden/noise.json',
+      '../build/iris/golden/engine.json',
+      '../build/iris/browser/noise.wasm',
     ]) {
       expect(File(path).existsSync(), isTrue, reason: 'Run tool/data.sh to write app/$path.');
     }

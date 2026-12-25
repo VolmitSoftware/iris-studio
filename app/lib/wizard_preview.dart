@@ -3,6 +3,7 @@ part of 'studio.dart';
 class _WizardState {
   Object? version, visual;
   final LatestSketch<CaveScene> _shape = LatestSketch<CaveScene>();
+  final LatestSketch<BlockSketch> _ground = LatestSketch<BlockSketch>();
   Pack? pack;
   Pixels? image;
   Model? model;
@@ -46,7 +47,7 @@ class _WizardState {
       return openingRegion(
         source,
         await (worker?.map(source, seed, nearbyLand) ??
-            app.sketches.map(source, seed, nearbyLand, overrides: const <String, Json>{}).result),
+            app.sketches.map(source, seed, nearbyLand).result),
       );
     } catch (_) {
       return (0, 0);
@@ -122,6 +123,7 @@ class _WizardState {
     );
     if (visual == current) return;
     final (kept, level) = step == 8 && d.caves ? (caves, cut) : (null, null);
+    final Model? known = step == 6 && file == 'layers' ? model : null;
     visual = current;
     error = '';
     description = 'Terrain sketch';
@@ -142,15 +144,26 @@ class _WizardState {
         description = 'Vertical section   ·   world Y';
         image = heightDiagram(d);
       } else if (step == 6) {
-        final material = PaletteSample(source, biome['layers'], d.seed, noise: app.noiseAtlas);
-        model = material.model;
+        model = known;
         file = 'layers';
-        description =
-            'Surface layers   ·   ${counted(material.counts.length, 'material')}';
+        description = 'Surface layers';
+        _ground.ask(() => app.sketches.blocks(source, d.seed, BlockRequest.layers(biome['layers'] as List<dynamic>)), (BlockSketch ground) {
+          if (!app.mounted || visual != current) return;
+          app.setState(() {
+            model = ground.model;
+            description = 'Surface layers   ·   ${counted(ground.model.materials.length, 'material')}';
+          });
+        }, (Object problem) {
+          if (!app.mounted || visual != current) return;
+          app.setState(() {
+            image = diagram();
+            error = problemText(problem);
+          });
+        });
       } else if (step == 8 && d.caves) {
         caves = kept;
         cut = level;
-        description = '${d.caveTemplate}   ·   cutaway sketch';
+        description = '${d.caveTemplate}   ·   cutaway';
         final CaveLook look = CaveLook.of(source, 'caves/halls.json')!;
         _shape.ask(() => look.job(app.sketches, app.seed), (CaveScene scene) {
           if (!app.mounted || visual != current) return;

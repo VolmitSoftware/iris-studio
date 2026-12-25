@@ -94,8 +94,8 @@ extension _NoiseGraphView on _Studio {
                     ],
                   ),
                 ),
-              _NoiseThumbnail(this, ui, graph.doc, node, root ? 'Output sketch' : 'Layer $key sketch',
-                  key: ValueKey('noise-sketch-$id')),
+              _NoiseThumbnail(this, ui, graph.doc, node, root ? 'Output' : 'Layer $key',
+                  key: ValueKey('noise-picture-$id')),
               if (!root) label(key, size: 11, mono: true, muted: true),
               Expanded(
                 child: label(
@@ -269,7 +269,7 @@ class _NoiseThumbnailState extends State<_NoiseThumbnail> {
   void _ask() {
     final _NoiseState ui = widget.ui;
     final Pack? source = ui.source;
-    final Object key = (ui, ui.inputs, ui.file, ui.seed, ui.x, ui.z, ui.span, widget.app.noiseAtlas.revision);
+    final Object key = (ui, ui.inputs, ui.file, ui.seed, ui.x, ui.z, ui.span);
     if (source == null || key == _asked) return;
     _asked = key;
     final NoiseRequest request = ui.request(36);

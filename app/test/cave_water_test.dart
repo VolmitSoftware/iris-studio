@@ -3,11 +3,14 @@ import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/terrain_grid.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/water_config.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 void main() {
+  final PackNoise noise = smoothNoise();
   final source =
       (Creation(Foundation.blank)
             ..key = 'caves'
@@ -61,10 +64,7 @@ void main() {
         bool water = true,
         String display = 'PICKS',
         bool history = true,
-      }) => estimateTerrainMap(
-        pack,
-        1337,
-        MapRequest(
+      }) => mapOf(pack, 1337, MapRequest(
           layer,
           x: -480,
           z: 32,
@@ -74,16 +74,13 @@ void main() {
           borders: false,
           shading: false,
           display: display,
-        ),
-        () => true,
-        pools: history ? pools : null,
-      );
+        ), pools: history ? pools : null);
       final river = await render('RIVER');
       final biome = await render('BIOME');
       final plain = await render('BIOME', water: false);
       final base = await render('BIOME', history: false);
-      final noise = await render('BIOME', display: 'NOISE');
-      expect(noise.image.png(), plain.image.png());
+      final plainNoise = await render('BIOME', display: 'NOISE');
+      expect(plainNoise.image.png(), plain.image.png());
       expect(biome.waterMaterials, isNull);
       final image = im.decodePng(biome.image.png())!;
       final dry = im.decodePng(plain.image.png())!;
@@ -114,6 +111,7 @@ void main() {
       final volume = await estimateRegion(
         (pack: pack, seed: 1337, x: -32, z: 0),
         () => true,
+        noise: noise,
         onPools: (data) => recorded = data,
       );
       final pools = recorded!;
@@ -125,14 +123,8 @@ void main() {
         size: 512,
         shading: false,
       );
-      final before = await estimateTerrainMap(pack, 1337, r, () => true);
-      final after = await estimateTerrainMap(
-        pack,
-        1337,
-        r,
-        () => true,
-        pools: pools,
-      );
+      final before = await mapOf(pack, 1337, r);
+      final after = await mapOf(pack, 1337, r, pools: pools);
       final found = <String>{};
       for (final entry in pools.columns.entries) {
         final i = entry.key, x = i % 512, z = i ~/ 512;
@@ -168,6 +160,7 @@ void main() {
       await estimateRegion(
         (pack: dry, seed: 1337, x: -32, z: 0),
         () => true,
+        noise: noise,
         onPools: (_) => fail('disabled cave pools'),
       );
     },

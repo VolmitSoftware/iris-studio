@@ -687,7 +687,7 @@ extension _Wizard on _Studio {
             ready && !busy
                 ? () => run(() async {
                     final Pack created = ui.pack!;
-                    await assets.project(created);
+                    await assets.project();
                     if (!mounted) return;
                     load(created);
                     final bool close = ui._camera != null || d.rivers || d.hasStructures;

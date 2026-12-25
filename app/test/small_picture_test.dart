@@ -2,16 +2,17 @@ import 'dart:convert';
 
 import 'package:image/image.dart' as im;
 import 'package:iris_studio/atlas.dart';
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/mojang_io.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
+import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/small_picture.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 const Map<String, dynamic> _wall = <String, dynamic>{
   'materials': <dynamic>[<String, dynamic>{'role': 'wall', 'block': 'minecraft:stone'}],
@@ -22,7 +23,7 @@ const Map<String, dynamic> _wall = <String, dynamic>{
 
 Future<void> main() async {
   final Atlas atlas = await repositoryAtlas('..');
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final LocalSketches sketches = smoothSketches();
   final Pack pack = (Creation(Foundation.overworld)
         ..name = 'Hills'
         ..key = 'hills'
@@ -49,28 +50,28 @@ Future<void> main() async {
       .write('images/map.png', im.encodePng(im.Image(width: 4, height: 4)))
       .write('images/huge.png', im.encodePng(im.Image(width: 1100, height: 1000)))
       .write('procedural/broken.json', utf8.encode('{"parts":'));
-  Raster? drawn(String file) => drawSmall(pack, atlas, noise, 1337, file);
+  Future<Raster?> drawn(String file) => drawSmall(pack, atlas, sketches, 1337, file).result;
 
   for (final String file in <String>[
     'biomes/starter.json', 'generators/terrain.json', 'caves/halls.json', 'loot/stone.json', 'objects/cube.iob',
     'procedural/wall.json', 'structures/site.json', //
   ]) {
-    test('$file has a small picture', () {
-      final Raster picture = drawn(file)!;
+    test('$file has a small picture', () async {
+      final Raster picture = (await drawn(file))!;
       expect(picture.width, lessThanOrEqualTo(smallPicture));
       expect(picture.height, lessThanOrEqualTo(smallPicture));
       expect(im.decodePng(picture.png())!.any((im.Pixel pixel) => pixel.a != 0), isTrue);
     });
   }
 
-  test('an image is shown as it is, unless it is huge', () {
-    expect(drawn('images/map.png'), isNotNull);
-    expect(drawn('images/huge.png'), isNull);
+  test('an image is shown as it is, unless it is huge', () async {
+    expect(await drawn('images/map.png'), isNotNull);
+    expect(await drawn('images/huge.png'), isNull);
   });
 
-  test('what has nothing to show is left to its icon', () {
+  test('what has nothing to show is left to its icon', () async {
     for (final String file in <String>['spawners/night.json', 'loot/drops.json', 'structures/plan.json', 'procedural/broken.json']) {
-      expect(drawn(file), isNull, reason: file);
+      expect(await drawn(file), isNull, reason: file);
     }
   });
 }

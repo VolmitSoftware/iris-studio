@@ -291,7 +291,7 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
   'map': (_amber, (_Film f) async {
     await f.drawn();
     await f.tap(f.named('Use bundled Iris'));
-    await f.until(() => !f.shows(RegExp('Local sketch|Draft sketch|Loading Iris')), 'the map');
+    await f.until(() => !f.shows(RegExp('Refining')), 'the map');
     await f.wait(2);
     await f.shot('iris');
   }),

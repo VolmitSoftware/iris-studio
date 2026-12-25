@@ -196,7 +196,8 @@ void main() {
   testWidgets('without Iris a layout that names nothing stays empty', (WidgetTester tester) async {
     final Desk desk = Desk(tester, engine: false);
     await desk.openStructure(<String, dynamic>{'layout': <String, dynamic>{'dungeon': <String, dynamic>{'levels': 2}}});
-    expect(desk.text('Connect Iris'), findsOneWidget);
+    expect(desk.text('Needs Iris'), findsOneWidget);
+    expect(desk.text('Connect Iris'), findsNothing);
     expect(desk.text('Footprint'), findsNothing);
     expect(find.byWidgetPredicate((Widget widget) => '${widget.runtimeType}' == 'Slider'), findsNothing);
     await desk.close();

@@ -5,6 +5,7 @@ import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/components.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/templates.dart';
 import 'package:iris_studio/geography.dart';
 import 'package:iris_studio/landscapes.dart';
@@ -15,7 +16,10 @@ import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/samples.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 void main() {
+  final PackNoise noise = smoothNoise();
   final catalog = LandscapeCatalog(
     repositoryBundle('..', 'landscapes'),
   );
@@ -151,12 +155,12 @@ void main() {
     },
   );
 
-  test('all regional biomes have a preview and searchable names', () {
+  test('all regional biomes have a preview and searchable names', () async {
     for (final r in catalog.regions.values) {
       final pack = catalog.components(r.source, only: r);
       expect(r.matches(r.caves.first.toUpperCase()), isTrue);
       for (final key in r.keys) {
-        final model = biomeSketch(pack, pack.read('biomes/$key.json'), 310);
+        final model = await biomeSketch(pack, pack.read('biomes/$key.json'), 310, noise, (Set<String> _) async => pack.files);
         expect(model.voxels, isNotEmpty, reason: key);
       }
     }

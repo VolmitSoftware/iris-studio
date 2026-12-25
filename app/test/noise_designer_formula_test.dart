@@ -7,6 +7,8 @@ import 'package:iris_studio/expression.dart';
 import 'package:iris_studio/noise_designer_formula.dart';
 import 'package:test/test.dart';
 
+import 'formula_sample.dart';
+
 const List<double> _numbers = <double>[0, 1, 2, .5, -.5, -3, 1e-7, 1.5e21, 12345.678];
 
 Term randomTerm(math.Random random, int depth) {
@@ -53,7 +55,7 @@ void main() {
       if (item['error'] == true) continue;
       final Term term = Term.parse(source);
       expect(
-        Formula('$term').parse()((item['x'] as num).toDouble(), (item['y'] as num).toDouble()),
+        FormulaSample('$term').parse()((item['x'] as num).toDouble(), (item['y'] as num).toDouble()),
         same((item['value'] as num).toDouble()),
         reason: '$source as $term',
       );
@@ -72,7 +74,7 @@ void main() {
       expect(again.size, term.size);
       expect('$again', text);
       if (text.length > 4000) continue;
-      expect(Formula(text).parse()(.75, .25), same(Formula(bracketed(term)).parse()(.75, .25)), reason: text);
+      expect(FormulaSample(text).parse()(.75, .25), same(FormulaSample(bracketed(term)).parse()(.75, .25)), reason: text);
     }
   });
 
@@ -93,7 +95,7 @@ void main() {
       ('x /* width */ + 1', 'x + 1'),
     ]) {
       expect('${Term.parse(source)}', wanted);
-      expect(Formula(wanted).parse()(.75, .25), same(Formula(source).parse()(.75, .25)), reason: source);
+      expect(FormulaSample(wanted).parse()(.75, .25), same(FormulaSample(source).parse()(.75, .25)), reason: source);
     }
   });
 

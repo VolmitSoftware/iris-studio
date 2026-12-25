@@ -94,7 +94,6 @@ extension _WaterEditor on _Studio {
           }),
           if (dim == pack.dimension && previewLink?.supportsMaps == true)
             action('Sample water', () => sampleWater(ui)),
-          if (dim == pack.dimension) ?needsIris(),
         ],
       ),
       bar([

@@ -31,8 +31,11 @@ class _PaletteState {
   int layer = 0, salt = 0;
   bool solo = false;
   String? signature;
-  PaletteSample? sample;
+  Object? subject;
   Pack? pack;
+  LatestSketch<BlockSketch> sketch = LatestSketch<BlockSketch>();
+  BlockSketch? sample;
+  String error = '';
   void select(String key) {
     channel = key;
     layer = 0;

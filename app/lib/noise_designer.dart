@@ -211,12 +211,13 @@ class Design {
     return true;
   }();
 
-  /// The file of this graph. [of] writes it with another node as its result.
+  /// The file of this graph. [of] writes only what that node gives.
   Json write({int? of}) {
     final _DesignWriter writer = _DesignWriter(this);
+    final Set<int>? wanted = of == null ? null : behind(of);
     List<Object?> entries(bool called) => <Object?>[
       for (final DesignNode node in nodes.values)
-        if (Sources.named.contains(node.kind) && _calls(node) == called) node.entry,
+        if (wanted?.contains(node.id) != false && Sources.named.contains(node.kind) && _calls(node) == called) node.entry,
       ...?rest[called ? 'functions' : 'variables'] as List<Object?>?,
     ];
     final List<Object?> variables = entries(false), functions = entries(true);

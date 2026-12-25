@@ -8,12 +8,12 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/sketches.dart';
 
+import '../../app/test/smooth_iris.dart';
 import 'desk.dart';
 import 'desktop_widgets.dart';
 
@@ -31,7 +31,7 @@ class _Host extends DeskHost {
   Future<Uint8List> writeBlocks(RegionVolume area, SliceBox box, BlockFormat format) async => packBlocks(area.cut(box), format);
 
   @override
-  Sketches createSketches(NoiseAtlas atlas) => _Sketches(atlas);
+  Sketches createSketches() => _Sketches();
 
   bool answers = true;
 
@@ -46,10 +46,10 @@ class _Host extends DeskHost {
 }
 
 class _Sketches extends LocalSketches {
-  _Sketches(super.atlas);
+  _Sketches() : super(() async => SmoothIris());
   @override
   SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) => SketchJob<RegionSketch>(
-      Future<RegionSketch>.value((volume: RegionVolume.read(_land(input.x, input.z, 32, 'minecraft:dirt')), pools: null, sampled: false)), () {});
+      Future<RegionSketch>.value((volume: RegionVolume.read(_land(input.x, input.z, 32, 'minecraft:dirt')), pools: null, sampled: false, missing: const <String>[])), () {});
 }
 
 /// Land 20 blocks high in a world of 32, with a gap inside if it is [closed].

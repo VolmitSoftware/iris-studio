@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'block_request.dart';
 import 'cave_water.dart';
 import 'counted.dart';
 import 'host.dart';
@@ -7,7 +8,7 @@ import 'kept_sketches.dart';
 import 'live_region.dart';
 import 'live_water.dart';
 import 'materials.dart';
-import 'noise.dart' show NoiseAtlas;
+import 'iris_noise.dart' show NoiseProblem;
 import 'sketches.dart';
 import 'pack.dart';
 import 'preview.dart';
@@ -32,9 +33,7 @@ typedef GeographyArea = ({int x, int z, double span});
 class LiveGeography {
   final RegionWorker worker;
   final Sketches sketches;
-  final NoiseAtlas? noise;
-  int? _tiles;
-  SketchJob<WorldMap>? _job;
+  SketchJob<Object>? _job;
   final String path;
   final Duration delay;
   final listeners = <void Function()>{};
@@ -52,6 +51,9 @@ class LiveGeography {
   Timer? _timer;
   WorldMap? frame;
   String? error;
+
+  /// What Iris found, where [error] is about a file of the pack.
+  NoiseProblem? problem;
   String status = '';
   bool pending = false;
 
@@ -61,7 +63,6 @@ class LiveGeography {
     int cx,
     int cz, {
     required this.sketches,
-    this.noise,
     this.delay = const Duration(milliseconds: 220),
   }) : layer = path.startsWith('biomes/')
            ? GeographyLayer.terrain
@@ -100,16 +101,14 @@ class LiveGeography {
     if (!in3D || _source == null) return;
     status = terrain.status;
     error = terrain.error;
+    problem = terrain.problem;
     pending = !terrain.ready && error == null;
     _refresh();
   }
 
   /// An [underground] biome is shown as a room of its own.
   void follow(Pack draft, int worldSeed, {String? region, bool underground = false}) {
-    if (draft == _draft && worldSeed == seed && region == _region && underground == _underground) {
-      if (layer == GeographyLayer.layers && _tiles != noise?.revision) _queue();
-      return;
-    }
+    if (draft == _draft && worldSeed == seed && region == _region && underground == _underground) return;
     final first = _draft == null;
     if (region != _region || underground != _underground) {
       _region = region;
@@ -181,30 +180,17 @@ class LiveGeography {
     if (source == null) return;
     final version = ++_version;
     _timer?.cancel();
+    _job?.cancel();
     final currentSeed = seed + variation;
     error = null;
+    problem = null;
     if (layer == GeographyLayer.room) {
       pending = false;
       status = 'Sketch';
       return;
     }
     if (layer == GeographyLayer.layers) {
-      pending = false;
-      materialLayers = null;
-      _tiles = noise?.revision;
-      try {
-        final layers = layersFor(source.read(path), 'layers');
-        final sample = PaletteSample(source, layers, currentSeed, noise: noise);
-        if (sample.model.voxels.isEmpty) {
-          throw const FormatException(
-            'Add a surface layer to preview materials.',
-          );
-        }
-        materialLayers = sample.model;
-        status = '${counted(layers.length, 'layer')} · ${counted(sample.counts.length, 'material')}';
-      } on FormatException catch (e) {
-        error = e.message;
-      }
+      unawaited(_drawLayers(source, currentSeed, version));
       return;
     }
     if (in3D) {
@@ -230,7 +216,6 @@ class LiveGeography {
       shading: layer != GeographyLayer.rivers,
     );
     bool active() => version == _version;
-    _job?.cancel();
     if (!worker.hasEngine) {
       final CaveWater? pools = terrain.poolsFor(source, currentSeed);
       final WorldMap? kept = KeptSketches.of(sketches)
@@ -238,7 +223,7 @@ class LiveGeography {
       if (kept != null) {
         frame = kept;
         pending = false;
-        status = 'Estimate';
+        status = kept.source;
         return;
       }
     }
@@ -249,10 +234,8 @@ class LiveGeography {
         if (!active()) return;
         frame = value;
         pending = sampling;
-        status = !value.exact
-            ? 'Estimate'
-            : value.complete
-            ? 'Iris'
+        status = value.complete
+            ? value.source
             : sampling
             ? 'Partial coverage'
             : 'Incomplete · Click the layer to retry';
@@ -274,16 +257,41 @@ class LiveGeography {
         } else {
           final CaveWater? pools = terrain.poolsFor(source, currentSeed);
           final SketchJob<WorldMap> job = _job =
-              sketches.map(source, currentSeed, request, pools: pools);
+              sketches.map(source, currentSeed, request, pools: pools, onPart: (WorldMap part) => display(part, sampling: true));
           display(await KeptSketches.of(sketches).keepMap(currentSeed, job, pools: pools));
         }
       } catch (e) {
         if (!active()) return;
         error = e.toString();
+        problem = e is NoiseProblem ? e : null;
         pending = false;
         _refresh();
       }
     });
+  }
+
+  Future<void> _drawLayers(Pack source, int worldSeed, int version) async {
+    pending = true;
+    status = 'Sampling layers…';
+    try {
+      final List<dynamic> layers = layersFor(source.read(path), 'layers');
+      final SketchJob<BlockSketch> job = sketches.blocks(source, worldSeed, BlockRequest.layers(layers));
+      _job = job;
+      final Model model = (await job.result).model;
+      if (version != _version) return;
+      if (model.voxels.isEmpty) throw const FormatException('Add a surface layer to preview materials.');
+      materialLayers = model;
+      status = '${counted(layers.length, 'layer')} · ${counted(model.materials.length, 'material')}';
+    } on SketchCancelled {
+      return;
+    } catch (e) {
+      if (version != _version) return;
+      materialLayers = null;
+      error = '$e';
+      problem = e is NoiseProblem ? e : null;
+    }
+    pending = false;
+    _refresh();
   }
 
   void dispose() {

@@ -695,7 +695,7 @@ extension _Properties on _Studio {
         ],
         if (details)
           part((
-            doc, pack, settingPointer([...c.trail, selected]), seed, widget.atlas, noiseAtlas.revision,
+            doc, pack, settingPointer([...c.trail, selected]), seed, widget.atlas,
             widget.schemas.values.registries,
           ), () => inset(detail(c, selected),x:12,y:10)),
       ],gap:0),height,id:'resource-side-$path'),

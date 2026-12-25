@@ -2,17 +2,18 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/cave_dressing.dart';
 import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/caves.dart' show CaveCell;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/iris_engine.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 const int _size = 32, _floor = 6, _roof = 23;
 
@@ -48,7 +49,7 @@ Json _row(String name, [Json extra = const <String, dynamic>{}]) => <String, dyn
 typedef _Cell = (int, int, int);
 
 void main() {
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   final Pack blank = (Creation(Foundation.blank)
         ..key = 'hills'
         ..name = 'Hills')
@@ -81,12 +82,7 @@ void main() {
       'objects': objects,
       ...extra,
     }).write('regions/deep.json', <String, dynamic>{'name': 'Deep', 'objects': regional});
-    return CaveDressing(pack, pack.read(pack.dimension), space ?? _room(), seed,
-        noise: noise,
-        biomeAt: (int x, int z) => 'den',
-        regionAt: (int x, int z) => 'deep',
-        flood: pooled ? null : (_) {},
-        objects: CaveObjects(pack, const <String>['biomes/den.json', 'biomes/family.json', 'regions/deep.json'], staged: staged));
+    return CaveDressing(pack, pack.read(pack.dimension), space ?? _room(), seed, noise, biomeAt: (int x, int z) => 'den', regionAt: (int x, int z) => 'deep', flood: pooled ? null : (_) {}, objects: CaveObjects(pack, const <String>['biomes/den.json', 'biomes/family.json', 'regions/deep.json'], staged: staged));
   }
 
   List<_Cell> where(CaveDressing cave, String block) => <_Cell>[

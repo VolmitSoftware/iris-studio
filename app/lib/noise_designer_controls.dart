@@ -602,7 +602,7 @@ extension _NoiseDesignControls on _Studio {
         final NodeKind kind = kinds[choice.key]!;
         return kind.isSource
             ? SizedBox(width: 44, height: 44, child: Center(child: ArcaneIcon.plus(size: IconSize.sm)))
-            : _Drawn((kind.id, subject), null, () => ui.operationPicture(kind, source), alt: '', width: 44, height: 44);
+            : _Sketched(ui.operations, (kind.id, subject), kind.id, () => ui.operationPicture(kind, source), width: 44, height: 44);
       },
       artHeight: 52,
     );

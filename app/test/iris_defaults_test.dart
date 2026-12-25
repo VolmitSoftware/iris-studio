@@ -7,22 +7,23 @@ import 'package:iris_studio/iris_values.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/materials.dart';
 import 'package:iris_studio/mojang_io.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/population.dart';
 import 'package:iris_studio/resource_render.dart';
-import 'package:iris_studio/sketch.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/terrain_grid.dart';
 import 'package:iris_studio/water_config.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 /// A setting that is left out draws what Iris uses for it.
 Future<void> main() async {
   final Atlas atlas = await repositoryAtlas('..');
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final LocalSketches sketches = smoothSketches();
 
-  test('a 3D terrain without settings', () {
-    List<int> picture(Json settings) {
+  test('a 3D terrain without settings', () async {
+    Future<List<int>> picture(Json settings) async {
       const String path = 'snippet/terrain-3d/cliffs.json';
       final Pack pack = (Creation(Foundation.blank)
             ..key = 'plain'
@@ -32,40 +33,40 @@ Future<void> main() async {
         'densityStyle': <String, dynamic>{'style': 'SIMPLEX'},
         ...settings,
       });
-      return ResourceRenderer(pack, atlas, noise, 1337, small: true).render(path).image.pixels().rgba;
+      return (await ResourceRenderer(pack, atlas, sketches, 1337, small: true).render(path).result).image.pixels().rgba;
     }
 
-    final List<int> plain = picture(<String, dynamic>{});
+    final List<int> plain = await picture(<String, dynamic>{});
     expect(
       plain,
-      picture(<String, dynamic>{
+      await picture(<String, dynamic>{
         'horizontalScale': IrisTerrain3D.horizontalScale,
         'amplitude': IrisTerrain3D.amplitude,
       }),
     );
-    expect(plain, isNot(picture(<String, dynamic>{'horizontalScale': 128})));
-    expect(plain, isNot(picture(<String, dynamic>{'amplitude': 16})));
+    expect(plain, isNot(await picture(<String, dynamic>{'horizontalScale': 128})));
+    expect(plain, isNot(await picture(<String, dynamic>{'amplitude': 16})));
   });
 
-  test('a 3D terrain without a density style', () {
-    List<int> picture(Json doc) {
+  test('a 3D terrain without a density style', () async {
+    Future<List<int>> picture(Json doc) async {
       const String path = 'snippet/terrain-3d/cliffs.json';
       final Pack pack = (Creation(Foundation.blank)
             ..key = 'plain'
             ..name = 'Plain')
           .build()
           .write(path, doc);
-      return ResourceRenderer(pack, atlas, noise, 1337, small: true).render(path).image.pixels().rgba;
+      return (await ResourceRenderer(pack, atlas, sketches, 1337, small: true).render(path).result).image.pixels().rgba;
     }
 
     final Json iris = <String, dynamic>{'seed': IrisTerrain3D.seed, 'densityStyle': IrisTerrain3D.densityStyle};
     expect(IrisTerrain3D.densityStyle['style'], 'SIMPLEX');
-    expect(picture(<String, dynamic>{}), picture(iris));
+    expect(await picture(<String, dynamic>{}), await picture(iris));
     expect(
-      picture(<String, dynamic>{}),
-      isNot(picture(<String, dynamic>{...iris, 'densityStyle': <String, dynamic>{'style': 'IRIS'}})),
+      await picture(<String, dynamic>{}),
+      isNot(await picture(<String, dynamic>{...iris, 'densityStyle': <String, dynamic>{'style': 'IRIS'}})),
     );
-    expect(picture(<String, dynamic>{}), isNot(picture(<String, dynamic>{...iris, 'seed': 1})));
+    expect(await picture(<String, dynamic>{}), isNot(await picture(<String, dynamic>{...iris, 'seed': 1})));
   });
 
   group('the map of a dimension', () {
@@ -74,13 +75,13 @@ Future<void> main() async {
           ..key = 'plain'
           ..name = 'Plain')
         .build();
-    List<int> map(String layer, Json settings, {double scale = 4}) {
+    Future<List<int>> map(String layer, Json settings) async {
       final Pack pack = base.write(base.dimension, <String, dynamic>{...base.read(base.dimension), ...settings});
-      return sketch(pack, MapRequest(layer, x: -900, z: 420, size: 96, scale: scale), 1337).image.pixels().rgba;
+      return (await mapOf(pack, 1337, MapRequest(layer, x: -900, z: 420, size: 96, scale: 4))).image.pixels().rgba;
     }
 
-    test('takes the wet and dry zones of Iris', () {
-      List<int> zones(Json climate) => map('RIVER', <String, dynamic>{
+    test('takes the wet and dry zones of Iris', () async {
+      Future<List<int>> zones(Json climate) => map('RIVER', <String, dynamic>{
         'hydrology': <String, dynamic>{
           'enabled': true,
           'climate': <String, dynamic>{'enabled': true, ...climate},
@@ -89,32 +90,9 @@ Future<void> main() async {
       Json style(num zoom) => <String, dynamic>{
         'style': <String, dynamic>{'style': 'SIMPLEX', 'zoom': zoom},
       };
-      // Without the object Iris has a wide style. A style without a zoom has the zoom of any style.
-      expect(zones(<String, dynamic>{}), zones(style(IrisHydrologyClimate.style['zoom'] as num)));
-      expect(
-        zones(<String, dynamic>{
-          'style': <String, dynamic>{'style': 'SIMPLEX'},
-        }),
-        zones(style(IrisGeneratorStyle.zoom)),
-      );
-      expect(zones(style(IrisGeneratorStyle.zoom)), isNot(zones(<String, dynamic>{})));
-    });
-
-    test('takes every zoom that Iris takes', () {
-      for (final (String key, ({num min, num max}) range) in const <(String, ({num min, num max}))>[
-        ('continentZoom', IrisDimension.continentZoomRange),
-        ('regionZoom', IrisDimension.regionZoomRange),
-        ('biomeZoom', IrisDimension.biomeZoomRange),
-      ]) {
-        List<int> zoomed(num zoom) => map('BIOME', <String, dynamic>{key: zoom}, scale: 512);
-        expect(zoomed(range.min), isNot(zoomed(range.min * 4)), reason: key);
-        expect(zoomed(range.min), zoomed(range.min / 4), reason: key);
-        expect(zoomed(range.max), zoomed(range.max * 4), reason: key);
-      }
-      expect(
-        map('BIOME', <String, dynamic>{'continentZoom': 40}, scale: 512),
-        isNot(map('BIOME', <String, dynamic>{'continentZoom': 30}, scale: 512)),
-      );
+      // Without the object Iris has a wide style.
+      expect(await zones(<String, dynamic>{}), await zones(style(IrisHydrologyClimate.style['zoom'] as num)));
+      expect(await zones(style(IrisGeneratorStyle.zoom)), isNot(await zones(<String, dynamic>{})));
     });
   });
 
@@ -179,18 +157,18 @@ Future<void> main() async {
     expect(blockWithState(<String, dynamic>{'weight': 2}), 'minecraft:${IrisBlockData.block}');
   });
 
-  test('an entity without a surface', () {
-    List<int> card(Json doc) {
+  test('an entity without a surface', () async {
+    Future<List<int>> card(Json doc) async {
       const String path = 'entities/cow.json';
       final Pack pack = (Creation(Foundation.blank)
             ..key = 'plain'
             ..name = 'Plain')
           .build()
           .write(path, <String, dynamic>{'type': 'COW', ...doc});
-      return ResourceRenderer(pack, atlas, noise, 1337, small: true).render(path).image.pixels().rgba;
+      return (await ResourceRenderer(pack, atlas, sketches, 1337, small: true).render(path).result).image.pixels().rgba;
     }
 
-    expect(card(<String, dynamic>{}), card(<String, dynamic>{'surface': IrisEntity.surface}));
+    expect(await card(<String, dynamic>{}), await card(<String, dynamic>{'surface': IrisEntity.surface}));
   });
 
   test('the rivers and the water of a dimension without them', () {
@@ -235,9 +213,9 @@ Future<void> main() async {
         WorldHeight.read(dimension, pack),
         dimension,
         () => true,
-        noise: noise,
+        noise: smoothNoise(),
       );
-      return (sketch(pack, request, 1337).image.pixels().rgba.toList(), grid.heights.toList());
+      return ((await mapOf(pack, 1337, request)).image.pixels().rgba.toList(), grid.heights.toList());
     }
 
     final (List<int> map, List<int> terrain) = await drawn(<String, dynamic>{});

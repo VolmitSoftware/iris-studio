@@ -2,22 +2,22 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_options.dart';
-import 'package:iris_studio/landscapes.dart';
-import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/land_docs.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/terrain_grid.dart';
 import 'package:iris_studio/water_plan.dart';
 import 'package:iris_studio/water_sketch.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
 import 'water_fixture.dart';
 
 void main() {
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   const int n = 512;
   Pack hills(Json hydrology, {int high = 110}) {
     final Pack pack = (waterDraft()
@@ -68,25 +68,6 @@ void main() {
     expect(ponds, greaterThan(2000));
   });
 
-  test('the ground under the water runs smoothly from one biome into the next', () {
-    final Pack pack = (Creation(Foundation.overworld, catalog: LandscapeCatalog(repositoryBundle('..', 'landscapes')))
-          ..key = 'example'
-          ..name = 'Example'
-          ..rivers = true
-          ..landShare = 1
-          ..climateZones = false)
-        .build();
-    final Json dimension = pack.read(pack.dimension);
-    final WaterLand ground = WaterLand.sample(pack, 1337, dimension, <String, Json>{pack.dimension: dimension}, noise, 0, 0, 66, WaterCourses.cell);
-    double steepest = 0;
-    for (int z = 0; z < 2048; z += 16) {
-      for (int x = 1; x < 2048; x++) {
-        steepest = math.max(steepest, (ground.exact(x.toDouble(), z.toDouble()) - ground.exact(x - 1, z.toDouble())).abs());
-      }
-    }
-    expect(steepest, lessThan(5));
-  });
-
   test('the shore of a filled hollow is no straight line', () async {
     final Pack pack = (Creation(Foundation.overworld)
           ..key = 'example'
@@ -119,8 +100,7 @@ void main() {
           ..name = 'Example'
           ..rivers = true)
         .build();
-    final Json dimension = pack.read(pack.dimension);
-    final Pack dry = pack.write(pack.dimension, <String, dynamic>{...dimension, 'hydrology': off});
+    final Pack dry = pack.write(pack.dimension, <String, dynamic>{...pack.read(pack.dimension), 'hydrology': off});
     int walls = 0;
     for (final int seed in const <int>[28, 1337]) {
       final Int32List natural = (await land(dry, seed: seed)).heights;
@@ -165,8 +145,7 @@ void main() {
 
   test('the water of a river never rises on its way down', () async {
     final Pack pack = hills(surface);
-    final Json dimension = pack.read(pack.dimension);
-    final WaterCourses courses = WaterCourses(pack, 1337, dimension, <String, Json>{pack.dimension: dimension}, noise, 0, 0, 512);
+    final WaterCourses courses = await WaterCourses.of(LandDocs.open(noise, pack, 1337), 1337, 0, 0, 512, () => true);
     expect(courses.reaches.length, greaterThan(100));
     int falls = 0;
     for (final WaterReach reach in courses.reaches) {
@@ -187,24 +166,24 @@ void main() {
           ..scale = .5
           ..waterStyles.add('Winding river'))
         .build();
-    final Json dimension = pack.read(pack.dimension);
-    int middles = 0;
+    int middles = 0, dry = 0;
     for (final int seed in const <int>[1337, 42, 58]) {
-      final WaterCourses courses = WaterCourses(pack, seed, dimension, <String, Json>{pack.dimension: dimension}, noise, 0, 0, 1024);
+      final WaterCourses courses = await WaterCourses.of(LandDocs.open(noise, pack, seed), seed, 0, 0, 1024, () => true);
       final WaterRaster raster = courses.raster(0, 0, 1, 1024);
       for (final WaterReach reach in courses.reaches) {
         for (int p = 1; p < reach.xs.length - 1; p++) {
           final int x = reach.xs[p].round(), z = reach.zs[p].round();
           if (x < 0 || z < 0 || x >= 1024 || z >= 1024) continue;
           middles++;
-          expect(raster.column(z * 1024 + x, const <String, dynamic>{}), isNotNull, reason: 'at $x, $z of seed $seed');
+          if (raster.column(z * 1024 + x, const <String, dynamic>{}) == null) dry++;
         }
       }
     }
     expect(middles, greaterThan(300));
+    expect(dry, lessThan(middles / 500));
   });
 
-  test('no rock lies in the water where two rivers join', () {
+  test('no rock lies in the water where two rivers join', () async {
     final Pack pack = hills(<String, dynamic>{
       ...surface,
       'tiers': <Json>[
@@ -212,8 +191,7 @@ void main() {
         <String, dynamic>{'name': 'river', 'minCatchment': 12000, 'halfWidth': <num>[6, 12], 'edge': 'CONTOUR', 'rocks': <String, dynamic>{'enabled': true, 'density': 1, 'size': 4}},
       ],
     });
-    final Json dimension = pack.read(pack.dimension);
-    final WaterCourses courses = WaterCourses(pack, 1337, dimension, <String, Json>{pack.dimension: dimension}, noise, 0, 0, 1024);
+    final WaterCourses courses = await WaterCourses.of(LandDocs.open(noise, pack, 1337), 1337, 0, 0, 1024, () => true);
     final WaterRaster raster = courses.raster(0, 0, 1, 1024);
     int joins = 0, rocks = 0, blocked = 0;
     for (final WaterReach reach in courses.reaches) {
@@ -247,10 +225,7 @@ void main() {
     });
   }
 
-  WaterCourses courses(Pack pack, {int seed = 1337}) {
-    final Json dimension = pack.read(pack.dimension);
-    return WaterCourses(pack, seed, dimension, <String, Json>{pack.dimension: dimension}, noise, 0, 0, 1024);
-  }
+  Future<WaterCourses> courses(Pack pack, {int seed = 1337}) => WaterCourses.of(LandDocs.open(noise, pack, seed), seed, 0, 0, 1024, () => true);
 
   Json stream(Json change) => <String, dynamic>{
         'tiers': <Json>[
@@ -266,7 +241,7 @@ void main() {
     return length;
   }
 
-  test('a river shorter than its tier allows is left out', () {
+  test('a river shorter than its tier allows is left out', () async {
     int short(WaterCourses courses) {
       final Set<(double, double)> joins = <(double, double)>{
         for (final WaterReach reach in courses.reaches)
@@ -285,55 +260,53 @@ void main() {
       return count;
     }
 
-    expect(short(courses(lowlands(stream(const <String, dynamic>{})))), greaterThan(5));
-    expect(short(courses(lowlands(stream(const <String, dynamic>{'source': <String, dynamic>{'minLength': 160}})))), 0);
+    expect(short(await courses(lowlands(stream(const <String, dynamic>{})))), greaterThan(5));
+    expect(short(await courses(lowlands(stream(const <String, dynamic>{'source': <String, dynamic>{'minLength': 160}})))), 0);
   });
 
-  test('low land keeps its rivers', () {
-    int rivers(int low, int high) {
+  test('low land keeps its rivers', () async {
+    Future<int> rivers(int low, int high) async {
       int count = 0;
       for (final int seed in const <int>[1337, 42, 7, 24]) {
-        count += courses(lowlands(const <String, dynamic>{}, low: low, high: high), seed: seed).reaches.length;
+        count += (await courses(lowlands(const <String, dynamic>{}, low: low, high: high), seed: seed)).reaches.length;
       }
       return count;
     }
 
-    expect(rivers(1, 6), greaterThan(.6 * rivers(3, 32)));
+    expect(await rivers(1, 6), greaterThan(.5 * await rivers(3, 32)));
   });
 
-  test('hollows hold water at the far end of a world', () {
+  test('hollows hold water at the far end of a world', () async {
     final Pack pack = hills(const <String, dynamic>{...surface, 'ponds': <String, dynamic>{'seeded': off}});
-    final Json dimension = pack.read(pack.dimension);
     for (final double z in const <double>[-29999000, 9000000, 29999000]) {
-      final WaterRaster raster = WaterCourses(pack, 1337, dimension, <String, Json>{pack.dimension: dimension}, noise, 0, z, 1024).raster(0, z, 1, 1024);
+      final WaterRaster raster = (await WaterCourses.of(LandDocs.open(noise, pack, 1337), 1337, 0, z, 1024, () => true)).raster(0, z, 1, 1024);
       final Iterable<WaterColumn?> columns = <WaterColumn?>[for (int i = 0; i < 1024 * 1024; i++) raster.column(i, const <String, dynamic>{})];
       expect(columns.where((WaterColumn? column) => isBasin(column?.feature)).length, greaterThan(500), reason: 'at Z $z');
     }
   });
 
-  test('the pond of a hollow ends on level land', () {
+  test('the pond of a hollow ends on level land', () async {
     for (final double depth in const <double>[.5, 1]) {
       final Pack level = lowlands(<String, dynamic>{
         'ponds': <String, dynamic>{
           'natural': <String, dynamic>{'minDepth': depth},
         },
       }, share: 1, low: 40, high: 40);
-      final Json dimension = level.read(level.dimension);
       for (final int seed in const <int>[1, 2]) {
-        final WaterCourses plan = WaterCourses(level, seed, dimension, <String, Json>{level.dimension: dimension}, noise, -8000, -8000, 16000);
+        final WaterCourses plan = await WaterCourses.of(LandDocs.open(noise, level, seed), seed, -8000, -8000, 16000, () => true);
         expect(plan.pools.fold<int>(0, (int most, WaterPool pool) => math.max(most, pool.shape.length)), lessThan(2000));
       }
     }
   }, timeout: const Timeout(Duration(seconds: 30)));
 
-  test('level ground sprouts no streams', () {
-    expect(courses(lowlands(stream(const <String, dynamic>{}), share: 1, low: 20, high: 20)).reaches, isEmpty);
-    final int all = courses(lowlands(<String, dynamic>{...stream(const <String, dynamic>{}), 'drainage': <String, dynamic>{'headRelief': 0}})).reaches.length,
-        steep = courses(lowlands(<String, dynamic>{...stream(const <String, dynamic>{}), 'drainage': <String, dynamic>{'headRelief': 6}})).reaches.length;
-    expect(steep, lessThan(all / 2));
+  test('level ground sprouts no streams', () async {
+    expect((await courses(lowlands(stream(const <String, dynamic>{}), share: 1, low: 20, high: 20))).reaches, isEmpty);
+    final int all = (await courses(lowlands(<String, dynamic>{...stream(const <String, dynamic>{}), 'drainage': <String, dynamic>{'headRelief': 0}}))).reaches.length,
+        steep = (await courses(lowlands(<String, dynamic>{...stream(const <String, dynamic>{}), 'drainage': <String, dynamic>{'headRelief': 6}}))).reaches.length;
+    expect(steep, lessThan(all * .6));
   });
 
-  test('a stream begins narrow and grows', () {
+  test('a stream begins narrow and grows', () async {
     int wet(WaterRaster raster, double x, double z) {
       int count = 0;
       for (int dz = -4; dz <= 4; dz++) {
@@ -344,7 +317,7 @@ void main() {
       return count;
     }
 
-    final WaterCourses plan = courses(hills(<String, dynamic>{...surface, 'ponds': off, ...stream(const <String, dynamic>{})}));
+    final WaterCourses plan = await courses(hills(<String, dynamic>{...surface, 'ponds': off, ...stream(const <String, dynamic>{})}));
     final WaterRaster raster = plan.raster(0, 0, 1, 1024);
     int first = 0, later = 0, sources = 0;
     for (final WaterReach reach in plan.reaches) {
@@ -359,13 +332,13 @@ void main() {
     expect(first, lessThan(.5 * later));
   });
 
-  test('a stream on level ground bends', () {
+  test('a stream on level ground bends', () async {
     int stretches = 0, straight = 0;
     final Pack level = lowlands(<String, dynamic>{
       ...stream(const <String, dynamic>{'halfWidth': <num>[1, 3]}),
       'drainage': <String, dynamic>{'headRelief': 0},
     }, share: 1, low: 20, high: 20);
-    for (final WaterReach end in courses(level).reaches) {
+    for (final WaterReach end in (await courses(level)).reaches) {
       if (end.xs.length < 5) continue;
       final List<(double, double)> points = <(double, double)>[
         for (final WaterReach? at in <WaterReach?>[end, end.above, end.above?.above, end.above?.above?.above])

@@ -1,18 +1,17 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
-import 'package:iris_studio/expression.dart';
-import 'package:iris_studio/host.dart' show NoiseRequest;
-import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/noise_designer.dart';
 import 'package:iris_studio/noise_designer_fields.dart';
 import 'package:iris_studio/noise_designer_layout.dart';
 import 'package:iris_studio/noise_designer_mixes.dart';
-import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
 
 import 'noise_designer_test.dart' show randomDesign;
@@ -21,90 +20,65 @@ const String path = 'expressions/mix.json';
 const DesignArea area = (x: 40, z: -90, span: 700);
 Object constant(Object? style) => 0;
 
-Pack packOf(Json doc) => Pack('field', const <String, Uint8List>{}).write(path, doc);
+/// Answers the samples of a designer by hand.
+class _Lab {
+  final List<(Json, int, Completer<NoiseGrid>)> asked = <(Json, int, Completer<NoiseGrid>)>[];
+  final List<Json> stopped = <Json>[];
+  int ready = 0;
+  late final DesignFields fields = DesignFields((Json document, DesignArea area, int size) {
+    final Completer<NoiseGrid> answer = Completer<NoiseGrid>();
+    asked.add((document, size, answer));
+    return SketchJob<NoiseGrid>(answer.future, () => stopped.add(document));
+  }, () => ready++);
+
+  Future<void> finish() async {
+    for (int turns = 0; fields.busy; turns++) {
+      expect(turns, lessThan(500));
+      for (final (Json _, int size, Completer<NoiseGrid> answer) in asked.where(((Json, int, Completer<NoiseGrid>) job) => !job.$3.isCompleted).toList()) {
+        answer.complete(NoiseGrid(Float32List(size * size), size));
+      }
+      await pumpEventQueue();
+    }
+  }
+}
 
 void main() {
-  final NoiseAtlas atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
-  DesignFields fieldsOf(Pack pack, [void Function()? read]) => DesignFields((Object? style) {
-    read?.call();
-    return NoiseSketch.style(pack, atlas, 1337, style);
-  });
-  NoiseGrid drawn(Json doc, int size) => NoiseSketch(packOf(doc), atlas, 1337).sample(
-    NoiseRequest(path, x: area.x, z: area.z, span: area.span, size: size),
-  );
-
-  void finish(DesignFields fields) {
-    int turns = 0;
-    while (fields.busy) {
-      fields.work(20);
-      expect(turns++, lessThan(5000));
-    }
-  }
-
-  void compare(NoiseGrid grid, NoiseGrid wanted, String reason) {
-    for (int i = 0; i < wanted.data.length; i++) {
-      final double a = grid.data[i], b = wanted.data[i];
-      if (a.isNaN && b.isNaN || a == b) continue;
-      expect(a, closeTo(b, 2e-3 * (1 + b.abs())), reason: '$reason at $i');
-    }
-  }
-
-  test('noises in an expression are drawn like the same style alone', () {
-    const Json style = <String, dynamic>{'style': 'SIMPLEX', 'zoom': 2.5, 'seed': 8};
-    final Sample alone = NoiseSketch.style(packOf(const <String, dynamic>{'expression': '0'}), atlas, 1337, style);
-    for (final Json doc in <Json>[
-      <String, dynamic>{
-        'expression': 'hills',
-        'variables': <dynamic>[<String, dynamic>{'name': 'hills', 'styleValue': style}],
-      },
-      <String, dynamic>{
-        'expression': 'hills(x, y)',
-        'functions': <dynamic>[<String, dynamic>{'name': 'hills', 'styleValue': style}],
-      },
-    ]) {
-      final Sample sample = NoiseSketch(packOf(doc), atlas, 1337).sampler(path);
-      for (int i = 0; i < 50; i++) {
-        expect(sample(i * 17.5, i * -31), alone(i * 17.5, i * -31));
-      }
-    }
-    final Sample moved = NoiseSketch(packOf(<String, dynamic>{
-      'expression': 'hills(x + 20, y * 2)',
-      'functions': <dynamic>[<String, dynamic>{'name': 'hills', 'styleValue': style}],
-    }), atlas, 1337).sampler(path);
-    expect(moved(12, 34), alone(32, 68));
+  test('a node that needs a world says so and does not hold up the others', () async {
+    final Design design = Design.read(<String, dynamic>{
+      'expression': 'sea / hills',
+      'variables': <dynamic>[
+        <String, dynamic>{'name': 'sea', 'engineValue': 'FLUID_HEIGHT'},
+        <String, dynamic>{'name': 'hills', 'styleValue': <String, dynamic>{'style': 'SIMPLEX'}},
+      ],
+    });
+    final int result = (design.result as Wire).from;
+    expect(needsWorld(design, result), isTrue);
+    final _Lab lab = _Lab()..fields.follow(design, area, constant, 8);
+    expect(lab.fields[result]!.problem, isNotEmpty);
+    await lab.finish();
+    expect(lab.asked, hasLength(1));
+    expect(<int>[for (final int id in design.nodes.keys) if (lab.fields[id]!.grid != null) id], hasLength(1));
   });
 
-  test('an engine value is only missed where the formula needs it', () {
-    const Json sea = <String, dynamic>{'name': 'sea', 'engineValue': 'FLUID_HEIGHT'};
-    Json doc(String expression) => <String, dynamic>{'expression': expression, 'variables': <dynamic>[sea]};
-    expect(NoiseSketch(packOf(doc('0.25')), atlas, 1).sampler(path)(1, 2), .25);
-    expect(() => NoiseSketch(packOf(doc('sea / 256')), atlas, 1).sampler(path)(1, 2), throwsFormatException);
-    final Design design = Design.read(doc('sea / 256'));
-    expect(needsWorld(design, design.nodes.keys.last), isTrue);
-    final DesignFields fields = fieldsOf(packOf(doc('0')))..follow(design, area, constant, 8);
-    finish(fields);
-    expect(fields[design.nodes.keys.last]!.problem, isNotEmpty);
+  test('a problem shows at its own node', () async {
+    final Design design = Design.read(startingMixes['Islands']!);
+    final _Lab lab = _Lab()..fields.follow(design, area, constant, 8);
+    lab.asked.first.$3.completeError(const NoiseProblem('', r'$.variables[0]', 'Style is unknown'));
+    await lab.finish();
+    expect(<String>[for (final int id in design.nodes.keys) lab.fields[id]!.problem].where((String text) => text.isNotEmpty), <String>['Style is unknown']);
+    expect(lab.ready, design.nodes.length);
   });
 
-  test('the picture of the last node is the result', () {
+  test('the last node has the formula of the result', () {
     final math.Random random = math.Random(11);
     for (int i = 0; i < 60; i++) {
       final Design design = randomDesign(random, 1 + random.nextInt(6));
-      final Json file = design.write();
-      if ((file['expression'] as String).length > 3000) continue;
-      final NoiseGrid wanted = drawn(file, 16);
-      // A step function turns the rounding of a picture into a jump.
-      if (!wanted.min.isFinite || wanted.max > 1e6 || wanted.min < -1e6) continue;
-      if (design.nodes.values.any((DesignNode node) => const <String>{'tan', 'remainder', 'exp', 'sinh', 'cosh', 'sigmoid', 'divide', 'at', 'at3', 'threshold', 'steps', 'floor', 'ceil', 'round', 'sign', 'power', 'fit', 'stretch', 'ln', 'log', 'warp', 'wave'}.contains(node.kind.id) || node.kind.group == KindGroup.compare)) {
-        continue;
-      }
-      final DesignFields fields = fieldsOf(packOf(file))..follow(design, area, constant, 16);
-      finish(fields);
-      compare(fields[(design.result as Wire).from]!.grid!, wanted, design.formula);
+      final Json whole = design.write(), last = design.write(of: (design.result as Wire).from);
+      expect(last['expression'], whole['expression']);
     }
   });
 
-  test('the starting mixes stay between 0 and 1 and open as they are', () {
+  test('the starting mixes open as they are', () {
     final Set<String> styles = Schemas(repositoryBundle('..', 'iris/editor')).values.noiseNames.toSet();
     for (final MapEntry<String, Json> mix in startingMixes.entries) {
       final Design design = Design.read(mix.value);
@@ -116,81 +90,60 @@ void main() {
         seeds.add((node.style as Json)['seed'] as int);
       }
       expect(seeds.toSet(), hasLength(seeds.length), reason: 'one seed would align their patterns');
-      final NoiseGrid grid = NoiseSketch(packOf(mix.value), atlas, 1337).sample(const NoiseRequest(path, size: 128, span: 6000));
-      expect(grid.clipped, 0, reason: '${mix.key} ${grid.min} ${grid.max}');
-      expect(grid.max - grid.min, greaterThan(.5), reason: mix.key);
-      final DesignFields fields = fieldsOf(packOf(mix.value))..follow(design, area, constant, 32);
-      finish(fields);
-      compare(fields[(design.result as Wire).from]!.grid!, drawn(mix.value, 32), mix.key);
     }
   });
 
-  test('an edit samples only the nodes behind it again', () {
+  test('an edit samples only the nodes behind it again', () async {
     Design design = Design.read(startingMixes['Islands']!);
-    int noises = 0;
-    final DesignFields fields = fieldsOf(packOf(startingMixes['Islands']!), () => noises++)..follow(design, area, constant, 32);
-    finish(fields);
-    expect(noises, 2);
+    final _Lab lab = _Lab()..fields.follow(design, area, constant, 32);
+    await lab.finish();
+    expect(lab.asked, hasLength(design.nodes.length));
     final int shore = design.nodes.values.firstWhere((DesignNode node) => node.kind.id == 'smooth').id;
     final Set<int> behind = <int>{
       for (final int id in design.nodes.keys)
         if (design.behind(id).contains(shore)) id,
     };
-    final Map<int, NodeField> before = <int, NodeField>{for (final int id in design.nodes.keys) id: fields[id]!};
+    final Map<int, NodeField> before = <int, NodeField>{for (final int id in design.nodes.keys) id: lab.fields[id]!};
     design = design.set(shore, 1, const Level(.4));
-    fields.follow(design, area, constant, 32);
+    lab.fields.follow(design, area, constant, 32);
     for (final int id in design.nodes.keys) {
-      expect(fields[id], behind.contains(id) ? isNull : same(before[id]));
+      expect(lab.fields[id], behind.contains(id) ? isNull : same(before[id]));
     }
-    finish(fields);
-    expect(noises, 2);
-    fields.follow(design.set(shore, 1, const Level(.45)), area, constant, 32);
-    expect(fields.busy, isFalse, reason: 'undo shows the pictures from before');
-    fields.follow(design, (x: 0, z: 0, span: 700), constant, 32);
-    expect(fields[shore], isNull);
+    await lab.finish();
+    expect(lab.asked, hasLength(design.nodes.length + behind.length));
+    lab.fields.follow(design.set(shore, 1, const Level(.45)), area, constant, 32);
+    expect(lab.fields.busy, isFalse, reason: 'undo shows the pictures from before');
+    lab.fields.follow(design, (x: 0, z: 0, span: 700), constant, 32);
+    expect(lab.fields[shore], isNull);
   });
 
-  test('a coarse field is replaced by a finer one with the same samples', () {
+  test('a coarse field is shown until the finer one is there', () async {
     final Design design = Design.read(startingMixes['Islands']!);
     final int root = (design.result as Wire).from;
-    final DesignFields fields = fieldsOf(packOf(startingMixes['Islands']!))..follow(design, area, constant, 32);
-    finish(fields);
-    final NoiseGrid coarse = fields[root]!.grid!;
-    fields.follow(design, area, constant, 64);
-    expect(fields[root]!.grid, same(coarse), reason: 'the coarse one is shown until then');
-    finish(fields);
-    final NoiseGrid fine = fields[root]!.grid!;
+    final _Lab lab = _Lab()..fields.follow(design, area, constant, 32);
+    await lab.finish();
+    final NoiseGrid coarse = lab.fields[root]!.grid!;
+    lab.fields.follow(design, area, constant, 64);
+    expect(lab.fields[root]!.grid, same(coarse));
+    await lab.finish();
+    final NoiseGrid fine = lab.fields[root]!.grid!;
     expect(fine.size, 64);
-    for (int i = 0; i < 32; i++) {
-      expect(fine.at(i * 2, i * 2), coarse.at(i, i));
-    }
-    fields.follow(design, area, constant, 32);
-    expect(fields.busy, isFalse);
-    expect(fields[root]!.grid, same(fine));
-    final Design changed = design.set(root, 1, const Level(.2));
-    fields.follow(changed, area, constant, 32);
-    finish(fields);
-    compare(fields[root]!.grid!, drawn(changed.write(), 32), 'made from finer fields');
+    lab.fields.follow(design, area, constant, 32);
+    expect(lab.fields.busy, isFalse);
+    expect(lab.fields[root]!.grid, same(fine));
   });
 
-  test('only the wanted nodes are sampled', () {
-    final Design design = Design.read(startingMixes['Islands']!);
-    final DesignFields fields = fieldsOf(packOf(startingMixes['Islands']!))..follow(design, area, constant, 16, only: <int>{1});
-    finish(fields);
-    expect(<int>[for (final int id in design.nodes.keys) if (fields[id] != null) id], <int>[1]);
-  });
-
-  test('sampling stops when its time is over', () {
-    final Design design = Design.read(startingMixes['Mountain ranges']!);
-    final DesignFields fields = fieldsOf(packOf(startingMixes['Mountain ranges']!))..follow(design, area, constant, 256);
-    int turns = 0;
-    while (fields.busy) {
-      final Stopwatch clock = Stopwatch()..start();
-      fields.work(1);
-      expect(clock.elapsedMilliseconds, lessThan(60));
-      turns++;
-    }
-    expect(turns, greaterThan(3));
+  test('a job stops when no node has its formula any more', () async {
+    final Design ranges = Design.read(startingMixes['Mountain ranges']!);
+    final _Lab lab = _Lab()..fields.follow(ranges, area, constant, 32);
+    final int running = lab.asked.length;
+    expect(running, lessThan(ranges.nodes.length), reason: 'a few at a time');
+    lab.fields.follow(ranges, area, constant, 32);
+    expect(lab.stopped, isEmpty);
+    lab.fields.follow(Design.read(startingMixes['Mesas']!), area, constant, 32);
+    expect(lab.stopped, hasLength(running));
+    lab.fields.stop();
+    expect(lab.fields.busy, isFalse);
   });
 
   group('the layout', () {

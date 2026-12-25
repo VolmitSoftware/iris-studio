@@ -7,7 +7,7 @@ import 'desktop_widgets.dart';
 import 'editing.dart';
 
 /// What leaves the picture on purpose.
-const Set<String> _leaving = <String>{'Edit in Pack', 'Dock', 'Connect Iris'};
+const Set<String> _leaving = <String>{'Edit in Pack', 'Dock'};
 
 extension on EditingDesk {
   Future<void> view(String file) async {
@@ -68,6 +68,19 @@ void main() {
     for (final Editing it in editings)
       if (it.part.isEmpty || it.part == 'Materials') it,
   ];
+
+  testWidgets('pictures and editors work without Iris and do not ask for it', (WidgetTester tester) async {
+    final EditingDesk desk = EditingDesk(tester, engine: false);
+    await desk.openAll(editingPack(), size: const Size(1600, 1200));
+    for (final Editing it in editings) {
+      await desk.design(it.file, it.part);
+      expect(desk.has('Connect Iris'), isFalse, reason: it.name);
+      if (!shown.contains(it)) continue;
+      await desk.view(it.file);
+      expect(desk.has('Connect Iris'), isFalse, reason: 'View of ${it.name}');
+    }
+    await desk.close();
+  });
 
   testWidgets('a picture takes clicks, drags, the wheel and keys without changing the pack', (WidgetTester tester) async {
     final EditingDesk desk = EditingDesk(tester);
@@ -190,6 +203,9 @@ void main() {
     await desk.press('Edit in Pack');
     expect(desk.has('Add theme'), isTrue);
     await desk.pressHere('Show in Views');
+    for (int i = 0; i < 400 && !desk.has('View in 3D'); i++) {
+      await tester.pump(const Duration(milliseconds: 5));
+    }
     expect(desk.has('View in 3D'), isTrue);
     await desk.close();
   });

@@ -5,6 +5,7 @@ import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/object_placement.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/placed_objects.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/recipes.dart';
@@ -13,10 +14,12 @@ import 'package:iris_studio/water_config.dart';
 import 'package:test/test.dart';
 
 import 'object_fixture.dart';
+import 'smooth_iris.dart';
 
 void main() {
+  final PackNoise noise = smoothNoise();
   Future<RegionVolume> render(Pack pack) =>
-      estimateRegion((pack: pack, seed: 1337, x: -32, z: 0), () => true);
+      estimateRegion((pack: pack, seed: 1337, x: -32, z: 0), () => true, noise: noise);
   Future<RegionDifference> diff(RegionVolume a, RegionVolume b) async =>
       (await RegionDifference.compare(a, b, () => true))!;
   test('sampling dense placements keeps the exported density intact', () async {
@@ -26,6 +29,7 @@ void main() {
     final area = await estimateRegion(
       (pack: edit.preview, seed: 1337, x: -32, z: 0),
       () => true,
+      noise: noise,
       onSampled: () => reports++,
     );
     expect(reports, 1);

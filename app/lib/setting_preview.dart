@@ -31,6 +31,7 @@ class _SettingPreviewState extends State<_SettingPreview> {
   num? updated;
   Raster? before, after;
   String? error;
+  NoiseProblem? problem;
   LatestSketch<Raster> _current = LatestSketch<Raster>(), _changed = LatestSketch<Raster>();
 
   String? get layer {
@@ -70,18 +71,15 @@ class _SettingPreviewState extends State<_SettingPreview> {
     return null;
   }
 
-  int _revision = 0;
-
   SketchJob<Raster> draw(num v) {
     final c = widget.cursor;
     final sketches = c.app.sketches;
-    _revision = c.app.noiseAtlas.revision;
     final size = widget.expanded == null ? 120 : 320;
     final doc = withSetting(c.document, [...c.trail, widget.field], v);
     if (layer == 'NOISE') {
       final SketchJob<NoiseGrid> job = sketches.noise(
           widget.source, widget.seed, NoiseRequest(c.path, size: size), override: doc);
-      return SketchJob<Raster>(job.result.then((NoiseGrid grid) => grid.image()), job.cancel);
+      return job.map((NoiseGrid grid) => grid.image());
     }
     final String region = switch (c.type) {
       'regions' => loadKey(c.path),
@@ -89,7 +87,7 @@ class _SettingPreviewState extends State<_SettingPreview> {
       _ => '',
     };
     final SketchJob<WorldMap> job = sketches.map(
-      widget.source,
+      widget.source.write(c.type == 'dimensions' ? widget.source.dimension : c.path, doc),
       widget.seed,
       MapRequest(
         layer!,
@@ -99,16 +97,16 @@ class _SettingPreviewState extends State<_SettingPreview> {
         borders: layer == 'REGION',
         water: layer == 'RIVER',
       ),
-      overrides: {c.type == 'dimensions' ? widget.source.dimension : c.path: doc},
     );
-    return SketchJob<Raster>(job.result.then((WorldMap map) => map.image), job.cancel);
+    return job.map((WorldMap map) => map.image);
   }
 
   void schedule() {
     if (layer == null) return;
-    void fail(Object problem) => setState(() => error = problem is SketchStopped
-        ? '$problem'
-        : 'Sketch unavailable for this resource. Check the linked settings in Design.');
+    void fail(Object problem) => setState(() {
+      error = problemText(problem);
+      this.problem = problem is NoiseProblem ? problem : null;
+    });
     if (before == null && !_current.busy) {
       _current.ask(() => draw(widget.value), (Raster image) => setState(() {
         before = image;
@@ -142,8 +140,7 @@ class _SettingPreviewState extends State<_SettingPreview> {
     if (oldWidget.expanded != widget.expanded ||
         oldWidget.source != widget.source ||
         oldWidget.seed != widget.seed ||
-        oldWidget.value != widget.value ||
-        layer == 'NOISE' && _revision != widget.cursor.app.noiseAtlas.revision) {
+        oldWidget.value != widget.value) {
       updated = null;
       before = after = null;
       error = null;
@@ -198,7 +195,7 @@ class _SettingPreviewState extends State<_SettingPreview> {
                     image,
                     width: side,
                     height: side,
-                    alt: '$title $caption sketch',
+                    alt: '$title ${caption.toLowerCase()}',
                   ),
           ),
         ),
@@ -254,13 +251,13 @@ class _SettingPreviewState extends State<_SettingPreview> {
       if (layer != null) ...[
         c.app.rule(),
         if (error != null)
-          hint(error!)
+          c.app.problemLine(error!, problem)
         else ...[
           Row(
             children: [
               Expanded(
                 child: label(
-                  '$caption sketch   ·   Seed ${widget.seed}',
+                  '$caption   ·   Seed ${widget.seed}',
                   muted: true,
                   size: 11,
                 ),

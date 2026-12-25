@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
+import 'block_request.dart';
 import 'cave_scene.dart';
 import 'cave_water.dart';
 import 'caves.dart';
 import 'host.dart';
 import 'live_region.dart';
-import 'noise.dart';
+import 'land_map.dart';
+import 'map_drawing.dart';
 import 'noise_grid.dart';
 import 'pack.dart';
 import 'pixels.dart';
@@ -38,17 +41,17 @@ class _Job<T> {
   final void Function(Parcel)? part;
   final Completer<T> _result = Completer<T>();
   late final SketchJob<T> handle;
-  int crashes = 0, tiles = 0;
+  int crashes = 0;
   bool sent = false;
   void Function()? _stopPage;
   _Job(this.op, this.pack, this.parcel, this.read, this.page, this.part);
 
   Future<T> get result => _result.future;
 
-  void done(Parcel answer, NoiseAtlas noise) {
+  void done(Parcel answer) {
     try {
       if (answer.meta['reads'] case final Json reads?) {
-        handle.inputs = PreviewInputs.read(reads, pack!, noise, tiles);
+        handle.inputs = PreviewInputs.read(reads, pack!);
       }
       _result.complete(read(answer));
     } catch (error, stack) {
@@ -81,9 +84,6 @@ class SketchThread {
   static const int _revisions = 4;
   static const int _startBeats = 2, _quietBeats = 6;
   final OpenPort _open;
-  final NoiseAtlas _noise;
-  final Set<String> _styles = <String>{};
-  List<String>? _names;
   final void Function()? onRefused;
   final Duration idle, beat;
   final Map<int, _Job<Object?>> _jobs = <int, _Job<Object?>>{};
@@ -92,10 +92,13 @@ class SketchThread {
   bool _starting = false, _ready = false, _refused = false;
   int _next = 0, _life = 0, _quiet = 0;
   Timer? _rest, _pulse;
-  SketchThread(this._open, this._noise,
+  SketchThread(this._open,
       {this.onRefused, this.idle = const Duration(minutes: 2), this.beat = const Duration(seconds: 5)});
 
   bool get refused => _refused;
+
+  /// How many jobs run or wait here.
+  int get load => _jobs.length;
 
   void prepare() {
     if (_refused || _starting || _port != null) return;
@@ -169,8 +172,6 @@ class SketchThread {
     _port?.close();
     _port = null;
     _packs.clear();
-    _styles.clear();
-    _names = null;
   }
 
   void _settle() {
@@ -230,21 +231,9 @@ class SketchThread {
     final Parcel parcel = job.parcel();
     if (job.pack case final Pack pack?) {
       parcel.meta['pack'] = _revision(pack);
-      _sendNoise();
-      job.tiles = _noise.revision;
     }
     job.sent = true;
     _port!.post(job.op, id, parcel);
-  }
-
-  void _sendNoise() {
-    final Map<String, Uint8List> tiles = <String, Uint8List>{
-      for (final MapEntry<String, Uint8List> tile in _noise.tiles.entries)
-        if (_styles.add(tile.key)) tile.key: tile.value,
-    };
-    if (tiles.isEmpty && identical(_names, _noise.names)) return;
-    _names = _noise.names;
-    _port!.post('noise tiles', 0, Parcel.files(tiles, <String, dynamic>{'styles': _names}));
   }
 
   void _receive(String op, int id, Parcel parcel) {
@@ -268,10 +257,9 @@ class SketchThread {
         final _Job<Object?>? job = _jobs.remove(id);
         if (job == null) return;
         if (op == 'done') {
-          job.done(parcel, _noise);
+          job.done(parcel);
         } else {
-          final String text = parcel.meta['message'];
-          job.fail(parcel.meta['format'] == true ? FormatException(text) : StateError(text));
+          job.fail(parcel.toFailure());
         }
         _settle();
     }
@@ -306,12 +294,29 @@ class SketchThread {
   }
 }
 
-/// Terrain and maps share one thread because they share sampled tiles. Quick
-/// pictures get their own, so dragging a slider never waits for a region.
-class RemoteSketches implements Sketches {
+/// Regions have a thread of their own, because the next one shares their tiles. So do quick pictures, because dragging
+/// a slider should never wait. Maps and large noise go to all threads that have nothing to do.
+class RemoteSketches with MapDrawing implements Sketches {
   final LocalSketches page;
   final SketchThread terrain, quick;
-  RemoteSketches(this.page, SketchThread Function() thread) : terrain = thread(), quick = thread();
+  final List<SketchThread> _threads;
+  RemoteSketches(LocalSketches page, SketchThread Function() thread, {int threads = 2})
+      : this._(page, <SketchThread>[for (int i = 0; i < math.max(2, threads); i++) thread()]);
+  RemoteSketches._(this.page, this._threads) : terrain = _threads[0], quick = _threads[1];
+
+  /// The threads without work, or the quick one.
+  List<SketchThread> _free(int most) {
+    final List<SketchThread> free = <SketchThread>[
+      for (final SketchThread thread in _threads.reversed)
+        if (thread.load == 0) thread,
+    ];
+    return free.isEmpty ? <SketchThread>[quick] : free.sublist(0, math.min(most, free.length));
+  }
+
+  SketchThread get _next {
+    if (quick.load == 0) return quick;
+    return _threads.reduce((SketchThread a, SketchThread b) => b.load < a.load || b.load == a.load && b == quick ? b : a);
+  }
 
   @override
   SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) => terrain.run<RegionSketch>(
@@ -321,31 +326,71 @@ class RemoteSketches implements Sketches {
     part: onLand == null ? null : (Parcel p) => onLand(p.toRegion().volume));
 
   @override
-  SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request,
-          {CaveWater? pools, Map<String, Json>? overrides}) =>
-      (overrides == null ? terrain : quick).run<WorldMap>(
-        'map', pack, () => Parcel.mapRequest(seed, request, pools: pools, overrides: overrides),
-        (Parcel p) => p.toMap(request),
-        () => page.map(pack, seed, request, pools: pools, overrides: overrides));
+  SketchJob<List<StartChunk>> land(Pack pack, int seed, MapRequest request,
+      {required bool rough, required void Function(MapHead head) onHead, required void Function(MapRows rows) onRows}) {
+    final List<SketchThread> free = _free((request.size / 128).ceil());
+    return SketchJob.all(<SketchJob<List<StartChunk>>>[
+      for (final (int lane, SketchThread thread) in free.indexed)
+        if ((lane: lane, lanes: free.length) case final MapShare share)
+          thread.run<List<StartChunk>>(
+            'land', pack, () => Parcel.mapRequest(seed, request, share: share, rough: rough),
+            (Parcel p) => p.toStarts(),
+            () => page.land(pack, seed, request, rough: rough, share: share, onHead: onHead, onRows: onRows),
+            part: (Parcel p) {
+              final MapRows? rows = p.toMapRows();
+              rows == null ? onHead(p.toMapHead()) : onRows(rows);
+            }),
+    ], (List<List<StartChunk>> starts) => starts.first);
+  }
 
   @override
-  SketchJob<NoiseGrid> noise(Pack pack, int seed, NoiseRequest request, {List<int>? solo, Json? override}) =>
-      quick.run<NoiseGrid>(
-        'noise', pack, () => Parcel.noiseRequest(seed, request, solo, override),
-        (Parcel p) => p.toNoise(),
-        () => page.noise(pack, seed, request, solo: solo, override: override));
+  SketchJob<MapWater> water(Pack pack, int seed, MapRequest request, {CaveWater? pools}) =>
+      (request.scale <= 1 ? terrain : _next).run<MapWater>(
+        'water', pack, () => Parcel.mapRequest(seed, request, pools: pools),
+        (Parcel p) => p.toWater(), () => page.water(pack, seed, request, pools: pools));
 
   @override
-  SketchJob<Pixels> shade(NoiseGrid grid, NoiseLook look) => quick.run<Pixels>(
+  SketchJob<WorldMap> rivers(Pack pack, int seed, MapRequest request, {CaveWater? pools}) => terrain.run<WorldMap>(
+    'rivers', pack, () => Parcel.mapRequest(seed, request, pools: pools),
+    (Parcel p) => p.toMap(request), () => page.rivers(pack, seed, request, pools: pools));
+
+  @override
+  SketchJob<NoiseGrid> noise(Pack pack, int seed, NoiseRequest request, {List<int>? solo, Json? override}) {
+    final int size = request.size;
+    final List<SketchThread> threads = size < 256 ? <SketchThread>[_next] : _free(4);
+    int row(int part) => size * part ~/ threads.length;
+    return SketchJob.all(<SketchJob<Float32List>>[
+      for (final (int i, SketchThread thread) in threads.indexed)
+        thread.run<Float32List>(
+          'noise', pack, () => Parcel.samplesRequest(seed, request, row(i), row(i + 1), solo, override),
+          (Parcel p) => p.toValues(),
+          () => page.samples(pack, seed, request, row(i), row(i + 1), solo: solo, override: override)),
+    ], (List<Float32List> parts) {
+      if (parts.length == 1) return NoiseGrid(parts.single, size);
+      final Float32List values = Float32List(size * size);
+      for (final (int i, Float32List part) in parts.indexed) {
+        values.setAll(row(i) * size, part);
+      }
+      return NoiseGrid(values, size);
+    });
+  }
+
+  @override
+  SketchJob<Pixels> shade(NoiseGrid grid, NoiseLook look) => _next.run<Pixels>(
     'shade', null, () => Parcel.shade(grid, look), (Parcel p) => p.toPixels(), () => page.shade(grid, look));
 
   @override
-  SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc) => quick.run<CaveVolume>(
+  SketchJob<BlockSketch> blocks(Pack pack, int seed, BlockRequest request) => _next.run<BlockSketch>(
+    'ground', pack, () => Parcel.blockRequest(seed, request),
+    (Parcel p) => p.toBlockSketch(), () => page.blocks(pack, seed, request));
+
+  @override
+  SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc) => _next.run<CaveVolume>(
     'cave', pack, () => Parcel.caveRequest(seed, at, doc),
     (Parcel p) => p.toCave(), () => page.cave(pack, seed, at, doc));
 
   @override
-  SketchJob<CaveScene> dress(Pack pack, int seed, CaveVolume? cave, {CaveHome? home}) => quick.run<CaveScene>(
+  SketchJob<CaveScene> dress(Pack pack, int seed, CaveVolume? cave, {CaveHome? home}) => _next.run<CaveScene>(
     'dress', pack, () => Parcel.dressRequest(seed, cave, home),
     (Parcel p) => p.toScene(), () => page.dress(pack, seed, cave, home: home));
 
@@ -359,7 +404,8 @@ class RemoteSketches implements Sketches {
 
   @override
   void stop() {
-    terrain.stop();
-    quick.stop();
+    for (final SketchThread thread in _threads) {
+      thread.stop();
+    }
   }
 }

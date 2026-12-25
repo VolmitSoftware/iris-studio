@@ -6,19 +6,21 @@ import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/materials.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/resource_render.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
 
 import 'drawn.dart';
+import 'smooth_iris.dart';
 
 Future<void> main() async {
   final atlas=await repositoryAtlas('..');
-  final noise=NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   final schemas=Schemas(repositoryBundle('..', 'iris/editor'));
   final world=(Creation(Foundation.overworld)..name='Hills'..key='hills'
     ..trees=true..flowers=true..spawns=true..caves=true..landShare=1).build();
@@ -33,18 +35,19 @@ Future<void> main() async {
         'find':[{'block':'stone'}],
         'replace':{'palette':[{'block':'sandstone'}]},
       }]});
-  ResourceRenderer render(Pack p)=>ResourceRenderer(p,atlas,noise,1337,small:true);
+  final LocalSketches sketches=smoothSketches();
+  Future<ResourceImage> render(Pack p, String file)=>ResourceRenderer(p,atlas,sketches,1337,small:true).render(file).result;
   for(final type in [...schemas.types,'objects','images']) {
-    test('renders $type from an unexported draft',(){
+    test('renders $type from an unexported draft',() async {
       final key=pack.files.keys.firstWhere((k)=>k.startsWith('$type/'));
-      final preview=render(pack).render(key);
+      final preview=await render(pack,key);
       final image=im.decodePng(preview.image.png())!;
       expect(image.any((p)=>p.a!=0),isTrue,reason:key);
       expect(preview.title,isNot('Settings'),reason:key);
     });
   }
   test('crops are registered to the same projected model and support cancellation',() async {
-    final scene=render(pack).render('biomes/starter.json').scene!;
+    final scene=(await render(pack,'biomes/starter.json')).scene!;
     final full=scene.overview(8);
     final crop=RegionCrop(scene.width~/2-6,scene.height~/2-6,12,12,8);
     final patch=(await scene.detail(crop,()=>true))!;
@@ -61,13 +64,13 @@ Future<void> main() async {
     expect(edge.getPixel(135,8).a,255);
     expect(edge.getPixel(132,8).a,0);
   });
-  test('linked edits change the image, missing models report the broken link',(){
+  test('linked edits change the image, missing models report the broken link',() async {
     const key='biomes/starter.json';
-    final before=render(pack).render(key).image.png();
+    final before=(await render(pack,key)).image.png();
     final next=pack.write(key,{'layers':[{'palette':[{'block':'sand'}]}]});
-    expect(render(next).render(key).image.png(),isNot(equals(before)));
+    expect((await render(next,key)).image.png(),isNot(equals(before)));
     const missing='jigsaw-pieces/missing.json';
-    expect(()=>render(pack.write(missing,{'object':'missing'})).render(missing),throwsFormatException);
+    await expectLater(render(pack.write(missing,{'object':'missing'}),missing),throwsFormatException);
   });
   test('blocks without an image are drawn plain in every preview', () async {
     final Json modded = <String, dynamic>{
@@ -77,16 +80,15 @@ Future<void> main() async {
         .write('biomes/gears.json', <String, dynamic>{'layers': <Json>[modded]})
         .write('blocks/gear.json', <String, dynamic>{'block': 'create:cogwheel[axis=x]'});
     for (final String key in <String>['biomes/gears.json', 'blocks/gear.json']) {
-      final ResourceImage preview = render(draft).render(key);
+      final ResourceImage preview = await render(draft, key);
       expect(im.decodePng(preview.image.png())!.any((im.Pixel p) => p.a != 0), isTrue, reason: key);
     }
     final Pack focused = terrainSource(draft, 'biomes/gears.json');
     final RegionVolume area =
-        await estimateRegion((pack: focused, seed: 12, x: 0, z: 0), () => true, noise: noise);
+        await estimateRegion((pack: focused, seed: 12, x: 0, z: 0), () => true, noise: smoothNoise());
     expect(area.palette, contains(startsWith('create:cogwheel')));
     expect(RegionOrbit(area.renderer(atlas)).render().rgba.any((int v) => v != 0), isTrue);
-    expect(() => render(draft.write('blocks/typo.json', <String, dynamic>{'block': 'minecraft:stoen'}))
-        .render('blocks/typo.json'), throwsFormatException);
+    await expectLater(render(draft.write('blocks/typo.json', <String, dynamic>{'block': 'minecraft:stoen'}), 'blocks/typo.json'), throwsFormatException);
   });
   test('metadata is hidden from navigation and retained in the archive',(){
     final hidden=['README.md','IrisDimensions-license.md','Schema.json','foo.code-workspace',
@@ -100,7 +102,7 @@ Future<void> main() async {
     final sample = PaletteSample(pack, [
       {'palette': [{'block': 'snow_block'}]},
       {'palette': [{'block': 'stone'}], 'minHeight': 3, 'maxHeight': 3},
-    ], 1);
+    ], 1, smoothNoise());
     final volume = RegionVolume.model(sample.model);
     expect(sample.model.voxels.length, 22 * 14 * 4);
     for (int y = -3; y < 0; y++) {
@@ -119,7 +121,7 @@ Future<void> main() async {
     for (final name in sample.files.keys.where((f) => f != sample.dimension)) {
       expect(focused.files[name], same(sample.files[name]));
     }
-    final area = await estimateRegion((pack: focused, seed: 12, x: 0, z: 0), () => true);
+    final area = await estimateRegion((pack: focused, seed: 12, x: 0, z: 0), () => true, noise: smoothNoise());
     expect(area.width, 512);
     for (final x in [0, 255, 511]) {
       for (final z in [0, 255, 511]) {

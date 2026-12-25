@@ -10,8 +10,8 @@ import 'iris_engine.dart';
 import 'iris_options.dart';
 import 'iris_values.dart';
 import 'materials.dart';
-import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
+import 'pack_noise.dart';
 import 'placed_objects.dart';
 import 'preview.dart';
 import 'region.dart';
@@ -69,9 +69,12 @@ class CaveSpace {
 int _product(int a, int b) => ((a & 0xffff) * b + (((((a >> 16) & 0xffff) * b) & 0xffff) << 16)) & 0xffffffff;
 
 /// Rolls that belong to a place, so an edit leaves everything else alone.
-class CaveRolls {
+class CaveRolls extends CaveField {
   final int seed;
   const CaveRolls(this.seed);
+
+  @override
+  double call(int x, int y, int z, int salt) => at(x, y, z, salt);
 
   /// From 0 up to 1.
   double at(int x, int y, int z, int salt) {
@@ -174,6 +177,58 @@ class CavePalette {
     final CaveField? field = _field;
     if (field == null) return first;
     return palettePick(_rows, field(x, y, z, salt));
+  }
+
+  /// Paints these [cells] of a [space]. The noise of Iris is far quicker for all of them than for one after the other.
+  void paint(Uint16List blocks, CaveSpace space, Int32List cells, int salt) {
+    final CaveField? field = _field;
+    if (field == null) {
+      for (final int cell in cells) {
+        blocks[cell] = first;
+      }
+      return;
+    }
+    final int layer = space.width * space.depth;
+    final Int32List places = Int32List(cells.length * 3);
+    for (int i = 0; i < cells.length; i++) {
+      final int cell = cells[i];
+      places[i * 3] = space.east(cell % space.width);
+      places[i * 3 + 1] = space.y + cell ~/ layer;
+      places[i * 3 + 2] = space.south(cell % layer ~/ space.width);
+    }
+    final Float32List values = field.all(places, salt);
+    for (int i = 0; i < cells.length; i++) {
+      blocks[cells[i]] = palettePick(_rows, values[i]);
+    }
+  }
+}
+
+/// The palettes that a space is painted with. The last one that a cell gets counts.
+class _Coats {
+  final List<(CavePalette, int)> _coats = <(CavePalette, int)>[];
+  final Map<(CavePalette, int), int> _numbers = <(CavePalette, int), int>{};
+  final Uint16List _cells;
+  _Coats(int cells) : _cells = Uint16List(cells);
+
+  void add(int cell, CavePalette palette, int salt) => _cells[cell] = _numbers.putIfAbsent((palette, salt), () {
+    _coats.add((palette, salt));
+    return _coats.length;
+  });
+
+  void paint(Uint16List blocks, CaveSpace space) {
+    final Int32List sizes = Int32List(_coats.length + 1);
+    for (final int coat in _cells) {
+      sizes[coat]++;
+    }
+    final List<Int32List> found = <Int32List>[Int32List(0), for (final int size in sizes.skip(1)) Int32List(size)];
+    sizes.fillRange(0, sizes.length, 0);
+    for (int cell = 0; cell < _cells.length; cell++) {
+      final int coat = _cells[cell];
+      if (coat != 0) found[coat][sizes[coat]++] = cell;
+    }
+    for (final (int i, (CavePalette palette, int salt)) in _coats.indexed) {
+      palette.paint(blocks, space, found[i + 1], salt);
+    }
   }
 }
 
@@ -290,14 +345,14 @@ class CaveDressing {
   final String Function(int x, int z)? biomeAt;
   final String Function(int x, int z)? regionAt;
   late final CaveMaterials materials = CaveMaterials(pack, CaveStyles(pack, noise, rolls), id);
-  final NoiseAtlas? noise;
+  final PackNoise noise;
   final Map<String, CaveSkin> _skins = <String, CaveSkin>{};
   final Set<int> _fluids = <int>{};
 
   /// [flood] opens the water of the cave. Without it every chunk gets the
   /// pools and crevasses it would have in Iris. [objects] stand in between.
-  CaveDressing(this.pack, this.dimension, this.space, int seed,
-      {this.biomeAt, this.regionAt, this.noise, double share = 1, void Function(CaveWaterworks works)? flood, CaveObjects? objects})
+  CaveDressing(this.pack, this.dimension, this.space, int seed, this.noise,
+      {this.biomeAt, this.regionAt, double share = 1, void Function(CaveWaterworks works)? flood, CaveObjects? objects})
       : rolls = CaveRolls(seed),
         blocks = Uint16List(space.cells.length) {
     final CaveWaterStyles water = CaveWaterStyles(materials, step: space.step);
@@ -377,13 +432,23 @@ class CaveDressing {
           final int cell = space.cells[at];
           blocks[at] = CaveSpace.isOpen(cell)
               ? fluids[cell]
-              : plain ? usual : rock.at(space.east(x), space.y + y, space.south(z), 1);
+              : usual;
         }
       }
+    }
+    if (plain) return;
+    // One layer at a time, because rock is almost everywhere.
+    final int layer = space.width * space.depth;
+    for (int from = 0; from < blocks.length; from += layer) {
+      rock.paint(blocks, space, Int32List.fromList(<int>[
+        for (int cell = from; cell < from + layer; cell++)
+          if (!CaveSpace.isOpen(space.cells[cell])) cell,
+      ]), 1);
     }
   }
 
   void _paint() {
+    final _Coats coats = _Coats(blocks.length);
     final int w = space.width, d = space.depth, layer = w * d;
     final Uint8List cells = space.cells;
     for (int cell = 0; cell < cells.length; cell++) {
@@ -392,11 +457,10 @@ class CaveDressing {
       if (sides == 0) continue;
       final CavePalette? wall = _skinOf(cell).wall;
       if (wall == null) continue;
-      final int y = space.y + cell ~/ layer;
       for (int side = 0; side < _sides.length; side++) {
         if (sides & 1 << side == 0) continue;
         final (String _, int dx, int dz) = _sides[side];
-        blocks[cell + dz * w + dx] = wall.at(space.east(x + dx), y, space.south(z + dz), 2);
+        coats.add(cell + dz * w + dx, wall, 2);
       }
     }
     for (int column = 0; column < layer; column++) {
@@ -404,14 +468,15 @@ class CaveDressing {
       for (int y = 0; y < space.height; y++) {
         final int cell = y * layer + column;
         if (!CaveSpace.isOpen(cells[cell])) continue;
-        if (y > 0 && !CaveSpace.isOpen(cells[cell - layer])) _layers(_skinOf(cell).floor, x, y - 1, z, -1);
-        if (y + 1 < space.height && !CaveSpace.isOpen(cells[cell + layer])) _layers(_skinOf(cell).ceiling, x, y + 1, z, 1);
+        if (y > 0 && !CaveSpace.isOpen(cells[cell - layer])) _layers(coats, _skinOf(cell).floor, x, y - 1, z, -1);
+        if (y + 1 < space.height && !CaveSpace.isOpen(cells[cell + layer])) _layers(coats, _skinOf(cell).ceiling, x, y + 1, z, 1);
       }
     }
+    coats.paint(blocks, space);
   }
 
   /// Layers from the surface into the rock.
-  void _layers(List<CaveLayer> layers, int x, int start, int z, int way) {
+  void _layers(_Coats coats, List<CaveLayer> layers, int x, int start, int z, int way) {
     int depth = 0;
     for (final (int i, CaveLayer layer) in layers.indexed) {
       final double share = (rolls.drift(space.east(x), space.south(z), 7, 11 + i) + 1) / 2;
@@ -419,7 +484,7 @@ class CaveDressing {
       for (int i = 0; i < thick; i++) {
         final int y = start + depth * way;
         if (depth == IrisCarveModifier.CAVE_LAYERS || !space.solid(x, y, z)) return;
-        blocks[space.at(x, y, z)] = layer.blocks.at(space.east(x), space.y + y, space.south(z), 3);
+        coats.add(space.at(x, y, z), layer.blocks, 3);
         depth++;
       }
     }

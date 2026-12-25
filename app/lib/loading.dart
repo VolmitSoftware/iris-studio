@@ -46,29 +46,18 @@ class _LoadedState extends State<_Loaded> {
 }
 
 extension _Loading on _Studio {
-  /// Cached pictures show the old block images, or a noise field that was flat.
+  /// Cached pictures show the old block images.
   void assetsChanged() {
     if (!mounted) return;
     final bool images = !identical(_drawnAtlas, widget.atlas);
-    final bool fields = _drawnNoise != noiseAtlas.revision;
     _drawnAtlas = widget.atlas;
-    _drawnNoise = noiseAtlas.revision;
     setState(() {
-      if (images) {
-        thumbnails.clear();
-        packPictures.useNewBlocks();
-        viewPictures.useNewBlocks();
-        wizardUI.visual = null;
-      }
-      if (!fields || history == null) return;
-      mapCache.clear();
-      for (final LiveRegion? region in <LiveRegion?>[live, explorer]) {
-        region?.follow(pack, seed, cx, cz, link: previewLink, force: true);
-      }
+      if (!images) return;
+      thumbnails.clear();
+      packPictures.useNewBlocks();
+      viewPictures.useNewBlocks();
+      wizardUI.visual = null;
     });
-    if (fields && history != null && draft == null && onMap) {
-      renderMap(force: true);
-    }
   }
 
   /// The first frame of a scene would hold up the page around it.

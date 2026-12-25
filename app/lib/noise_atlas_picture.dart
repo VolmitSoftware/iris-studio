@@ -6,7 +6,7 @@ extension _NoiseAtlasPicture on _Studio {
     final double body = math.max(1, h - _editorRow);
     if (previewDetached) return stack(<Widget>[header, rule(), _poppedOut(previewKey, body)], gap: 0);
     final _NoiseState ui = noiseUI;
-    atlasUI.load(ui, picture, index, inspector, noiseAtlas);
+    atlasUI.load(ui, picture, index, inspector);
     return _NoiseCanvas(this, ui, stack(<Widget>[
       header,
       rule(),
@@ -80,10 +80,8 @@ extension _NoiseAtlasPicture on _Studio {
   Widget _pictureTools(WallPicture picture, {required bool alone}) {
     final _NoiseState ui = noiseUI;
     final Pixels? image = ui.image;
-    final bool file = picture.file != null;
     return previewToolbar(<Widget>[
-      if (file && canSampleTools && (!host.hasEngine || ui.sampleError != null))
-        action('Sample with Iris', generating ? null : () => sampleNoise(ui), primary: true),
+      ?sampleWithIris(ui),
       if (alone) ...atlasColours(),
       for (final bool relief in const <bool>[false, true])
         tool(relief ? '3D' : '2D', () => setState(() => ui.relief = relief), active: ui.relief == relief),
@@ -99,10 +97,7 @@ extension _NoiseAtlasPicture on _Studio {
           icon: ArcaneIcon.download,
         ),
       tool('Copy name', () => unawaited(_copyName(picture)), icon: ArcaneIcon.copy),
-      if (atlasUI.trial case final StyleTrial trial?)
-        tool('New noise design', () => _designWithStyle(trial))
-      else
-        ?needsIris(),
+      if (atlasUI.trial case final StyleTrial trial?) tool('New noise design', () => _designWithStyle(trial)),
     ]);
   }
 
@@ -110,20 +105,15 @@ extension _NoiseAtlasPicture on _Studio {
     final _NoiseState ui = noiseUI;
     final NoiseGrid? data = ui.grid;
     final NoiseStats? stats = ui.stats;
-    final bool sampling = host.hasEngine && !ui.exact && ui.sampleError == null;
     final double height = math.min(w, math.max(210, h * .55));
     return <Widget>[
-      if (viewError.isNotEmpty) inset(hint(viewError)),
-      if (ui.sampleError case final String error?) inset(hint('Iris · $error')),
-      if (ui.error.isNotEmpty && ui.sampleError == null)
-        inset(hint(ui.error))
-      else if (ui.image == null)
-        _RegionLoader(sampling ? 'Sampling with Iris…' : 'Sampling…', height, failed: false),
+      ...noiseTrouble(ui),
+      if (ui.image == null && ui.error.isEmpty) _RegionLoader('Sampling…', height),
       if (ui.image != null && data != null && stats != null) ...<Widget>[
         noiseViewport(ui, height, detached: true),
         inset(
           stack(<Widget>[
-            ...noiseReading(ui, stats, sampling),
+            ...noiseReading(ui, stats),
             if (ui.note.isNotEmpty) label(ui.note, mono: true, size: 12, wrap: true),
           ], gap: 4),
           x: 10,

@@ -209,19 +209,7 @@ def resting(blocks):
     return kinds
 
 
-def rolled(files):
-    """The styles whose neighbouring samples have nothing in common."""
-    for name, tile in files.items():
-        if not name.startswith("noise/"):
-            continue
-        mean = sum(tile) / len(tile)
-        spread = sum((value - mean) ** 2 for value in tile)
-        shared = sum((value - mean) * (beside - mean) for value, beside in zip(tile, tile[1:]))
-        if spread and abs(shared) < 0.05 * spread:
-            yield name.removeprefix("noise/")
-
-
-def options(document, blocks, rolls):
+def options(document, blocks):
     """The short lists that Studio needs before its app data and in its workers."""
     lines = [f"// {WRITTEN}", "// ignore_for_file: constant_identifier_names", "import 'iris_data.dart';",
              "", "/// The values of each choice, in the order of Iris.", "abstract final class IrisEnums {"]
@@ -252,7 +240,6 @@ def options(document, blocks, rolls):
         (palette["id"], f"{dart(palette['label'])}, {palette['minimum']!r}, {palette['maximum']!r},"
                         f" <int>[{', '.join(map(color, palette['stops']))}], {color(palette['invalid'])}")
         for palette in document["noisePalettes"]])
-    add("The noise styles in which every block has its own value.", "String", "rolledStyles", map(dart, rolls))
     add("The sides of a block.", "IrisDirection", "irisDirections", (
         f"IrisDirection({dart(side['id'])}, {side['x']}, {side['y']}, {side['z']})" for side in document["directions"]))
     add("The curves of a procedural value.", "CurveShape", "curveShapes", (
@@ -350,6 +337,14 @@ def placed_blocks(placed):
     return ("\n".join(lines) + "\n").encode()
 
 
+def world_reads(folders):
+    """The properties that can change the ground of a world, by the folder of their files."""
+    lines = ["", "/// The properties of a file that the ground of a world comes from. Of other folders the whole file counts.",
+             "const Map<String, Set<String>> worldReads = <String, Set<String>>{"]
+    lines += [f"  {dart(folder)}: <String>{{{', '.join(map(dart, names))}}}," for folder, names in folders.items()]
+    return ("\n".join([*lines, "};"]) + "\n").encode()
+
+
 def shapes(files, states, tints):
     """The files that draw a block, by their path in a resource pack, with the credits and the license they need."""
     named = {name: compact(content) for name, content in files.items()}
@@ -371,8 +366,8 @@ def main(source):
         "app/lib/iris_release.dart": release(manifest),
         "app/lib/iris_values.dart": values(
             parts["defaults"], parts["limits"], parts["schemas"], parts["options"]["curveShapes"]),
-        "app/lib/iris_options.dart": options(parts["options"], registries["block"], rolled(files))
-        + placed_blocks(json.loads(files["placed-blocks.json"])),
+        "app/lib/iris_options.dart": options(parts["options"], registries["block"])
+        + placed_blocks(json.loads(files["placed-blocks.json"])) + world_reads(json.loads(files["browser/reads.json"])),
         "app/lib/iris_engine.dart": engine(files["engine.dart"]),
         "app/lib/iris_tiles.dart": tiles(json.loads(files["tiles.json"])),
         "app/lib/assets/iris/editor.gz": pack({
@@ -380,11 +375,9 @@ def main(source):
             "registries.json": compact(registries),
             "schemas.json": compact(schemas(parts["schemas"])),
         }),
-        "app/lib/assets/iris/noise.gz": pack({name.removeprefix("noise/"): data
-                                         for name, data in files.items() if name.startswith("noise/")}),
         "app/lib/assets/iris/shapes.gz": shapes(json.loads(files["shapes.json"]), states, files["tints.json"]),
     }
-    # The tests compare Studio with these. They never ship.
+    # The tests compare Studio with these. tool/site.py takes the browser module from here.
     raw = {f"build/iris/{name}": data for name, data in files.items() if not name.startswith("noise/")}
     for path, data in (outputs | raw).items():
         write(root / path, data)

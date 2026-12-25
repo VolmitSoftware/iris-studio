@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:iris_studio/block_cut.dart' show BlockFormat;
-import 'package:iris_studio/noise.dart' show NoiseAtlas;
 import 'package:iris_studio/region.dart' show RegionVolume, SliceBox;
 import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketch_thread.dart';
@@ -64,7 +63,7 @@ Future<Parcel> _run(
   Parcel Function() parcel,
   Future<Parcel> Function() page,
 ) async {
-  final SketchThread thread = SketchThread(workerPort(WorkerScript.worker), NoiseAtlas());
+  final SketchThread thread = SketchThread(workerPort(WorkerScript.worker));
   try {
     return await thread
         .run<Parcel>(

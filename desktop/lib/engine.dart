@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/live_noise.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
@@ -16,11 +15,10 @@ import 'package:iris_studio/zip.dart';
 import 'iris_java.dart';
 import 'iris_worlds.dart';
 import 'preview_inputs.dart';
-import 'process_noise.dart';
 
 /// Samples a pack with the real Iris. Requests about a world go to a process
 /// that views can share. Models and exports get one of their own.
-class Engine implements StandaloneNoiseWorker, MapWorker {
+class Engine implements NoiseWorker, MapWorker {
   final IrisWorlds worlds;
   final bool _owner;
   Engine(String home, {Directory? cache})
@@ -33,9 +31,6 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
   PreviewInputs get inputs => worlds.inputs;
   bool get installed => worlds.java.installed;
   late final WorldView _view = worlds.view();
-  static int _packs = 0;
-  final int _pack = _packs++;
-  late final ProcessNoise _fields = ProcessNoise(worlds.maps, _pack);
   File? textureArchive;
   _Session? _session;
   _Session? _window;
@@ -89,7 +84,6 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
   @override
   void cancel() {
     _view.stop();
-    _fields.cancel();
     _generation++;
     final session = _session;
     _session = null;
@@ -103,7 +97,6 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
   }
 
   Future<void> close() async {
-    worlds.forget(<int>[_pack]);
     await Future.wait([closeStudio(), _closePreview()]);
     if (_owner) await release();
   }
@@ -295,17 +288,6 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
       }
       return out;
     });
-  }
-
-  @override
-  Future<Float32List> sampleField(
-    Pack dependencies,
-    int seed,
-    NoiseRequest grid, {
-    Report? report,
-  }) {
-    cancel();
-    return _fields.sample(dependencies, seed, grid);
   }
 
   Future<List<Model>> models(Pack pack, String key, {Report? report}) =>

@@ -222,14 +222,7 @@ class _Fields {
               text: id,
               height: 39,
               tip: title ?? words(key),
-              leading: app.noiseAtlas.knows(id)
-                  ? picture(
-                      app.noiseAtlas.icon(id),
-                      width: 33,
-                      height: 33,
-                      alt: '$id sample',
-                    )
-                  : null,
+              leading: app.knowsStyle(id) ? app.stylePicture(id, 33, alt: '$id sample') : null,
               trailing: ArcaneIcon.chevronDown(size: IconSize.xs),
             ),
           ),

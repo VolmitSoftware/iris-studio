@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_data.dart' show NoiseStyle;
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
@@ -15,12 +14,13 @@ import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/view_list.dart';
 
+import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
 import 'editing.dart';
 
 /// What a noise looks like does not matter here, so it takes no time.
 class _FlatNoise extends LocalSketches {
-  _FlatNoise(super.atlas);
+  _FlatNoise() : super(() async => SmoothIris());
 
   @override
   SketchJob<NoiseGrid> noise(Pack pack, int seed, NoiseRequest request, {List<int>? solo, Json? override}) => SketchJob<NoiseGrid>(
@@ -33,7 +33,7 @@ class _FlatNoise extends LocalSketches {
 class _ViewHost extends EditingHost {
   int maps = 0;
   @override
-  Sketches createSketches(NoiseAtlas atlas) => _FlatNoise(atlas);
+  Sketches createSketches() => _FlatNoise();
   @override
   Future<WorldMap> map(Pack pack, int seed, MapRequest request, {Report? report}) async {
     maps++;

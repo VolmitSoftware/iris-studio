@@ -33,13 +33,8 @@ class DesktopAssets implements AssetSource {
     return StudioMedia(media.textures, media.models, 'Minecraft $minecraftVersion');
   });
 
-  late final Future<Map<String, Uint8List>> _noise = open('iris/noise');
-
   @override
   Future<Map<String, Uint8List>> bundle(String name) => open(name);
-
-  @override
-  Future<Map<String, Uint8List>> noise(String style) => _noise;
 
   StudioMedia _use(DesktopTextures found) {
     archived(found.file);

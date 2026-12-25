@@ -5,12 +5,13 @@ import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview_inputs.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 const String _dirt = 'minecraft:dirt', _stone = 'minecraft:stone';
 
@@ -79,7 +80,7 @@ class _Drawn extends LocalSketches {
   }
 
   RegionSketch _sketch(RegionInput input, String block) =>
-      (volume: RegionVolume.read(_filled(input.x, input.z, 32, block)), pools: null, sampled: false);
+      (volume: RegionVolume.read(_filled(input.x, input.z, 32, block)), pools: null, sampled: false, missing: const <String>[]);
 
   Future<void> begin([String block = _dirt]) async {
     calls.last.onLand?.call(_sketch(calls.last.input, block).volume);
@@ -88,7 +89,7 @@ class _Drawn extends LocalSketches {
 
   Future<void> finish([String block = _dirt]) async {
     final _Call call = calls.last;
-    call.job.inputs = PackTrace(call.input.pack, atlas).inputs;
+    call.job.inputs = PackTrace(call.input.pack).inputs;
     call.result.complete(_sketch(call.input, block));
     await pumpEventQueue();
   }
@@ -104,7 +105,7 @@ void main() {
   late int frames;
   setUp(() {
     frames = 0;
-    sketches = _Drawn(NoiseAtlas());
+    sketches = _Drawn(() async => SmoothIris());
   });
   tearDown(() => live.dispose());
 
@@ -135,7 +136,7 @@ void main() {
       expect(chunksOf(_dirt), 1024);
       expect(live.ready, isFalse);
       expect(live.exact, isFalse);
-      expect(live.status, startsWith('Draft sketch · '));
+      expect(live.status, startsWith('Draft · '));
       for (int done = 1; done < 16; done++) {
         await iris.deliver();
         expect(chunksOf(_stone), done * 64);
@@ -218,7 +219,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 500));
       await sketches.finish();
       expect(chunksOf(_dirt), 1024);
-      expect(live.status, startsWith('Draft sketch · '));
+      expect(live.status, startsWith('Draft · '));
     });
 
     test('a finished region stops its sketch and never goes back to it', () async {
@@ -265,7 +266,7 @@ void main() {
       await pumpEventQueue();
       expect(sketches.cancelled, 1);
       expect(sketches.calls, hasLength(2));
-      old.complete((volume: RegionVolume.read(_filled(0, 0, 32, _dirt)), pools: null, sampled: false));
+      old.complete((volume: RegionVolume.read(_filled(0, 0, 32, _dirt)), pools: null, sampled: false, missing: const <String>[]));
       await pumpEventQueue();
       expect(live.area, isNull);
     });
@@ -374,12 +375,12 @@ void main() {
       expect(chunksOf(_dirt), 1024);
       expect(live.ready, isFalse);
       expect(live.cavities, isNull);
-      expect(live.status, 'Offline sketch · Approximate terrain · Updating…');
+      expect(live.status, 'Iris ground · sketched details · Updating…');
       await sketches.finish(_stone);
       expect(chunksOf(_stone), 1024);
       expect(live.ready, isTrue);
       expect(live.cavities, isNotNull);
-      expect(live.status, 'Offline sketch · Approximate terrain');
+      expect(live.status, 'Iris ground · sketched details');
     });
 
     test('an edit keeps the last picture until the whole region is ready', () async {

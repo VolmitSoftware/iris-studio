@@ -129,7 +129,6 @@ extension _CavePicture on _Studio {
               }),
               icon: ArcaneIcon.download,
             ),
-          if (named) ?needsIris(),
         ]),
         if (ui.combined != null)
           bar([
@@ -279,7 +278,7 @@ extension _CavePicture on _Studio {
         hint(
           cube.exact
               ? 'Iris${ui.channel == 'Blocks' ? ' shape, sketched blocks' : ''}   ·   ${ui.together ? "Combined carving" : nameOf(path).title}   ·   seed ${cube.seed}'
-              : 'Sketch   ·   seed ${cube.seed}',
+              : 'Iris noise   ·   sketched caves   ·   seed ${cube.seed}',
         ),
       ], gap: 6),
     );

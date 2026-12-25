@@ -7,7 +7,7 @@ import 'iris_engine.dart' show AquiferPockets, CavernShape, NamedCaveFluid, Pill
 import 'iris_options.dart';
 import 'iris_values.dart';
 import 'materials.dart' show resolveMaterial;
-import 'noise.dart' show SmoothNoise;
+import 'smooth_noise.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'region.dart';

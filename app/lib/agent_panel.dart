@@ -43,7 +43,7 @@ extension _Agents on _Studio {
             AgentDraft(
               atlas: () => widget.atlas,
               schemas: widget.schemas,
-              noise: noiseAtlas,
+              sketches: sketches,
               current: () => project.current,
               index: () => inspector.index(project.current),
               selection: () => {

@@ -62,7 +62,7 @@ async function check() {
     await click('Preview Height map');
     await field('studio-preview').waitFor();
     await click('Preview 3D terrain');
-    await page.getByText(/512 × 512.*Offline sketch/).last().waitFor();
+    await page.getByText(/512 × 512.*Iris ground/).last().waitFor();
     await shot('boundary');
     const before = await canvas('studio-preview').evaluate(c=>c.toDataURL());
     await click('Align height');
@@ -71,7 +71,7 @@ async function check() {
       const c=document.querySelector('[aria-label="Preview of biomes/studio-preview.json"] canvas');
       return c && c.toDataURL()!==old;
     },before);
-    await page.getByText(/512 × 512.*Offline sketch/).last().waitFor();
+    await page.getByText(/512 × 512.*Iris ground/).last().waitFor();
     const fits = async () => {
       const view = await canvas('studio-preview').boundingBox();
       const button = await page.getByRole('button',{name:'Cancel',exact:true}).last().boundingBox();
@@ -100,7 +100,7 @@ async function check() {
     await canvas('studio-preview').waitFor();
     await shot('layers');
     await click('Preview 3D terrain');
-    await page.getByText(/512 × 512.*Offline sketch/).last().waitFor();
+    await page.getByText(/512 × 512.*Iris ground/).last().waitFor();
     await shot('terrain');
     await click('Create biome');
     await canvas('upper-fen').waitFor();

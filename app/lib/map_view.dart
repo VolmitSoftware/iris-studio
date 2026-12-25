@@ -54,7 +54,8 @@ extension _WorldMaps on _Studio {
     null => false,
   };
 
-  Future<WorldMap> sampleMap(MapRequest request, Report report) async {
+  /// [onPart] gets the map as it becomes finer.
+  Future<WorldMap> sampleMap(MapRequest request, Report report, void Function(WorldMap part) onPart) async {
     final Pack source = pack;
     final int targetSeed = seed;
     final PreviewLink? link = previewLink;
@@ -63,10 +64,10 @@ extension _WorldMaps on _Studio {
       report('Drawing ${mapLayer.name}');
       return link.map(source, targetSeed, request);
     }
-    report('Drawing sketch');
+    report('Drawing ${mapLayer.name}');
     _mapJob?.cancel();
     final CaveWater? pools = explorer?.poolsFor(source, targetSeed);
-    final SketchJob<WorldMap> job = _mapJob = sketches.map(source, targetSeed, request, pools: pools);
+    final SketchJob<WorldMap> job = _mapJob = sketches.map(source, targetSeed, request, pools: pools, onPart: onPart);
     return KeptSketches.of(sketches).keepMap(targetSeed, job, pools: pools);
   }
 
@@ -76,7 +77,7 @@ extension _WorldMaps on _Studio {
     final int id = _requestId, targetSeed = seed;
     try {
       final SketchJob<WorldMap> job = _firstMapJob =
-          sketches.map(pack, seed, request, overrides: const <String, Json>{});
+          sketches.map(pack, seed, request);
       final WorldMap map = await job.result;
       if (!mounted || _requestId != id || world != null) return;
       setState(() {
@@ -141,7 +142,7 @@ extension _WorldMaps on _Studio {
       // Iris counts the picks of the visible part.
       if (map.picks.isNotEmpty || !map.request.matches(_withPart(request, map.request))) continue;
       return WorldMap(request, map.image, map.labels, map.subjects,
-          exact: map.exact, heights: map.heights, waterMaterials: map.waterMaterials);
+          exact: map.exact, heights: map.heights, waterMaterials: map.waterMaterials, missing: map.missing);
     }
     return canRenderMaps
         ? null
@@ -201,16 +202,20 @@ extension _WorldMaps on _Studio {
       world = null;
       hover = '';
     }
-    final bool first = world == null && !rivers;
+    final bool first = world == null && !rivers && canRenderMaps;
     generateView<WorldMap>((Report report) async {
       final int id = _requestId;
       final Pack source = pack;
       if (first) unawaited(_sketchFirst(_smallRequest(request)));
+      bool active() => mounted && _requestId == id && history?.current == source;
+      void part(WorldMap frame) => setState(() => show(frame));
       return followWater(
-        sample: () => sampleMap(request, report),
-        active: () => mounted && _requestId == id && history?.current == source,
+        sample: () => sampleMap(request, report, (WorldMap frame) {
+          if (active()) part(frame);
+        }),
+        active: active,
         progressive: _nativeMap,
-        partial: (WorldMap frame) => setState(() => show(frame)),
+        partial: part,
       );
     }, (WorldMap map) {
       _firstMapJob?.cancel();
@@ -410,11 +415,9 @@ extension _WorldMaps on _Studio {
               label(
                 rivers && !map.complete
                     ? (generating ? 'Planning water…' : 'Partial coverage')
-                    : map.exact
-                    ? 'Iris'
-                    : canRenderMaps && generating
-                    ? 'Sketch  ·  Loading Iris…'
-                    : 'Sketch',
+                    : canRenderMaps && !map.exact && generating
+                    ? '${map.source}  ·  Refining…'
+                    : map.source,
                 size: 12,
               ),
               x: 5,
@@ -497,7 +500,7 @@ extension _WorldMaps on _Studio {
             bar(<Widget>[action('Cancel', () => setState(cancelGeneration))]),
           ] else ...<Widget>[
             if (viewError.isNotEmpty)
-              scroll(label(readable(viewError), wrap: true, selectable: true), math.min(130, h * .35)),
+              scroll(problemLine(viewError, viewProblem), math.min(130, h * .35)),
             bar(<Widget>[action('Refresh', renderMap, primary: true)]),
           ],
         ]),

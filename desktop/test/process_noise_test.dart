@@ -2,106 +2,127 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iris_studio/host.dart';
+import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio_desktop/process_noise.dart';
 
-const int _files = 2, _open = 3, _fill = 4;
-const String _hills = 'generators/hills.json', _swell = 'expressions/swell.json';
+import '../../app/test/smooth_iris.dart';
+import 'smooth_maps.dart';
 
-/// Answers like StudioMaps: every cell gets the number of its row.
-class _Iris {
-  final List<int> operations = <int>[];
-  final List<ByteData> requests = <ByteData>[];
-  String? Function(int operation)? instead;
-
-  Future<String?> ask(int pack, Uint8List line) async {
-    final Uint8List bytes = base64.decode(ascii.decode(line).trim().substring('maps '.length));
-    final ByteData data = ByteData.sublistView(bytes);
-    expect(data.getInt32(0, Endian.little), pack);
-    operations.add(bytes[4]);
-    requests.add(ByteData.sublistView(bytes, 5));
-    if (instead case final String? Function(int) other) {
-      instead = null;
-      return other(bytes[4]);
-    }
-    return answer(pack, switch (bytes[4]) {
-      _open => <int>[0],
-      _fill => _rows(ByteData.sublistView(bytes, 5)),
-      _ => const <int>[],
-    });
-  }
-
-  static String answer(int pack, List<int> body, {int status = 0}) =>
-      '${ProcessNoise.reply}${base64.encode(<int>[pack, 0, 0, 0, status, ...body])}';
-
-  static Uint8List _rows(ByteData fill) {
-    final int width = fill.getInt32(36, Endian.little);
-    final int from = fill.getInt32(40, Endian.little), to = fill.getInt32(44, Endian.little);
-    return Uint8List.sublistView(Float32List.fromList(<double>[
-      for (int row = from; row < to; row++) ...List<double>.filled(width, row.toDouble()),
-    ]));
-  }
-}
+const NoiseArea _area = NoiseArea(x: -37.5, z: 1200, step: 4, width: 19, height: 11, column: 9, row: 5);
 
 void main() {
-  late _Iris iris;
-  late ProcessNoise noise;
-  setUp(() => noise = ProcessNoise((iris = _Iris()).ask, 5));
-  final Pack pack = Pack('p', const <String, Uint8List>{})
-      .write(_hills, <String, dynamic>{'zoom': 2})
-      .write(_swell, <String, dynamic>{'expression': 'x'});
+  final Pack pack = (Creation(Foundation.standard)
+        ..key = 'test'
+        ..name = 'Test')
+      .build();
+  final String dimension = pack.dimension.substring('dimensions/'.length, pack.dimension.length - '.json'.length);
+  final String generator = pack.files.keys.firstWhere((String path) => path.startsWith('generators/')).split('/').last.split('.').first;
+  late SmoothMaps process;
+  late IrisPack asked, direct;
 
-  test('a field arrives whole, whatever parts Iris sends', () async {
-    final Float32List values = await noise.sample(pack, 1337, const NoiseRequest(_hills, size: 70, span: 140, x: -12, z: 21));
-    expect(iris.operations, <int>[_files, _open, _fill, _fill, _fill]);
-    expect(<double>[for (int row = 0; row < 70; row++) values[row * 70 + 69]], <double>[for (int row = 0; row < 70; row++) row.toDouble()]);
-    final ByteData fill = iris.requests.last;
+  void give(IrisPack to) => pack.files.forEach((String path, Uint8List text) {
+        if (IrisNoise.reads(path)) to.put(path, text);
+      });
+  setUp(() {
+    process = SmoothMaps();
+    asked = ProcessNoise((int pack, Uint8List line) {
+      final String? answer = process.answer(line);
+      return answer == null ? Uint8List(0) : latin1.encode(answer);
+    }, 512).pack();
+    direct = SmoothIris().pack();
+    <IrisPack>[asked, direct].forEach(give);
+  });
+
+  Float32List rows(IrisField field, [double? y]) {
+    final Float32List values = Float32List(4 * _area.width);
+    field.fill(values, _area, 3, 7, y);
+    return values;
+  }
+
+  test('a noise from the process is the noise of Iris', () {
+    for (final (NoiseKind kind, Object source) in <(NoiseKind, Object)>[
+      (NoiseKind.generator, generator),
+      (NoiseKind.generator, pack.read('generators/$generator.json')),
+      (NoiseKind.style, 'SIMPLEX'),
+      (NoiseKind.style, <String, dynamic>{'style': 'CELLULAR', 'zoom': 2}),
+    ]) {
+      final IrisField here = asked.open(kind, source, -9007199254740991), there = direct.open(kind, source, -9007199254740991);
+      expect(here.volume, there.volume);
+      expect(rows(here), rows(there));
+      expect(rows(here, 40), rows(there, 40));
+      final Float64List places = Float64List.fromList(<double>[1.5, -2, 30, 1e6, 77, 0]);
+      final Float32List one = Float32List(2), other = Float32List(2);
+      here.read(one, places);
+      there.read(other, places);
+      expect(one, other);
+    }
+  });
+
+  test('a world from the process has its lists and its ground', () {
+    final IrisWorld here = asked.world(dimension, 1337), there = direct.world(dimension, 1337);
+    expect((here.bottom, here.top, here.fluid), (there.bottom, there.top, there.fluid));
+    expect(<List<String>>[here.regions, here.biomes, here.missing], <List<String>>[there.regions, there.biomes, there.missing]);
+    Map<Ground, TypedData> ground(IrisWorld world, List<Ground> wanted) {
+      final Map<Ground, TypedData> rows = <Ground, TypedData>{for (final Ground it in wanted) it: it.rows(4 * _area.width)};
+      world.fill(rows, _area, 3, 7);
+      return rows;
+    }
+
+    // The order of the request does not matter.
+    for (final List<Ground> wanted in <List<Ground>>[Ground.values, <Ground>[Ground.surface, Ground.height], <Ground>[Ground.cave]]) {
+      expect(ground(here, wanted), ground(there, wanted));
+    }
+  });
+
+  test('a problem keeps its file, its place and its reason', () {
+    asked.put('generators/$generator.json', utf8.encode('{"composite": [{"style": "NÖ"}]}'));
     expect(
-      <double>[for (final int at in <int>[4, 12, 20]) fill.getFloat64(at, Endian.little)],
-      <double>[-12, 21, 2],
-      reason: 'the centre and the step',
+      () => asked.open(NoiseKind.generator, generator, 1),
+      throwsA(isA<NoiseProblem>()
+          .having((NoiseProblem it) => it.file, 'file', 'generators/$generator.json')
+          .having((NoiseProblem it) => it.at, 'at', r'$.composite[0].style')
+          .having((NoiseProblem it) => it.message, 'message', 'Style NÖ is unknown')),
     );
-    expect(<int>[for (final int at in <int>[28, 32]) fill.getInt32(at, Endian.little)], <int>[35, 35]);
   });
 
-  test('Iris gets only the files that changed', () async {
-    const NoiseRequest swell = NoiseRequest(_swell, size: 2);
-    await noise.sample(pack, 1, swell);
-    iris.operations.clear();
-    await noise.sample(pack, 2, swell);
-    expect(iris.operations, <int>[_open, _fill]);
-    expect(iris.requests[iris.requests.length - 2].getUint8(4), 1, reason: 'an expression');
-    iris.requests.clear();
-    await noise.sample(pack.write(_hills, <String, dynamic>{'zoom': 3}), 2, swell);
-    expect(iris.requests.first.getInt32(0, Endian.little), 1);
+  test('the process gets a file once and then its changes', () {
+    asked.world(dimension, 1);
+    final int all = process.iris.put.length;
+    expect(all, greaterThan(3));
+    asked.world(dimension, 2);
+    expect(process.iris.put, hasLength(all));
+    asked.put('regions/new.json', utf8.encode('{}'));
+    final int revision = asked.world(dimension, 2).revision;
+    expect(process.iris.put.skip(all), <String>['regions/new.json']);
+    expect(asked.world(dimension, 2).revision, revision);
   });
 
-  test('a newer request ends the one before', () async {
-    const NoiseRequest hills = NoiseRequest(_hills, size: 128);
-    final Future<Float32List> first = noise.sample(pack, 1, hills);
-    final Future<void> refused = expectLater(first, throwsA(isA<PreviewCancelled>()));
-    await noise.sample(pack, 2, hills);
-    await refused;
-    expect(iris.operations.where((int operation) => operation == _fill), hasLength(4));
+  test('the next process gets the pack again', () {
+    final IrisField field = asked.open(NoiseKind.generator, generator, 5);
+    final IrisWorld world = asked.world(dimension, 5);
+    final Float32List before = rows(field);
+    final int revision = world.revision, files = process.iris.put.length;
+    process.end();
+    expect(rows(field), before);
+    expect(process.iris.put, hasLength(2 * files));
+    final Float32List heights = Float32List(4 * _area.width), same = Float32List(heights.length);
+    world.fill(<Ground, TypedData>{Ground.height: heights}, _area, 3, 7);
+    direct.world(dimension, 5).fill(<Ground, TypedData>{Ground.height: same}, _area, 3, 7);
+    expect(heights, same);
+    expect(asked.world(dimension, 5).revision, isNot(revision));
   });
 
-  test('the next process gets every file again', () async {
-    const NoiseRequest hills = NoiseRequest(_hills, size: 2);
-    await noise.sample(pack, 1, hills);
-    iris
-      ..operations.clear()
-      ..instead = (_) => null;
-    await noise.sample(pack, 1, hills);
-    expect(iris.operations, <int>[_open, _files, _open, _fill]);
+  test('a process that does not come back is an error', () {
+    final IrisPack gone = ProcessNoise((int pack, Uint8List line) => Uint8List(0), 0).pack();
+    expect(() => gone.open(NoiseKind.style, 'SIMPLEX', 1), throwsStateError);
   });
 
-  test('a problem names its file, its place and its reason', () async {
-    List<int> text(String value) => <int>[value.length, 0, 0, 0, ...ascii.encode(value)];
-    iris.instead = (_) => _Iris.answer(5, <int>[...text(_hills), ...text('.composite[0]'), ...text('No such style')], status: 1);
-    await expectLater(
-      noise.sample(pack, 1, const NoiseRequest(_hills, size: 2)),
-      throwsA(isA<FormatException>().having((FormatException e) => e.message, 'message', '$_hills · .composite[0] · No such style')),
-    );
+  test('a line names its pack', () {
+    final String line = process.answer(ProcessNoise.forget(70000))!;
+    expect(line, startsWith(ProcessNoise.reply));
+    expect(ProcessNoise.packOf(line), 70000);
+    expect(process.packs, 0);
   });
 }

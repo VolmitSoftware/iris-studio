@@ -70,7 +70,7 @@ const double _entryRow = 44, _entryPicture = 36;
 
 extension _PackSide on _Studio {
   Widget packSide(double w, double h) => part(
-    (index, packUI._mounts, packUI._seeks, tab == 'Resources' ? path : '', _shownKind, narrow, w, h, widget.atlas, noiseAtlas.revision),
+    (index, packUI._mounts, packUI._seeks, tab == 'Resources' ? path : '', _shownKind, narrow, w, h, widget.atlas),
     () => switch (packUI.kind) {
       final PackKind kind => _kindList(kind, w, h),
       null => _kinds(w, h),

@@ -3,16 +3,14 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'cave_dressing.dart';
+import 'cave_land.dart';
 import 'cave_stage.dart';
 import 'caves.dart';
-import 'host.dart' show MapRequest, MapSubject, WorldMap;
 import 'materials.dart' show inlineStates;
-import 'noise.dart' show NoiseAtlas;
 import 'pack.dart';
+import 'pack_noise.dart';
 import 'pixels.dart';
 import 'region.dart';
-import 'resources.dart' show loadKey;
-import 'sketch.dart';
 
 /// A cave with the rock, paint, growth and water that Iris would build around it.
 class CaveScene {
@@ -97,39 +95,27 @@ typedef CaveHome = ({String biome, String region});
 class CaveBuild {
   static const int _size = CaveVolume.n;
   final Pack pack;
-  final NoiseAtlas? styles;
+  final PackNoise noise;
   final int seed;
   final CaveVolume cave;
   final CaveHome? home;
 
   /// Whether this is the room of [home], with one of everything it has.
   final bool _staged;
-  final Uint16List _regions = Uint16List(_size * _size);
-  CaveBuild(this.pack, this.styles, this.seed, CaveVolume? cave, {this.home})
+  CaveBuild(this.pack, this.noise, this.seed, CaveVolume? cave, {this.home})
       : _staged = cave == null,
         cave = cave ?? caveRoom(pack, seed, home?.biome ?? '');
 
-  late final WorldMap _map = sketch(
-    pack,
-    MapRequest('CAVE_LAND', size: _size, scale: 1, x: cave.x + _size ~/ 2, z: cave.z + _size ~/ 2),
-    seed,
-    styles: styles,
-    described: false,
-    sampleRegion: (int index, int region) => _regions[index] = region,
-  );
-  late final Map<int, String> _keys = <int, String>{
-    for (final MapEntry<int, MapSubject>(key: int id, value: MapSubject subject) in _map.subjects.entries) id: loadKey(subject.path),
-  };
-  int _column(int x, int z) => (z - cave.z) * _size + x - cave.x;
-  String _biome(int x, int z) => home?.biome ?? _keys[_map.labels.getUint16(_column(x, z) * 2)] ?? '';
-  String _region(int x, int z) => home?.region ?? (_map.subjects.isEmpty ? '' : _keys[_regions[_column(x, z)]] ?? '');
+  late final CaveLand? _land = home == null ? CaveLand.of(noise, pack, seed, cave.x, cave.z, 1, _size) : null;
+  String _biome(int x, int z) => home?.biome ?? _land?.biome(x, z) ?? '';
+  String _region(int x, int z) => home?.region ?? _land?.region(x, z) ?? '';
 
   /// What the biomes and the regions of the cave place in it.
   late final CaveObjects objects = CaveObjects(
       pack,
       <String>{
-        for (final String biome in <String>[...cave.biomes, ...home == null ? _keys.values : <String>[home!.biome]]) 'biomes/$biome.json',
-        for (final String region in home == null ? _keys.values : <String>[home!.region]) 'regions/$region.json',
+        for (final String biome in <String>[...cave.biomes, ...home == null ? _land?.biomes ?? const <String>{} : <String>[home!.biome]]) 'biomes/$biome.json',
+        for (final String region in home == null ? _land?.regions ?? const <String>{} : <String>[home!.region]) 'regions/$region.json',
       },
       staged: _staged);
 
@@ -137,8 +123,7 @@ class CaveBuild {
     final Json dimension = pack.read(pack.dimension);
     final WorldHeight world = WorldHeight.read(dimension, pack);
     final int underground = sketchGround(world) - world.floor;
-    final CaveDressing dressed = CaveDressing(pack, dimension, CaveSpace.of(cave), seed,
-        noise: styles,
+    final CaveDressing dressed = CaveDressing(pack, dimension, CaveSpace.of(cave), seed, noise,
         share: _size / math.max(_size, underground),
         flood: _staged ? stageWater : null,
         objects: objects,

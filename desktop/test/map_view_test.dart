@@ -4,14 +4,13 @@ import 'dart:async';
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import '../../app/test/smooth_iris.dart';
 import 'desktop_widgets.dart';
-import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/sketches.dart';
@@ -25,17 +24,16 @@ import 'repository_assets.dart';
 /// A map that was asked for.
 class _Asked {
   final MapRequest request;
-  final bool small;
   final Completer<void> gate = Completer<void>();
   bool cancelled = false;
-  _Asked(this.request, this.small);
+  _Asked(this.request);
 }
 
 class _Counted extends LocalSketches {
   final bool held;
   final List<_Asked> asked = <_Asked>[];
-  _Counted(super.atlas, {this.held = false});
-  int regions = 0, maps = 0, plain = 0;
+  _Counted({this.held = false}) : super(() async => SmoothIris());
+  int regions = 0, maps = 0;
   @override
   SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) {
     regions++;
@@ -44,13 +42,21 @@ class _Counted extends LocalSketches {
 
   @override
   SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request,
-      {CaveWater? pools, Map<String, Json>? overrides}) {
-    overrides == null ? maps++ : plain++;
-    final _Asked one = _Asked(request, overrides != null);
+      {CaveWater? pools, void Function(WorldMap part)? onPart}) {
+    maps++;
+    final _Asked one = _Asked(request);
     asked.add(one);
-    final SketchJob<WorldMap> job = super.map(pack, seed, request, pools: pools, overrides: overrides);
+    final SketchJob<WorldMap> job = super.map(pack, seed, request, pools: pools, onPart: onPart);
     if (!held) return job;
-    return SketchJob<WorldMap>(one.gate.future.then((_) => job.result), () => one.cancelled = true);
+    // Everything there is to see comes as a part, and the end waits for the test.
+    Future<WorldMap> hold() async {
+      final WorldMap map = await job.result;
+      if (!one.cancelled) onPart!(map);
+      await one.gate.future;
+      return map;
+    }
+
+    return SketchJob<WorldMap>(hold(), () => one.cancelled = true);
   }
 }
 
@@ -60,7 +66,7 @@ class _Host extends StudioHost {
   int shown = 0;
   _Host({this.held = false});
   @override
-  Sketches createSketches(NoiseAtlas atlas) => sketches = _Counted(atlas, held: held);
+  Sketches createSketches() => sketches = _Counted(held: held);
   @override
   Future<String?> read(String key) async => null;
   @override
@@ -141,34 +147,23 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('a small sketch comes first and never replaces the map', (tester) async {
+  testWidgets('the land of a map shows before the map is done', (tester) async {
     final _Host host = await _open(tester, held: true);
     await tester.pump();
-    List<(String, int, bool)> asked() =>
-        <(String, int, bool)>[for (final _Asked it in host.sketches.asked) (it.request.layer, it.request.size, it.small)];
-    expect(asked(), <(String, int, bool)>[('BIOME', 320, true), ('BIOME', 448, false)]);
-    final List<_Asked> biomes = <_Asked>[...host.sketches.asked];
-    expect(biomes[0].request.scale * 320, closeTo(biomes[1].request.scale * 448, .001));
-    biomes[0].gate.complete();
-    await _wait(tester, () => host.shown == 320);
-    biomes[1].gate.complete();
+    final _Asked biomes = host.sketches.asked.single;
+    expect((biomes.request.layer, biomes.request.size), ('BIOME', 448));
     await _wait(tester, () => host.shown == 448);
-    expect(biomes[1].cancelled, isFalse);
+    expect(biomes.gate.isCompleted, isFalse);
 
-    host.sketches.asked.clear();
+    host.shown = 0;
     host.onKey!('3', false, false);
     await tester.pump();
-    expect(asked(), <(String, int, bool)>[('HEIGHT', 320, true), ('HEIGHT', 448, false)]);
-    host.shown = 0;
-    final List<_Asked> height = <_Asked>[...host.sketches.asked];
-    height[1].gate.complete();
+    expect(biomes.cancelled, isTrue);
+    final _Asked height = host.sketches.asked.last;
+    expect((host.sketches.asked.length, height.request.layer), (2, 'HEIGHT'));
+    height.gate.complete();
     await _wait(tester, () => host.shown == 448);
-    expect(height[0].cancelled, isTrue);
-    height[0].gate.complete();
-    for (int i = 0; i < 40; i++) {
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    expect(host.shown, 448);
+    expect(height.cancelled, isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -178,8 +173,7 @@ void main() {
     await tester.pump();
     host.onKey!('O', false, false);
     await tester.pump();
-    expect(host.sketches.asked, hasLength(2));
-    expect(host.sketches.asked.every((_Asked it) => it.cancelled), isTrue);
+    expect(host.sketches.asked.single.cancelled, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -256,15 +250,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(_labelled('Design'));
     await tester.pump(const Duration(milliseconds: 400));
-    final int before = host.sketches.plain;
+    final int before = host.sketches.maps;
     await tester.tap(_labelled('Geography').first);
     await tester.pump();
     final Finder sketch = _labelled('Region assignments field');
     expect(sketch, findsNothing);
-    expect(_text('Drawing sketch…'), findsOneWidget);
+    expect(_text('Sampling…'), findsOneWidget);
     await _wait(tester, () => sketch.evaluate().isNotEmpty);
-    expect(host.sketches.plain, before + 1);
-    expect(_text('Drawing sketch…'), findsNothing);
+    expect(host.sketches.maps, before + 1);
+    expect(_text('Sampling…'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });

@@ -3,7 +3,7 @@ part of 'studio.dart';
 extension _PreviewPane on _Studio {
   Widget resourcePreview(double height, {bool small = false}) =>
       part((
-        pack, path, seed, height, small, previewDetached, grid, widget.atlas, noiseAtlas.revision,
+        pack, path, seed, height, small, previewDetached, grid, widget.atlas,
       ), () => _ResourcePreview(
         this,
         pack,
@@ -50,11 +50,12 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
   bool alternate = false;
   int turn = 0, fit = 0, variation = 0;
   _FieldArea? area;
-  Object? noiseKey;
+
+  /// Samples a noise that needs a world.
   LiveNoise? noise;
   NoiseInputs? inputs;
   int generation = 0;
-  (Atlas, int)? _drawn;
+  Atlas? _drawn;
   PreviewInputs? reads;
 
   @override
@@ -70,7 +71,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
     if (oldWidget.source != widget.source &&
             inputs?.matches(widget.source, widget.path) != true &&
             reads?.matches(widget.source) != true ||
-        _drawn != (widget.app.widget.atlas, widget.app.noiseAtlas.revision) ||
+        _drawn != widget.app.widget.atlas ||
         oldWidget.seed != widget.seed ||
         oldWidget.path != widget.path) {
       queue(delay: 180);
@@ -89,7 +90,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
     pending?.cancel();
     _job?.cancel();
     final revision = ++generation;
-    _drawn = (widget.app.widget.atlas, widget.app.noiseAtlas.revision);
+    _drawn = widget.app.widget.atlas;
     bool active() => mounted && generation == revision;
     final path = widget.path;
     reads = null;
@@ -98,8 +99,11 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
       if (inputs?.matches(widget.source, path) != true) {
         inputs = NoiseInputs(widget.app.inspector.index(widget.source), path);
       }
-      if (noise == null && widget.app.host.hasEngine) {
-        final worker = widget.app.host.createNoiseWorker();
+      if (!inputs!.needsWorld) {
+        noise?.dispose();
+        noise = null;
+      } else if (noise == null) {
+        final NoiseWorker? worker = widget.app.host.createNoiseWorker();
         if (worker != null) noise = LiveNoise(worker, () => queue());
       }
       noise?.follow(widget.source, widget.seed + variation, NoiseRequest(
@@ -120,50 +124,32 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
             'Resource removed. Undo the deletion to restore this preview.',
           );
         }
-        final key = (inputs ?? widget.source, widget.path, widget.seed, variation, area, widget.small, app.noiseAtlas.revision);
-        var samples = noise?.grid ?? (key == noiseKey ? image?.samples : null);
-        if (inputs != null && (samples == null || samples.size == 96 && noise?.pending != true)) {
-          final request = NoiseRequest(path, size: noise?.pending == true ? 96 : widget.small ? 224 : 512,
-            x: area?.x ?? 0, z: area?.z ?? 0, span: area?.span ?? 512);
-          final SketchJob<NoiseGrid> job = app.sketches.noise(widget.source, widget.seed + variation, request);
-          _job = job;
-          samples = await job.result;
-          if (!active()) return;
-        }
+        if (noise?.pending == true) return;
+        if (noise?.error case final String error?) throw FormatException(error);
         final ResourceIndex index = app.inspector.index(widget.source);
-        final CaveLook? look = CaveLook.of(widget.source, path,
-            home: biomesUsing(index, path).map((String biome) => homeOf(index, biome)).firstOrNull);
-        final List<SketchJob<Object>> jobs = <SketchJob<Object>>[];
-        final CaveScene? cave = await look?.sketch(app.sketches, widget.seed + variation, (SketchJob<Object> job) {
-          _job = job;
-          jobs.add(job);
-        });
-        if (!active()) return;
-        final PackTrace source = PackTrace(widget.source, app.noiseAtlas);
-        for (final SketchJob<Object> job in jobs) {
-          if (job.inputs case final PreviewInputs inputs?) source.absorb(inputs);
-        }
-        final result = ResourceRenderer(
-          source,
+        final SketchJob<ResourceImage> job = _job = ResourceRenderer(
+          widget.source,
           app.widget.atlas,
-          app.noiseAtlas,
+          app.sketches,
           widget.seed + variation,
           turn: turn,
           alternate: alternate,
           small: widget.small,
           interactiveObjects: true,
           area: area,
-          cachedNoise: samples,
-          exactNoise: noise?.grid != null,
-          cachedCave: cave,
-        ).render(widget.path);
-        noiseKey = key;
+          samples: noise?.grid,
+          home: biomesUsing(index, path).map((String biome) => homeOf(index, biome)).firstOrNull,
+        ).render(path);
+        final ResourceImage result = await job.result;
+        if (!active()) return;
         image = result;
-        reads = inputs == null ? source.inputs : null;
+        reads = inputs == null ? job.inputs : null;
         problem = null;
       } on SketchCancelled {
         return;
       } on SketchStopped catch (e) {
+        problem = '$e';
+      } on AssetsUnavailable catch (e) {
         problem = '$e';
       } on FormatException catch (e) {
         problem = e.message;
@@ -174,11 +160,6 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
       if (problem != null) {
         image = null;
         reads = null;
-        if (noise?.pending == true) {
-          problem = null;
-        } else {
-          problem = noise?.error ?? problem;
-        }
       }
       setState(() {});
     });
@@ -208,14 +189,6 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
               ),
             ),
             if (!small) ...[
-              if (noise != null)
-                Tooltip(
-                  message: noise!.error ?? (noise!.pending
-                      ? 'Sampling with Iris…'
-                      : 'Sampled by the bundled Iris engine'),
-                  child: label(noise!.error != null ? 'Sketch' :
-                    noise!.pending ? 'Iris…' : 'Iris', size: 11, muted: true),
-                ),
               if (widget.embedded && app.history?.current == widget.source)
                 tool(
                   'Save as template',
@@ -246,7 +219,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                 tip:
                     'Fit preview · Scroll to zoom · Left drag or arrows to pan${current?.object != null || current?.volume != null ? " · Right drag to rotate" : ""}',
               ),
-              if (current != null && current.samples?.size != 96 && current.object == null && current.volume == null)
+              if (current != null && current.object == null && current.volume == null)
                 tool(
                   'Save preview PNG',
                   () => app.run(() => app.host.save('${loadKey(widget.path).split("/").last}-preview.png', current.image.png())),

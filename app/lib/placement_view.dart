@@ -132,9 +132,7 @@ extension _PlacementView on _DraftFieldState {
           error ??
               (pending
                   ? status
-                  : frame.exact
-                  ? 'Iris'
-                  : 'Approximate'),
+                  : frame.source),
         ),
         hint(
           '${box == null ? "" : "Selection · "}$count candidate ${count == 1 ? "chunk" : "chunks"}',

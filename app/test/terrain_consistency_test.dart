@@ -1,15 +1,15 @@
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/terrain_grid.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 void main() {
-  final noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
+  final PackNoise noise = smoothNoise();
   Creation draft() => Creation(Foundation.blank)
     ..name = 'Height study'
     ..key = 'study'
@@ -39,20 +39,8 @@ void main() {
       },
     });
     const request = MapRequest('HEIGHT', x: -256, z: 256, size: 512, scale: 1);
-    final frame = await estimateTerrainMap(
-      pack,
-      1337,
-      request,
-      () => true,
-      noise: noise,
-    );
-    final rivers = await estimateTerrainMap(
-      pack,
-      1337,
-      const MapRequest('RIVER', x: -256, z: 256, size: 512, scale: 1),
-      () => true,
-      noise: noise,
-    );
+    final frame = await mapOf(pack, 1337, request);
+    final rivers = await mapOf(pack, 1337, const MapRequest('RIVER', x: -256, z: 256, size: 512, scale: 1));
     final volume = await estimateRegion(
       (pack: pack, x: -32, z: 0, seed: 1337),
       () => true,
@@ -96,7 +84,7 @@ void main() {
     borders: false,
   );
   Future<WorldMap> frame(Pack p, String layer) =>
-      estimateTerrainMap(p, 1337, area(layer), () => true, noise: noise);
+      mapOf(p, 1337, area(layer));
   test(
     'Rivers, Surface and Height match 3D on the lava coast and inland',
     () async {

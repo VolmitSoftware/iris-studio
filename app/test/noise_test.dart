@@ -2,23 +2,17 @@ import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:image/image.dart' as im;
-import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/expression.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/iris_data.dart';
-import 'package:iris_studio/iris_options.dart' show rolledStyles;
-import 'package:iris_studio/iris_values.dart' show IrisGeneratorStyle;
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/noise_graph.dart';
 import 'package:iris_studio/noise_grid.dart';
-import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
+import 'formula_sample.dart';
+
+
 void main() {
-  final atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
   final pack =
       (Creation(Foundation.overworld)
             ..key = 'field'
@@ -43,13 +37,6 @@ void main() {
     }
   });
 
-  test('short snippet keys resolve in the generator and style folders', () {
-    final draft = pack.write(path, {'composite': ['snippet/hill']})
-      .write('snippet/generator/hill.json', {'style': 'snippet/height'})
-      .write('snippet/style/height.json', {'expression': 'fixed'})
-      .write('expressions/fixed.json', {'expression': '0.375'});
-    expect(NoiseSketch(draft, atlas, 123).sampler(path)(0, 0), .375);
-  });
   test('branch moves reindex nested destinations and preserve snippets', () {
     final graph = NoiseGraph(
       pack
@@ -91,78 +78,6 @@ void main() {
     expect(graph.at([0, 0]).containsKey('fracture'), isFalse);
   });
 
-  test('fractures ignore disabled children and center on half opacity', () {
-    final source = pack
-        .write('expressions/ramp.json', {'expression': 'x'})
-        .write('expressions/constant.json', {'expression': '0.75'});
-    final sample = NoiseSketch(source, atlas, 42).sampler(
-      path,
-      override: {
-        'composite': [
-          {
-            'style': {'expression': 'ramp'},
-            'offsetX': 8,
-            'zoom': 2,
-            'fracture': [
-              {'enabled': false, 'offsetY': 63},
-              {
-                'style': {'expression': 'constant'},
-                'opacity': .4,
-              },
-            ],
-          },
-        ],
-      },
-    );
-    expect(sample(3, 9), closeTo((3 + .1) / 2 + 8, 1e-12));
-  });
-
-  test('negative lattice interpolation, cliff steps and cell controls', () {
-    final sketch = NoiseSketch(
-      pack.write('expressions/curve.json', {'expression': '(x*x+y*y)/100'}),
-      atlas,
-      -13,
-    );
-    double sample(Map<String, dynamic> settings) => sketch.sampler(
-      path,
-      override: {
-        'composite': [
-          {
-            'style': {'expression': 'curve'},
-          },
-        ],
-        ...settings,
-      },
-    )(-3, -3);
-    expect(sample({}), closeTo(.18, 1e-12));
-    expect(sample({'surfaceDetail': 0}), closeTo(.36, 1e-12));
-    expect(sample({'surfaceDetail': .5}), closeTo(.27, 1e-12));
-    expect(
-      sample({'cliffHeightMin': 17, 'cliffHeightMax': 17}),
-      closeTo(51 / 255, 1e-12),
-    );
-    expect(
-      sample({
-        'cellFractureShuffle': 0,
-        'cellPercentSize': 0,
-        'cellFractureHeight': .25,
-      }),
-      closeTo(.045, 1e-12),
-    );
-    final cells = sketch.sampler(
-      path,
-      override: {
-        'composite': [
-          {
-            'style': {'expression': 'curve', 'cellularFrequency': 1},
-          },
-        ],
-      },
-    );
-    expect(cells(0, 0), cells(.01, .01));
-    expect(cells(0, 0), isNot(cells(512, 512)));
-  });
-
   test(
     'selected statistics use only finite samples inside half-open bounds',
     () {
@@ -189,112 +104,7 @@ void main() {
       }
     },
   );
-  group('octaves of a style', () {
-    const Json plain = <String, dynamic>{'style': 'SIMPLEX', 'zoom': 2.5};
-    Sample styled(Json more, [Json files = const <String, dynamic>{}]) {
-      Pack source = pack;
-      for (final MapEntry<String, dynamic> file in files.entries) {
-        source = source.write(file.key, file.value as Json);
-      }
-      return NoiseSketch.style(source, atlas, 71, <String, dynamic>{...plain, ...more});
-    }
 
-    /// One layer without the lattice of the terrain between its samples.
-    Sample layered(Json layer) {
-      final Sample sample = NoiseSketch(pack, atlas, 71).sampler(path, override: <String, dynamic>{
-        'surfaceDetail': 1,
-        'composite': <dynamic>[layer],
-      });
-      return (double x, double z) => sample(x * 6, z * 6);
-    }
-
-    void same(Sample one, Sample other, {bool equal = true}) {
-      final List<double> apart = <double>[
-        for (int i = -40; i < 40; i++) (one(i * 7.0, i * -5.0) - other(i * 7.0, i * -5.0)).abs(),
-      ];
-      expect(apart.reduce(math.max), equal ? lessThan(1e-9) : greaterThan(.02));
-    }
-
-    test('add the same noise at half the size and half the strength', () {
-      final Sample one = styled(const <String, dynamic>{}), three = styled(const <String, dynamic>{'octaves': 3});
-      same(three, (double x, double z) => (one(x, z) + one(2 * x, 2 * z) / 2 + one(4 * x, 4 * z) / 4) / 1.75);
-      same(styled(const <String, dynamic>{'octaves': 3, 'exponent': 2}), (double x, double z) => three(x, z) * three(x, z));
-    });
-
-    test('are multiplied by those of the layer, up to what Iris takes', () {
-      Json layer(int own, int octaves) => <String, dynamic>{
-        'style': <String, dynamic>{...plain, 'octaves': own},
-        'octaves': octaves,
-      };
-      same(layered(layer(2, 2)), layered(layer(4, 1)));
-      same(layered(layer(1, 3)), layered(layer(3, 1)));
-      final int most = IrisGeneratorStyle.octavesRange.max.toInt();
-      same(layered(layer(most, most)), layered(layer(most, 1)));
-      same(layered(layer(1, 4)), layered(layer(1, 1)), equal: false);
-    });
-
-    test('are bent as one by a fracture, which keeps its own', () {
-      const Json bent = <String, dynamic>{
-        ...plain,
-        'fracture': <String, dynamic>{'style': 'IRIS', 'multiplier': 40},
-      };
-      final Sample straight = layered(<String, dynamic>{'style': plain, 'octaves': 3});
-      final Sample curved = layered(<String, dynamic>{'style': bent, 'octaves': 3});
-      same(curved, layered(<String, dynamic>{'style': <String, dynamic>{...bent, 'octaves': 3}}));
-      same(curved, straight, equal: false);
-    });
-
-    test('change nothing where Iris has none', () {
-      final Json files = <String, dynamic>{
-        'expressions/ramp.json': <String, dynamic>{'expression': 'x / 100'},
-      };
-      same(
-        styled(const <String, dynamic>{'expression': 'ramp', 'octaves': 4}, files),
-        styled(const <String, dynamic>{'expression': 'ramp'}, files),
-      );
-      for (final String style in rolledStyles) {
-        same(styled(<String, dynamic>{'style': style, 'octaves': 4}), styled(<String, dynamic>{'style': style}));
-      }
-    });
-  });
-
-  test('a choice never shows a piece beside its mirror image', () {
-    // Unturned, two pieces of key 1338 make an ink blot around X 24.
-    for (final int key in <int>[0, 77, 1338]) {
-      final Sample draw = atlas.choice('CELLULAR_IRIS', key);
-      for (int axis = -900; axis <= 900; axis += 3) {
-        int same = 0, all = 0;
-        for (int z = 20; z < 280; z += 13) {
-          for (int d = 3; d < 150; d += 7) {
-            all++;
-            if ((draw(axis + d.toDouble(), z.toDouble()) - draw(axis - d.toDouble(), z.toDouble())).abs() < .02) same++;
-          }
-        }
-        expect(same / all, lessThan(.5), reason: 'key $key around X $axis');
-      }
-    }
-  });
-
-  test('the atlas contains every style and all templates are renderable', () {
-    final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
-    expect(atlas.names, unorderedEquals(schemas.values.noiseStyles.map((NoiseStyle style) => style.id)));
-    for (final name in atlas.names) {
-      expect(atlas.source(name, 0)(1, -35), inInclusiveRange(0, 1));
-    }
-    for (final template in noiseTemplates.keys) {
-      final doc = pack.read(path);
-      NoiseGraph(doc).replace(template);
-      final result = NoiseSketch(
-        pack.write(path, doc),
-        atlas,
-        1337,
-      ).sample(const NoiseRequest(path, size: 48));
-      expect(result.min, lessThan(result.max), reason: template);
-      expect(result.invalid, 0);
-      expect(result.image().width, 48);
-      expect(result.image(relief: true, turn: 3).width, 704);
-    }
-  });
   test(
     'duplicates keep independent children and deletion drops empty fracture',
     () {
@@ -326,7 +136,7 @@ void main() {
     'Paralithic precedence, lazy branches, constants and 2D coordinates',
     () {
       double sample(String s) =>
-          Formula(s, {'radius': (_, _) => 20}).parse()(3, 4);
+          FormulaSample(s, {'radius': (_, _) => 20}).parse()(3, 4);
       expect(sample('2 ^ 3 ^ 2'), 64);
       expect(sample('-2 ** 2'), 4);
       expect(sample('if(0,1/0,|1 - 7|)'), 6);

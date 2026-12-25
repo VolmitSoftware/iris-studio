@@ -83,6 +83,7 @@ class _DraftFieldState extends State<_DraftField> {
   WorldMap? map;
   MapStats? measurement;
   String? error;
+  NoiseProblem? problem;
   bool pending = false, asked = false;
   bool? showMaterials;
   StartChunk? selected;
@@ -167,20 +168,12 @@ class _DraftFieldState extends State<_DraftField> {
         ? 'Planning surface water…'
         : 'Sampling ${title.toLowerCase()}…';
     error = null;
+    problem = null;
     bool active() => mounted && id == version;
     void progress(String text, [double? value]) {
       if (active() && value == null && status != text) {
         setState(() => status = text);
       }
-    }
-
-    Future<WorldMap> sample() async {
-      if (worker != null) return worker!.map(source, seed, r, report: progress);
-      if (link != null) return link.map(source, seed, r);
-      final CaveWater? pools = shared?.region?.poolsFor(source, seed);
-      final SketchJob<WorldMap> next = job =
-          widget.app.sketches.map(source, seed, r, pools: pools);
-      return KeptSketches.of(widget.app.sketches).keepMap(seed, next, pools: pools);
     }
 
     void display(WorldMap frame) {
@@ -201,6 +194,17 @@ class _DraftFieldState extends State<_DraftField> {
       map = frame;
     }
 
+    Future<WorldMap> sample() async {
+      if (worker != null) return worker!.map(source, seed, r, report: progress);
+      if (link != null) return link.map(source, seed, r);
+      final CaveWater? pools = shared?.region?.poolsFor(source, seed);
+      final SketchJob<WorldMap> next = job =
+          widget.app.sketches.map(source, seed, r, pools: pools, onPart: (WorldMap part) {
+            if (active()) setState(() => display(part));
+          });
+      return KeptSketches.of(widget.app.sketches).keepMap(seed, next, pools: pools);
+    }
+
     if (worker == null && link == null) {
       final WorldMap? kept = KeptSketches.of(widget.app.sketches)
           .map(source, seed, r, pools: shared?.region?.poolsFor(source, seed));
@@ -215,7 +219,7 @@ class _DraftFieldState extends State<_DraftField> {
       unawaited(() async {
         try {
           final SketchJob<WorldMap> draft = job =
-              widget.app.sketches.map(source, seed, r, overrides: const <String, Json>{});
+              widget.app.sketches.map(source, seed, r);
           final WorldMap frame = await draft.result;
           if (active() && pending && map?.exact != true) setState(() => display(frame));
         } on Object {
@@ -239,6 +243,7 @@ class _DraftFieldState extends State<_DraftField> {
       } catch (e) {
         if (!active()) return;
         error = e.toString();
+        problem = e is NoiseProblem ? e : null;
       }
       job?.cancel();
       setState(() => pending = false);
@@ -250,7 +255,10 @@ class _DraftFieldState extends State<_DraftField> {
     final frame = map, app = widget.app, ui = widget.editor;
     if (frame == null) {
       return stack([
-        _RegionLoader(error ?? status, widget.height, failed: error != null),
+        if (problem case final NoiseProblem problem?)
+          SizedBox(height: widget.height, child: Center(child: inset(app.problemLine(error!, problem))))
+        else
+          _RegionLoader(error ?? status, widget.height, failed: error != null),
         if (error != null) action(retry, () => setState(queue)),
       ]);
     }
@@ -323,14 +331,10 @@ class _DraftFieldState extends State<_DraftField> {
         hint(
           error ??
               (pending
-                  ? worker != null && !frame.exact ? 'Draft sketch  ·  Loading Iris…' : status
-                  : !frame.complete
-                  ? 'Partial coverage'
-                  : frame.exact
-                  ? 'Iris'
-                  : river
-                  ? 'Approximate water sketch'
-                  : 'Offline estimate'),
+                  ? worker != null && !frame.exact ? '${frame.source}  ·  Refining…' : status
+                  : frame.complete
+                  ? frame.source
+                  : 'Partial coverage'),
         ),
         if (ui == null)
           hint('${(r.size * r.scale).round()} blocks  ·  Seed ${widget.seed}'),

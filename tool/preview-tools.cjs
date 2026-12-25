@@ -112,11 +112,11 @@ async function main() {
     await visit('Connection');
     await click('End preview link');
     await click('Views');
-    await wait('Sketch');
+    await wait(/^Iris(  ·  sketched rivers)?$/);
     await click('Caves');
     await wait(/^Sketch\s+·\s+seed/);
     await click('Noise atlas');
-    await wait('Sketch');
+    await wait('Iris');
     assert.deepEqual(errors,[]);
     console.log('Verified disconnect and return to local sketches.');
   } catch(e) {

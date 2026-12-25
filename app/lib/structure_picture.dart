@@ -185,7 +185,7 @@ extension _StructurePicture on _Studio {
     if (textured && ui.volume != null && trace != null && active != null) {
       final target = path, step = ui.step, layoutSeed = ui.layoutSeed;
       final finalStep = step == last;
-      monitor.bind(pack, seed, 'Assembled structure', ui.volume!, (source, _) {
+      monitor.bind(pack, seed, 'Assembled structure', ui.volume!, (source, _) async {
         final next = JigGraph(source).sketch(source.read(target), layoutSeed);
         final end = next.steps.length - 1;
         return next.model(source, finalStep ? end : math.min(step, end));
@@ -225,7 +225,6 @@ extension _StructurePicture on _Studio {
           ...tools,
           if (active != null)
             if (ui.image case final Pixels image) jigSave('layout', image),
-          if (!layout || graph.layoutObjects(doc['layout'] as Json).isNotEmpty) ?needsIris(),
         ]),
         if (viewError.isNotEmpty) hint(viewError),
         if (modelError.isNotEmpty) hint(modelError),
@@ -368,7 +367,7 @@ extension _StructurePicture on _Studio {
     final List<String> keys = graph.layoutObjects(layout);
     if (keys.isEmpty) {
       return <Widget>[
-        if (needsIris() case final Widget connect?) SizedBox(height: 218, child: Center(child: connect)),
+        if (!canSampleTools) SizedBox(height: 218, child: Center(child: hint('Needs Iris'))),
       ];
     }
     final double? decay =
@@ -608,7 +607,7 @@ extension _StructurePicture on _Studio {
     }
     if (ui.model && ui.volume != null) {
       final target = path;
-      monitor.bind(pack, seed, '3D piece', ui.volume!, (source, _) {
+      monitor.bind(pack, seed, '3D piece', ui.volume!, (source, _) async {
         final piece = JigGraph(source).piece(loadKey(target));
         final bytes = source.files['objects/${piece?.object}.iob'];
         if (bytes == null) {

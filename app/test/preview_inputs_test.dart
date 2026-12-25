@@ -11,15 +11,14 @@ import 'package:iris_studio/host.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/live_geography.dart';
 import 'package:iris_studio/live_region.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview_inputs.dart';
 import 'package:iris_studio/region.dart';
-import 'package:iris_studio/sketch.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
 
 import 'pack_edits.dart';
+import 'smooth_iris.dart';
 
 Pack _pack(Map<String, Object> docs) => Pack('demo', <String, Uint8List>{
   for (final MapEntry<String, Object> e in docs.entries)
@@ -27,7 +26,6 @@ Pack _pack(Map<String, Object> docs) => Pack('demo', <String, Uint8List>{
 });
 
 void main() {
-  final NoiseAtlas noise = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
 
   group('recorded reads', () {
     final Pack pack = _pack(<String, Object>{
@@ -43,7 +41,7 @@ void main() {
     Json dimension() => pack.read('dimensions/demo.json');
 
     test('only the fields that were read can invalidate a preview', () {
-      final PackTrace trace = PackTrace(pack, noise);
+      final PackTrace trace = PackTrace(pack);
       expect(trace.read(trace.dimension)['fluidHeight'], 63);
       final PreviewInputs inputs = trace.inputs;
       expect(inputs.matches(pack), isTrue);
@@ -56,7 +54,7 @@ void main() {
     });
 
     test('a field that was absent counts once it appears', () {
-      final PackTrace trace = PackTrace(pack, noise);
+      final PackTrace trace = PackTrace(pack);
       expect(trace.read(trace.dimension).containsKey('dimensionHeight'), isFalse);
       expect(trace.read(trace.dimension)['focus'], isNull);
       final PreviewInputs inputs = trace.inputs;
@@ -68,7 +66,7 @@ void main() {
     });
 
     test('a missing file counts once it is added, a present one once it is gone', () {
-      final PackTrace trace = PackTrace(pack, noise);
+      final PackTrace trace = PackTrace(pack);
       expect(trace.files.containsKey('caves/main.json'), isFalse);
       expect(trace.files['images/map.png'], isNull);
       expect(trace.files.containsKey('biomes/plains.json'), isTrue);
@@ -80,7 +78,7 @@ void main() {
     });
 
     test('bytes, whole documents and the order of nested keys count', () {
-      final PackTrace trace = PackTrace(pack, noise);
+      final PackTrace trace = PackTrace(pack);
       expect(trace.files['objects/tree.iob'], hasLength(3));
       expect(trace.read('biomes/plains.json').keys, hasLength(2));
       expect(trace.read(trace.dimension)['nested'], isA<Json>());
@@ -98,23 +96,23 @@ void main() {
     });
 
     test('a document that stops parsing no longer matches', () {
-      final PackTrace trace = PackTrace(pack, noise);
+      final PackTrace trace = PackTrace(pack);
       expect(trace.read(trace.dimension)['name'], 'Demo');
       expect(trace.inputs.matches(with_(pack.dimension, utf8.encode('{'))), isFalse);
 
       final Pack broken = with_(pack.dimension, utf8.encode('{'));
-      final PackTrace failed = PackTrace(broken, noise);
+      final PackTrace failed = PackTrace(broken);
       expect(() => failed.read(failed.dimension), throwsFormatException);
       expect(failed.inputs.matches(broken), isTrue);
       expect(failed.inputs.matches(pack), isFalse);
 
-      final PackTrace opened = PackTrace(pack, noise)..read(pack.dimension);
+      final PackTrace opened = PackTrace(pack)..read(pack.dimension);
       expect(opened.inputs.matches(with_(pack.dimension, <String, Object>{})), isTrue);
       expect(opened.inputs.matches(broken), isFalse);
     });
 
     test('several edits in a row compare with the last accepted revision', () {
-      final PackTrace trace = PackTrace(pack, noise);
+      final PackTrace trace = PackTrace(pack);
       expect(trace.read(trace.dimension)['fluidHeight'], 63);
       final PreviewInputs inputs = trace.inputs;
       Pack next = pack;
@@ -135,20 +133,20 @@ void main() {
         (Pack p) => p.edit(<String, Uint8List?>{'a.json': null}),
         (Pack p) => p.zip(),
       ]) {
-        final PackTrace trace = PackTrace(pack, noise);
+        final PackTrace trace = PackTrace(pack);
         use(trace);
         expect(trace.inputs.matches(with_('loot/a.json', <String, Object>{})), isFalse);
       }
     });
 
     test('reads cross a thread by name and bind to the sender', () {
-      final PackTrace trace = PackTrace(pack, noise);
+      final PackTrace trace = PackTrace(pack);
       expect(trace.read(trace.dimension)['fluidHeight'], 63);
       expect(trace.read('biomes/plains.json').length, 2);
       expect(trace.files.containsKey('caves/main.json'), isFalse);
       trace.use(<String>{'objects/tree.iob'});
       final Json sent = jsonDecode(jsonEncode(trace.inputs.toJson()));
-      final PreviewInputs inputs = PreviewInputs.read(sent, pack, noise, noise.revision);
+      final PreviewInputs inputs = PreviewInputs.read(sent, pack);
       expect(inputs.matches(with_(pack.dimension, dimension()..['name'] = 'Other')), isTrue);
       expect(inputs.matches(with_(pack.dimension, dimension()..['fluidHeight'] = 64)), isFalse);
       expect(inputs.matches(with_('biomes/plains.json', <String, Object>{'name': 'Plains'})), isFalse);
@@ -157,7 +155,7 @@ void main() {
     });
 
     test('a changed field in a copy of a document stays out of the pack', () {
-      final PackTrace trace = PackTrace(pack, noise);
+      final PackTrace trace = PackTrace(pack);
       final Json doc = trace.read(trace.dimension)..remove('nested');
       doc['fluidHeight'] = 10;
       expect(doc, isNot(contains('nested')));
@@ -174,9 +172,9 @@ void main() {
         .build();
     final Pack overworld = build(Foundation.standard);
     final Pack meadows = terrainSource(overworld, 'biomes/temperate/meadows.json');
-    final LocalSketches sketches = LocalSketches(noise);
-    // Another atlas keeps the tiles of the first estimate out of the second.
-    LocalSketches fresh() => LocalSketches(NoiseAtlas(repositoryBundle('..', 'iris/noise')));
+    final LocalSketches sketches = smoothSketches();
+    // Another one keeps the land of the first estimate out of the second.
+    LocalSketches fresh() => smoothSketches();
     Pack edit(Pack pack, String path, void Function(Json doc) change) {
       final Json doc = pack.read(path);
       change(doc);
@@ -294,21 +292,6 @@ void main() {
       }
     }, timeout: const Timeout(Duration(minutes: 3)));
 
-    test('a plain assignment sketch takes its replaced documents from the caller', () async {
-      const MapRequest request = MapRequest('REGION', size: 48, scale: 40);
-      final Json doc = overworld.read(overworld.dimension)..['regionZoom'] = 3;
-      final SketchJob<WorldMap> job = sketches.map(
-        overworld,
-        9,
-        request,
-        overrides: <String, Json>{overworld.dimension: doc},
-      );
-      final String drawn = mapDigest(await job.result);
-      expect(drawn, mapDigest(sketch(overworld.write(overworld.dimension, doc), request, 9, styles: noise)));
-      expect(drawn, isNot(mapDigest(await sketches.map(overworld, 9, request, overrides: const <String, Json>{}).result)));
-      expect(job.inputs!.paths, isNot(contains(overworld.dimension)));
-    });
-
     test('a cave design depends on its own file and not on unrelated ones', () async {
       const String path = 'caves/test.json';
       final Pack pack = meadows.write(path, <String, dynamic>{'radius': 6});
@@ -323,13 +306,12 @@ void main() {
       for (final SketchJob<Object> Function(Pack) start in <SketchJob<Object> Function(Pack)>[
         for (final String layer in <String>['REGION', 'BIOME_LAND', 'CONTINENT', 'OBJECT_LOAD', 'BIOME', 'RIVER'])
           (Pack pack) => sketches.map(pack, 1, MapRequest(layer, size: 32, scale: 4)),
-        (Pack pack) => sketches.map(pack, 1, const MapRequest('REGION', size: 32, scale: 4), overrides: const <String, Json>{}),
         (Pack pack) => sketches.region((pack: pack, seed: 1, x: 0, z: 0)),
         (Pack pack) => sketches.noise(pack, 1, NoiseRequest(generator, size: 32)),
       ]) {
-        final PackTrace pack = PackTrace(meadows, noise);
+        final PackTrace pack = PackTrace(meadows);
         final SketchJob<Object> job = start(pack);
-        expect(pack.inputs.paths, isEmpty);
+        expect(pack.inputs.paths, everyElement(pack.dimension), reason: 'whether it has rivers');
         job.cancel();
         await expectLater(job.result, throwsA(isA<SketchCancelled>()));
       }
@@ -368,7 +350,7 @@ void main() {
     }
 
     setUp(() {
-      sketches = _Counting(noise);
+      sketches = _Counting();
       live = LiveRegion(_Offline(), () {}, sketches);
     });
     tearDown(() => live.dispose());
@@ -465,13 +447,13 @@ void main() {
 }
 
 class _Counting extends LocalSketches {
-  _Counting(super.atlas);
+  _Counting() : super(() async => SmoothIris());
   int regions = 0, maps = 0;
   @override
   SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request,
-      {CaveWater? pools, Map<String, Json>? overrides}) {
+      {CaveWater? pools, void Function(WorldMap part)? onPart}) {
     maps++;
-    return super.map(pack, seed, request, pools: pools, overrides: overrides);
+    return super.map(pack, seed, request, pools: pools, onPart: onPart);
   }
 
   @override

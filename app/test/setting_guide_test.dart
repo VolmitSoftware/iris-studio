@@ -2,12 +2,14 @@ import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/setting_guide.dart';
-import 'package:iris_studio/sketch.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 void main() {
   final schemas = Schemas(repositoryBundle('..', 'iris/editor'));
@@ -98,39 +100,16 @@ void main() {
       }
     },
   );
-  test(
-    'map comparison uses the same seed and leaves the active pack unchanged',
-    () {
-      const request = MapRequest('CONTINENT', size: 72, scale: 16);
-      final image = sketch(source, request, 1337).image.png();
-      final doc = withSetting(dimension, ['landChance'], 0);
-      final staged = sketch(
-        source,
-        request,
-        1337,
-        overrides: {source.dimension: doc},
-      ).image.png();
-      expect(staged, isNot(equals(image)));
-      expect(
-        staged,
-        sketch(source.write(source.dimension, doc), request, 1337).image.png(),
-      );
-      expect(source.read(source.dimension), dimension);
-    },
-  );
-  test('nested noise edits match an applied preview and preserve siblings', () {
+
+  test('nested noise edits match an applied preview and preserve siblings', () async {
     const path = 'generators/terrain.json';
     const request = NoiseRequest(path, size: 56);
-    final atlas = NoiseAtlas(repositoryBundle('..', 'iris/noise'));
     final doc = source.read(path);
     final trial = withSetting(doc, ['composite', 0, 'style', 'zoom'], 3);
-    final sketch = NoiseSketch(source, atlas, 235);
-    final grid = sketch.sample(request, override: trial);
-    expect(grid.data, isNot(equals(sketch.sample(request).data)));
-    expect(
-      grid.data,
-      NoiseSketch(source.write(path, trial), atlas, 235).sample(request).data,
-    );
+    final LocalSketches sketches = smoothSketches();
+    final NoiseGrid grid = await sketches.noise(source, 235, request, override: trial).result;
+    expect(grid.data, isNot(equals((await sketches.noise(source, 235, request).result).data)));
+    expect(grid.data, (await sketches.noise(source.write(path, trial), 235, request).result).data);
     expect(doc, source.read(path));
     expect(settingPointer(['composite', 0, 'a/b~c']), '/composite/0/a~1b~0c');
   });

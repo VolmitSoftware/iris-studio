@@ -8,7 +8,6 @@ import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/landscapes.dart';
-import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/project_search.dart';
 import 'package:iris_studio/resources.dart';
@@ -377,13 +376,9 @@ void main() {
           (String path, Uint8List bytes) => MapEntry<String, Uint8List>(path, Uint8List.fromList(bytes)),
         ));
         final PackInspector plain = PackInspector(schemas);
-        final NoiseAtlas noise = NoiseAtlas()..names = schemas.values.noiseNames;
-        final NoiseAtlas other = NoiseAtlas()..names = schemas.values.noiseNames;
         final String expected = describe(plain.index(pack));
-        final Set<String> styles = noise.stylesIn(pack);
-        await shared.prepare(pack, SketchJob<Parcel?>(survey(pack), () {}), other);
+        await shared.prepare(pack, SketchJob<Parcel?>(survey(pack), () {}));
         expect(describe(shared.index(pack)), expected, reason: 'turn $turn');
-        expect(other.stylesIn(pack), styles);
         states.add(expected);
         for (final String query in const <String>['name', 'e', '#1', 'style zoom', '1']) {
           List<String> settings(ProjectSearch search) => <String>[
@@ -405,22 +400,19 @@ void main() {
           file.key: RegExp('^(biomes|regions|loot)/').hasMatch(file.key) ? Uint8List(1) : file.value,
       });
       final PackInspector inspector = PackInspector(schemas);
-      final NoiseAtlas noise = NoiseAtlas()..names = schemas.values.noiseNames;
-      await inspector.prepare(silent, SketchJob<Parcel?>(Future<Parcel?>.value(found), () {}), noise);
+      await inspector.prepare(silent, SketchJob<Parcel?>(Future<Parcel?>.value(found), () {}));
       final PackInspector plain = PackInspector(schemas);
       expect(describe(inspector.index(silent)), describe(plain.index(pack)));
       expect(
         inspector.search.find(silent, silent.files.keys, 'name').length,
         plain.search.find(pack, pack.files.keys, 'name').length,
       );
-      expect(noise.stylesIn(silent), (NoiseAtlas()..names = schemas.values.noiseNames).stylesIn(pack));
     });
 
     test('does not hold up the pack when it never comes or comes late', () async {
       final Pack pack = world();
       final Parcel found = await survey(pack);
       final String expected = describe(PackInspector(schemas).index(pack));
-      final Set<String> styles = (NoiseAtlas()..names = schemas.values.noiseNames).stylesIn(pack);
       final Future<void> Function() turn = nextTurn;
       addTearDown(() => nextTurn = turn);
       final Completer<Parcel?> late = Completer<Parcel?>();
@@ -437,10 +429,8 @@ void main() {
         };
         int cancelled = 0;
         final PackInspector inspector = PackInspector(schemas);
-        final NoiseAtlas noise = NoiseAtlas()..names = schemas.values.noiseNames;
-        await inspector.prepare(pack, SketchJob<Parcel?>(answer, () => cancelled++), noise);
+        await inspector.prepare(pack, SketchJob<Parcel?>(answer, () => cancelled++));
         expect(describe(inspector.index(pack)), expected);
-        expect(noise.stylesIn(pack), styles);
         expect(cancelled, 1, reason: 'the thread is free for the first map');
       }
     });

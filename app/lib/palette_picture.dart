@@ -84,34 +84,52 @@ extension _PalettePicture on _Studio {
     final layerIndex = ui.layer
         .clamp(0, math.max(0, layers.length - 1))
         .toInt();
-    final signature = jsonEncode([
+    final String signature = jsonEncode(<dynamic>[
       path,
       channel,
       layers,
       seed,
       ui.salt,
       if (ui.solo) layerIndex,
-      noiseAtlas.revision,
     ]);
-    if (ui.signature != signature || ui.pack != pack) {
-      ui.pack = pack;
-      ui.signature = signature;
-      ui.sample = PaletteSample(
-        pack,
-        layers,
-        seed + ui.salt,
-        isolate: ui.solo ? layerIndex : null,
-        noise: noiseAtlas,
-        channel: channel,
-      );
+    final int? solo = ui.solo ? layerIndex : null;
+    final Object subject = (path, channel);
+    if (ui.subject != subject) {
+      ui.subject = subject;
+      ui.sketch.close();
+      ui.sketch = LatestSketch<BlockSketch>();
+      ui.sample = null;
     }
-    final monitor = toolModel;
-    final target = path, salt = ui.salt, solo = ui.solo ? layerIndex : null;
-    final model = ui.sample!.model;
-    monitor.bind(pack,seed,'Palette cross-section',model,(source,worldSeed) {
-      final stack=layersFor(source.read(target),channel);
-      return PaletteSample(source,stack,worldSeed+salt,isolate:solo,noise:noiseAtlas,channel:channel).model;
-    }, kind: 'palette', sketch: true);
+    if (ui.signature != signature || ui.pack != pack && ui.sketch.inputs?.matches(pack) != true) {
+      final Pack source = pack;
+      final int worldSeed = seed + ui.salt;
+      final BlockRequest request = BlockRequest.layers(layers, channel: channel, layer: solo);
+      ui.sketch.ask(() => sketches.blocks(source, worldSeed, request), (BlockSketch sample) {
+        if (!mounted) return;
+        setState(() {
+          ui.sample = sample;
+          ui.error = '';
+        });
+      }, (Object problem) {
+        if (!mounted) return;
+        setState(() {
+          ui.sample = null;
+          ui.error = problemText(problem);
+        });
+      });
+    }
+    ui
+      ..pack = pack
+      ..signature = signature;
+    if (ui.sample case final BlockSketch sample?) {
+      final String target = path;
+      final int salt = ui.salt;
+      toolModel.bind(pack, seed, 'Palette cross-section', sample.model, (Pack source, int worldSeed) async {
+        final List<dynamic> stack = layersFor(source.read(target), channel);
+        final BlockRequest request = BlockRequest.layers(stack, channel: channel, layer: solo);
+        return (await sketches.blocks(source, worldSeed + salt, request).result).model;
+      }, kind: 'palette', sketch: true);
+    }
     return (
       channels: channels,
       channel: channel,
@@ -125,8 +143,7 @@ extension _PalettePicture on _Studio {
   Widget paletteScene(double h, _Materials shown, {List<Widget> tools = const <Widget>[]}) {
     final _PaletteState ui = paletteUI;
     final (:String channel, :bool thickness, :List<dynamic> layers, layer: int layerIndex, channels: _, multiple: _) = shown;
-    final _ModelMonitor monitor = toolModel;
-    final Model model = ui.sample!.model;
+    final BlockSketch? sample = ui.sample;
     Widget layerRow(int i) {
       final entry = resolveMaterial(pack, layers[i]);
       final list = entry?['palette'];
@@ -172,8 +189,10 @@ extension _PalettePicture on _Studio {
               tab: true,
             ),
         ], gap: 2),
-        if (model.voxels.isNotEmpty)
-          if (!previewDetached) monitor.preview(this, math.max(172.0, h * .49)) else const SizedBox.shrink()
+        if (sample == null)
+          _RegionLoader(ui.error.isEmpty ? 'Sampling…' : ui.error, math.max(172.0, h * .49), failed: ui.error.isNotEmpty)
+        else if (sample.model.voxels.isNotEmpty)
+          if (!previewDetached) toolModel.preview(this, math.max(172.0, h * .49)) else const SizedBox.shrink()
         else
           SizedBox(
             height: 140,
@@ -191,10 +210,8 @@ extension _PalettePicture on _Studio {
           tool('Resample', () => setState(() => ui.salt++),icon:ArcaneIcon.repeat),
         ]),
         hint('Sketch   ·   seed ${seed + ui.salt}'),
-        if (ui.sample!.unresolved.isNotEmpty)
-          hint(
-            'Unresolved material references · ${ui.sample!.unresolved.length}',
-          ),
+        if (sample != null && sample.unresolved.isNotEmpty)
+          hint('Unresolved material references · ${sample.unresolved.length}'),
         rule(),
         bar([
           heading(shown.channels[channel]!),

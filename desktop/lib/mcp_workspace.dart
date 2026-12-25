@@ -379,7 +379,7 @@ class McpWorkspace {
           if (args['alternate'] == true) {
             area = cube.openings('Biome');
           } else {
-            final CaveScene scene = CaveBuild(pack, draft.noise, seed, cube, home: caveHome(path)).dress();
+            final CaveScene scene = await draft.sketches.dress(pack, seed, cube, home: caveHome(path)).result;
             area = scene.volume;
             roof = scene.volume.floor + scene.roof;
           }
@@ -427,13 +427,9 @@ class McpWorkspace {
             span: field.span,
             size: 480,
           );
-          final inputs = NoiseInputs(index, path).standalone;
-          final grid = NoiseGrid(
-            inputs == null
-                ? await engine.noise(pack, seed, request)
-                : await engine.sampleField(inputs, seed, request),
-            request.size,
-          );
+          final NoiseGrid grid = NoiseInputs(index, path).needsWorld
+              ? NoiseGrid(await engine.noise(pack, seed, request), request.size)
+              : await draft.sketches.noise(pack, seed, request).result;
           if (grid.invalid == grid.data.length) {
             throw const FormatException('No finite samples.');
           }
@@ -476,16 +472,16 @@ class McpWorkspace {
             'seed': request.previewSeed ?? pack.read(path)['seed'],
           });
         } else {
-          final preview = ResourceRenderer(
+          final ResourceImage preview = await ResourceRenderer(
             pack,
             draft.atlas,
-            draft.noise,
+            draft.sketches,
             seed,
             area: field,
             interactiveObjects: true,
             alternate: args['alternate'] == true,
             home: caveHome(path),
-          ).render(path);
+          ).render(path).result;
           meta.addAll({'source': preview.title, 'caption': preview.caption});
           model = preview.object;
           area = preview.volume;

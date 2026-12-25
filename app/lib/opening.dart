@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'host.dart';
+import 'map_colours.dart' show readOrEmpty;
 import 'pack.dart';
-import 'sketch.dart' show readOrEmpty;
 
 // Samples along one side of a region of 512 blocks.
 const int _side = 8;

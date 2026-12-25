@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
+const openEntry=require('./pack-list.cjs');
 const {picture}=require('./pixels.cjs');
 
 async function check(){
@@ -44,7 +45,7 @@ async function check(){
     await click('Preview 3D terrain');
     const preview=canvas(dimension);
     await preview.waitFor();
-    await page.getByText(/Approximate terrain.*512 × 512/).first().waitFor();
+    await page.getByText(/Iris ground(?!.*Updating).*512 × 512/).first().waitFor();
     await shot('world');
     const pixels=await preview.evaluate(c=>c.toDataURL());
     const opened=page.waitForEvent('popup');
@@ -55,19 +56,17 @@ async function check(){
     await detached.waitFor();
     assert.equal(await detached.evaluate((c,prior)=>c.toDataURL()===prior,pixels),true,'Detached terrain lost its frame');
     await shot('window',win);
-    const search=page.locator('input[name="Search pack"]').first();
-    await search.fill(region);
-    await click(region);
+    await openEntry(page,'Regions','uplands');
     await click('Preview 3D terrain');
     await canvas(region).waitFor();
-    await page.getByText(/Approximate terrain.*512 × 512/).first().waitFor();
+    await page.getByText(/Iris ground(?!.*Updating).*512 × 512/).first().waitFor();
     assert.equal(await canvas(region).evaluate((c,prior)=>c.toDataURL()!==prior,pixels),true,'Focused region reused dimension frame');
     await shot('region');
     await click('Preview Biome map');
     await field(region).waitFor();
     assert.equal(await detached.evaluate((c,prior)=>c.toDataURL()===prior,pixels),true,'Changing the focused pane changed its neighbor');
-    await search.fill(dimension);
-    await click(dimension);
+    await openEntry(page,'Dimension');
+    await click('Settings');
     await page.locator('input[name="Find a setting"]').first().fill('fluidHeight');
     const sea=page.locator('input[name="fluidHeight"]').first();
     await sea.fill('52');

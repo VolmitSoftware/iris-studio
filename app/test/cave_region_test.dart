@@ -3,8 +3,11 @@ import 'package:iris_studio/cave_region.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/region.dart';
 import 'package:test/test.dart';
+
+import 'smooth_iris.dart';
 
 Json _blocks(String key) => <String, dynamic>{
       'palette': <Json>[
@@ -16,6 +19,7 @@ Json _plant(String part, String block, [Json extra = const <String, dynamic>{}])
     <String, dynamic>{'partOf': part, 'chance': 1, ..._blocks(block), ...extra};
 
 void main() {
+  final PackNoise noise = smoothNoise();
   final Pack hills = (Creation(Foundation.blank)
         ..key = 'hills'
         ..name = 'Hills'
@@ -34,7 +38,7 @@ void main() {
         'caveCeilingLayers': <Json>[_blocks('clay')],
         ...den,
       });
-  Future<RegionCaves?> caves(Pack source) => RegionCaves.sample(source, 1337, 0, 0, () => true);
+  Future<RegionCaves?> caves(Pack source) => RegionCaves.sample(source, 1337, 0, 0, () => true, noise: noise);
 
   test('the caves of a biome add to those of the dimension or replace them', () async {
     final RegionCaves halls = (await caves(pack(const <String, dynamic>{})))!;
@@ -152,7 +156,7 @@ void main() {
       ...source.read('biomes/starter.json'),
       'decorators': <Json>[_plant('WALL', 'glow_lichen'), _plant('CEILING', 'hanging_roots')],
     });
-    final RegionVolume volume = await estimateRegion((pack: dressed, seed: 1337, x: 0, z: 0), () => true);
+    final RegionVolume volume = await estimateRegion((pack: dressed, seed: 1337, x: 0, z: 0), () => true, noise: noise);
     expect(volume.palette, containsAll(<String>['minecraft:moss_block', 'minecraft:mud']));
     expect(volume.palette.where((String block) => block.contains('glow_lichen') || block.contains('hanging_roots')), isEmpty);
   });

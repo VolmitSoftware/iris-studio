@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
-import 'noise.dart';
+import 'land_map.dart';
 import 'pack.dart';
 import 'preview_inputs.dart';
 import 'region.dart';
@@ -46,21 +46,18 @@ class SketchServer {
   final ObjectStore _objects = ObjectStore(limit: 8 << 20);
   final Set<int> _cancelled = <int>{};
   final Queue<_Work> _queue = Queue<_Work>();
-  final NoiseAtlas _noise = NoiseAtlas();
-  late final LocalSketches _sketches = LocalSketches(_noise, models: _need);
+  final LocalSketches _sketches;
   Completer<Map<String, Uint8List>>? _fetch;
   void Function()? _cancel;
   _Work? _running;
-  SketchServer(this._send);
+  SketchServer(this._send, OpenNoise open) : _sketches = LocalSketches(open) {
+    _sketches.models = _need;
+  }
 
   void receive(String op, int id, Parcel parcel) {
     switch (op) {
       case 'start':
         _send('ready', id, const Parcel(<String, dynamic>{}));
-      case 'noise tiles':
-        _noise
-          ..names = List<String>.from(parcel.meta['styles'])
-          ..add(parcel.toFiles());
       case 'ping':
         _send('pong', id, const Parcel(<String, dynamic>{}));
       case 'pack':
@@ -139,14 +136,21 @@ class SketchServer {
       'region' => _do(
         _sketches.region((pack: pack!, seed: seed!, x: parcel.meta['x'], z: parcel.meta['z']),
             onLand: parcel.meta['land'] != true ? null : (RegionVolume land) =>
-                _send('part', id, Parcel.region((volume: land, pools: null, sampled: false)))), Parcel.region),
-      'map' => _do(
-        _sketches.map(pack!, seed!, parcel.toMapRequest(),
-            pools: parcel.toPools(), overrides: parcel.toOverrides()), Parcel.map),
+                _send('part', id, Parcel.region((volume: land, pools: null, sampled: false, missing: const <String>[])))), Parcel.region),
+      'land' => _do(
+        _sketches.land(pack!, seed!, parcel.toMapRequest(),
+            rough: parcel.meta['rough'],
+            share: parcel.toShare(),
+            onHead: (MapHead head) => _send('part', id, Parcel.mapHead(head)),
+            onRows: (MapRows rows) => _send('part', id, Parcel.mapRows(rows))),
+        Parcel.starts),
+      'water' => _do(_sketches.water(pack!, seed!, parcel.toMapRequest(), pools: parcel.toPools()), Parcel.water),
+      'rivers' => _do(_sketches.rivers(pack!, seed!, parcel.toMapRequest(), pools: parcel.toPools()), Parcel.map),
       'noise' => _do(
-        _sketches.noise(pack!, seed!, parcel.toNoiseRequest(),
+        _sketches.samples(pack!, seed!, parcel.toNoiseRequest(), parcel.meta['from'], parcel.meta['to'],
             solo: (parcel.meta['solo'] as List<dynamic>?)?.cast<int>(), override: parcel.meta['override']),
-        Parcel.noise),
+        Parcel.values),
+      'ground' => _do(_sketches.blocks(pack!, seed!, parcel.toBlockRequest()), Parcel.blockSketch),
       'shade' => _do(_sketches.shade(parcel.toNoise(), parcel.toLook()), Parcel.pixels),
       'cave' => _do(_sketches.cave(pack!, seed!, parcel.toCavePosition(), parcel.meta['doc']), Parcel.cave),
       'dress' => _do(_sketches.dress(pack!, seed!, parcel.arrays.isEmpty ? null : parcel.toCave(), home: parcel.toCaveHome()), Parcel.scene),

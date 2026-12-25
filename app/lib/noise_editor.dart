@@ -102,17 +102,10 @@ extension _NoiseEditor on _Studio {
 
   Widget noiseCanvas(double h) {
     final ui = noiseUI, data = ui.grid, image = ui.image, stats = ui.stats;
-    final automatic = host.hasEngine && !ui.solo;
-    final sampling = automatic && !ui.exact && ui.sampleError == null;
     return stack([
       inset(
         previewToolbar([
-          if (canSampleTools && (!host.hasEngine || ui.sampleError != null))
-            action(
-              'Sample with Iris',
-              generating ? null : () => sampleNoise(ui),
-              primary: true,
-            ),
+          ?sampleWithIris(ui),
           for (final p in NoiseColours.values)
             tool(
               p.palette.label,
@@ -155,21 +148,13 @@ extension _NoiseEditor on _Studio {
         x: 8,
         y: 4,
       ),
-      if (viewError.isNotEmpty) inset(hint(viewError)),
-      if (ui.sampleError case final error?) inset(hint('Iris · $error')),
-      if (image == null && (sampling || ui.error.isEmpty))
-        _RegionLoader(
-          sampling ? 'Sampling with Iris…' : 'Sampling…',
-          math.max(210.0, h * .55),
-          failed: false,
-        )
-      else if (ui.error.isNotEmpty && ui.sampleError == null)
-        inset(hint(ui.error)),
+      ...noiseTrouble(ui),
+      if (image == null && ui.error.isEmpty) _RegionLoader('Sampling…', math.max(210.0, h * .55)),
       if (image != null && data != null && stats != null) ...[
         noiseViewport(ui, h),
         inset(
           stack([
-            ...noiseReading(ui, stats, sampling),
+            ...noiseReading(ui, stats),
             label(
               'Grid   ${data.size} × ${data.size}    Seed   ${ui.seed}    Step   ${(ui.span / data.size).toStringAsPrecision(4)} blocks',
               mono: true,
@@ -401,14 +386,9 @@ extension _NoiseEditor on _Studio {
                 () => chooseNoise('$id', (s) => source('style', s)),
                 text: layerName(layer),
                 height: 55,
-                leading: style is Json && (style['expression'] ?? style['imageMap']) != null || !noiseAtlas.knows('$id')
+                leading: style is Json && (style['expression'] ?? style['imageMap']) != null || !knowsStyle('$id')
                     ? null
-                    : picture(
-                        noiseAtlas.icon('$id'),
-                        alt: 'Style preview',
-                        width: 46,
-                        height: 46,
-                      ),
+                    : stylePicture('$id', 46, alt: 'Style preview'),
                 trailing: ArcaneIcon.chevronDown(size: IconSize.xs),
               ),
               bar([
@@ -577,7 +557,7 @@ extension _NoiseEditor on _Studio {
       ui.node = graph.nodes().firstOrNull ?? [];
       ui.solo = false;
     }
-    ui.load(path, index, noiseAtlas.revision);
+    ui.load(path, index);
     final targets = index.usedBy[path] ?? [];
     final actions = stack([
       if (formula) ...[

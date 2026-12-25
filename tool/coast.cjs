@@ -42,7 +42,7 @@ async function check() {
     await click('Sandstone');
     await click('Fit current region');
     await wait(/512 blocks.*Seed 1337/);
-    await wait(/Approximate water sketch/);
+    await wait(/sketched rivers/);
     await shot('rivers');
     await click('Surface');
     await frame('Biome map');
