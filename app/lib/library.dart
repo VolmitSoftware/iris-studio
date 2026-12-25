@@ -245,6 +245,10 @@ extension _Library on _Studio {
         leading: ArcaneIcon.link(size: IconSize.sm),
       ),
       rule(),
+      group('Official packs'),
+      officialRow('Overworld', OfficialPack.overworld),
+      officialRow('Underworld', OfficialPack.underworld),
+      rule(),
       group('Library'),
       rowItem(
         'My templates',
@@ -260,37 +264,7 @@ extension _Library on _Studio {
       if (side > 0 || recent.isNotEmpty) group('Recent projects'),
       if (side > 0 && recent.isEmpty)
         inset(hint('New drafts appear here.'), x: 8, y: 3),
-      for (final e in recent.entries.toList().reversed)
-        Row(
-          children: [
-            Expanded(
-              child: _Press(
-                '${drafts[e.key]}  ·  ${e.value.split('  ·  ').last}',
-                busy
-                    ? null
-                    : () => run(() => reopenDraft(e.key)),
-                fill: true,
-                height: 48,
-                padding: 8,
-                child: stack([
-                  label(drafts[e.key]!),
-                  label(e.value.split('  ·  ').last, muted: true, size: 11),
-                ], gap: 2),
-              ),
-            ),
-            tool(
-              'Duplicate ${drafts[e.key]}',
-              busy
-                  ? null
-                  : () => run(() async {
-                      sketches.prepare();
-                      final Pack copy = (await storedDraft(e.key)).pack;
-                      if (mounted) load(copy);
-                    }),
-              icon: ArcaneIcon.copy,
-            ),
-          ],
-        ),
+      for (final String id in recent.keys.toList().reversed) recentProject(id, drafts[id]!),
     ], gap: 2);
     Widget templates() => stack([
       group('Start from a template'),

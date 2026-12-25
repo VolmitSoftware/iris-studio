@@ -129,5 +129,6 @@ extension _DraftRecovery on _Studio {
     journal = RevisionJournal();
     writer = DraftWriter(host.drafts);
     _inspector = null;
+    readPlaces().ignore();
   });
 }

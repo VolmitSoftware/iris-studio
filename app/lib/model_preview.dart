@@ -54,6 +54,9 @@ class _ModelMonitor extends _ModelPreview {
   Future<Model> Function(Pack, int)? resolve;
   String? error;
 
+  /// What Iris found, where [error] is about a file of the pack.
+  NoiseProblem? found;
+
   /// Whether Studio drew the blocks, so Iris can place others.
   bool sketch = false;
 
@@ -84,25 +87,29 @@ class _ModelMonitor extends _ModelPreview {
     final int at = seed = app.seed;
     Model? next;
     String? problem;
+    NoiseProblem? named;
     try {
       if (!now.files.containsKey(file)) throw const FormatException('This resource is missing from the draft.');
       next = await resolve?.call(now, at);
     } on FormatException catch (e) {
       problem = e.message;
+      named = e is NoiseProblem ? e : null;
     } on SketchCancelled {
       return;
     }
     if (source != now || seed != at || !app.mounted) return;
     model = next;
     error = problem;
+    found = named;
     sketch = true;
+    if (now.files.containsKey(file)) app.heard('Model $kind $file', now, problem, named);
     app.refresh();
   }
 
   Widget preview(_Studio app, double height) {
     if (source != app.pack || seed != app.seed) unawaited(_follow(app));
     if (model == null) {
-      return Center(child: hint(error ?? 'Choose a model to preview.'));
+      return Center(child: error == null ? hint('Choose a model to preview.') : inset(app.problemLine(error!, found, room: height - 16)));
     }
     return show(app, model!, name, height, initial: cut, file: '${loadKey(file).split('/').last}-$kind', sketch: sketch);
   }

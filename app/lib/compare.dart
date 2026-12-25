@@ -125,6 +125,7 @@ extension _Compare on _Studio {
       maxHeight,
     );
     final height = math.max(1.0, top - 72);
+    final double trouble = viewError.isEmpty ? 0 : problemHeight(viewError, viewProblem, rows - top) + 16;
 
     void swap() {
       final first = c.index.first;
@@ -299,6 +300,7 @@ extension _Compare on _Studio {
       rule(),
       previews,
       rowDivider('Comparison previews', top, minHeight, maxHeight),
+      if (viewError.isNotEmpty) inset(problemLine(viewError, viewProblem, room: trouble - 16)),
       Container(
         height: 32,
         color: paint.panel,
@@ -312,17 +314,6 @@ extension _Compare on _Studio {
                 size: 12,
               ),
             ),
-            if (viewError.isNotEmpty)
-              Expanded(
-                child: Tooltip(
-                  message: viewError,
-                  child: label(
-                    viewError,
-                    size: 12,
-                    color: paint.problem,
-                  ),
-                ),
-              ),
             for (final title in ['Left', 'Right', 'Change'])
               cell(title, title: true),
           ],
@@ -331,7 +322,7 @@ extension _Compare on _Studio {
       rule(),
       ListView.builder(
         key: ValueKey((c.left, c.right, c.index.first, c.index.last)),
-        height: math.max(1, rows - top - 33),
+        height: math.max(1, rows - top - 33 - trouble),
         itemExtent: 32,
         itemCount: blocks.length,
         itemBuilder: (_, i) {

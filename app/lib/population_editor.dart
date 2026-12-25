@@ -1,6 +1,14 @@
 part of 'studio.dart';
 
 extension _PopulationEditor on _Studio {
+  List<Widget> rangeErrors(String type, Json doc) => <Widget>[
+    for (final (:List<Object> trail, :String text) in populationErrors(type, doc))
+      Text(
+        <String>[if (trail.length > 1) settingTitle(trail.take(trail.length - 1)), text].join('   '),
+        color: type == 'loot' ? TextColor.error : TextColor.warning,
+      ),
+  ];
+
   void newPopulation({String? owner}) {
     final plan = Population(owner ?? pack.dimension);
     String title = '';
@@ -122,7 +130,7 @@ extension _PopulationEditor on _Studio {
                           section: 'Design',
                         );
                       } catch (e) {
-                        setState(() => message = e.toString());
+                        setState(() => message = problemText(e));
                       }
                     }
                   : null,
@@ -264,7 +272,7 @@ extension _PopulationEditor on _Studio {
                       final next = pack.attach(s, path);
                       change(() => history!.edit(next));
                     } catch (e) {
-                      setState(() => message = e.toString());
+                      setState(() => message = problemText(e));
                     }
                   },
                 ),
@@ -325,8 +333,7 @@ extension _PopulationEditor on _Studio {
           hourStrip(start, end),
         pool('spawns', 'Ongoing spawns'),
         pool('initialSpawns', 'Initial population'),
-        for (final issue in populationErrors('spawners', f.doc))
-          Text(issue, color: TextColor.error),
+        ...rangeErrors('spawners', f.doc),
       ]),
       stack([
         heading('Placement'),
@@ -596,8 +603,7 @@ extension _PopulationEditor on _Studio {
                 final String share => label(share, muted: true, size: 12),
                 null => null,
               }),
-        for (final issue in populationErrors('loot', f.doc))
-          Text(issue, color: TextColor.error),
+        ...rangeErrors('loot', f.doc),
       ])),
       stack([
         heading('Table rolls'),
@@ -674,7 +680,7 @@ extension _PopulationEditor on _Studio {
               closePanel();
               change(() => history!.edit(next));
             } catch (e) {
-              setState(() => message = e.toString());
+              setState(() => message = problemText(e));
             }
           }
 

@@ -42,6 +42,7 @@ extension _Shell on _Studio {
     if (history != null && (windows.containsKey(_worldWindow) || windows.containsKey(_caveWindow))) {
       explorer?.follow(pack,seed,cx,cz,link:previewLink);
     }
+    if (explorer case final LiveRegion session?) heardRegion(regionView, session);
     final dockMax = math.max(330.0,w - side - 475);
     final dock = math.min(w, paneWidth('Live region',(w * .34).clamp(360.0,740.0),330,dockMax));
     final split = live != null && !liveDetached && project && w - side - dock >= 475;
@@ -163,10 +164,8 @@ extension _Shell on _Studio {
     );
   }
 
-  Widget shade(void Function() fn) => OnGesture.press(
-    action: fn,
-    child: Container(color: const Color(0x65000000)),
-  );
+  Widget shade(void Function() fn) =>
+      PlatformSlot(shadeSlot, fn, fallback: const SizedBox.shrink());
   void closePanel() => setState(() {
     drawer = '';
     dialog = null;
@@ -291,7 +290,7 @@ extension _Shell on _Studio {
                         ) {
                           if (mounted) {
                             setState(
-                              () => message = 'Could not save theme. $error',
+                              () => message = 'Could not save theme. ${problemText(error)}',
                             );
                           }
                         }),
@@ -354,6 +353,7 @@ extension _Shell on _Studio {
       use('Back and forward', 'Mouse buttons 4 and 5'),
       use('Search everywhere', 'Ctrl or Command K'),
       use('Search settings', 'Ctrl or Command F'),
+      use('Delete resource', 'Delete'),
       use('Undo', 'Ctrl or Command Z'),
       use('Redo', 'Ctrl or Command Shift Z'),
       use('World settings', 'Ctrl or Command E'),
@@ -468,6 +468,9 @@ extension _Shell on _Studio {
       text,
       assets.mediaProblem != null,
       busy,
+      downloading,
+      official,
+      newerCommit,
       generating ? (activity, watch.elapsed.inSeconds, fraction) : null,
       project
           ? (
@@ -523,7 +526,9 @@ extension _Shell on _Studio {
             child: label(
               generating
                   ? '$activity  ·  ${watch.elapsed.inSeconds}s'
-                  : 'Opening or saving files…',
+                  : downloading == null
+                  ? 'Opening or saving files…'
+                  : 'Downloading ${downloading!.$1.title}   ${downloading!.$2}',
               size: 11,
             ),
           ),
@@ -532,6 +537,7 @@ extension _Shell on _Studio {
           if (generating)
             tool('Cancel', () => setState(cancelGeneration), height: 22),
         ] else if (project) ...[
+          if (official != null && w > (newerCommit == null ? 900 : 640)) commitControl(footer: true),
           if (draftFailure != null)
             tool('Unsaved', () => recoverDraft(leaving: false), height: 22),
           if (folderLink case final _FolderLink link? when folderState(link).$2)
@@ -689,6 +695,7 @@ extension _Shell on _Studio {
       }
       return false;
     }
+    if (key == 'DELETE' || key == 'BACKSPACE') return deleteSelected();
     if (key == '/') {
       navigate('Shortcuts');
       return true;

@@ -189,6 +189,12 @@ extension _Views on _Studio {
     if (generating) cancelGeneration();
     final id = ++_requestId;
     final source = pack;
+    final String asked = switch (tab) {
+      'Maps' => view,
+      'Tool' => '$view $path',
+      'Resources' => path,
+      _ => tab,
+    };
     bool valid() => mounted && _requestId == id && history?.current == source;
     void report(String text, [double? value]) {
       if (!valid()) return;
@@ -216,13 +222,17 @@ extension _Views on _Studio {
     });
     try {
       final value = await task(report);
-      if (valid()) receive(value);
+      if (valid()) {
+        heard(asked, source);
+        receive(value);
+      }
     } on PreviewCancelled {
       if (valid()) activity = '';
     } catch (error) {
       if (valid()) {
-        viewError = readable(error.toString());
+        viewError = problemText(error);
         viewProblem = error is NoiseProblem ? error : null;
+        heard(asked, source, viewError, viewProblem);
       }
     } finally {
       if (valid()) {

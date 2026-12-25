@@ -74,9 +74,12 @@ extension _Edits on McpWorkspace {
     if (changes.isEmpty || changes.length > 256) {
       throw const FormatException('Send 1 to 256 changes in one edit.');
     }
+    final Set<String> gone = <String>{};
     for (final change in changes.cast<Json>()) {
       final file = _target(change['path']), op = change['op'];
       final exists = pack.files.containsKey(file);
+      // A part may be named after its owner has taken it along.
+      if (op == 'delete' && !exists && gone.contains(file)) continue;
       if ((op == 'create') == exists) {
         throw FormatException(
           exists ? 'Resource already exists.' : 'Missing resource $file.',
@@ -96,7 +99,9 @@ extension _Edits on McpWorkspace {
           if (file == pack.dimension) {
             throw const FormatException('Keep the main dimension.');
           }
-          pack = without(pack, file);
+          final Pack left = inspector.index(pack).without(<String>[file]);
+          gone.addAll(pack.files.keys.where((String path) => !left.files.containsKey(path)));
+          pack = left;
         case 'create':
         case 'write':
           final value = change['value'];

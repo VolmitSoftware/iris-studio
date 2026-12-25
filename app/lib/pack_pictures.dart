@@ -34,8 +34,8 @@ extension _PackPictures on _Studio {
   }, size: size);
 
   /// A small picture of [file], or the icon of its kind. It is drawn after the page around it
-  /// is shown.
-  Widget filePicture(String file, double size) {
+  /// is shown. A [listed] file leaves the picture of another one to that.
+  Widget filePicture(String file, double size, {bool listed = false}) {
     // Doors look like their object.
     if (file.startsWith('$doorType/') && history != null) {
       if (index.partnerIn(file) case final String object) return filePicture(object, size);
@@ -43,7 +43,7 @@ extension _PackPictures on _Studio {
     final Pack source = pack;
     final Atlas atlas = widget.atlas;
     final Widget icon = SizedBox(width: size, height: size, child: Center(child: fileIcon(file)));
-    if (!source.files.containsKey(file)) return icon;
+    if (!source.files.containsKey(file) || listed && index.borrowsPicture(file)) return icon;
     final _SmallPicture? known = smallPictures.ready(source, atlas, file);
     if (known != null && known.image == null) return icon;
     return _Sketched(

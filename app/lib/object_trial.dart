@@ -331,12 +331,11 @@ class _ObjectTrialState extends State<_ObjectTrial> {
     if (model == null && instance == null && issue != null) {
       return _RegionLoader(issue!, height, failed: true);
     }
-    if (model == null && (area == null || error != null)) {
-      return _RegionLoader(
-        error ?? instance?.status ?? 'Preparing terrain…',
-        height,
-        failed: error != null,
-      );
+    if (model == null && error != null) {
+      return scroll(inset(app.problemLine(error, instance!.problem)), height);
+    }
+    if (model == null && area == null) {
+      return _RegionLoader(instance?.status ?? 'Preparing terrain…', height);
     }
     return _TerrainView(
       key: ValueKey((fit, model != null)),
@@ -363,7 +362,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         ? 'Selected model'
         : (tab == 'Placed' && issue != null)
         ? 'Last valid preview'
-        : session?.error ?? session?.status ?? '';
+        : session?.status ?? '';
     final note = issue != null
         ? 'Check placement settings'
         : result != null
@@ -374,7 +373,9 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         ? 'Comparing blocks…'
         : before == null
         ? 'Not compared with the original'
-        : before!.error ?? 'Waiting for both regions…';
+        : before!.error == null
+        ? 'Waiting for both regions…'
+        : 'Original not available';
     return stack([
       Row(
         children: [

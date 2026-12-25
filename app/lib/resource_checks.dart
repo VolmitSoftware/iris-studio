@@ -143,9 +143,9 @@ _LayoutFacts _layoutOf(Pack pack, String path) {
   );
 }
 
-/// The layouts among [files] that make Iris refuse the whole pack: a site with
-/// nothing on it, and pieces without an object.
-Map<String, SettingLocation> _layoutProblems(Pack pack, Map<String, List<Link>> uses, Iterable<String> files) {
+/// The layouts of [structures] that make Iris refuse the whole pack: a site with
+/// nothing on it, pieces without an object, and unknown values in their snippets.
+Map<String, SettingLocation> _layoutProblems(Pack pack, Map<String, ResourceFacts> facts, Map<String, List<Link>> uses, Iterable<String> structures) {
   final Map<String, SettingLocation> problems = <String, SettingLocation>{};
   void report(String path, List<dynamic> trail, String text) =>
       problems['$path  /  ${trailLabel(trail)}   $text'] = (file: path, trail: trail);
@@ -155,6 +155,9 @@ Map<String, SettingLocation> _layoutProblems(Pack pack, Map<String, List<Link>> 
     if (!seen.add(path) || !pack.files.containsKey(path)) return;
     for (final List<dynamic> trail in _layoutOf(pack, path).nameless) {
       report(path, trail, 'needs an object');
+    }
+    for (final String issue in facts[path]?.unplanned ?? const <String>[]) {
+      problems[issue] = facts[path]!.locations[issue]!;
     }
     for (final Link link in uses[path] ?? const <Link>[]) {
       if (link.type.startsWith('snippet/')) pieces(link.to);
@@ -169,8 +172,7 @@ Map<String, SettingLocation> _layoutProblems(Pack pack, Map<String, List<Link>> 
         return file == null || !pack.files.containsKey(file) || _layoutOf(pack, file).entries > 0;
       });
 
-  for (final String path in files) {
-    if (!path.startsWith('structures/')) continue;
+  for (final String path in structures) {
     pieces(path);
     if (_layoutOf(pack, path).site case final Json site when !holds(site['objects']) && !holds(site['center'])) {
       report(path, const <dynamic>['layout', 'site'], 'needs objects or a center');

@@ -73,6 +73,7 @@ import 'leaf_fix.dart' show LeafFix, isLeaf;
 import 'leaf_fixes.dart';
 import 'loot_chests.dart';
 import 'loot_desk.dart' deferred as loot_desk;
+import 'official_packs.dart';
 import 'noise_desk.dart' deferred as noise_desk;
 import 'noise_designer.dart';
 import 'noise_designer_fields.dart';
@@ -133,6 +134,7 @@ part 'resume.dart';
 part 'draft_recovery.dart';
 part 'folder_panel.dart';
 part 'history_editor.dart';
+part 'recent_projects.dart';
 part 'connection.dart';
 part 'shell.dart';
 part 'views.dart';
@@ -214,6 +216,7 @@ part 'cave_picture.dart';
 part 'object_picture.dart';
 part 'door_tool.dart';
 part 'object_wall_view.dart';
+part 'official_view.dart';
 part 'object_import_view.dart';
 part 'object_export_view.dart';
 part 'pack_design.dart';
@@ -228,6 +231,7 @@ part 'recipe_controls.dart';
 part 'assistants.dart';
 part 'editor.dart';
 part 'pack_labels.dart';
+part 'pack_delete.dart';
 part 'pack_new.dart';
 part 'pack_pictures.dart';
 part 'pack_side.dart';
@@ -305,6 +309,7 @@ class _Studio extends State<Studio> {
     previewLink = null;
     if (link != null) {
       unawaited(link.close());
+      _refusals.clear();
       world = null;
       mapCache.clear();
       packPictures.unlink();
@@ -428,6 +433,13 @@ class _Studio extends State<Studio> {
   set hover(String text) => readout.text = text;
   String viewError = '';
   NoiseProblem? viewProblem;
+
+  /// What Iris has against the pack, by the view that heard it.
+  final Map<String, _Refusal> _refusals = <String, _Refusal>{};
+
+  /// What Iris said of a pack, for one [index].
+  final Map<_Refusal, List<IssueGroup>> _told = <_Refusal, List<IssueGroup>>{};
+  ResourceIndex? _toldIn;
   bool get generating => tick != null;
   Widget Function(double, double)? dialog;
   String dialogName = '';
@@ -489,6 +501,15 @@ class _Studio extends State<Studio> {
 
   /// Ends when the folder of the last project has everything.
   Future<void> folderClosed = Future<void>.value();
+
+  /// The folder of each draft that is linked to one.
+  Map<String, String> draftFolders = <String, String>{};
+
+  /// The newest commit of each official pack that GitHub was asked for.
+  final Map<OfficialPack, PackCommit> newest = <OfficialPack, PackCommit>{};
+
+  /// The official pack on its way, and how much of it is here.
+  (OfficialPack, String)? downloading;
   Pack get pack => history!.current;
   _Document? _document;
   void Function(String)? choose;
@@ -561,6 +582,7 @@ class _Studio extends State<Studio> {
       final Map<String, String> stored = await host.drafts.list();
       if (stored.isNotEmpty && mounted) {
         setState(() => recent.addAll(stored));
+        await readPlaces();
         await resumeSavedView();
       }
     } on AssetsUnavailable catch (error) {
@@ -595,7 +617,9 @@ class _Studio extends State<Studio> {
     final History timeline = history!;
     final RevisionJournal store = journal;
     final DraftWriter target = writer;
-    store.date(snapshot);
+    store
+      ..date(snapshot)
+      ..trace(timeline);
     final revision = ++_writeRevision;
     dirty = true;
     draftFailure = null;
@@ -605,8 +629,11 @@ class _Studio extends State<Studio> {
               revision != _writeRevision && history == timeline) {
             return;
           }
-          final label =
-              '${snapshot.key}  ·  ${DateTime.now().toLocal().toString().substring(0, 16)}';
+          final String label = <String>[
+            snapshot.key,
+            DateTime.now().toLocal().toString().substring(0, 16),
+            ?store.commitOf(snapshot)?.title,
+          ].join('  ·  ');
           final String warning = await target.save(timeline, store, label);
           recent.remove(target.id);
           recent[target.id] = label;
@@ -709,6 +736,9 @@ class _Studio extends State<Studio> {
     highlighted = regionPreview = null;
     expandedRegions.clear();
     viewError = '';
+    viewProblem = null;
+    _refusals.clear();
+    _told.clear();
     hover = '';
     drawer = '';
     pane = 'Settings';

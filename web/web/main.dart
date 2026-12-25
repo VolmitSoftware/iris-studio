@@ -60,6 +60,8 @@ Future<void> main() async {
             browserEditorTab(tab, render(tab.child)))
         ..registerLayout(choiceSlot, browserChoices())
         ..registerLayout(settingsSlot, browserSettings)
+        ..registerLayout(startSlot, (control, render) => StartFocus(render(control)))
+        ..register(shadeSlot, browserShade)
         ..registerLayout(partSlot, BrowserPart.new)
         ..registerLayout(noiseSheetSlot, (sheet, render) => browserNoiseSheet(sheet, render(sheet.child)))
         ..register(surfaceSlot, BrowserSurface.new)
@@ -193,7 +195,7 @@ class Browser extends StudioHost {
             ),
           )
           .toDart;
-      return (response.status, await _limited(response, directResponseLimit(uri)));
+      return (response.status, utf8.decode(await _limited(response, directResponseLimit(uri))));
     } catch (_) {
       stop.abort();
       rethrow;
@@ -203,7 +205,7 @@ class Browser extends StudioHost {
   }
 
   // A proxy may drop Content-Length, so the limit applies while reading.
-  static Future<String> _limited(web.Response response, int limit) async {
+  static Future<Uint8List> _limited(web.Response response, int limit) async {
     final reader = response.body?.getReader() as web.ReadableStreamDefaultReader?;
     final bytes = BytesBuilder(copy: false);
     while (reader != null) {
@@ -214,7 +216,28 @@ class Browser extends StudioHost {
         throw const FormatException('Unexpected Studio response size.');
       }
     }
-    return utf8.decode(bytes.takeBytes());
+    return bytes.takeBytes();
+  }
+
+  @override
+  Future<(int, Uint8List)> fetch(Uri address, {String? accept, required int limit, void Function(int bytes)? report}) async {
+    final web.Headers headers = web.Headers();
+    if (accept != null) headers.set('Accept', accept);
+    final web.Response response = await web.window
+        .fetch(
+          address.toString().toJS,
+          web.RequestInit(
+            headers: headers,
+            credentials: 'omit',
+            cache: 'no-store',
+            referrerPolicy: 'no-referrer',
+            signal: web.AbortSignal.timeout(20000),
+          ),
+        )
+        .toDart;
+    final Uint8List body = await _limited(response, limit);
+    report?.call(body.length);
+    return (response.status, body);
   }
 
   Future<List<web.File>> files(String extension, {bool folder = false, bool many = false}) {
@@ -340,6 +363,8 @@ class Browser extends StudioHost {
   Future<String?> read(String key) => _storage.read(key);
   @override
   Future<void> write(String key, String value) => _storage.write(key, value);
+  @override
+  Future<void> erase(String key) => _storage.erase(key);
   @override
   Future<Map<String, Uint8List>> readArchive(Uint8List bytes) =>
       archives.readArchive(bytes);

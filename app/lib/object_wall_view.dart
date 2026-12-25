@@ -125,7 +125,7 @@ class _WallObjectCardState extends State<_WallObjectCard> {
     // A variant that was not drawn yet belongs to this revision of the pack.
     final Object version = file ?? (object.key, app.pack);
     final bool? selected = widget.selected;
-    return SizedBox(
+    final Widget card = SizedBox(
       width: grid.card,
       child: _Press(
         switch (selected) {
@@ -176,6 +176,8 @@ class _WallObjectCardState extends State<_WallObjectCard> {
         ], gap: 0),
       ),
     );
+    if (app.side != Side.pack) return card;
+    return app.fileMenu(object.path, card, select: selected == true ? null : () => app.selectObject(object));
   }
 }
 
@@ -196,6 +198,10 @@ extension _ObjectWallView on _Studio {
     if (generating) cancelGeneration();
     path = '';
   });
+
+  void selectObject(WallObject object) => setState(() => wallUI
+    ..selecting = true
+    ..toggle(object.key));
 
   void pressObject(WallObject object) {
     if (wallUI.selecting) return setState(() => wallUI.toggle(object.key));
@@ -403,7 +409,7 @@ extension _ObjectWallView on _Studio {
       if (side == Side.pack) ...<Widget>[
         ?leafTool(<WallObject>[for (final String key in ui.selected) ?wall[key]]),
         tool('Place', some ? placeSelected : null),
-        tool('Delete', some ? deleteObjects : null),
+        tool('Delete', some ? deleteSelected : null),
       ],
       action('Done', () => setState(ui.stopSelecting)),
     ];
@@ -485,38 +491,5 @@ extension _ObjectWallView on _Studio {
         locate(owner, <dynamic>['objects', (pack.read(owner)['objects'] as List<dynamic>).length - 1]);
       },
     );
-  }
-
-  void deleteObjects() {
-    final List<String> files = wallUI.wall(index).filesOf(wallUI.selected);
-    final List<Link> links = outsideLinks(index, files);
-    final int objects = files.where((String file) => file.startsWith('objects/')).length;
-    final String what = <String>[
-      if (objects > 0) counted(objects, 'object'),
-      if (files.length > objects) '${counted(files.length - objects, 'recipe')} with all variants',
-    ].join(' and ');
-    panel('Delete objects', (double w, double h) => stack(<Widget>[
-      heading(what),
-      if (links.isNotEmpty) hint('This will leave ${counted(links.length, 'broken reference')}.'),
-      bar(<Widget>[
-        action('Delete', () {
-          closePanel();
-          change(() {
-            history!.edit(pack.edit(<String, Uint8List?>{for (final String file in files) file: null}));
-            wallUI.stopSelecting();
-          });
-        }),
-        action('Cancel', closePanel, quiet: true),
-      ]),
-      if (links.isNotEmpty) ...<Widget>[
-        group('Used by', flush: true),
-        ListView.builder(
-          height: math.max(_entryRow, math.min(links.length * _entryRow, h - 130)),
-          itemCount: links.length,
-          itemExtent: _entryRow,
-          itemBuilder: (_, int i) => linkRow(links[i]),
-        ),
-      ],
-    ], gap: 8), fits: true);
   }
 }

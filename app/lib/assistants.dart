@@ -10,7 +10,7 @@ extension _Assistants on _Studio {
         newName = '';
         openResource(destination);
       } catch (e) {
-        setState(() => message = e.toString());
+        setState(() => message = problemText(e));
       }
     }
 

@@ -18,7 +18,6 @@ import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/live_noise.dart';
 import 'package:iris_studio/live_water.dart';
 import 'package:iris_studio/water_map.dart';
-import 'package:iris_studio/object_doors.dart' show without;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pack_files.dart';
 import 'package:iris_studio/preview.dart';

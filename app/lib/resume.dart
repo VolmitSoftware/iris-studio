@@ -108,6 +108,7 @@ extension _Resume on _Studio {
     if (!mounted) return;
     load(saved.pack, id, saved);
     if (workspace != null) restoreWorkspace(workspace, saved);
+    lookForCommit();
     await attachFolder(path: folder);
   }
 

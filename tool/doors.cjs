@@ -118,15 +118,19 @@ async function check(width) {
     await click('Delete door');
     assert.equal(await doors(),before);
 
+    // The doors are a part of the object, so no list has their file.
+    await click('Search everywhere');
+    const search = page.locator('input[name="Search pack, settings and actions"]').last();
+    await search.fill('hall');
+    // The object and its place in the layout.
+    await page.getByText(/^2 matches/).waitFor();
+    await page.keyboard.press('Escape');
     // The last door takes the file with it, and one step back brings both again.
-    await find('doors/my-vaults/hall.json');
-    await click('Design');
-    await shot('file');
     for (let left=before;left>0;left--) {
       await click('Door 1');
       await click('Delete door');
     }
-    await page.getByText('Import objects',{exact:true}).waitFor();
+    assert.equal(await doors(),0);
     await click('Undo');
     await button('Door 1').last().waitFor();
     await click('Undo');

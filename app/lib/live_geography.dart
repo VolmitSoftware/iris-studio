@@ -9,6 +9,7 @@ import 'live_region.dart';
 import 'live_water.dart';
 import 'materials.dart';
 import 'iris_noise.dart' show NoiseProblem;
+import 'problem.dart';
 import 'sketches.dart';
 import 'pack.dart';
 import 'preview.dart';
@@ -262,7 +263,7 @@ class LiveGeography {
         }
       } catch (e) {
         if (!active()) return;
-        error = e.toString();
+        error = problemText(e);
         problem = e is NoiseProblem ? e : null;
         pending = false;
         _refresh();
@@ -287,7 +288,7 @@ class LiveGeography {
     } catch (e) {
       if (version != _version) return;
       materialLayers = null;
-      error = '$e';
+      error = problemText(e);
       problem = e is NoiseProblem ? e : null;
     }
     pending = false;

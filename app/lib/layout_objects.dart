@@ -5,9 +5,10 @@ import 'assembly_sketch.dart';
 import 'atlas.dart' show Json;
 import 'counted.dart';
 import 'iob.dart';
+import 'iris_values.dart' show ProceduralWear;
 import 'pack.dart';
 import 'preview.dart';
-import 'recipes.dart' show Growth, Recipe;
+import 'recipes.dart' show Growth, Recipe, drawnByWeight, recipeValue;
 import 'resources.dart' show targetPath;
 import 'structure_replay.dart';
 
@@ -22,20 +23,30 @@ class LayoutObjects {
     for (final List<String> place in _places(layout, <String>{})) ...place,
   }.toList();
 
-  /// The object [key] as [seed] makes it. [decay] stands in for the decay of a recipe.
-  Model model(String key, int seed, {double? decay}) {
+  /// The theme that [seed] draws for every recipe of [layout], or null when each has its own.
+  Json? themeOf(Json layout, int seed) => drawnByWeight(<Json>[
+    if (layout['themes'] case final List<dynamic> themes)
+      for (final Object? entry in themes) ...snippetEntries(pack, 'snippet/procedural-theme', entry),
+  ], math.Random(seed));
+
+  /// How worn [layout] makes its recipes in the middle, or null when each has its own wear.
+  double? decayOf(Json layout) =>
+      layout['decay'] == null ? null : recipeValue(layout['decay'], 0, fallback: ProceduralWear.decay);
+
+  /// The object [key] as [seed] makes it. [theme] and [decay] stand in for those of a recipe.
+  Model model(String key, int seed, {Json? theme, double? decay}) {
     final String? file = targetPath('objects', key);
     final Uint8List? bytes = pack.files[file];
     if (file == null || bytes == null) throw FormatException('Missing $key');
     if (!file.endsWith('.json')) return FixedObject.read(bytes).model;
     final Recipe recipe = Recipe(pack.read(file));
     if (recipe.issues.isNotEmpty) throw FormatException(recipe.issues.first);
-    return Growth(pack, recipe, seed, 0, decay: decay).model();
+    return Growth(pack, recipe, seed, 0, theme: theme, decay: decay).model();
   }
 
   /// The pieces of an assembly as they join, from its start on.
   List<StructureStep> joined(Json layout, int seed) => switch (layout['assembly']) {
-    final Json assembly => AssemblySketch(pack, seed, (String key) => _modelOrNull(key, seed)).steps(assembly),
+    final Json assembly => AssemblySketch(pack, seed, drawer(layout, seed)).steps(assembly),
     _ => const <StructureStep>[],
   };
 
@@ -48,9 +59,10 @@ class LayoutObjects {
       for (final List<String> place in _places(layout, <String>{}))
         ...place.where((String key) => pack.files.containsKey(targetPath('objects', key))).take(1),
     };
+    final Model? Function(String key) draw = drawer(layout, seed);
     final List<(String, Model, StructureBox)> objects = <(String, Model, StructureBox)>[
       for (final String key in keys.take(_most))
-        if (_modelOrNull(key, seed) case final Model model)
+        if (draw(key) case final Model model)
           (key, model, StructureBox.of(model.voxels.map((Voxel v) => (x: v.x, y: v.y, z: v.z)))),
     ];
     final int area = objects.fold(0, (int sum, (String, Model, StructureBox) object) {
@@ -83,13 +95,19 @@ class LayoutObjects {
 
   static String _outcome(int objects) => 'Sketch · ${counted(objects, 'object')}';
 
-  Model? _modelOrNull(String key, int seed) {
-    try {
-      final Model found = model(key, seed);
-      return found.voxels.isEmpty ? null : found;
-    } on FormatException {
-      return null;
-    }
+  /// Draws the objects of [layout] by their keys, with its theme and wear. One without blocks
+  /// is null.
+  Model? Function(String key) drawer(Json layout, int seed) {
+    final Json? theme = themeOf(layout, seed);
+    final double? decay = decayOf(layout);
+    return (String key) {
+      try {
+        final Model found = model(key, seed, theme: theme, decay: decay);
+        return found.voxels.isEmpty ? null : found;
+      } on FormatException {
+        return null;
+      }
+    };
   }
 
   late final Set<String> _snippetTypes = <String>{

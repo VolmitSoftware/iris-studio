@@ -10,6 +10,9 @@ const Map<String, String> nameSettings = <String, String>{
   'mods': 'name',
 };
 
+/// An entry of the lists for the search: its file and those of its parts, and their words.
+typedef _Folded = ({List<String> files, String title, String all});
+
 /// The kind and the name of every file of one pack revision.
 class PackNames {
   final ResourceIndex _index;
@@ -17,9 +20,10 @@ class PackNames {
   final Map<PackKind, List<String>> _sorted = <PackKind, List<String>>{};
   final Map<String, PackKind> _kinds = <String, PackKind>{};
 
-  /// The files of each kind that has any, by path.
+  /// The files of each kind that has any, by path. Parts of other files are not among them.
   final Map<PackKind, List<String>> files = <PackKind, List<String>>{};
   final Map<PackKind, Map<String, List<String>>> _groups = <PackKind, Map<String, List<String>>>{};
+  late final Map<String, String> _owners = _ownersIn(_index);
   final Map<String, PackName> _names = <String, PackName>{};
 
   /// [titles] holds what [keyTitle] says of some of the files.
@@ -30,10 +34,56 @@ class PackNames {
     }
     for (final String path in _index.visibleFiles) {
       final PackKind kind = _kinds[path] = _kindOf(path, parts, grown);
-      (files[kind] ??= <String>[]).add(path);
+      if (!_owners.containsKey(path)) (files[kind] ??= <String>[]).add(path);
       ((_groups[kind] ??= <String, List<String>>{})[titleOf(path).toLowerCase()] ??= <String>[]).add(path);
     }
   }
+
+  /// The files that are a part of another one, with that file: the doors of an object, the
+  /// image of the only map that shows it, and under the same name a shared piece of the only
+  /// thing it places and a building of the only structure that has it.
+  Map<String, String> _ownersIn(ResourceIndex index) {
+    Set<String> users(String path) => <String>{for (final Link link in index.usedBy[path] ?? const <Link>[]) link.from};
+    bool alike(String a, String b) => titleOf(a).toLowerCase() == titleOf(b).toLowerCase();
+    final Map<String, String> owners = <String, String>{
+      for (final String path in index.byType[doorType] ?? const <String>[]) path: ?index.partnerIn(path),
+    };
+    for (final String path in index.byType['images'] ?? const <String>[]) {
+      final Set<String> maps = users(path);
+      if (maps.length == 1 && maps.single.startsWith('image-maps/')) owners[path] = maps.single;
+    }
+    for (final String path in index.byType['snippet/layout-piece'] ?? const <String>[]) {
+      final Set<String> placed = <String>{for (final Link link in index.uses[path] ?? const <Link>[]) link.to};
+      if (placed.length == 1 && index.pack.files.containsKey(placed.single) && alike(path, placed.single)) {
+        owners[path] = placed.single;
+      }
+    }
+    for (final String path in index.byType['structures'] ?? const <String>[]) {
+      for (final Link link in index.uses[path] ?? const <Link>[]) {
+        final String made = owners[link.to] ?? link.to;
+        if (!made.startsWith('procedural/') && !made.startsWith('objects/') || !alike(path, made)) continue;
+        final Set<String> all = <String>{
+          for (final String user in users(made)) ...owners[user] == made ? users(user) : <String>{user},
+        };
+        if (all.length == 1) owners[made] = path;
+      }
+    }
+    return owners;
+  }
+
+  /// The file on the lists that [path] is a part of, or [path] itself.
+  String entryOf(String path) {
+    final String? owner = _owners[path];
+    return owner == null ? path : entryOf(owner);
+  }
+
+  /// [paths] and everything that is a part of them.
+  Set<String> withParts(Iterable<String> paths) => <String>{
+    for (final String path in paths) ...<String>[
+      path,
+      ...withParts(<String>[for (final MapEntry<String, String> part in _owners.entries) if (part.value == path) part.key]),
+    ],
+  };
 
   PackKind _kindOf(String path, Set<String> parts, Set<String> grown) {
     final String type = Schemas.forPath(path);
@@ -117,23 +167,28 @@ class PackNames {
             if (Schemas.forPath(path) == 'structures') _folderOf(path),
   };
 
-  late final Map<PackKind, List<({String file, String title, String all})>> _folded =
-      <PackKind, List<({String file, String title, String all})>>{
-        for (final PackKind kind in PackKind.values)
-          if (files.containsKey(kind))
-            kind: <({String file, String title, String all})>[
-              for (final String file in sorted(kind)) _fold(kind, file),
-            ],
-      };
+  late final Map<PackKind, List<_Folded>> _folded = () {
+    final Map<String, List<String>> parts = <String, List<String>>{};
+    for (final String part in _owners.keys) {
+      (parts[entryOf(part)] ??= <String>[]).add(part);
+    }
+    return <PackKind, List<_Folded>>{
+      for (final PackKind kind in PackKind.values)
+        if (files.containsKey(kind))
+          kind: <_Folded>[
+            for (final String file in sorted(kind)) _fold(kind, <String>[file, ...?parts[file]]),
+          ],
+    };
+  }();
 
-  ({String file, String title, String all}) _fold(PackKind kind, String file) {
-    final String title = ProjectSearch.normalize(titleOf(file)), key = ProjectSearch.normalize(file);
-    return (file: file, title: title, all: '${ProjectSearch.normalize(kind.noun)} $key $title');
+  _Folded _fold(PackKind kind, List<String> files) {
+    final String title = ProjectSearch.normalize(titleOf(files.first));
+    return (files: files, title: title, all: <String>[kind.noun, ...files].map(ProjectSearch.normalize).followedBy(<String>[title]).join(' '));
   }
 
   /// The files that match [query], of one [kind] or of all: called just so or with that key,
   /// called so at the start, called so anywhere, and those that only have the words in their
-  /// key, kind or name.
+  /// key, kind or name. The key of a part is one of its entry.
   /// Each list is in the order of [sorted].
   List<List<String>> search(String query, [PackKind? kind]) {
     final String text = ProjectSearch.normalize(query);
@@ -147,16 +202,16 @@ class PackNames {
     if (text.isEmpty) return ranks;
     final String key = query.trim().replaceFirst(_ending, '');
     final bool pasted = key.contains('/');
-    for (final MapEntry<PackKind, List<({String file, String title, String all})>> list in _folded.entries) {
+    for (final MapEntry<PackKind, List<_Folded>> list in _folded.entries) {
       if (kind != null && list.key != kind) continue;
-      for (final ({String file, String title, String all}) entry in list.value) {
-        final int rank = pasted && (entry.file.startsWith('$key.') || entry.file.contains('/$key.'))
+      for (final _Folded entry in list.value) {
+        final int rank = pasted && entry.files.any((String file) => file.startsWith('$key.') || file.contains('/$key.'))
             ? 0
             : ProjectSearch.compare(entry.title, text);
         if (rank >= 0) {
-          ranks[rank].add(entry.file);
+          ranks[rank].add(entry.files.first);
         } else if (entry.all.contains(text) || words.every(entry.all.contains)) {
-          ranks[3].add(entry.file);
+          ranks[3].add(entry.files.first);
         }
       }
     }
@@ -174,10 +229,47 @@ class PackNames {
             (a?.tree ?? false) == (b?.tree ?? false) &&
             _sameSet(a?.grown, b?.grown);
       }) &&
-      _sameSet(_index.buildingParts, next.buildingParts);
+      _sameSet(_index.buildingParts, next.buildingParts) &&
+      (identical(_index.uses, next.uses) || _sameOwners(_ownersIn(next)));
+
+  bool _sameOwners(Map<String, String> next) =>
+      next.length == _owners.length && next.entries.every((MapEntry<String, String> part) => _owners[part.key] == part.value);
 
   static bool _sameSet(Set<String>? a, Set<String>? b) =>
       identical(a, b) || (a?.length ?? 0) == (b?.length ?? 0) && (a == null || a.every(b!.contains));
+}
+
+extension Entries on ResourceIndex {
+  static const Set<String> _placers = <String>{
+    'snippet/object-placer', 'snippet/layout-piece', 'snippet/procedural-objects', 'snippet/procedural-theme', //
+  };
+
+  /// Whether [path] looks like another file on the lists, because it places nothing else.
+  bool borrowsPicture(String path) {
+    final String type = Schemas.forPath(path);
+    if (type != 'structures') return _placers.contains(type);
+    final Set<String> seen = <String>{}, placed = <String>{};
+    void follow(String from) {
+      for (final Link link in uses[from] ?? const <Link>[]) {
+        if (!seen.add(link.to)) continue;
+        if (link.to.startsWith('snippet/')) follow(link.to);
+        if (link.to.startsWith(RegExp('procedural/|objects/'))) placed.add(link.to);
+      }
+    }
+
+    follow(path);
+    return placed.length == 1 && names.entryOf(placed.single) != path && !_changesLook(path);
+  }
+
+  /// Whether a structure has a theme, wear or a wall for its objects.
+  bool _changesLook(String path) => switch (pack.read(path)['layout']) {
+    {'themes': [_, ...]} || {'decay': Object()} => true,
+    final Json layout => layout.values.any((Object? site) => site is Json && site['wall'] != null),
+    _ => false,
+  };
+
+  /// The pack without [files] and everything that is a part of them.
+  Pack without(Iterable<String> files) => pack.edit(<String, Uint8List?>{for (final String file in names.withParts(files)) file: null});
 }
 
 /// Changes to files by name. The key follows the name and every reference follows the key.

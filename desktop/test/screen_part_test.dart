@@ -182,9 +182,8 @@ void main() {
     await press('Pack');
     await press('Objects');
     await press('Open Block');
-    await press('Manage resource');
+    await press('Delete resource');
     await press('Delete');
-    await press('Delete object');
     await press('History');
     await press('Review Revision 1');
     final Finder picture = find.byWidgetPredicate((Widget w) => w is _Shown && w.picture.label == 'objects/block.iob');

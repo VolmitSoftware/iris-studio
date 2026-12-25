@@ -243,7 +243,7 @@ extension _Panes on _Studio {
     final area = cave ? session.cavities : session.area;
     final input = session.input!;
     final title =
-        '$name   ·   r.${input.x ~/ 32}.${input.z ~/ 32}   ·   ${session.error ?? session.status}';
+        '$name   ·   r.${input.x ~/ 32}.${input.z ~/ 32}   ·   ${session.status}';
     final dockButton = tool(
       'Dock $name',
       () => dock(name),
@@ -262,25 +262,29 @@ extension _Panes on _Studio {
             ],
           ),
         ),
-        if (height > 132)
-          _RegionLoader(
-            session.error ?? session.status,
-            height - 35,
-            failed: session.error != null,
-          ),
+        if (session.error case final String error)
+          inset(problemLine(error, session.problem, room: height - 51))
+        else if (height > 132)
+          _RegionLoader(session.status, height - 35),
       ], gap: 0);
     }
-    return _TerrainView(
+    final String? error = session.error;
+    final double trouble = error == null ? 0 : problemHeight(error, session.problem, height - 35) + 16;
+    final Widget picture = _TerrainView(
       key: ValueKey(name),
       area: area,
       live: session,
       sideView: name == _liveWindow,
       atlas: widget.atlas,
-      height: math.max(1, height - 35),
+      height: math.max(1, height - 35 - trouble),
       caption: title,
       dock: dockButton,
       example: false,
       save: saveAs('r.${area.regionX}.${area.regionZ}${cave ? "-caves" : ""}'),
     );
+    return stack([
+      if (error != null) inset(problemLine(error, session.problem, room: trouble - 16)),
+      picture,
+    ], gap: 0);
   }
 }

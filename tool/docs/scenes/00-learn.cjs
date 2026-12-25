@@ -412,8 +412,9 @@ module.exports = {
     await s.wait(1);
     await s.still('learn/start', [
       [{x: 10, y: 54, width: 212, height: 142}, 'Project'],
-      [{x: 10, y: 207, width: 212, height: 82}, 'Library'],
-      [{x: 10, y: 300, width: 212, height: 70}, 'Recent projects'],
+      [{x: 10, y: 207, width: 212, height: 82}, 'Official packs'],
+      [{x: 10, y: 300, width: 212, height: 82}, 'Library'],
+      [{x: 10, y: 393, width: 212, height: 70}, 'Recent projects'],
       [{x: 240, y: 54, width: 268, height: 640}, 'Templates'],
       [{x: 526, y: 54, width: 742, height: 640}, 'Preview', 'end'],
       ['Theme', 'Theme'],
@@ -471,7 +472,7 @@ module.exports = {
     await s.still('learn/message', [], {crop: {x: 700, y: 630, width: 580, height: 98}, pad: 0});
     // Something that names a deleted table brings the sign for issues.
     await entry(s, 'Loot', 'Global Clutter');
-    await tap(s, 'Manage resource', 'Delete', 'Delete loot table');
+    await tap(s, 'Delete resource', 'Delete');
     await layer(s, 'Biomes');
     await s.find('Project issues');
     await strips(s, 'learn/top-bar', [
@@ -575,7 +576,7 @@ module.exports = {
     await s.say('Projects brings you back to the start page.');
     await s.click('Projects');
     await s.quiet();
-    await s.mark({x: 10, y: 300, width: 212, height: 70}, 'Your project', {side: 'below'});
+    await s.mark({x: 10, y: 393, width: 212, height: 70}, 'Your project', {side: 'below'});
     await s.wait(1.4);
   },
 };

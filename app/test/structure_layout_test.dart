@@ -303,6 +303,32 @@ void main() {
     expect(() => LayoutObjects(broken).model('procedural/broken', 1), throwsFormatException);
   });
 
+  test('a layout gives every recipe one of its themes and its wear', () {
+    Json theme(String block, int weight) => <String, dynamic>{
+      'weight': weight,
+      'materials': <Json>[<String, dynamic>{'role': 'main', 'block': 'minecraft:$block'}],
+    };
+    final Pack pack = Pack('test', <String, Uint8List>{}).write('procedural/house.json', <String, dynamic>{
+      'materials': <Json>[<String, dynamic>{'role': 'main', 'block': stone}],
+      'parts': <Json>[<String, dynamic>{'role': 'main', 'box': <String, dynamic>{'width': 9, 'height': 9, 'depth': 9}}],
+    }).write('snippet/procedural-theme/dry.json', theme('sandstone', 1));
+    final LayoutObjects objects = LayoutObjects(pack);
+    Json layout(Json rest) => <String, dynamic>{
+      'site': <String, dynamic>{'objects': <Json>[<String, dynamic>{'place': <String>['procedural/house']}]},
+      ...rest,
+    };
+    Set<String> blocks(Json rest, [int seed = 1]) =>
+        <String>{for (final Voxel voxel in objects.sketch(layout(rest), seed).model(0).voxels) voxel.block};
+    expect(blocks(const <String, dynamic>{}), <String>{stone});
+    expect(blocks(const <String, dynamic>{'themes': <String>['snippet/procedural-theme/dry']}), <String>{'minecraft:sandstone'});
+    final Json two = <String, dynamic>{'themes': <Object>['snippet/procedural-theme/dry', theme('tuff', 1000)]};
+    expect(<Set<String>>[for (int seed = 0; seed < 5; seed++) blocks(two, seed)], everyElement(<String>{'minecraft:tuff'}));
+    expect(objects.themeOf(layout(two), 3)!['weight'], 1000);
+    int count(Json rest) => objects.sketch(layout(rest), 1).model(0).voxels.length;
+    expect(count(const <String, dynamic>{}), 9 * 9 * 9);
+    expect(count(const <String, dynamic>{'decay': <double>[.4, .6]}), objects.model('procedural/house', 1, decay: .5).voxels.length);
+  });
+
   test('a preview can set the decay of a layout', () {
     const AssemblyTool worn = AssemblyTool(3, 'structures/town.json', 9, decay: .4);
     final Pack pack = Pack('test', <String, Uint8List>{})

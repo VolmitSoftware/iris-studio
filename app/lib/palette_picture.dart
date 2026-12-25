@@ -109,13 +109,17 @@ extension _PalettePicture on _Studio {
         setState(() {
           ui.sample = sample;
           ui.error = '';
+          ui.problem = null;
         });
+        heard('Palette $subject', source);
       }, (Object problem) {
         if (!mounted) return;
         setState(() {
           ui.sample = null;
           ui.error = problemText(problem);
+          ui.problem = problem is NoiseProblem ? problem : null;
         });
+        heard('Palette $subject', source, ui.error, ui.problem);
       });
     }
     ui
@@ -190,7 +194,7 @@ extension _PalettePicture on _Studio {
             ),
         ], gap: 2),
         if (sample == null)
-          _RegionLoader(ui.error.isEmpty ? 'Sampling…' : ui.error, math.max(172.0, h * .49), failed: ui.error.isNotEmpty)
+          ui.error.isEmpty ? _RegionLoader('Sampling…', math.max(172.0, h * .49)) : problemLine(ui.error, ui.problem)
         else if (sample.model.voxels.isNotEmpty)
           if (!previewDetached) toolModel.preview(this, math.max(172.0, h * .49)) else const SizedBox.shrink()
         else

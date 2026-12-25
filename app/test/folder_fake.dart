@@ -104,6 +104,8 @@ class FakeFolders implements FolderLinks {
   @override
   Future<String?> draftOf(String path) async => notes.keys.lastOrNull;
   @override
+  Future<Map<String, String>> places() async => <String, String>{for (final String draft in notes.keys) draft: '/packs/frost'};
+  @override
   Future<(LinkedFolder, PackFiles)> open(String path) async => (_add(), PackFiles(folder.disk));
 
   @override

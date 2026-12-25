@@ -167,15 +167,17 @@ extension MarkerPlacement on Pack {
   }
 }
 
-Iterable<String> populationErrors(String type, Json doc) sync* {
-  String? bounds(Json data, String a, String b, num min, num max) {
+/// The ranges of [doc] that end below their start.
+Iterable<({List<Object> trail, String text})> populationErrors(String type, Json doc) sync* {
+  ({List<Object> trail, String text})? bounds(List<Object> at, Json data, String a, String b, num min, num max) {
     final low = data[a] ?? min, high = data[b] ?? max;
-    if (low is num && high is num && low > high) return '$a exceeds $b';
+    if (low is num && high is num && low > high) return (trail: <Object>[...at, a], text: '${words(a)} exceeds ${words(b).toLowerCase()}');
     return null;
   }
 
   if (type == 'loot') {
     final issue = bounds(
+      const <Object>[],
       doc,
       'minPicked',
       'maxPicked',
@@ -186,8 +188,8 @@ Iterable<String> populationErrors(String type, Json doc) sync* {
   }
   final light = doc['allowedLightLevels'];
   if (type == 'spawners' && light is Json) {
-    final issue = bounds(light, 'min', 'max', IrisRange.min, IrisRange.max);
-    if (issue != null) yield 'Light range   $issue';
+    final issue = bounds(const <Object>['allowedLightLevels'], light, 'min', 'max', IrisRange.min, IrisRange.max);
+    if (issue != null) yield issue;
   }
   for (final key in type == 'loot' ? ['loot'] : ['spawns', 'initialSpawns']) {
     final rows = doc[key];
@@ -196,6 +198,7 @@ Iterable<String> populationErrors(String type, Json doc) sync* {
       if (row is! Json) continue;
       final issue = type == 'loot'
           ? bounds(
+              <Object>[key, i],
               row,
               'minAmount',
               'maxAmount',
@@ -203,13 +206,14 @@ Iterable<String> populationErrors(String type, Json doc) sync* {
               IrisLoot.maxAmount,
             )
           : bounds(
+              <Object>[key, i],
               row,
               'minSpawns',
               'maxSpawns',
               IrisEntitySpawn.minSpawns,
               IrisEntitySpawn.maxSpawns,
             );
-      if (issue != null) yield '$key #${i + 1}   $issue';
+      if (issue != null) yield issue;
     }
   }
 }

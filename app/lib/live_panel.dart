@@ -26,6 +26,10 @@ extension _LivePanel on _Studio {
     final location =
         'r.${source.x ~/ 32}.${source.z ~/ 32}  ·  Seed ${source.seed}';
     final state = session.status;
+    // The view beside it can show the same region, and with it what is wrong.
+    final bool shown = inRegion && session == explorer && !windows.containsKey(view == regionView ? _worldWindow : _caveWindow);
+    final String? error = shown ? null : session.error;
+    final double trouble = error == null || area == null ? 0 : problemHeight(error, session.problem, height - 161) + 16;
     return Container(
       color: paint.panel,
       child: Row(
@@ -61,37 +65,34 @@ extension _LivePanel on _Studio {
               ),
               rule(),
               inset(label('$location  ·  512 × 512', size: 12, muted: true)),
+              if (error != null)
+                inset(problemLine(error, session.problem, room: (area == null ? height - 114 : trouble) - 16)),
               if (area != null)
                 _TerrainView(
                   area: area,
                   live: session,
                   sideView: true,
-                  height: math.max(80, height - 161),
+                  height: math.max(80, height - 161 - trouble),
                   caption: '',
                   atlas: widget.atlas,
                   example: false,
                   save: saveAs('r.${area.regionX}.${area.regionZ}'),
                 )
-              else if (session.problem case final NoiseProblem problem?)
-                inset(problemLine(problem.message, problem))
-              else
-                _RegionLoader(
-                  session.error ?? state,
-                  math.max(80, height - 114),
-                  failed: session.error != null,
-                ),
-              inset(
-                Tooltip(
-                  message: session.error ?? state,
-                  child: label(
-                    area == null ? '' : session.error ?? state,
-                    size: 12,
-                    color: session.error == null
-                        ? paint.muted
-                        : paint.problem,
+              else if (session.error == null)
+                _RegionLoader(state, math.max(80, height - 114)),
+              if (area != null || session.error != null)
+                inset(
+                  Tooltip(
+                    message: state,
+                    child: label(
+                      state,
+                      size: 12,
+                      color: session.error == null
+                          ? paint.muted
+                          : paint.problem,
+                    ),
                   ),
                 ),
-              ),
             ], gap: 0),
           ),
         ],

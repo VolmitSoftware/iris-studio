@@ -47,14 +47,16 @@ void main() {
   ResourceIndex indexOf(Pack pack) => PackInspector(schemas).index(pack);
   List<String> problems(ResourceIndex index) => index.errors.where((String line) => line.startsWith('doors/')).toList();
 
-  test('the doors are a kind of their own and belong to their object', () {
+  test('the doors belong to their object, which is on the list for both', () {
     final ResourceIndex index = indexOf(_pack(<String, Object>{
       'structures/camp.json': _camp(<String>['keep/hall']),
       'objects/keep/hall.iob': _object,
       'doors/keep/hall.json': _doors(),
     }));
     expect(index.names.kindOf('doors/keep/hall.json'), PackKind.doors);
-    expect(index.names.files[PackKind.doors], <String>['doors/keep/hall.json']);
+    expect(index.names.files[PackKind.doors], isNull);
+    expect(index.names.entryOf('doors/keep/hall.json'), 'objects/keep/hall.iob');
+    expect(index.names.files[index.names.kindOf('objects/keep/hall.iob')], <String>['objects/keep/hall.iob']);
     expect(index.uses['objects/keep/hall.iob']!.single.to, 'doors/keep/hall.json');
     expect(index.usedBy['doors/keep/hall.json']!.single.from, 'objects/keep/hall.iob');
     expect(index.dependencies('structures/camp.json'),

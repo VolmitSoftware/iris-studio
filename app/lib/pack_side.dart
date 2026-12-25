@@ -78,7 +78,7 @@ extension _PackSide on _Studio {
   };
 
   Widget packSide(double w, double h) => part(
-    (index, packUI._mounts, packUI._seeks, tab == 'Resources' ? path : '', _shownKind, narrow, w, h, widget.atlas),
+    (index, packUI._mounts, packUI._seeks, _shownEntry, _shownKind, narrow, w, h, widget.atlas),
     () => switch (packUI.kind) {
       final PackKind kind => _kindList(kind, w, h),
       null => _kinds(w, h),
@@ -137,12 +137,15 @@ extension _PackSide on _Studio {
       ? null
       : path == pack.dimension && pane == 'Design' && shownPart == 'Water'
       ? PackKind.water
-      : nameOf(path).kind;
+      : nameOf(_shownEntry).kind;
+
+  /// The entry of the open file. A part of another file is there with that one.
+  String get _shownEntry => tab == 'Resources' ? index.names.entryOf(path) : '';
 
   /// Shows the open file on its list. A kind that is one thing is on the list of kinds.
   void leadToFile() {
-    final PackKind kind = nameOf(path).kind;
-    packUI.lead(path, _isOne(kind) ? null : kind, index);
+    final PackKind kind = nameOf(_shownEntry).kind;
+    packUI.lead(_shownEntry, _isOne(kind) ? null : kind, index);
   }
 
   /// Whether [kind] is one thing and not a list.
@@ -229,7 +232,7 @@ extension _PackSide on _Studio {
 
   /// Where a list that is at [top] shows the open file.
   double _reveal(List<String> files, double height, [double top = 0]) {
-    final int at = tab == 'Resources' ? files.indexOf(path) : -1;
+    final int at = files.indexOf(_shownEntry);
     if (at < 0) return top;
     return revealRows(top, height: height, extent: _entryRow, branch: at, from: at, to: at);
   }
@@ -248,21 +251,24 @@ extension _PackSide on _Studio {
       if (name.suffix.isNotEmpty) name.suffix,
     ].join(' · ');
     final int? uses = kind != null && packUI.byUse ? index.usedBy[file]?.length ?? 0 : null;
-    final bool active = tab == 'Resources' && file == path;
+    final bool active = file == _shownEntry;
     // A name that does not fit takes the line of its type.
     final bool long = name.suffix.isEmpty && name.title.length * 6.4 > w - _entryPicture - 66;
     return part(
       (index, widget.atlas, below, uses, active, long),
       () => inset(
-        _Press(
+        fileMenu(file, _Press(
           'Open ${kind == null ? called(file) : name.full}',
-          () => returnToEditor(file),
+          () => setState(() {
+            returnToEditor(file);
+            mobileMenu = false;
+          }),
           fill: true,
           height: _entryRow - 2,
           padding: 6,
           active: active,
           child: Row(spacing: 9, children: <Widget>[
-            filePicture(file, _entryPicture),
+            filePicture(file, _entryPicture, listed: true),
             Expanded(
               child: below.isEmpty || long
                   ? label(name.title, lines: 2)
@@ -270,7 +276,7 @@ extension _PackSide on _Studio {
             ),
             if (uses != null) label('$uses', size: 11, muted: true),
           ]),
-        ),
+        )),
         x: 6,
         y: 1,
       ),

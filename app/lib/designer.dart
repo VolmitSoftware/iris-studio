@@ -148,7 +148,7 @@ extension _Designer on _Studio {
                     try {
                       graftRecipe(parent, pack.read(file));
                     } catch (error) {
-                      setState(() => message = error.toString());
+                      setState(() => message = problemText(error));
                     }
                   },
                 );

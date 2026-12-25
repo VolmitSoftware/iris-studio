@@ -10,6 +10,9 @@ class _CaveState {
   Object? _spot;
   PreviewInputs? _inputs;
   String problem = '';
+
+  /// What Iris found, where [problem] is about a file of the pack.
+  NoiseProblem? found;
   final LatestSketch<CaveVolume> _shape = LatestSketch<CaveVolume>();
   CaveVolume? design, combined;
   bool together = false;
@@ -51,15 +54,19 @@ class _CaveState {
           app.setState(() {
             design = cube;
             problem = '';
+            found = null;
             _spot = spot;
             _inputs = _shape.inputs;
           });
+          app.heard('Cave $path', pack);
         }, (Object error) {
           if (!app.mounted || revision != key) return;
           app.setState(() {
             design = null;
-            problem = error is FormatException ? error.message : '$error';
+            problem = problemText(error);
+            found = error is NoiseProblem ? error : null;
           });
+          app.heard('Cave $path', pack, problem, found);
         });
       }
       combined = null;
@@ -120,7 +127,7 @@ class _CaveState {
       if (!app.mounted || !identical(volume, _dressed)) return;
       app.setState(() {
         channel = 'Geometry';
-        app.message = error is FormatException ? error.message : '$error';
+        app.message = problemText(error);
       });
     });
   }
@@ -238,7 +245,7 @@ extension _CaveEditor on _Studio {
                     final next = pack.placeCave(cave, file, mode: mode);
                     change(() => history!.edit(next));
                   } catch (e) {
-                    setState(() => message = e.toString());
+                    setState(() => message = problemText(e));
                   }
                 }, primary: true),
               ]),

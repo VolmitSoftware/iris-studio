@@ -96,8 +96,7 @@ extension _CavePicture on _Studio {
     ui.prepare(this, pack, path, named ? doc : <String, dynamic>{'noise': doc}, seed);
     final CaveVolume? cube = ui.volume;
     if (cube == null) {
-      return _RegionLoader(ui.problem.isEmpty ? 'Sampling…' : ui.problem, math.max(206.0, h * .54),
-          failed: ui.problem.isNotEmpty);
+      return ui.problem.isEmpty ? _RegionLoader('Sampling…', math.max(206.0, h * .54)) : inset(problemLine(ui.problem, ui.found));
     }
     final axis = ui.axis;
     final slice = ui.slice;
@@ -142,7 +141,7 @@ extension _CavePicture on _Studio {
                 active: ui.together == combined,
               ),
           ]),
-        if (viewError.isNotEmpty) hint(viewError),
+        if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
         bar([
           for (final plane in CavePlane.values)
             tool(

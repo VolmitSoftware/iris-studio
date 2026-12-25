@@ -498,7 +498,7 @@ extension _WorldMaps on _Studio {
             bar(<Widget>[action('Cancel', () => setState(cancelGeneration))]),
           ] else ...<Widget>[
             if (viewError.isNotEmpty)
-              scroll(problemLine(viewError, viewProblem), math.min(130, h * .35)),
+              problemLine(viewError, viewProblem, room: h - 140),
             bar(<Widget>[action('Refresh', renderMap, primary: true)]),
           ],
         ]),

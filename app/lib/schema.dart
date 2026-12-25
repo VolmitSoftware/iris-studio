@@ -25,6 +25,16 @@ class Schemas {
     for (final MapEntry<String, Json> entry in _entries.entries) entry.key: (entry.value['anyOf'] as List<dynamic>).first as Json,
   };
 
+  /// The settings of a noise style, by which Iris knows one in any object.
+  late final Set<String> styleKeys = <String>{r'$schema', ...objectOrEmpty(snippets['snippet/style']?['properties']).keys};
+
+  /// The definition that the files of [type] hold. A type that is no snippet has its own name.
+  String definitionOf(String type) => _entryNames[type] ?? type;
+  late final Map<String, String> _entryNames = <String, String>{
+    for (final MapEntry<String, Json> entry in _entries.entries)
+      entry.key: definitions.keys.firstWhere((String name) => identical(definitions[name], entry.value)),
+  };
+
   /// An entry of a list by the folder of its snippets: the object, or the name of a file.
   late final Map<String, Json> _entries = <String, Json>{
     for (final Object? definition in definitions.values)

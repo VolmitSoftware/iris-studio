@@ -28,6 +28,9 @@ class _CaveRoomState extends State<_CaveRoom> {
   CaveScene? _scene;
   String _problem = '';
 
+  /// What Iris found, where [_problem] is about a file of the pack.
+  NoiseProblem? _found;
+
   // Each room is as high as the cavern of its biome, so the cut of one hides another.
   String get _camera => '${widget.camera}/${widget.home.biome}';
 
@@ -57,12 +60,16 @@ class _CaveRoomState extends State<_CaveRoom> {
       setState(() {
         _scene = next;
         _problem = '';
+        _found = null;
       });
+      widget.app.heard(_camera, pack);
     }, (Object error) {
       setState(() {
         _scene = null;
-        _problem = error is FormatException ? error.message : '$error';
+        _problem = problemText(error);
+        _found = error is NoiseProblem ? error : null;
       });
+      widget.app.heard(_camera, pack, _problem, _found);
     });
   }
 
@@ -71,7 +78,7 @@ class _CaveRoomState extends State<_CaveRoom> {
     final _Studio app = widget.app;
     final CaveScene? scene = _scene;
     if (scene == null) {
-      return _RegionLoader(_problem.isEmpty ? 'Sampling…' : _problem, widget.height, failed: _problem.isNotEmpty);
+      return _problem.isEmpty ? _RegionLoader('Sampling…', widget.height) : inset(app.problemLine(_problem, _found));
     }
     return _TerrainView(
       area: scene.volume,

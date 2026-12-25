@@ -133,7 +133,7 @@ void main() {
     await desk.press('Select Tent #1');
     expect(desk.has('2 selected'), isTrue);
     await desk.press('Delete');
-    expect(desk.has('1 object and 1 recipe with all variants'), isTrue);
+    expect(desk.has('Delete 2 files'), isTrue);
     expect(desk.has('This will leave 1 broken reference.'), isTrue);
     expect(desk.has('Meadow'), isTrue);
     await desk.tap(desk.named('Delete'));

@@ -75,6 +75,10 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
     if (!mounted) return;
     remeasure();
     setState(() {});
+    // The room keeps what it hears itself, and a biome without layers is no problem of the pack.
+    if (!preview.pending && !room && (!layers || preview.error == null || preview.problem != null)) {
+      widget.app.heard('Preview ${widget.path}', widget.source, preview.error, preview.problem);
+    }
   }
 
   @override
@@ -94,7 +98,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
   }
 
   String get summary {
-    if (preview.error != null) return preview.error!;
+    if (preview.error != null) return _ProblemLine._failed;
     final frame = preview.frame;
     final rivers = preview.layer == GeographyLayer.rivers;
     final stats = selection ?? (rivers ? frame?.visible : null);
@@ -302,16 +306,10 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       );
     }
     final frame = preview.frame;
-    if (preview.problem case final NoiseProblem problem?) {
-      return SizedBox(height: height, child: Center(child: inset(app.problemLine(preview.error!, problem))));
+    if (preview.error case final String error?) {
+      return SizedBox(height: height, child: Center(child: inset(app.problemLine(error, preview.problem, room: height - 16))));
     }
-    if (frame == null || preview.error != null) {
-      return _RegionLoader(
-        preview.error ?? preview.status,
-        height,
-        failed: preview.error != null,
-      );
-    }
+    if (frame == null) return _RegionLoader(preview.status, height);
     final side = math.min(width, height);
     final request = frame.request;
     return Center(

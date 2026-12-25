@@ -3,8 +3,10 @@ import 'dart:typed_data';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/issue_text.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/materials.dart';
+import 'package:iris_studio/navigation.dart' show trailLabel;
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -161,5 +163,100 @@ void main() {
       contains('circular block reference'),
     );
     expect(inspector.index(linked).exportErrors, isEmpty);
+  });
+
+  const String land = 'biomes/starter.json';
+  ResourceIndex withLand(Map<String, dynamic> settings, [String file = land]) => inspector.index(
+    input.write(file, <String, dynamic>{...input.read(land), ...settings}),
+  );
+  void expectError(ResourceIndex index, String text, List<Object> trail, [String file = land]) {
+    expect(index.exportErrors, <String>{'$file  /  ${trailLabel(trail)}   $text'});
+    final SettingLocation at = index.locations[index.exportErrors.single]!;
+    expect(at.file, file);
+    expect(at.trail, trail);
+    expect(index.warnings, isEmpty);
+  }
+
+  test('a noise style that Iris does not have is an error at its setting', () {
+    final Map<String, dynamic> shape = <String, dynamic>{
+      'terrain3D': <String, dynamic>{'densityStyle': <String, dynamic>{'style': 'GLOB_IRIS_THICK'}},
+    };
+    const List<Object> trail = <Object>['terrain3D', 'densityStyle', 'style'];
+    expectError(withLand(shape), 'Unknown noise style “GLOB_IRIS_THICK”', trail);
+    expect(withLand(<String, dynamic>{'terrain3D': <String, dynamic>{'densityStyle': <String, dynamic>{'style': 'SIMPLEX'}}}).exportErrors, isEmpty);
+  });
+  test('findings that say the same are one, with every place', () {
+    Pack pack = input;
+    for (final String name in <String>['starter', 'hills', 'marsh']) {
+      pack = pack.write('biomes/$name.json', <String, dynamic>{
+        ...input.read(land),
+        'layers': <Object>[
+          <String, dynamic>{'style': <String, dynamic>{'style': 'PERLIN'}},
+          if (name == 'hills') <String, dynamic>{'style': <String, dynamic>{'style': 'PERLIN'}},
+          if (name == 'marsh') <String, dynamic>{'style': <String, dynamic>{'style': 'IRIS_HALF'}},
+        ],
+      });
+    }
+    final ResourceIndex index = inspector.index(pack);
+    expect(index.exportErrors, hasLength(5));
+    expect(<(String, int)>[for (final IssueGroup group in index.errorGroups) (group.text, group.issues.length)], <(String, int)>[
+      ('Unknown noise style “PERLIN”', 4),
+      ('Unknown noise style “IRIS_HALF”', 1),
+    ]);
+    expect(index.errorGroups.first.files, <String>{'biomes/hills.json', 'biomes/marsh.json', land});
+  });
+  test('a number outside its range names the range', () {
+    final ResourceIndex index = withLand(<String, dynamic>{
+      'decorators': <Object>[<String, dynamic>{'stackMin': 0, 'stackMax': 5000}],
+    });
+    expect(index.exportErrors, isEmpty);
+    expect(index.warnings, <String>{
+      '$land  /  decorators › #1 › stackMin   0 is below the minimum of 1',
+      '$land  /  decorators › #1 › stackMax   5000 is above the maximum of 2032',
+    });
+  });
+  test('a number outside its range is an error where Iris refuses it', () {
+    expectError(
+      withLand(<String, dynamic>{'terrain3D': <String, dynamic>{'amplitude': 1000}}),
+      '1000 is above the maximum of 128',
+      const <Object>['terrain3D', 'amplitude'],
+    );
+    expectError(
+      withLand(<String, dynamic>{
+        'structures': <Object>[<String, dynamic>{'spacing': 0}],
+      }),
+      '0 is below the minimum of 1',
+      const <Object>['structures', 0, 'spacing'],
+    );
+    const String cave = 'caves/tube.json';
+    expect(
+      inspector.index(input.write(cave, <String, dynamic>{'tunnel': <String, dynamic>{'width': 0}})).exportErrors,
+      contains('$cave  /  tunnel › width   0 is below the minimum of 1'),
+    );
+  });
+  test('an unknown key is a note, unless it looks like a real one or Iris refuses it', () {
+    final ResourceIndex index = withLand(<String, dynamic>{
+      'author': 'me',
+      'chidlren': <Object>[],
+      'layers': <Object>[<String, dynamic>{'minHieght': 2}],
+      'terrain3D': <String, dynamic>{'author': 'me'},
+    });
+    expect(index.unrecognized, <String, Set<String>>{land: <String>{'null/author'}});
+    expect(index.exportErrors, <String>{'$land  /  terrain3D › author   Unknown key “author”, which Iris refuses'});
+    expect(index.locations[index.exportErrors.single]?.trail, <Object>['terrain3D', 'author']);
+    expect(index.warnings, <String>{
+      '$land  /  chidlren   Unknown key “chidlren”, perhaps “children”',
+      '$land  /  layers › #1 › minHieght   Unknown key “minHieght”, perhaps “minHeight”',
+    });
+    // Iris reads the right one and never the slip beside it.
+    expect(withLand(<String, dynamic>{'chidlren': 1, 'children': <Object>[]}).warnings, hasLength(1));
+  });
+  test('missing files that only unused files name are notes', () {
+    final ResourceIndex index = inspector.index(
+      input.write('regions/draft.json', <String, dynamic>{'landBiomes': <String>['lost']}),
+    );
+    expect(index.notes, <String>['Unused resources refer to biomes/lost.json']);
+    expect(index.warnings, isEmpty);
+    expect(index.exportErrors, isEmpty);
   });
 }

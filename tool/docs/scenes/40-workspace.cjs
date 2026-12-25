@@ -36,7 +36,7 @@ const meadows = s => open(s, 'Biome', 'Meadows');
 /** Off camera: takes a biome out of the pack that a region needs. */
 const lose = async s => {
   await meadows(s);
-  await tap(s, 'Manage resource'); await tap(s, 'Delete'); await tap(s, 'Delete biome');
+  await tap(s, 'Delete resource'); await tap(s, 'Delete');
   await s.quiet();
 };
 /** Lets a number stand in the middle of a large box or above its right end, where nothing is written. */
@@ -182,8 +182,8 @@ module.exports = {
     await picture(s, 'editor-tabs', [['Switch to Dimension Amber Hills', 'within'], ['Close Biome Meadows', 'below'], ['Back', 'left'], [{x: 306, y: 84, width: 104, height: 24}, 'right']],
       {crop: {x: 240, y: 36, width: 500, height: 80}, zoom: 1.8});
     await picture(s, 'editor-tools', [
-      ...['Settings', 'Preview', 'Design', 'Source', 'Uses', 'Show in Views', 'Pop out Preview', 'Find nested settings', 'Duplicate resource', 'Manage resource'].map(name => [name, 'below']), ['Open editors', 'left'],
-    ], {crop: {x: 700, y: 36, width: 580, height: 104}, zoom: 1.8});
+      ...['Settings', 'Preview', 'Design', 'Source', 'Uses', 'Show in Views', 'Pop out Preview', 'Find nested settings', 'Duplicate resource', 'Delete resource', 'Manage resource'].map(name => [name, 'below']), ['Open editors', 'left'],
+    ], {crop: {x: 666, y: 36, width: 614, height: 104}, zoom: 1.8});
     await tap(s, 'Settings');
     await s.click('Switch to Biome Meadows', {button: 'right'});
     await picture(s, 'tab-menu', [], {crop: {x: 268, y: 36, width: 560, height: 220}});
@@ -682,7 +682,7 @@ module.exports = {
     await s.wait(1);
     await s.roll();
     await s.say('Recent projects holds everything you have worked on here.');
-    await s.zoom({x: 0, y: 30, width: 420, height: 420}, 1.8);
+    await s.zoom({x: 0, y: 300, width: 420, height: 420}, 1.8);
     await s.wait(.6);
     await s.say('The copy button makes a second project to try things out in.');
     await s.click('Duplicate amber-hills');
@@ -693,7 +693,7 @@ module.exports = {
     await s.wait(.5);
     await s.click('Projects');
     await s.quiet();
-    await s.zoom({x: 0, y: 30, width: 420, height: 420}, 1.8);
+    await s.zoom({x: 0, y: 300, width: 420, height: 420}, 1.8);
     await s.say('The number tells you which one is the copy.');
     await s.mark(await words(s, app => app.getByText('amber-hills (2)', {exact: true})), 'The copy', {side: 'right'});
     await s.wait(1.2);
@@ -706,8 +706,8 @@ module.exports = {
     await s.move({x: 700, y: 712, width: 4, height: 4});
     await s.wait(1);
     await picture(s, 'start-page', [
-      ...['Create dimension', 'Open folder', 'Open ZIP', 'Connect to server', 'My templates', 'Browse blocks'].map(name => [name, 'within']),
-      [{x: 14, y: 328, width: 204, height: 88}, 'foot'], [{x: 244, y: 80, width: 262, height: 612}, 'inside'], ['Use template', 'right'], [{x: 534, y: 118, width: 372, height: 28}, 'right'], [{x: 534, y: 598, width: 592, height: 52}, 'right'],
+      ...['Create dimension', 'Open folder', 'Open ZIP', 'Connect to server', 'Open Overworld from GitHub', 'Open Underworld from GitHub', 'My templates', 'Browse blocks'].map(name => [name, 'within']),
+      [{x: 14, y: 421, width: 204, height: 88}, 'foot'], [{x: 244, y: 80, width: 262, height: 612}, 'inside'], ['Use template', 'right'], [{x: 534, y: 118, width: 372, height: 28}, 'right'], [{x: 534, y: 598, width: 592, height: 52}, 'right'],
     ]);
   },
   'workspace/template': async s => {

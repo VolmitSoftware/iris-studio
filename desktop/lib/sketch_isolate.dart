@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/assets_unavailable.dart';
 import 'package:iris_studio/iris_noise.dart';
+import 'package:iris_studio/problem.dart';
 import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketch_server.dart';
 import 'package:iris_studio/sketch_thread.dart';
@@ -61,7 +62,7 @@ class _IsolatePort implements SketchPort {
       final String? found = await _worlds.maps(pack, line);
       answer = found == null ? Uint8List(0) : latin1.encode(found);
     } catch (error) {
-      answer = utf8.encode('$error');
+      answer = utf8.encode(problemText(error));
     }
     if (!_ended) _answers.put(answer);
   }

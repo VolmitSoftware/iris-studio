@@ -33,6 +33,7 @@ extension _ObjectPicture on _Studio {
     return inset(
       stack(<Widget>[
         if (controls.isNotEmpty) previewToolbar(controls),
+        if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
         objectViewport(
           doorUI.marked(this, file, models.first),
           math.max(174, h - (controls.isEmpty ? 24 : 66)),
@@ -42,7 +43,6 @@ extension _ObjectPicture on _Studio {
           plain: models.first,
           aim: doorAim(file),
         ),
-        if (viewError.isNotEmpty) hint(viewError),
       ], gap: 6),
     );
   }
@@ -99,7 +99,7 @@ extension _ObjectPicture on _Studio {
     try {
       prepareRecipe(recipe, selected);
     } catch (error) {
-      recipe.issues.add('Could not sketch this recipe. $error');
+      recipe.issues.add('Could not sketch this recipe. ${problemText(error)}');
     }
     return (recipe, selected);
   }
@@ -238,8 +238,8 @@ extension _ObjectPicture on _Studio {
           ...tools,
           ?usedBy(index.structuresWith(path)),
         ]),
-        if (viewError.isNotEmpty) hint(viewError),
-        for (final error in recipe.issues.take(8)) hint(error),
+        if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
+        for (final error in recipe.issues.take(8)) label(error, size: 12, wrap: true, color: paint.problem),
         if (ready) ...[
           objectViewport(
             models[modelIndex],

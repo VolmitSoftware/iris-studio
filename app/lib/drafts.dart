@@ -67,6 +67,9 @@ abstract interface class DraftStore {
 
   /// Throws when the store fails for another reason than the given results.
   Future<DraftResult> commit(DraftCommit commit);
+
+  /// Removes a draft with its history.
+  Future<void> delete(String id);
 }
 
 class MemoryDrafts implements DraftStore {
@@ -81,6 +84,9 @@ class MemoryDrafts implements DraftStore {
 
   @override
   Future<StoredDraft?> load(String id) async => _drafts[id]?.$2;
+
+  @override
+  Future<void> delete(String id) async => _drafts.remove(id);
 
   @override
   Future<DraftResult> commit(DraftCommit commit) async {

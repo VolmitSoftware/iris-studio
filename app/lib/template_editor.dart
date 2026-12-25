@@ -89,7 +89,7 @@ extension _Templates on _Studio {
     try {
       fields = StudioTemplate.fields(pack, file, widget.schemas);
     } catch (e) {
-      setState(() => message = 'Cannot read ${called(file)}. $e');
+      setState(() => message = 'Cannot read ${called(file)}. ${problemText(e)}');
       return;
     }
     panel('Save as template', (w, h) {
@@ -746,7 +746,7 @@ extension _Templates on _Studio {
                             openResource(file);
                           }
                         } catch (e) {
-                          setState(() => message = e.toString());
+                          setState(() => message = problemText(e));
                         }
                       },
                 primary: true,

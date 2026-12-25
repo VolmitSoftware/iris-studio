@@ -693,15 +693,14 @@ module.exports = {
     await entry(s, 'Terrain shapes', 'Hills');
     await s.roll();
     await s.say('This terrain shape makes the forest hills. See what happens without it.');
-    await s.click('Manage resource');
-    await s.click('Delete');
+    await s.click('Delete resource');
     await s.wait(.5);
-    await s.click('Delete terrain shape');
+    await s.click('Delete');
     await s.quiet();
     await s.say('The sign at the top turns red: something in the pack is broken.');
     await s.click('Project issues');
     await s.wait(1);
-    await s.say('Each line names a biome and what it misses. Repair helps to fix it.');
+    await s.say('The line names what is missing and how many biomes need it. Repair helps to fix it.');
     await s.click('Repair');
     await s.wait(1);
     await s.press('Escape');
@@ -712,10 +711,10 @@ module.exports = {
   }},
   'course2/issues-pictures': {after: 'course2/creatures-pack', play: async s => {
     await s.load('course-9');
-    await entry(s, 'Terrain shapes', 'Hills'); await go(s, 'Manage resource', 'Delete', 'Delete terrain shape', 'Project issues'); await s.wait(.5);
+    await entry(s, 'Terrain shapes', 'Hills'); await go(s, 'Delete resource', 'Delete', 'Project issues'); await s.wait(.5);
     await s.still('course2/issues', [
       [app => app.getByText(/errors? ·/), 'Errors stop the pack, warnings are advice'],
-      [{x: 342, y: 146, width: 556, height: 37}, 'Opens the biome', 'end'],
+      [{x: 342, y: 146, width: 556, height: 37}, 'Shows the biomes that need it', 'end'],
       ['Repair', 'Chooses another shape or makes a new one'],
     ]);
     await s.press('Escape'); await go(s, 'Undo');

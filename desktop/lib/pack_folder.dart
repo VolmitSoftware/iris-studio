@@ -44,6 +44,21 @@ class PackFolders implements FolderLinks {
     return null;
   }
 
+  @override
+  Future<Map<String, String>> places() async {
+    final Map<String, String> places = <String, String>{};
+    if (!await store.exists()) return places;
+    await for (final FileSystemEntity item in store.list()) {
+      if (item is! Directory) continue;
+      try {
+        if (await _LinkNotes(item).place() case final _Place place?) places[_nameOf(item)] = place.path;
+      } on FormatException {
+        continue;
+      }
+    }
+    return places;
+  }
+
   static String _nameOf(FileSystemEntity item) =>
       item.path.substring(item.path.lastIndexOf(Platform.pathSeparator) + 1);
 

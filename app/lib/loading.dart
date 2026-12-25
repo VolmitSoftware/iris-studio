@@ -33,7 +33,7 @@ class _LoadedState extends State<_Loaded> {
       await widget.load();
       if (mounted) setState(() => _ready = true);
     } catch (error) {
-      if (mounted) setState(() => _problem = '$error');
+      if (mounted) setState(() => _problem = problemText(error));
     }
   }
 

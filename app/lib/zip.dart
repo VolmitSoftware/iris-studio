@@ -96,6 +96,26 @@ List<ZipEntry> zipDirectory(Uint8List bytes) {
   }
 }
 
+/// Where the record that ends an archive begins.
+int _endOf(ByteData data) {
+  int end = data.lengthInBytes - 22;
+  while (end >= 0 &&
+      !(data.getUint32(end, Endian.little) == _endRecord &&
+          end + 22 + data.getUint16(end + 20, Endian.little) <= data.lengthInBytes)) {
+    end--;
+  }
+  if (end < 0) {
+    throw const FormatException('zip: end of central directory not found');
+  }
+  return end;
+}
+
+/// The text that ends an archive. Git writes the commit there.
+String zipComment(Uint8List bytes) {
+  final int start = _endOf(ByteData.sublistView(bytes)) + 22;
+  return latin1.decode(Uint8List.sublistView(bytes, start, start + ByteData.sublistView(bytes).getUint16(start - 2, Endian.little)));
+}
+
 List<ZipEntry> _directory(Uint8List bytes) {
   final ByteData data = ByteData.sublistView(bytes);
   int u16(int at) => data.getUint16(at, Endian.little);
@@ -104,14 +124,7 @@ List<ZipEntry> _directory(Uint8List bytes) {
   bool marks(int at, int signature) =>
       at >= 0 && at + 4 <= bytes.length && u32(at) == signature;
 
-  int end = bytes.length - 22;
-  while (end >= 0 &&
-      !(marks(end, _endRecord) && end + 22 + u16(end + 20) <= bytes.length)) {
-    end--;
-  }
-  if (end < 0) {
-    throw const FormatException('zip: end of central directory not found');
-  }
+  final int end = _endOf(data);
   int count = u16(end + 10), length = u32(end + 12), offset = u32(end + 16);
   int limit = end;
   if (marks(end - 20, _locator64)) {

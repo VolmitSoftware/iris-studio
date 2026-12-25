@@ -35,7 +35,7 @@ class _RegionLoader extends StatelessWidget {
         children: [
           if (height >= 64)
             if (failed)
-              ArcaneIcon.triangleAlert(size: IconSize.sm)
+              Icon.catalogue(ArcaneIcon.octagonAlert, size: IconSize.sm, tint: StudioColors(context.isDark).problem)
             else
               picture(
                 cube(StudioColors(context.isDark).palette.accent),
@@ -43,7 +43,10 @@ class _RegionLoader extends StatelessWidget {
                 height: 32,
                 alt: 'Iris',
               ),
-          Tooltip(message: status, child: label(status, muted: true, size: 12)),
+          Tooltip(
+            message: status,
+            child: label(status, muted: !failed, size: 12, color: failed ? StudioColors(context.isDark).problem : null, lines: failed && height >= 120 ? 4 : 1),
+          ),
         ],
       ),
     ),
@@ -67,6 +70,7 @@ extension _Regions on _Studio {
   Widget regionExplorer(double width, double height, {bool caves = false}) {
     final session = explorer ??= LiveRegion(host, refresh, sketches);
     session.follow(pack, seed, cx, cz, link: previewLink);
+    heardRegion(regionView, session);
     final input = session.input!;
     final x = input.x ~/ 32, z = input.z ~/ 32;
     final area = caves ? session.cavities : session.area;
@@ -76,10 +80,10 @@ extension _Regions on _Studio {
         : width < 820
         ? 1
         : 0;
-    final viewportHeight = math.max(
-      100.0,
-      height - 138 - extraRows * 36 - (caves ? 26 : 0),
-    );
+    final String? error = session.error;
+    final double room = height - 138 - extraRows * 36 - (caves ? 26 : 0);
+    final double trouble = error == null || area == null ? 0 : problemHeight(error, session.problem, room) + 8;
+    final viewportHeight = math.max(100.0, room - trouble);
     void move(int rx, int rz) => setState(() {
       cx = rx.clamp(-58594, 58593) * 32;
       cz = rz.clamp(-58594, 58593) * 32;
@@ -162,6 +166,8 @@ extension _Regions on _Studio {
             ),
         ], gap: 4),
         rule(),
+        if (error != null)
+          problemLine(error, session.problem, room: area == null ? viewportHeight : trouble - 8),
         if (area != null)
           _TerrainView(
             key: ValueKey((name, caves)),
@@ -174,19 +180,13 @@ extension _Regions on _Studio {
             pick: pickSpot,
             save: saveAs('r.${area.regionX}.${area.regionZ}${caves ? "-caves" : ""}'),
           )
-        else if (session.problem case final NoiseProblem problem?)
-          problemLine(problem.message, problem)
-        else
-          _RegionLoader(
-            session.error ?? session.status,
-            viewportHeight + 40,
-            failed: session.error != null,
-          ),
+        else if (error == null)
+          _RegionLoader(session.status, viewportHeight + 40),
         if (caves && area != null) _cavityLegend(area),
         Tooltip(
-          message: session.error ?? session.status,
+          message: session.status,
           child: label(
-            'r.$x.$z   ·   512 × 512 blocks${area == null ? "" : "   ·   ${session.error ?? session.status}"}',
+            'r.$x.$z   ·   512 × 512 blocks${area == null ? "" : "   ·   ${session.status}"}',
             size: 12,
             muted: true,
           ),
@@ -1829,6 +1829,7 @@ class _DraftWorldState extends State<_DraftWorld> {
     );
     follow();
     final water = widget.water;
+    if (water != null) app.heardRegion('Water ${water.file}', region);
     final fluidsOnly = widget.cavities && water?.fluidsOnly == true;
     final area = fluidsOnly
         ? region.caveFluids
@@ -1837,23 +1838,18 @@ class _DraftWorldState extends State<_DraftWorld> {
     final name = water == null ? widget.caption
         : widget.cavities ? 'Hydrology caves' : 'Hydrology terrain';
     final location = 'Region ${widget.rx}, ${widget.rz}   ·   512 × 512 blocks   ·   Seed ${widget.seed}';
+    final String? error = region.error;
+    final double trouble = error == null || area == null ? 0 : app.problemHeight(error, region.problem, widget.height) + 12;
     return stack([
-      if (area == null)
-        if (region.problem case final NoiseProblem problem?)
-          app.problemLine(problem.message, problem)
-        else
-          _RegionLoader(
-            region.error ?? region.status,
-            widget.height,
-            failed: region.error != null,
-          )
-      else ...[
+      if (error != null) app.problemLine(error, region.problem, room: area == null ? widget.height : trouble - 12),
+      if (area == null && region.error == null) _RegionLoader(region.status, widget.height),
+      if (area != null) ...[
         _TerrainView(
           key: ValueKey(widget.cavities),
           area: area,
           live: region,
           atlas: app.widget.atlas,
-          height: widget.height,
+          height: widget.height - trouble,
           caption: name,
           savedCamera: water?.cameras[cameraKey],
           saveCamera: water == null ? null : (value) => water.cameras[cameraKey] = value,
@@ -1864,7 +1860,7 @@ class _DraftWorldState extends State<_DraftWorld> {
         ),
         if (widget.cavities && !widget.detached)
           app._cavityLegend(area, fluidsOnly: fluidsOnly),
-        if (!widget.detached || region.error != null) hint(region.error ?? region.status),
+        if (!widget.detached) hint(region.status),
       ],
       if (region.error != null)
         action('Retry region', () => setState(() => follow(force: true))),

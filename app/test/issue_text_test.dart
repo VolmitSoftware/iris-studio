@@ -32,6 +32,7 @@ void main() {
     expect(named('Expected an object in biomes/beach.json'), 'Expected an object in biome Beach');
     expect(named('Missing objects/trees/tall_oak.iob, regions/north.json.'), 'Missing object Tall oak · Trees, region North.');
     expect(named('zip: CRC32 of Valley/biomes/beach.json does not match'), 'zip: CRC32 of biome Beach does not match');
+    expect(named('Cannot read (biomes/cute_cliffs+.json), ' "'loot/a&b.json'."), "Cannot read (biome Cute cliffs+), 'loot table A&b'.");
     expect(named('Weight 1/2 in minecraft:oak_log'), 'Weight 1/2 in minecraft:oak_log');
   });
 

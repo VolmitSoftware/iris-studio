@@ -1,5 +1,6 @@
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
@@ -8,6 +9,7 @@ import 'image_map.dart';
 import 'iob.dart' show objectBlocks;
 import 'iris_data.dart' show Registries;
 import 'iris_values.dart';
+import 'issue_text.dart';
 import 'materials.dart' show blockStates;
 import 'natural_blocks.dart';
 import 'navigation.dart' show trailLabel;
@@ -31,6 +33,7 @@ import 'water_config.dart';
 import 'word_stream.dart';
 
 part 'door_checks.dart';
+part 'engine_findings.dart';
 part 'pack_names.dart';
 part 'resource_checks.dart';
 part 'resource_facts.dart';
@@ -223,7 +226,8 @@ class _CatalogFindings {
     ..._index._locations,
     for (final _Finding finding in _blocks) finding.text: finding.at,
   };
-  late final Set<String> warnings = <String>{...compatibility, ..._index._notices}..removeAll(_index.exportErrors);
+  late final Set<String> warnings = <String>{...compatibility, ..._index._observations}..removeAll(_index.exportErrors);
+  late final List<IssueGroup> warningGroups = groupIssues(warnings, _index.placeOf, error: false);
 }
 
 /// The links, checks and search results of one pack revision.
@@ -499,21 +503,25 @@ class ResourceIndex {
       if (usedBy[path]!.every((Link link) => !reachable.contains(link.from)))
         'Unused resources refer to $path': usedBy[path]!.first,
   };
-  late final List<String> notes = <String>[
+  Iterable<String> get _observations => <String>[
     for (final (_, ResourceFacts facts) in _findings) ...facts.observations,
-    ..._unused.keys,
   ];
+
+  /// What makes no difference in a world.
+  List<String> get notes => _unused.keys.toList();
   late final Map<String, Set<String>> unrecognized = <String, Set<String>>{
     for (final (String path, ResourceFacts facts) in _findings)
       if (facts.unrecognized.isNotEmpty) path: facts.unrecognized,
   };
+
+  static final RegExp _heightSetting = RegExp(r'^(?:((?:dimensionHeight|logicalHeight)(?:\.\w+)?) )?');
 
   /// Build limit problems and the dimension each one belongs to.
   late final Map<String, String> heightIssues = <String, String>{
     for (final (String path, ResourceFacts facts) in _findings)
       if (facts._height case final Json height)
         if (WorldHeight.read(height, pack).issue case final String issue)
-          '$path  /  $issue': path,
+          '$path  /  ${issue.replaceFirstMapped(_heightSetting, (Match match) => '${(match[1] ?? 'dimensionHeight').replaceFirst('.', ' › ')}   ')}': path,
   };
   late final Map<String, SettingLocation> _inletFloors = <String, SettingLocation>{
     for (final (String path, ResourceFacts facts) in _findings)
@@ -584,7 +592,7 @@ class ResourceIndex {
             trail: const <String>['hydrology', 'underground', 'passages'],
           ),
   };
-  late final Map<String, SettingLocation> _layouts = _layoutProblems(pack, uses, reachable);
+  late final Map<String, SettingLocation> _layouts = _layoutProblems(pack, _facts, uses, byType['structures'] ?? const <String>[]);
   late final Map<String, SettingLocation> _doors = _doorErrors(pack, paths, _facts);
   late final Map<String, SettingLocation> _unloadable = <String, SettingLocation>{
     for (final String path in byType['objects'] ?? const <String>[])
@@ -618,6 +626,20 @@ class ResourceIndex {
   Map<String, SettingLocation> get locations => _unlisted.locations;
   Set<String> get warnings => _unlisted.warnings;
 
+  /// [exportErrors] and [warnings] by what they say.
+  late final List<IssueGroup> errorGroups = groupIssues(exportErrors, placeOf, error: true);
+  List<IssueGroup> get warningGroups => _unlisted.warningGroups;
+
+  /// The file that [issue] is about and where in it.
+  SettingLocation? placeOf(String issue) {
+    if (broken[issue] case final Link link) return (file: link.from, trail: link.trail);
+    if (locations[issue] ?? _told[issue] case final SettingLocation location) return location;
+    final String? file = _fileIn(issue);
+    return file == null ? null : (file: file, trail: placeIn(issue, file));
+  }
+
+  /// What Iris said of the pack, by the issue.
+  final Map<String, SettingLocation> _told = <String, SettingLocation>{};
   late final Map<String, SettingLocation> _locations =
       <String, SettingLocation>{
         for (final (_, ResourceFacts facts) in _findings) ...facts.locations,
@@ -633,11 +655,6 @@ class ResourceIndex {
           entry.key: (file: entry.value.from, trail: entry.value.trail),
       };
   late final Set<String> exportErrors = <String>{...layoutErrors, ...errors};
-  late final Set<String> _notices = <String>{
-    ...notes,
-    for (final (String path, ResourceFacts facts) in _findings)
-      if (facts.unrecognized.isNotEmpty) '$path   Unlisted keys: ${facts._strayKeys}',
-  };
 
   /// Resources that no dimension uses.
   late final List<String> detached = <String>[

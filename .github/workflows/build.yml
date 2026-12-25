@@ -129,7 +129,7 @@ jobs:
           build/playwright/node_modules/.bin/playwright install --with-deps chromium
           export NODE_PATH="$PWD/build/playwright/node_modules"
           export IRIS_WEB_ROOT=build/hosting
-          for check in startup connect server-ids options defaults browser landscapes landmarks check-launch foundations health setting-guide curves recipes layouts doors world-height recovery drafts geography shared workers webgl spacing; do
+          for check in startup connect server-ids options defaults browser landscapes landmarks check-launch foundations health setting-guide curves recipes layouts doors lists world-height recovery drafts geography shared workers webgl spacing; do
             echo "::group::$check"
             node "tool/$check.cjs"
             echo "::endgroup::"

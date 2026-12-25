@@ -58,9 +58,10 @@ class _GeographyState {
       } catch (e) {
         if (key != next) return;
         map = null;
-        error = '$e';
+        error = problemText(e);
         problem = e is NoiseProblem ? e : null;
       }
+      app.heard('Geography $file', pack, error, problem);
       app.refresh();
     }
 
@@ -85,7 +86,7 @@ extension _GeographyEditor on _Studio {
           change(() => history!.edit(next));
           geographyFile('regions/$key.json');
         } catch (e) {
-          setState(() => message = e.toString());
+          setState(() => message = problemText(e));
         }
       }
 
@@ -439,7 +440,7 @@ extension _GeographyEditor on _Studio {
                             change(() => history!.edit(next));
                             geographyFile(plan.biomePath);
                           } catch (e) {
-                            setState(() => message = e.toString());
+                            setState(() => message = problemText(e));
                           }
                         }
                       : null,

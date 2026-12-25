@@ -152,7 +152,7 @@ extension _WaterEditor on _Studio {
             primary: true,
           ),
         ]),
-      if (viewError.isNotEmpty) hint(viewError),
+      if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
       if (ui.view == 'Channel' || ui.tab == 'Channels')
         bar([
           for (final (i, row) in tiers.indexed)

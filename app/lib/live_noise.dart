@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'host.dart';
 import 'noise_grid.dart';
 import 'pack.dart';
+import 'problem.dart';
 import 'resources.dart';
 
 /// Track the immutable bytes of this field, including missing references.
@@ -105,7 +106,7 @@ class LiveNoise {
         grid = NoiseGrid(data, request.size);
       } catch (e) {
         if (revision != _revision) return;
-        error = e is FormatException ? e.message : e.toString();
+        error = problemText(e);
       }
       _running = false;
       changed();

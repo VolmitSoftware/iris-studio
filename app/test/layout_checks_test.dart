@@ -38,7 +38,7 @@ void main() {
   const String needsObject = 'needs an object', needsStones = 'needs objects or a center';
 
   test('a site needs objects or a center', () {
-    final Pack pack = holding(<String, dynamic>{'site': <String, dynamic>{'pattern': 'CIRCLE', 'objects': <Doc>[]}});
+    final Pack pack = holding(<String, dynamic>{'site': <String, dynamic>{'pattern': 'RING', 'objects': <Doc>[]}});
     expect(errors(pack), <String>['$structure  /  layout › site   $needsStones']);
     final SettingLocation at = read(pack).locations[errors(pack).single]!;
     expect(at.file, structure);
@@ -81,8 +81,8 @@ void main() {
     expect(found(town(<String>[stone])), isEmpty);
   });
 
-  test('a structure that nothing places can stay unfinished', () {
-    expect(errors(holding(<String, dynamic>{'site': <String, dynamic>{}}, used: false)), isEmpty);
+  test('Iris also reads the layout of a structure that nothing places', () {
+    expect(errors(holding(<String, dynamic>{'site': <String, dynamic>{}}, used: false)), <String>['$structure  /  layout › site   $needsStones']);
   });
 
   test('a new layout in a pack without objects is flagged until it has one', () {

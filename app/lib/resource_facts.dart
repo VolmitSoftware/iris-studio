@@ -13,10 +13,16 @@ class ResourceFacts {
   final Map<String, SettingLocation> locations = <String, SettingLocation>{};
   final List<Link> links = <Link>[];
   final List<String> issues = <String>[];
+
+  /// What Iris reads and does something else with than the pack says.
   final List<String> observations = <String>[];
+
+  /// Those of [observations] that Iris refuses where a layout uses this file.
+  final List<String> unplanned = <String>[];
   final Set<String> blocks = <String>{};
+
+  /// The keys that Iris passes over.
   final Set<String> unrecognized = <String>{};
-  late final String _strayKeys = unrecognized.map((String s) => s.split('/').last).toSet().join(', ');
   final List<_PlacedBlock> _placed = <_PlacedBlock>[];
   Registries? _checked;
   List<_Finding> _unlisted = const <_Finding>[];
@@ -172,6 +178,8 @@ extension on PackInspector {
             }
           }
         }
+      case 'structures':
+        if (doc['layout'] is! Json) facts.setup.add('$path has no layout');
       case 'doors':
         facts.doors = switch (doc[doorType]) {
           final List<dynamic> list => list,
@@ -191,18 +199,51 @@ extension on PackInspector {
   void _validate(String path, String type, dynamic doc, ResourceFacts facts) {
     final Json schema = schemas.root(type, doc);
     final List<dynamic> trace = <dynamic>[];
-    void report(List<String> list, String text) {
-      final String issue = '$path  /  ${trailLabel(trace)} $text';
+    late final Set<String> refused = <String>{
+      for (final SettingLocation at in facts.locations.values) trailLabel(at.trail),
+    };
+    String? report(List<String> list, String text) {
+      // The checks of the water say more about their settings.
+      if (refused.contains(trailLabel(trace))) return null;
+      final String issue = '$path  /  ${trailLabel(trace)}   $text';
       list.add(issue);
       facts.locations[issue] = (file: path, trail: List.of(trace));
+      return issue;
     }
 
-    void scan(Object? value, Json raw) {
+    /// Whether Iris takes the setting at the end of [trace], in [object], for a noise style.
+    bool styled(Map<dynamic, dynamic> object) {
+      final String holder = trace.reversed.skip(1).whereType<String>().firstOrNull ?? '';
+      if (holder == 'styleReplacers') return trace.last == 'find';
+      return trace.last == 'style' && holder != 'corridors' && object.keys.every(schemas.styleKeys.contains);
+    }
+
+    /// Iris wants its noise styles also where it reads nothing else.
+    void unread(Object? value, {bool style = false}) {
+      if (value is String && style && !value.startsWith('snippet/') && !schemas.values.noiseNames.contains(value)) {
+        report(facts.issues, 'Unknown noise style “$value”');
+      } else if (value is Map<dynamic, dynamic>) {
+        value.forEach((dynamic key, dynamic item) {
+          trace.add(key);
+          unread(item, style: styled(value));
+          trace.removeLast();
+        });
+      } else if (value is List<dynamic>) {
+        for (final (int i, Object? item) in value.indexed) {
+          trace.add(i);
+          unread(item);
+          trace.removeLast();
+        }
+      }
+    }
+
+    /// [around] is what Iris refuses in the object of [value], [within] in every object from there on.
+    void scan(Object? value, Json raw, {_Strict around = _Strict.no, _Strict within = _Strict.no, _Strict? own}) {
       final Setting node = schemas.resolve(raw, value);
       final _Form form = _forms[node] ??= _Form(schemas, node);
-      // Iris rejects a number between the listed ones, even inside the range.
       if (form.numbers case final List<dynamic> numbers when !numbers.contains(value)) {
-        return report(facts.issues, 'must be one of ${numbers.join(", ")}');
+        report(around.some.contains(trace.last) ? facts.issues : facts.observations, 'must be one of ${numbers.join(", ")}');
+        return;
       }
       if (value is String) {
         if (form.blocks) facts.blocks.add(value);
@@ -213,7 +254,11 @@ extension on PackInspector {
           }
         }
         if (form.values case final Set<String> values when !values.contains(value)) {
-          report(facts.observations, 'has an unlisted value “$value”');
+          final String? issue = report(
+            form.refused || around.values ? facts.issues : facts.observations,
+            form.noise ? 'Unknown noise style “$value”' : 'Unknown value “$value”',
+          );
+          if (around.part && issue != null) facts.unplanned.add(issue);
         }
       } else if (value is Map<dynamic, dynamic>) {
         if (value case {'trees': [_, ...], 'place': final List<dynamic> keys}) {
@@ -225,26 +270,39 @@ extension on PackInspector {
           final Object? data = value['data'];
           facts._placed.add((block: block, data: data is Json ? data : null, trail: List.of(trace)));
         }
+        final _Strict here = (own ?? form.strict) + within;
         value.forEach((dynamic key, dynamic item) {
           final Json? child = form.child(key as String);
-          if (child == null) {
-            if (form.owner != null && key != r'$schema') facts.unrecognized.add('${form.owner}/$key');
-            return;
-          }
           trace.add(key);
-          scan(item, child);
+          if (child != null) {
+            scan(item, child, around: here, within: here.inside ? here : within);
+          } else {
+            unread(item, style: styled(value));
+            if (form.owner == null || key == r'$schema') {
+              // Any key goes here.
+            } else if (here.keys) {
+              report(facts.issues, 'Unknown key “$key”, which Iris refuses');
+            } else if (form.likely(key) case final String meant) {
+              report(facts.observations, 'Unknown key “$key”, perhaps “$meant”');
+            } else {
+              facts.unrecognized.add('${form.owner}/$key');
+            }
+          }
           trace.removeLast();
         });
       } else if (value is List<dynamic>) {
         final Json? child = form.item;
-        if (child == null) return;
+        if (child == null) return unread(value);
         for (int i = 0; i < value.length; i++) {
           trace.add(i);
-          scan(value[i], child);
+          scan(value[i], child, around: around, within: within, own: own);
           trace.removeLast();
         }
       } else if (value is num && (value < form.minimum || value > form.maximum)) {
-        report(facts.observations, 'is outside the suggested range');
+        report(
+          around.numbers || around.some.contains(trace.lastOrNull) ? facts.issues : facts.observations,
+          value < form.minimum ? '$value is below the minimum of ${plain(form.minimum)}' : '$value is above the maximum of ${plain(form.maximum)}',
+        );
       }
     }
 
@@ -253,9 +311,11 @@ extension on PackInspector {
         facts.issues.add('$path must contain a JSON object');
       }
       if (doc is Json && (type == 'loot' || type == 'spawners')) {
-        facts.issues.addAll(
-          populationErrors(type, doc).map((String s) => '$path   /   $s'),
-        );
+        for (final (:List<Object> trail, :String text) in populationErrors(type, doc)) {
+          trace.addAll(trail);
+          report(type == 'loot' ? facts.issues : facts.observations, text);
+          trace.clear();
+        }
       }
       if (doc is Json && type == 'caves') {
         facts.passages = doc['tunnel'] != null || doc['cavern'] != null;
@@ -293,11 +353,72 @@ extension on PackInspector {
           }
         }
       }
-      scan(doc, schema);
+      scan(doc, schema, own: _Strict.of(schemas.definitionOf(type), snippet: type.startsWith('snippet/')));
     } on FormatException catch (error) {
       facts.issues.add('$path  •  ${error.message}');
     }
   }
+}
+
+/// What makes Iris refuse an object of a pack: a number outside its range, an unknown key or value, and the same [inside] it.
+class _Strict {
+  final bool numbers, keys, values, inside;
+
+  /// The only settings whose numbers Iris refuses, and not in a snippet. It corrects the others.
+  final Set<String> some;
+
+  /// Whether Iris refuses unknown values only in the parts of a layout.
+  final bool part;
+  const _Strict({
+    this.numbers = false, this.keys = false, this.values = false, this.inside = false, this.part = false, this.some = const <String>{}, //
+  });
+  static const _Strict no = _Strict();
+
+  // CaveBounds, PackTerrain3DValidator and WeightedReferenceAdapter of Iris read every key. Its RecipeLimits and
+  // PackLayoutValidator go by the package of a class, which its definition names.
+  static final RegExp _keys = RegExp(r'(^caves|-cave-cave\w+|-iristerrain3d|-iris(biome|region)entry)$'),
+      _numbers = RegExp(
+        r'(^(loot|procedural|structures)|-procedural-(built|part)-\w+|-structure-(layout|placement)-\w+|-iris(enchantment|headroom|lootreference|nativestructure|wallband))$',
+      ),
+      // Iris reads any other unknown value as if it was not there.
+      _values = RegExp(
+        r'(^(caves|image-maps)|-structure-(layout|placement)-\w+|-cavepillarform|'
+        r'-iris(biomecustomspawn|hydrologybed|hydrologymeander|imagemapbinding|imagemapmask|jigsawconfiguration|landmark|lootreference|seainlets))$',
+      ),
+      _parts = RegExp(r'-procedural-(built-\w+|part-proceduraldecoration)$');
+  static const Map<String, Set<String>> _some = <String, Set<String>>{
+    'dimensions': <String>{
+      'allObjectScaleFactor', 'objectSurfaceSupportBuffer', //
+      'terrainSamplingStep', 'biomeBoundsSamplingStep', 'caveDensitySamplingStep',
+    },
+    'irishydrologydelta': <String>{'channels'},
+    'irisloot': <String>{'rarity', 'minAmount', 'maxAmount'},
+    'irisobjectplacement': <String>{'separation', 'surfaceSupportDepth'},
+  };
+
+  /// [name] is a definition of the schema, or a folder of files.
+  factory _Strict.of(String name, {bool snippet = false}) {
+    final bool keys = _keys.hasMatch(name);
+    return _Strict(
+      numbers: keys || _numbers.hasMatch(name),
+      keys: keys,
+      values: _values.hasMatch(name),
+      inside: name.endsWith('-iristerrain3d'),
+      part: _parts.hasMatch(name),
+      some: snippet ? const <String>{} : _some[name.split('-').last] ?? const <String>{},
+    );
+  }
+
+  _Strict operator +(_Strict other) => identical(other, no)
+      ? this
+      : _Strict(
+          numbers: numbers || other.numbers,
+          keys: keys || other.keys,
+          values: values,
+          inside: inside || other.inside,
+          part: part,
+          some: some,
+        );
 }
 
 /// What the checks ask of one form of a setting. A pack repeats the same few
@@ -319,6 +440,14 @@ class _Form {
 
   /// Null when any text will do.
   final Set<String>? values;
+
+  /// Whether [values] are noise styles.
+  final bool noise;
+
+  /// Whether Iris refuses a value that is not one of [values] wherever it stands.
+  final bool refused;
+  static final RegExp _refused = RegExp(r'-(cavehost-mode|irischanneledge)$');
+  final _Strict strict;
   final Map<String, Json?> _children = <String, Json?>{};
   late final Json? item = _child(0);
 
@@ -335,6 +464,12 @@ class _Form {
     return _Form._(
       schemas,
       node,
+      noise: options?.picker == OptionPicker.noise,
+      refused: options?.picker == OptionPicker.noise || _refused.hasMatch(node.definition ?? ''),
+      strict: switch (node.definition) {
+        final String name => _Strict.of(name),
+        null => _Strict.no,
+      },
       numbers: node['enum'] as List<dynamic>?,
       minimum: node['minimum'] as num? ?? -double.infinity,
       maximum: node['maximum'] as num? ?? double.infinity,
@@ -363,7 +498,13 @@ class _Form {
     required this.blocks,
     required this.links,
     required this.values,
+    required this.noise,
+    required this.refused,
+    required this.strict,
   });
+
+  /// The setting that [key] seems to mean.
+  String? likely(String key) => closestName(key, objectOrEmpty(_node['properties']).keys);
 
   /// The setting of [key], or null for an unknown one.
   Json? child(String key) => _children.putIfAbsent(key, () => _child(key));

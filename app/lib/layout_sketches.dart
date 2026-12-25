@@ -3,8 +3,12 @@ part of 'recipes.dart';
 /// What a structure builds itself from its [layout]: its wall, rooms and corridors by their shape, and
 /// saved objects joined at their doors.
 List<(String, Model Function())> layoutSketches(Pack pack, Json layout, int seed) {
-  final List<Object?> themes = <Object?>[...layout['themes'] as List<dynamic>? ?? const <dynamic>[]];
-  final _LayoutSketch sketch = _LayoutSketch(pack, seed, <String, dynamic>{'materials': _cottage()['materials'], 'themes': themes});
+  final LayoutObjects objects = LayoutObjects(pack);
+  final _LayoutSketch sketch = _LayoutSketch(
+    pack,
+    seed,
+    <String, dynamic>{'materials': _cottage()['materials'], 'themes': <Json>[?objects.themeOf(layout, seed)]},
+  );
   Json? part(String type, Object? entry) => snippetEntry(pack, 'snippet/$type', entry) ?? (entry is Json ? entry : null);
   final List<(String, Model Function())> found = <(String, Model Function())>[
     for (final String kind in const <String>['compound', 'town'])
@@ -23,7 +27,6 @@ List<(String, Model Function())> layoutSketches(Pack pack, Json layout, int seed
       }
     }
   }
-  final LayoutObjects objects = LayoutObjects(pack);
   if (layout['assembly'] case final Json assembly
       when objects.keys(<String, dynamic>{'start': assembly['start']}).any((String key) => pack.files.containsKey(targetPath('objects', key)))) {
     found.add(('assembly', () {

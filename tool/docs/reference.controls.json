@@ -626,7 +626,8 @@
         "Selection": "Shows the text of the part that you have open.",
         "Save file": "Saves this one file to your computer.",
         "Find nested settings": "Searches all settings below the level you are on, also those that are not in the file yet.",
-        "Manage resource": "Opens a window to rename, copy, save or delete the file."
+        "Manage resource": "Opens a window to rename, copy, save or delete the file.",
+        "Delete resource": "Asks before the file is taken out of the pack. The keys `Delete` and `Backspace` do it too."
       },
       "Files and resources": {
         "New resource": "Opens the window with all kinds of things that a pack can hold. Click one to make it.",
@@ -649,15 +650,14 @@
         "Git handoff": "Opens the window that saves the pack as a Git repository in one file, with a single version in it.",
         "Region screenshot": "Opens a 3D picture of the present region, 512 by 512 blocks. **Save region PNG** below it saves the picture.",
         "Manage ignored warnings": "Opens the list of issues. The warnings that you hid can be shown again there.",
-        "Review issues": "Lists every error that stops the export.",
-        "Project issues": "Opens the list of all errors, with a search field. A click on an error opens the file at the right place. The symbol appears when there are errors or warnings.",
+        "Review issues": "Opens the list of all errors and warnings.",
         "Design observations (…)": "Opens the notes about things that are allowed and may still surprise you.",
         "Design observations": "Notes about things that are allowed and may still surprise you.",
         "Block compatibility (…)": "Opens the list of blocks that Studio does not know. They can come from another version or from a mod.",
         "Block compatibility": "Blocks and block states that Studio does not know, because they are from another version or from a mod.",
-        "Unlisted keys": "Files with names of settings that Iris does not know, often a typing mistake.",
+        "Unlisted keys": "Names of settings that Iris does not know and leaves out. A name that looks like a slip of a real one is a warning.",
         "New noise design": "Opens the window for a noise design, a noise that you put together from other noises.",
-        "Unlisted keys (…)": "Opens the list of files with names of settings that Iris does not know, often a typing mistake.",
+        "Unlisted keys (…)": "Opens the list of names of settings that Iris does not know and leaves out.",
         "Unused (…)": "Opens the list of files that nothing in the pack uses.",
         "Unused": "Files that nothing in the pack uses. Click one to open it."
       }
@@ -672,7 +672,8 @@
     },
     "export_editor.dart": {
       "Project issues and export": {
-        "Project issues": "Opens the list of all errors, with a search field. A click on an error opens the file at the right place. The symbol appears when there are errors or warnings.",
+        "Project issues": "Opens the list of all errors and warnings, with a search field. Issues that say the same share one line. A click on an issue opens the file at the right place. The symbol appears when there are errors or warnings.",
+        "All places of …": "Shows or hides every place with this issue. A click on a place opens the file there.",
         "Filter results": "Keeps the lines that contain this word.",
         "Show ignored (…)": "Adds the warnings that you have hidden to the list.",
         "Hide ignored": "Takes the hidden warnings out of the list again.",
@@ -994,9 +995,10 @@
         "Open folder": "Opens a pack from a folder on your disk. The desktop app also links the folder and saves into it.",
         "Open ZIP": "Opens a pack from a ZIP file or a compiled `.iris` file.",
         "Connect to server": "Opens the window where you paste the code from your server to work on its pack.",
+        "Overworld": "Opens the newest state of the official Overworld from GitHub as a project. On the website you download the ZIP first and then open it.",
+        "Underworld": "Opens the newest state of the official Underworld from GitHub as a project. On the website you download the ZIP first and then open it.",
         "My templates": "Opens the window with the templates that you saved.",
         "Browse blocks": "Opens the block browser to look up blocks and their states. No project is needed.",
-        "Duplicate …": "Opens a copy of this project as a project of its own. The first one stays as it is.",
         "Use …": "Opens the dimension wizard with this template.",
         "Iris samples": "Shows finished land of this template in 3D, as a whole region or as single places.",
         "Terrain": "Shows a picture of the terrain with its main blocks, its height limits and its sea level.",
@@ -1284,9 +1286,28 @@
         "Place …": "The biome or region that gets the selected objects.",
         "Object placement": "Sets how often and how the object appears in that biome or region, next to a preview of the land with it.",
         "Delete": "Asks before the selected objects are taken out of the pack, and lists the files that use them.",
-        "Delete objects": "Says how many links would lead nowhere, and deletes the objects or leaves them.",
         "Done": "Ends selecting. `Escape` does it too.",
         "Back to Objects": "Goes from the object back to the grid. The button stands there in a narrow window."
+      }
+    },
+    "official_view.dart": {
+      "Start screen": {
+        "Open ZIP": "Opens the ZIP that you downloaded from GitHub."
+      },
+      "Project issues and export": {
+        "Update … to …": "Brings the newer state of the official pack from GitHub into the project. **Undo** goes back.",
+        "Update …": "Lists the files that you changed yourself since the state you started from, before the newer one comes in.",
+        "Keep my changes": "Takes the newer state and keeps your files as they are, also those that changed in both.",
+        "Discard my changes": "Takes the newer state for every file. **Undo** brings your changes back."
+      }
+    },
+    "pack_delete.dart": {
+      "Files and resources": {
+        "Delete …": "Names the files that go, with the doors of an object, and lists what still uses them. `Enter` deletes, `Escape` cancels.",
+        "Delete": "Asks before the file is taken out of the pack, and lists what still uses it. **Undo** brings it back.",
+        "Select": "Turns selecting on in the object grid, with this object as the first.",
+        "Duplicate": "Makes a copy of the file under another name.",
+        "Manage": "Opens the window to rename, copy, save or delete the file."
       }
     },
     "pack_new.dart": {
@@ -1306,8 +1327,7 @@
         "Rename": "Gives the file this name and changes it in every file that uses it.",
         "Duplicate": "Makes a copy of the file under another name.",
         "Save file": "Saves this one file to your computer.",
-        "Delete": "Asks before the file is taken out of the pack, and says how many links would lead nowhere.",
-        "Delete …": "Takes the file out of the pack. **Undo** brings it back.",
+        "Delete": "Asks before the file is taken out of the pack, and lists what still uses it. **Undo** brings it back.",
         "Use for preview": "Makes this the dimension that all views show. It appears for the other dimensions of a pack.",
         "Import objects": "Asks for files with builds and opens the window that adds them to the pack."
       }
@@ -1471,7 +1491,7 @@
     },
     "problem_line.dart": {
       "Main window": {
-        "Open …": "Opens the file that has the problem, at the setting that causes it."
+        "Project issues": "Opens the list of all errors and warnings. It is part of the message that a view shows when Iris refuses the pack."
       }
     },
     "property.dart": {
@@ -1533,6 +1553,14 @@
         "Set only": "Lists only the settings that the file already has.",
         "Locate …": "Closes the search and marks this setting in the list.",
         "Add path …": "Creates the settings around this one that are still missing, and shows it in the list. Undo removes them."
+      }
+    },
+    "recent_projects.dart": {
+      "Start screen": {
+        "Duplicate …": "Opens a copy of this project as a project of its own. The first one stays as it is.",
+        "Remove …": "Asks before the project is removed from this device.",
+        "Remove project": "Names the project, when it was saved and where it comes from.",
+        "Remove": "Deletes the project with its history from this device. A linked folder stays on the disk."
       }
     },
     "recipe_controls.dart": {

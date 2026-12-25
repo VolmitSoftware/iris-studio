@@ -164,8 +164,11 @@ class _NoiseCanvasState extends State<_NoiseCanvas> {
     });
   }
 
-  void _set(void Function() change) =>
-      widget.redraw == null ? widget.app.setState(change) : widget.redraw!(change);
+  void _set(void Function() change) {
+    widget.redraw == null ? widget.app.setState(change) : widget.redraw!(change);
+    final _NoiseState ui = widget.ui;
+    if (ui.trial == null) widget.app.heard('Noise ${ui.file}', ui.source!, ui.error, ui.problem);
+  }
 
   void shade() {
     final app = widget.app, ui = widget.ui;

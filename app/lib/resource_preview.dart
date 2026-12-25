@@ -125,6 +125,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
           );
         }
         if (noise?.pending == true) return;
+        if (noise != null) app.heard('Preview $path', widget.source, noise!.error);
         if (noise?.error case final String error?) throw FormatException(error);
         final ResourceIndex index = app.inspector.index(widget.source);
         final SketchJob<ResourceImage> job = _job = ResourceRenderer(
@@ -248,7 +249,9 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
         height: height,
         margin: EdgeInsets.symmetric(horizontal: detached ? 0 : 10),
         decoration: BoxDecoration(color: paint.editor, borderRadius: Radius.xs),
-        child: current == null
+        child: noise?.error != null && problem != null && !small
+            ? Center(child: inset(app.problemLine(problem!, null, room: height - 16)))
+            : current == null
             ? _RegionLoader(
                 problem ?? 'Rendering…',
                 height,

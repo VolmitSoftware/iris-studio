@@ -15,6 +15,7 @@ import 'noise_meter.dart' show CostRequest;
 import 'noise_grid.dart';
 import 'pixels.dart';
 import 'preview.dart';
+import 'problem.dart';
 import 'region.dart';
 import 'sketches.dart';
 
@@ -26,7 +27,7 @@ class Parcel {
   const Parcel(this.meta, [this.arrays = const <TypedData>[]]);
 
   static Parcel failure(Object error) => Parcel(<String, dynamic>{
-    'message': error is FormatException ? error.message : '$error',
+    'message': problemText(error),
     'format': error is FormatException,
     if (error is NoiseProblem) ...<String, dynamic>{'file': error.file, 'at': error.at},
     if (error is AssetsUnavailable) ...<String, dynamic>{'asset': error.name, 'message': '${error.cause}'},

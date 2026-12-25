@@ -126,6 +126,18 @@ class DraftFolder implements DraftStore {
     }
   }
 
+  @override
+  Future<void> delete(String id) async {
+    final Directory folder = _folder(id);
+    if (!await folder.exists()) return;
+    // Without a head the rest is no draft any more, whatever stops this.
+    await _alone(folder, () async {
+      final File head = File('${folder.path}/head');
+      if (await head.exists()) await head.delete();
+    });
+    await folder.delete(recursive: true);
+  }
+
   static Future<DraftResult> _commit(
     Directory folder,
     DraftCommit commit,

@@ -36,6 +36,9 @@ class _PaletteState {
   LatestSketch<BlockSketch> sketch = LatestSketch<BlockSketch>();
   BlockSketch? sample;
   String error = '';
+
+  /// What Iris found, where [error] is about a file of the pack.
+  NoiseProblem? problem;
   void select(String key) {
     channel = key;
     layer = 0;

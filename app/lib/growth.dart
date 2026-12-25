@@ -128,6 +128,13 @@ class _Place {
   }
 }
 
+/// One of [choices] by their weights, or null without any.
+Json? drawnByWeight(List<Json> choices, math.Random random) {
+  if (choices.isEmpty) return null;
+  int left = random.nextInt(choices.fold<int>(0, (int sum, Json e) => sum + math.max(1, weightOf(e))));
+  return choices.firstWhere((Json choice) => (left -= math.max(1, weightOf(choice))) < 0);
+}
+
 /// Interactive construction sketch. The exact gallery comes from Iris.
 /// Geometry and material roles are kept separately for subtree highlighting.
 class Growth {
@@ -163,16 +170,17 @@ class Growth {
   /// Where the patterns of materials and decorations start.
   late final int _grain;
 
-  /// [decay] stands in for the decay of the recipe.
-  Growth(this.pack, this.recipe, int seed, int variant, {double? decay, this._owners = const <String>[]})
+  /// [theme] stands in for the themes of the recipe and [decay] for its decay.
+  Growth(this.pack, this.recipe, int seed, int variant, {this.theme, double? decay, this._owners = const <String>[]})
     : _random = math.Random(seed + variant * 65537) {
     _materials.addAll(_byRole(recipe.materials));
     if (recipe.issues.isNotEmpty) return;
     params = recipe.rollParams(_random);
-    theme = _weighted(<Json>[
+    theme ??= drawnByWeight(<Json>[
       for (final Object? entry in recipe.doc['themes'] as List<dynamic>? ?? const <dynamic>[])
         ..._entries('snippet/procedural-theme', entry),
-    ]);
+    ], _random);
+    if (theme?['params'] case [_, ...]) params = recipe.rollParams(_random, theme);
     if (theme?['materials'] case final List<dynamic> materials) _themed.addAll(_byRole(materials));
     final Map<String, Json> own = <String, Json>{..._materials};
     _materials.addAll(_themed);
@@ -230,12 +238,6 @@ class Growth {
       for (final Json material in _entries('snippet/procedural-material', entry))
         if (material['role'] case final String role) role: material,
   };
-
-  Json? _weighted(List<Json> choices) {
-    if (choices.isEmpty) return null;
-    int left = _random.nextInt(choices.fold<int>(0, (int sum, Json e) => sum + math.max(1, weightOf(e))));
-    return choices.firstWhere((Json choice) => (left -= math.max(1, weightOf(choice))) < 0);
-  }
 
   /// Whether the param, the theme and the wear that a part asks for are there.
   bool _holds(Object? when) {
@@ -510,7 +512,7 @@ class Growth {
             if (option is Json)
               if (_part(option['part']) case final Json inner when _holds(inner['when'])) (i, option, inner),
         ];
-        final Json? chosen = _weighted(<Json>[for (final (int _, Json option, Json _) in open) option]);
+        final Json? chosen = drawnByWeight(<Json>[for (final (int _, Json option, Json _) in open) option], _random);
         host = null;
         for (final (int i, Json option, Json inner) in open) {
           if (!identical(option, chosen)) continue;

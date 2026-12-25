@@ -19,6 +19,7 @@ import 'placed_objects.dart';
 import 'preview.dart';
 import 'preview_inputs.dart';
 import 'preview_link.dart';
+import 'problem.dart';
 import 'region.dart';
 import 'region_steps.dart';
 import 'sketches.dart';
@@ -347,7 +348,7 @@ class LiveRegion {
       refresh();
     } catch (e) {
       if (!current() || !alone) return;
-      error = '$e';
+      error = problemText(e);
       problem = e is NoiseProblem ? e : null;
       _status = 'Estimate unavailable';
       refresh();
@@ -420,7 +421,7 @@ class LiveRegion {
       waterChanged = _link == null;
     } catch (e) {
       if (!current()) return;
-      error = '$e';
+      error = problemText(e);
       _status = area == null
           ? 'Generation failed'
           : 'Update failed · Incomplete region';

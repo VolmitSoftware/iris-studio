@@ -231,15 +231,4 @@ void main() {
     final Pack none = editDoors(two, 'objects/hall.iob', (List<dynamic> doors) => doors.clear());
     expect(none.files.keys, <String>['objects/hall.iob']);
   });
-
-  test('an object that is removed takes its doors with it', () {
-    final Pack pack = Pack('realm', <String, Uint8List>{
-      'objects/hall.iob': house(),
-      'objects/hut.iob': house(),
-      for (final String key in const <String>['hall', 'hut'])
-        'doors/$key.json': encodeDocument(<String, Object>{'doors': <Json>[const ObjectDoor(z: 8).written]}),
-    });
-    expect(without(pack, 'objects/hall.iob').files.keys, <String>['objects/hut.iob', 'doors/hut.json']);
-    expect(without(pack, 'doors/hall.json').files.keys, containsAll(<String>['objects/hall.iob', 'objects/hut.iob']));
-  });
 }

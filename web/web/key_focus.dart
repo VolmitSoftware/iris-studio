@@ -15,6 +15,32 @@ Component browserSettings(Widget child, Component Function(Widget) render) =>
       children: <Component>[render(child)],
     );
 
+/// Gives the keyboard to the button in it as soon as that is there.
+class StartFocus extends StatefulComponent {
+  final Component child;
+  const StartFocus(this.child);
+  @override
+  State<StartFocus> createState() => _StartFocusState();
+}
+
+class _StartFocusState extends State<StartFocus> {
+  final GlobalNodeKey<web.HTMLElement> _around = GlobalNodeKey<web.HTMLElement>();
+
+  @override
+  void initState() {
+    super.initState();
+    context.binding.addPostFrameCallback(() => (_around.currentNode?.querySelector('button') as web.HTMLElement?)?.focus());
+  }
+
+  @override
+  Component build(BuildContext context) => Component.element(
+    tag: 'div',
+    key: _around,
+    styles: const Styles(raw: <String, String>{'display': 'contents'}),
+    children: <Component>[component.child],
+  );
+}
+
 /// Tells which keys belong to the control that has the focus.
 class KeyFocus {
   /// The settings pressed or focused last. Safari does not focus buttons.

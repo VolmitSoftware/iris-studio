@@ -248,7 +248,7 @@ extension _ExportOptions on _Studio {
         if (generating)
           hint('$activity   ·   ${watch.elapsed.inSeconds}s')
         else ...<Widget>[
-          if (viewError.isNotEmpty) label(viewError, color: paint.problem, wrap: true, selectable: true),
+          if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
           bar(<Widget>[action('Check again', checkLimits)]),
         ]
       else ...<Widget>[

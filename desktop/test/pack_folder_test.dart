@@ -457,6 +457,17 @@ void main() {
     expect(await folders.draftOf(root.path), isNull);
   });
 
+  test('the place of every linked draft is known without opening one', () async {
+    expect(await folders.places(), isEmpty);
+    fill();
+    await link();
+    Directory('${work.path}/links/pack-2').createSync(recursive: true);
+    File('${work.path}/links/pack-2/folder.json').writeAsStringSync('{');
+    expect(await folders.places(), <String, String>{draft: root.path});
+    await folders.forget(draft);
+    expect(await folders.places(), isEmpty);
+  });
+
   test('editor files are written beside the pack and are not news', () async {
     fill();
     put('.zed/settings.json', '{"mine":1}');

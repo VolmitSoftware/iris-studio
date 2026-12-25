@@ -58,25 +58,52 @@ class IrisJava {
 
 /// The lines in which Iris names a problem. A failed preview shows them.
 class IrisProblems {
-  static final RegExp _problem = RegExp('pack error|Error|exception|failed|Caused by', caseSensitive: false);
+  static const String _refusal = ' pack error: ';
+  static final RegExp _problem = RegExp('Error|exception|failed|Caused by', caseSensitive: false),
+      _frame = RegExp(r'^\s*(at |\.\.\. \d+ more|Suppressed: )'),
+      // The marks of a log line, the package of an exception, and its class where only the message counts.
+      _marks = RegExp(
+        r'^(?:\s*\[[^\]]*\]:?\s*|Caused by: |(?:[a-z][\w$]*\.)+(?=[A-Z])|(?:IllegalState|IllegalArgument|Runtime|Completion|Execution|IO|UncheckedIO|JsonParse)Exception: )+',
+      );
   final String folder;
-  final List<String> _lines = <String>[];
+  // Iris can stumble over a broken pack before its check names the reason.
+  final Set<String> _refusals = <String>{}, _lines = <String>{};
   IrisProblems(this.folder);
 
   void add(String line) {
-    if (_lines.length < 12 && _problem.hasMatch(line)) _lines.add(line.replaceAll(folder, '<preview>'));
+    final int at = line.indexOf(_refusal);
+    if (at >= 0) {
+      _refusals.add(line.substring(at + _refusal.length).trim());
+    } else if (_lines.length < 12 && _problem.hasMatch(line) && !_frame.hasMatch(line)) {
+      _lines.add(_words(line));
+    }
   }
 
-  void clear() => _lines.clear();
+  /// [trace] without the failures that Java met while it cleaned up after the problem. They stand deeper, with causes of their own.
+  static Iterable<String> _causes(String trace) sync* {
+    int? cleaning;
+    for (final String line in const LineSplitter().convert(trace)) {
+      final String text = line.trimLeft();
+      final int depth = line.length - text.length;
+      if (cleaning != null && depth >= cleaning) continue;
+      cleaning = text.startsWith('Suppressed: ') ? depth : null;
+      if (cleaning == null) yield line;
+    }
+  }
 
-  /// The problems so far, with those of [trace] after them.
+  String _words(String line) => line.replaceAll('$folder/', '').replaceFirst(_marks, '').trim();
+
+  void clear() {
+    _refusals.clear();
+    _lines.clear();
+  }
+
+  /// What is wrong, one problem to a line: what Iris has against the pack, or else what it logged and the cause of [trace].
   String? describe([String trace = '']) {
-    final IrisProblems all = IrisProblems(folder);
-    // Iris can stumble over a broken pack before its check names the reason.
-    final Iterable<String> pack = _lines.where((String line) => line.contains('pack error'));
-    all._lines.addAll(pack.isEmpty ? _lines : pack);
-    const LineSplitter().convert(trace).forEach(all.add);
-    return all._lines.isEmpty ? null : all._lines.join('\n');
+    if (_refusals.isNotEmpty) return _refusals.join('\n');
+    final String? cause = _causes(trace).where((String line) => _problem.hasMatch(line) && !_frame.hasMatch(line)).lastOrNull;
+    final Set<String> all = <String>{..._lines, if (cause != null) _words(cause)};
+    return all.isEmpty ? null : all.join('\n');
   }
 }
 

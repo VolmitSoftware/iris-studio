@@ -7,6 +7,7 @@ import 'package:iris_studio/agent_port.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart' show Report;
+import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
@@ -196,6 +197,31 @@ void main() {
       base64Encode(png),
     );
     expect((await m.call('iris_viewport', {}))['png'], base64Encode(png));
+  });
+
+  test('a deleted file takes its parts along', () async {
+    final m = workspace(true);
+    pack = pack
+        .edit({'objects/hall.iob': encodeFixedObject(1, 1, 1, [(x: 0, y: 0, z: 0, block: 'minecraft:stone')]), 'images/hills.png': png})
+        .write('doors/hall.json', <String, dynamic>{'doors': []})
+        .write('image-maps/hills.json', <String, dynamic>{'source': 'hills'});
+    final changed = await m.call('iris_edit', {
+      'revision': m.revision(pack),
+      'changes': [
+        for (final path in ['objects/hall.iob', 'doors/hall.json', 'image-maps/hills.json']) {'op': 'delete', 'path': path},
+      ],
+    });
+    expect(changed['changed'], unorderedEquals(['objects/hall.iob', 'doors/hall.json', 'image-maps/hills.json', 'images/hills.png']));
+    expect(pack.files.keys, unorderedEquals(initial.files.keys));
+    await expectLater(
+      m.call('iris_edit', {
+        'revision': m.revision(pack),
+        'changes': [
+          {'op': 'delete', 'path': 'doors/hall.json'},
+        ],
+      }),
+      throwsFormatException,
+    );
   });
 
   test('a picture of a layout can be worn', () async {

@@ -228,7 +228,7 @@ extension _IrisSide on _Studio {
           tool(regionMode ? 'Show chunk' : 'Show region', () => setState(() => regionMode = !regionMode)),
         if (generating) hint('$activity   ${watch.elapsed.inSeconds}s'),
       ]),
-      if (viewError.isNotEmpty) label(readable(viewError), wrap: true, selectable: true),
+      if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
       if (area != null)
         regionalView(area.$1, math.max(250, height - 200), area.$2, pack.key)
       else if (current != null) ...<Widget>[

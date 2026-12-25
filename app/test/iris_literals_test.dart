@@ -132,6 +132,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/recipes', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/property', <String>{'properties', 'sources', 'values', 'required', 'default', 'enum', 'minimum', 'maximum', 'minItems', 'maxItems'}, 'the words of a JSON schema'),
   ('app/resource_facts', <String>{'properties', 'enum', 'minimum', 'maximum'}, 'the words of a JSON schema'),
+  ('app/resource_facts', <String>{'irishydrologydelta', 'irisloot', 'irisobjectplacement'}, 'the classes that a schema names'),
   ('app/setting_form', <String>{'properties', 'additionalProperties', 'default', 'minimum', 'maximum', 'minItems', 'maxItems'}, 'the words of a JSON schema'),
   ('app/setting_guide', <String>{'enum', 'const', 'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/setting_values', <String>{'enum', 'default'}, 'the words of a JSON schema'),

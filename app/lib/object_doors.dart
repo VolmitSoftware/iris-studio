@@ -22,13 +22,6 @@ String? partnerOf(String path) => path.startsWith(_objects) && path.endsWith(_ob
     ? '$_objects${path.substring(_doors.length, path.length - _doorEnding.length)}$_objectEnding'
     : null;
 
-/// [pack] without the file at [path]. An object takes its doors with it.
-Pack without(Pack pack, String path) => pack.edit(<String, Uint8List?>{
-  path: null,
-  if (path.startsWith(_objects))
-    if (partnerOf(path) case final String doors when pack.files.containsKey(doors)) doors: null,
-});
-
 typedef ObjectSize = ({int width, int height, int depth});
 
 /// The size that the object at [path] gives itself, or null without a file that tells it.

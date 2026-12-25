@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'atlas.dart' show Json;
 import 'noise_designer.dart';
 import 'noise_grid.dart';
+import 'problem.dart';
 import 'sketches.dart';
 
 /// The part of the world that all nodes are sampled over.
@@ -108,10 +109,8 @@ class DesignFields {
       field = NodeField(await job.result);
     } on SketchCancelled {
       field = null;
-    } on FormatException catch (error) {
-      field = NodeField.failed(error.message);
     } on Object catch (error) {
-      field = NodeField.failed('$error');
+      field = NodeField.failed(problemText(error));
     }
     if (!identical(_running[task.key]?.job, job)) return;
     _running.remove(task.key);

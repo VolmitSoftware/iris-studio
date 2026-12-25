@@ -43,10 +43,12 @@ extension _HistoryEditor on _Studio {
     );
   }
 
-  void restoreRevision(Pack value) {
+  /// [base] and [commit] are what [value] continues, when it is a version of an official pack.
+  void restoreRevision(Pack value, [Pack? base, PackCommit? commit]) {
     closePanel();
     change(() {
       history!.edit(value);
+      if (base != null && commit != null) journal.start(value, base, commit);
       crumbs.clear();
       filter = selectedKey = '';
     });
@@ -218,7 +220,7 @@ extension _HistoryEditor on _Studio {
             if (!same && paths.isNotEmpty)
               action(
                 'Restore version',
-                () => restoreRevision(version.edit(const {})),
+                () => restoreRevision(version.edit(const {}), journal.baseOf(version), journal.commitOf(version)),
                 primary: true,
               ),
             if (!same &&
@@ -361,7 +363,7 @@ extension _HistoryEditor on _Studio {
                     ? revisionCaption(all[i - 1], v)
                     : session.dropped > 0
                     ? ""
-                    : "Opened project"}',
+                    : journal.commitOf(v)?.title ?? "Opened project"}',
                 current: i == session.index,
               );
             },
@@ -376,6 +378,7 @@ extension _HistoryEditor on _Studio {
   }
 
   String revisionCaption(Pack a, Pack b) {
+    if (journal.commitOf(b) case final PackCommit commit when commit != journal.commitOf(a)) return commit.title;
     final List<String> paths = journal.changed(a, b);
     if (paths.isEmpty) {
       return a.key == b.key ? 'No changes' : 'Pack renamed';

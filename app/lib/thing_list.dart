@@ -133,7 +133,8 @@ extension _Things on _Studio {
   /// The search and the list beside a picture, or in a panel where there is no room.
   Widget thingChooser(StudioView view, double h) {
     final _ThingList list = things(view.name);
-    final String selected = inRegion ? '' : path;
+    // A part is there with the thing it belongs to.
+    final String selected = inRegion ? '' : index.names.entryOf(path);
     return part((index.names, view.name, list.query, list.changes, selected, inRegion, h), () {
       final Map<PackKind, List<String>> found = viewThings(view);
       final Widget? first = view.name != cavesView || list.query.isNotEmpty ? null : _Press(

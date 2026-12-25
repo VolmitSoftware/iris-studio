@@ -54,6 +54,7 @@ import 'paint_pool.dart';
 import 'pairing_launch.dart';
 import 'pane_window.dart';
 import 'preview_share.dart';
+import 'public_client.dart';
 import 'river_jobs.dart';
 import 'sketch_isolate.dart';
 import 'studio_slots.dart';
@@ -300,6 +301,12 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   Future<(int, String)> direct(Uri uri, {String? body, String? bearer}) =>
       sendDirect(uri, body: body, bearer: bearer);
 
+  @override
+  Future<(int, Uint8List)> fetch(Uri address, {String? accept, required int limit, void Function(int bytes)? report}) =>
+      askSite(address, accept: accept, limit: limit, report: report);
+  @override
+  bool get readsArchives => true;
+
   final Directory support;
   final Directory? _worlds;
   Desktop(this.support, [this._worlds]);
@@ -528,6 +535,12 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
     final temp = File('${support.path}/$key.tmp');
     await temp.writeAsString(value, flush: true);
     await temp.rename('${support.path}/$key');
+  }
+
+  @override
+  Future<void> erase(String key) async {
+    final File file = File('${support.path}/$key');
+    if (await file.exists()) await file.delete();
   }
 }
 

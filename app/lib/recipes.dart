@@ -268,12 +268,16 @@ class Recipe {
   /// Each param in the middle of what it can be.
   Map<String, double> get usualParams => rollParams();
 
-  /// Each param for one variant. Later params can use earlier ones.
-  Map<String, double> rollParams([math.Random? random]) {
+  /// Each param for one variant. Later params can use earlier ones, and [theme] can set any.
+  Map<String, double> rollParams([math.Random? random, Json? theme]) {
+    final Map<Object?, Json> themed = <Object?, Json>{
+      if (theme?['params'] case final List<dynamic> list)
+        for (final Json param in list.whereType<Json>()) param['name']: param,
+    };
     final Map<String, double> rolled = <String, double>{};
     for (final Json param in params) {
       final double value = recipeValue(
-        param['value'],
+        (themed[param['name']] ?? param)['value'],
         0,
         fallback: ProceduralParam.value,
         random: random,

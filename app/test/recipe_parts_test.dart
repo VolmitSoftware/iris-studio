@@ -316,6 +316,27 @@ void main() {
     expect(Recipe(source).issues.single, contains('unknown theme ice'));
   });
 
+  test('a theme sets params, and one from outside stands in for those of the recipe', () {
+    Json theme(String name, Object? size) => <String, dynamic>{
+      'name': name,
+      'params': <Json>[<String, dynamic>{'name': 'size', 'value': size}, <String, dynamic>{'name': 'other', 'value': 40}],
+      'materials': <Json>[<String, dynamic>{'role': 'stone', 'block': 'minecraft:$name'}],
+    };
+    final Recipe recipe = Recipe(doc(<String, dynamic>{'stem': <String, dynamic>{'length': <String, dynamic>{'param': 'twice'}, 'radius': .4}}, <String, dynamic>{
+      'params': <Json>[
+        <String, dynamic>{'name': 'size', 'whole': true, 'value': 2},
+        <String, dynamic>{'name': 'twice', 'value': <String, dynamic>{'param': 'size', 'times': 2}},
+      ],
+      'themes': <Json>[theme('tuff', 4.4)],
+    }));
+    final Growth own = Growth(pack, recipe, 42, 0), given = Growth(pack, recipe, 42, 0, theme: theme('granite', 8));
+    expect(own.params, <String, double>{'size': 4, 'twice': 8});
+    expect(given.params, <String, double>{'size': 8, 'twice': 16});
+    expect(own.model().voxels.first.block, 'minecraft:tuff');
+    expect(given.model().voxels.first.block, 'minecraft:granite');
+    expect(tall(given.model().voxels), greaterThan(tall(own.model().voxels)));
+  });
+
   test('a part grows by its chance and while its param is in range', () {
     int height(Json rest, [int variant = 0]) => tall(grown(doc(<Json>[stem(2), stem(9, rest)], <String, dynamic>{
       'params': <Json>[<String, dynamic>{'name': 'size', 'value': 5}],

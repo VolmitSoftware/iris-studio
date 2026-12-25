@@ -168,7 +168,7 @@ extension _StructurePicture on _Studio {
           ],
           if (active != null && !ui.textured) saveFootprint(ui.image!),
         ]),
-        if (viewError.isNotEmpty) hint(viewError),
+        if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
         if (plan == null)
           if (planning)
             _RegionLoader(generating ? activity : 'Preparing preview', room)
@@ -271,9 +271,9 @@ extension _StructurePicture on _Studio {
         if (built == null && !canSampleTools) SizedBox(height: 218, child: Center(child: hint('Needs Iris'))),
       ];
     }
-    final double? decay =
-        ui.decay ?? (layout['decay'] == null ? null : recipeValue(layout['decay'], 0, fallback: ProceduralWear.decay));
+    final double? decay = ui.decay ?? objects.decayOf(layout);
     final int layoutSeed = ui.layoutSeed;
+    final Json? theme = objects.themeOf(layout, layoutSeed);
     Widget object(String key) {
       final String? file = targetPath('objects', key);
       final bool exists = file != null && pack.files.containsKey(file);
@@ -282,9 +282,9 @@ extension _StructurePicture on _Studio {
         nameOf(file ?? 'objects/$key.iob').title,
         exists
             ? _Drawn(
-                (key, pack, widget.atlas, layoutSeed, decay),
+                (key, path, pack, widget.atlas, layoutSeed, decay),
                 null,
-                () => objects.model(key, layoutSeed, decay: decay).render(widget.atlas, pixels: 144),
+                () => objects.model(key, layoutSeed, theme: theme, decay: decay).render(widget.atlas, pixels: 144),
                 alt: nameOf(file).full,
                 height: 78,
                 keep: true,

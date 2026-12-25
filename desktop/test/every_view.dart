@@ -172,10 +172,10 @@ const List<String> _keys = <String>[
 ];
 
 /// What [view] can show of the pack of the test. Null is the view before anything was chosen.
-List<String?> _things(StudioView view, Pack pack) => <String?>[
+List<String?> _things(StudioView view, Pack pack, PackNames names) => <String?>[
   if (view.types.isEmpty || view.name == cavesView || view.name == noiseView) null,
   for (final String file in pack.files.keys)
-    if (view.shows(file)) file,
+    if (view.shows(file) && names.entryOf(file) == file) file,
   if (view.name == noiseView) 'SIMPLEX',
 ];
 
@@ -196,7 +196,7 @@ void useEveryView({required bool engine}) {
         desk.host.onKey!('Z', true, false);
       }
 
-      for (final String? thing in _things(view, before)) {
+      for (final String? thing in _things(view, before, desk.host.agent.draft!.index().names)) {
         final String file = before.files.containsKey(thing) ? thing! : '';
         Future<void> enter() async {
           for (int i = 0; i < 4 && desk.panelOpen; i++) {

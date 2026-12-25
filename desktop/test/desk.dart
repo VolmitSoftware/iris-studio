@@ -1,3 +1,4 @@
+import 'package:arcane_ui/arcane_ui.dart' show SlotRegistry;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
@@ -94,6 +95,9 @@ class Desk {
 
   Pack get pack => host.agent.draft!.current();
 
+  /// What draws the parts of the desktop.
+  SlotRegistry<Widget> get slots => studioSlots();
+
   /// Opens [file] on the Design tab of Pack, at the editor called [part] if it has several.
   Future<void> open(
     String file,
@@ -124,7 +128,7 @@ class Desk {
     await tester.runAsync(() => _letters);
     final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
     await tester.pumpWidget(ArcaneApp(
-      slots: studioSlots(),
+      slots: slots,
       child: Studio(assets, host, initialPack: pack),
     ));
     await settle();

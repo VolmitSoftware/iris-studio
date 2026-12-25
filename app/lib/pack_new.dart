@@ -303,11 +303,10 @@ extension _PackNew on _Studio {
     };
   }
 
-  void manageResource() {
-    final String source = path, type = fileType;
+  void manageResource(String source) {
+    final String type = Schemas.forPath(source);
     final PackName called = nameOf(source);
     String name = called.title;
-    bool deleting = false;
     final List<Link> links = index.usedBy[source] ?? const <Link>[];
     panel(called.what, (double w, double h) {
       final bool changed = name.trim().isNotEmpty && name.trim() != called.title;
@@ -325,42 +324,29 @@ extension _PackNew on _Studio {
             filePicture(source, 44),
             Expanded(child: nameLabel(source, bold: true, size: 14)),
           ]),
-          if (!deleting) ...<Widget>[
-            TextInput(
-              label: 'Name',
-              value: name,
-              size: ComponentSize.sm,
-              onChanged: (String text) => setPanel(() => name = text),
-              onSubmitted: (_) => rename(),
-            ),
-            bar(<Widget>[
-              action('Rename', changed ? rename : null, primary: true),
-              action('Duplicate', () => duplicateResource(source)),
-              if (type != doorType && (widget.schemas.root(type).isNotEmpty || type == 'images' || type == 'objects'))
-                action('Save as template', () => saveTemplate(source)),
-              action('Save file', () => run(() async {
-                await host.save(source.split('/').last, pack.files[source]!);
-              })),
-              if (source != pack.dimension) action('Delete', () => setPanel(() => deleting = true)),
-              if (type == 'dimensions' && source != pack.dimension)
-                action('Use for preview', () {
-                  closePanel();
-                  change(() => history!.edit(Pack(loadKey(source), pack.files)));
-                  showLayer('BIOME');
-                }),
-            ]),
-          ] else ...<Widget>[
-            heading('Delete from the draft?'),
-            if (type != doorType && links.isNotEmpty) hint('This will leave ${counted(links.length, 'broken reference')}.'),
-            bar(<Widget>[
-              action('Delete ${called.kind.noun}', () {
+          TextInput(
+            label: 'Name',
+            value: name,
+            size: ComponentSize.sm,
+            onChanged: (String text) => setPanel(() => name = text),
+            onSubmitted: (_) => rename(),
+          ),
+          bar(<Widget>[
+            action('Rename', changed ? rename : null, primary: true),
+            action('Duplicate', () => duplicateResource(source)),
+            if (type != doorType && (widget.schemas.root(type).isNotEmpty || type == 'images' || type == 'objects'))
+              action('Save as template', () => saveTemplate(source)),
+            action('Save file', () => run(() async {
+              await host.save(source.split('/').last, pack.files[source]!);
+            })),
+            if (source != pack.dimension) action('Delete', () => deleteFiles(<String>[source])),
+            if (type == 'dimensions' && source != pack.dimension)
+              action('Use for preview', () {
                 closePanel();
-                change(() => history!.edit(without(pack, source)));
-                openResource(pack.dimension, remember: false);
+                change(() => history!.edit(Pack(loadKey(source), pack.files)));
+                showLayer('BIOME');
               }),
-              action('Cancel', () => setPanel(() => deleting = false)),
-            ]),
-          ],
+          ]),
           if (links.isNotEmpty) group('Used by'),
           for (final Link link in links) linkRow(link),
         ]),

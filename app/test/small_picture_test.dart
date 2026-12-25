@@ -44,6 +44,15 @@ Future<void> main() async {
           },
         },
       })
+      .write('structures/village.json', <String, dynamic>{
+        'layout': <String, dynamic>{
+          'site': <String, dynamic>{
+            'center': <dynamic>[
+              <String, dynamic>{'place': <dynamic>['cube', 'procedural/wall']},
+            ],
+          },
+        },
+      })
       .write('structures/plan.json', <String, dynamic>{
         'layout': <String, dynamic>{'dungeon': <String, dynamic>{}},
       })
@@ -63,6 +72,34 @@ Future<void> main() async {
       expect(im.decodePng(picture.png())!.any((im.Pixel pixel) => pixel.a != 0), isTrue);
     });
   }
+
+  test('a structure of several objects does not look like one of them', () async {
+    Future<Pixels> pixels(String file) async => (await drawn(file))!.pixels();
+    final Pixels village = await pixels('structures/village.json'), wall = await pixels('procedural/wall.json');
+    expect((await pixels('structures/site.json')).rgba, wall.rgba);
+    expect(village.width / village.height, greaterThan(wall.width / wall.height));
+  });
+
+  test('structures of the same objects differ by their theme, wear and wall', () async {
+    Json layout(Json rest) => <String, dynamic>{
+      'layout': <String, dynamic>{...pack.read('structures/village.json')['layout'] as Json, ...rest},
+    };
+    final Pack towns = pack
+        .write('structures/desert.json', layout(<String, dynamic>{
+          'themes': <Json>[
+            <String, dynamic>{
+              'materials': <Json>[<String, dynamic>{'role': 'wall', 'block': 'minecraft:sandstone'}],
+            },
+          ],
+        }))
+        .write('structures/ruins.json', layout(const <String, dynamic>{'decay': .6}))
+        .write('structures/walled.json', layout(const <String, dynamic>{'town': <String, dynamic>{'wall': <String, dynamic>{}}}));
+    final Set<String> looks = <String>{
+      for (final String key in <String>['village', 'desert', 'ruins', 'walled'])
+        base64Encode((await drawSmall(towns, atlas, sketches, 1337, 'structures/$key.json').result)!.pixels().png()),
+    };
+    expect(looks, hasLength(4));
+  });
 
   test('a tower is still there when it is very small', () {
     final Model tower = Model();

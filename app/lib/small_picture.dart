@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'atlas.dart';
 import 'caves.dart';
 import 'layout_objects.dart';
@@ -6,9 +8,11 @@ import 'pack.dart';
 import 'pixels.dart';
 import 'preview.dart';
 import 'preview_inputs.dart';
+import 'recipes.dart' show layoutSketches;
 import 'resource_render.dart';
 import 'schema.dart';
 import 'sketches.dart';
+import 'structure_replay.dart' show StructureBox;
 
 /// The width of a small picture. Rows show it at half of that.
 const int smallPicture = 88;
@@ -70,19 +74,27 @@ Raster? _cave(Pack pack, int seed, String file) {
   return cave.counts[CaveCell.rock.index] == CaveVolume.total ? null : cave.render(CavePlane.x, CaveVolume.n ~/ 2, cell: 1);
 }
 
-/// The largest of the first objects of a layout. All of them together are too small to see.
+/// The largest of the first objects of a layout beside its wall, or beside the next largest.
+/// More are too small to see.
 Raster? _layout(Pack pack, Atlas atlas, int seed, Json layout) {
   final LayoutObjects objects = LayoutObjects(pack);
-  Model largest = Model();
-  for (final String key in objects.keys(layout).take(4)) {
-    try {
-      final Model model = objects.model(key, seed);
-      if (model.voxels.length > largest.voxels.length) largest = model;
-    } on FormatException {
-      continue;
-    }
+  final List<Model> models = objects.keys(layout).take(4).map(objects.drawer(layout, seed)).nonNulls.toList()
+    ..sort((Model a, Model b) => b.voxels.length.compareTo(a.voxels.length));
+  for (final (String part, Model Function() draw) in layoutSketches(pack, layout, seed)) {
+    if (part == 'wall') models.insert(math.min(1, models.length), draw());
   }
-  return largest.voxels.isEmpty ? null : largest.render(atlas, pixels: smallPicture);
+  if (models.length < 2) return models.firstOrNull?.render(atlas, pixels: smallPicture);
+  final Model group = Model();
+  int across = 0;
+  for (final Model model in models.take(2)) {
+    final StructureBox box = StructureBox.of(model.voxels.map((Voxel v) => (x: v.x, y: v.y, z: v.z)));
+    // Up in x and down in z is one step to the right on the picture.
+    for (final Voxel v in model.voxels) {
+      group.voxels.add((x: v.x - box.min.x + across, y: v.y - box.min.y, z: v.z - box.max.z - across, block: v.block));
+    }
+    across += (box.size.x + box.size.z) ~/ 2 + 2;
+  }
+  return group.render(atlas, pixels: smallPicture);
 }
 
 /// The first block among [items].

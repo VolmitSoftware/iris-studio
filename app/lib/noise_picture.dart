@@ -115,7 +115,7 @@ extension _NoisePicture on _Studio {
     final surface = ui.image != null
         ? noiseViewport(ui, height, detached: true)
         : error.isNotEmpty
-        ? SizedBox(height: height, child: Center(child: inset(problemLine(error, ui.problem))))
+        ? SizedBox(height: height, child: Center(child: inset(problemLine(error, ui.problem, room: height - 16))))
         : _RegionLoader('Sampling…', height);
     final stats = ui.stats;
     final measurement = ui.selection != null && stats != null

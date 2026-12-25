@@ -147,7 +147,7 @@ Future<void> main() async {
   });
 
   test('the light of a spawner', () {
-    List<String> issues(Json light) =>
+    List<Object> issues(Json light) =>
         populationErrors('spawners', <String, dynamic>{'allowedLightLevels': light}).toList();
     expect(issues(<String, dynamic>{'min': 20}), isEmpty);
     expect(issues(<String, dynamic>{'max': 10}), hasLength(1), reason: 'the other end is ${IrisRange.min}');

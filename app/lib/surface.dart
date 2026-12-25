@@ -103,6 +103,15 @@ const Slot<Widget> settingsSlot = Slot<Widget>('iris.studio.settings');
 Widget settingsArea(Widget child) =>
     PlatformSlot(settingsSlot, child, fallback: child);
 
+/// The control that a panel starts with. It has the keyboard, so Enter presses it.
+const Slot<Widget> startSlot = Slot<Widget>('iris.studio.start');
+Widget startControl(Widget child) =>
+    PlatformSlot(startSlot, child, fallback: child);
+
+/// The dark over the screen that closes what lies on it. It takes no color from the pointer.
+const Slot<void Function()> shadeSlot = Slot<void Function()>('iris.studio.shade');
+const int shadeColor = 0x65000000;
+
 const surfaceSlot = Slot<Surface>('iris.studio.surface');
 Widget resizeEdge(void Function(double) resize,{String label='Resize sidebar'}) =>
     Surface(null, 6, 0, label, resize: resize).widget();

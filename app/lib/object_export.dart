@@ -12,6 +12,7 @@ import 'object_pictures.dart';
 import 'object_wall.dart';
 import 'pack.dart';
 import 'preview.dart' show Model;
+import 'problem.dart';
 import 'sketches.dart';
 
 /// The files by their paths, and what kept the others from being written by their names.
@@ -102,7 +103,7 @@ SketchJob<ObjectFiles> writeObjects(
       } on SketchCancelled {
         rethrow;
       } catch (error) {
-        failed[i] = error is FormatException ? error.message : '$error';
+        failed[i] = problemText(error);
       }
       report?.call(++done);
     }

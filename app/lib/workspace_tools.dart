@@ -475,13 +475,13 @@ extension _WorkspaceTools on _Studio {
       results = _SearchResults();
       for (int rank = 0; rank < 2 + SettingHits.ranks; rank++) {
         if (include('Names') && query.isEmpty && (rank == 0 || rank == 4)) {
+          final Set<String> recent = <String>{
+            for (final String name in recentEditors.toList().reversed)
+              if (source.files.containsKey(name)) index.names.entryOf(name),
+          };
           final List<String> listed = rank == 0
-              ? recentEditors
-                    .where(source.files.containsKey)
-                    .toList()
-                    .reversed
-                    .toList()
-              : files.where((String name) => !editors.containsKey(name)).toList();
+              ? recent.toList()
+              : files.where((String name) => !recent.contains(name) && index.names.entryOf(name) == name).toList();
           results.add(listed.length, (int i) => fileResult(listed[i]));
         }
         if (rank < named.length) {

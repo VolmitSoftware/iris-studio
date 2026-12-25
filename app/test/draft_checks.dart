@@ -33,6 +33,7 @@ final Map<String, Future<void> Function(DraftStore Function() open)>
 draftChecks = <String, Future<void> Function(DraftStore Function() open)>{
   'survives random edits and restarts': _randomEdits,
   'keeps drafts apart and reports a stale writer': _staleWriter,
+  'removes a draft and nothing else': _removal,
 };
 
 Future<void> _randomEdits(DraftStore Function() open) async {
@@ -130,4 +131,27 @@ Future<void> _staleWriter(DraftStore Function() open) async {
   await listed(<String>['b', 'a']);
   await DraftWriter(store).save(two, RevisionJournal(), 'c');
   await listed(<String>['b', 'a', 'c']);
+}
+
+Future<void> _removal(DraftStore Function() open) async {
+  final DraftStore store = open();
+  final DraftWriter a = DraftWriter(store);
+  final DraftWriter b = DraftWriter(store)..id = '${a.id}1';
+  final RevisionJournal journal = RevisionJournal();
+  final History one = History(draftPack(3)), two = History(draftPack(5));
+  await a.save(one, journal, 'a');
+  one.edit(one.current.write('biomes/1.json', <String, int>{'turn': 1}));
+  await a.save(one, journal, 'a');
+  await b.save(two, RevisionJournal(), 'b');
+  await store.delete(a.id);
+  await store.delete('pack-1');
+  _check('list', await open().list(), <String, String>{b.id: 'b'});
+  _check('gone', await open().load(a.id), null);
+  _check('other', (await open().load(b.id))!.pack.files, two.current.files);
+  // A window that still has the draft open saves it whole again.
+  one.edit(one.current.write('biomes/2.json', <String, int>{'turn': 2}));
+  _check('message', await a.save(one, journal, 'again'), '');
+  final StoredDraft again = (await open().load(a.id))!;
+  _check('files', again.pack.files, one.current.files);
+  _check('versions', RevisionJournal().restore(again.pack, again.token, again.history).versions.length, 3);
 }

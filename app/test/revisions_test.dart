@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:iris_studio/official_packs.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/revisions.dart';
 import 'package:test/test.dart';
@@ -183,6 +184,98 @@ void main() {
         history = opened;
       }
     }
+  });
+
+  group('an official pack', () {
+    const PackCommit first = PackCommit(OfficialPack.overworld, '7a4c9b42dd6416191f29c4c3346673ecb1e6ad94');
+    const PackCommit second = PackCommit(OfficialPack.overworld, 'c8aa75ee86c268ef50a156a51de05aea1d5fe03a');
+
+    List<String?> commits(RevisionJournal journal, History history) {
+      journal.trace(history);
+      return <String?>[for (final Pack version in history.versions) journal.commitOf(version)?.short];
+    }
+
+    test('is known in every version that continues it', () {
+      final RevisionJournal journal = RevisionJournal();
+      final History history = History(initial);
+      expect(commits(journal, history), <String?>[null]);
+      journal.start(initial, initial, first);
+      history.edit(edited);
+      expect(commits(journal, history), <String?>['7a4c9b4', '7a4c9b4']);
+      expect(journal.baseOf(edited), same(initial));
+      // The next commit comes in with the own change on top of it.
+      final Pack next = initial.write('credits.txt', utf8.encode('B')), merged = edited.write('credits.txt', utf8.encode('B'));
+      history.edit(merged);
+      journal.start(merged, next, second);
+      expect(commits(journal, history), <String?>['7a4c9b4', '7a4c9b4', 'c8aa75e']);
+      // An earlier version that comes back brings its commit.
+      final Pack back = edited.edit(const <String, Uint8List?>{});
+      history.edit(back);
+      journal.start(back, initial, first);
+      expect(commits(journal, history).last, '7a4c9b4');
+
+      final _Shelf shelf = _Shelf()..save(journal, history);
+      final RevisionJournal copy = RevisionJournal();
+      final History opened = shelf.open(copy, Pack.unzip(back.zip()));
+      expect(commits(copy, opened), <String?>['7a4c9b4', '7a4c9b4', 'c8aa75e', '7a4c9b4']);
+      expect(copy.baseOf(opened.current)!.files, initial.files);
+      expect(copy.baseOf(opened.versions[2])!.files, next.files);
+      expect(copy.commitOf(opened.current), first);
+      // What the copy saves is read the same way again.
+      shelf.save(copy, opened);
+      final RevisionJournal again = RevisionJournal();
+      expect(commits(again, shelf.open(again, back)), <String?>['7a4c9b4', '7a4c9b4', 'c8aa75e', '7a4c9b4']);
+    });
+
+    test('is known for a named version that is no longer a step', () {
+      final RevisionJournal journal = RevisionJournal()..start(initial, initial, first);
+      final History history = History(initial)..edit(edited);
+      final Pack next = initial.write('credits.txt', utf8.encode('B')), other = edited.write('credits.txt', utf8.encode('B'));
+      history.edit(other);
+      journal
+        ..start(other, next, second)
+        ..trace(history)
+        ..named[other] = 'Newer';
+      history
+        ..undo()
+        ..edit(edited.write('notes.txt', utf8.encode('N')));
+      final _Shelf shelf = _Shelf()..save(journal, history);
+      final RevisionJournal copy = RevisionJournal();
+      final History opened = shelf.open(copy, history.current);
+      final Pack kept = copy.named.keys.single;
+      expect((copy.commitOf(kept), copy.commitOf(opened.current)), (second, first));
+      expect(copy.baseOf(kept)!.files, next.files);
+    });
+
+    test('is kept after its version has left the history', () {
+      final RevisionJournal journal = RevisionJournal()..start(initial, initial, first);
+      final History history = History(initial);
+      final _Shelf shelf = _Shelf();
+      for (int i = 0; i < 260; i++) {
+        history.edit(history.current.write(file, <String, int>{'n': i}));
+        shelf.save(journal, history);
+      }
+      expect(history.versions, isNot(contains(initial)));
+      final RevisionJournal copy = RevisionJournal();
+      final History opened = shelf.open(copy, history.current);
+      expect(copy.baseOf(opened.current)!.files, initial.files);
+      expect(copy.commitOf(opened.versions.first), first);
+    });
+
+    test('stays the same when a folder brings changes into every version', () {
+      final RevisionJournal journal = RevisionJournal()..start(initial, initial, first);
+      final History history = History(initial)..edit(edited);
+      final _Shelf shelf = _Shelf()..save(journal, history);
+      final (History next, Map<Pack, Pack> moved) = history.adopt(<String, Uint8List?>{'notes.txt': utf8.encode('N')});
+      journal.carry(moved);
+      history.follow(next);
+      expect(commits(journal, history), <String?>['7a4c9b4', '7a4c9b4']);
+      expect(journal.changed(journal.baseOf(history.current)!, history.current), <String>[file, 'notes.txt']);
+      shelf.save(journal, history);
+      final RevisionJournal copy = RevisionJournal();
+      final History opened = shelf.open(copy, history.current);
+      expect(copy.baseOf(opened.current)!.files, initial.files);
+    });
   });
 
   test('a commit costs the edit and not the length of the history', () {

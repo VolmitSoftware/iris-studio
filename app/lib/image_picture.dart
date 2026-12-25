@@ -218,7 +218,7 @@ extension _ImagePicture on _Studio {
               icon: ArcaneIcon.download,
             ),
         ]),
-        if (viewError.isNotEmpty) hint(viewError),
+        if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
         if (ui.issue.isNotEmpty) hint(ui.issue),
         if (source != null) ...[
           label(

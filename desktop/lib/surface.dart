@@ -79,6 +79,45 @@ class _KeyAreaState extends State<KeyArea> {
   );
 }
 
+/// Gives the keyboard to the control in it as soon as that is there.
+class StartFocus extends StatefulWidget {
+  final Widget child;
+  const StartFocus(this.child, {super.key});
+  @override
+  State<StartFocus> createState() => _StartFocusState();
+}
+
+class _StartFocusState extends State<StartFocus> {
+  final FocusNode _around = FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _around.traversalDescendants.firstOrNull?.requestFocus());
+  }
+
+  @override
+  void dispose() {
+    _around.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(focusNode: _around, child: widget.child);
+}
+
+class NativeShade extends StatelessWidget {
+  final void Function() onTap;
+  const NativeShade(this.onTap, {super.key});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onTap: onTap,
+    child: const ColoredBox(color: Color(shadeColor)),
+  );
+}
+
 Widget _panKeys(void Function(double,double)? pan, Widget child, [FocusNode? node]) {
   if (pan == null) return child;
   return KeyArea(KeyArea.arrows, Focus(

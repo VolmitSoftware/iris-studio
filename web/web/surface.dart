@@ -55,6 +55,17 @@ class _BrowserPaneState extends State<BrowserPane> {
   }
 }
 
+Component browserShade(void Function() onTap) => Component.element(
+  tag: 'div',
+  attributes: const <String, String>{'data-shade': ''},
+  styles: dom.Styles(raw: <String, String>{
+    'width': '100%',
+    'height': '100%',
+    'background': '#${shadeColor.toRadixString(16).substring(2)}${shadeColor.toRadixString(16).substring(0, 2)}',
+  }),
+  events: <String, EventCallback>{'click': (_) => onTap()},
+);
+
 Component browserEditorTab(EditorTabSurface tab, Component child) =>
     Component.element(
       tag: 'div',

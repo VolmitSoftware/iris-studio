@@ -3,11 +3,33 @@ part of 'studio.dart';
 const double _issueRow = 46;
 
 extension _ExportEditor on _Studio {
-  ({int errors, int warnings}) get issues => (
-    errors: index.exportErrors.length,
-    warnings: index.warnings.length -
-        ignoredWarnings.where(index.warnings.contains).length,
-  );
+  ({int errors, int warnings}) get issues {
+    final List<IssueGroup> engine = engineIssues;
+    return (
+      errors: engine.length + index.errorGroups.length,
+      warnings: _warningsBeside(engine).where((IssueGroup group) => !_ignored(group)).length,
+    );
+  }
+
+  /// The warnings of the checks, without the places where Iris itself has an error.
+  List<IssueGroup> _warningsBeside(List<IssueGroup> engine) {
+    final Set<String> files = <String>{for (final IssueGroup group in engine) ...group.files};
+    if (files.isEmpty) return index.warningGroups;
+    String placed(String issue) => switch (index.placeOf(issue)) {
+      null => issue,
+      final SettingLocation at => '${at.file} ${trailLabel(at.trail)}',
+    };
+    final Set<String> refused = <String>{for (final IssueGroup group in engine) ...group.issues.map(placed)};
+    return <IssueGroup>[
+      for (final IssueGroup group in index.warningGroups)
+        if (!group.files.any(files.contains))
+          group
+        else
+          ...groupIssues(group.issues.where((String issue) => !refused.contains(placed(issue))), index.placeOf, error: false),
+    ];
+  }
+
+  bool _ignored(IssueGroup group) => group.issues.every(ignoredWarnings.contains);
 
   Widget issueIndicator() {
     final (:int errors, warnings: int count) = issues;
@@ -25,21 +47,22 @@ extension _ExportEditor on _Studio {
     tint: error ? paint.problem : paint.warning,
   );
 
-  void reviewIssues() {
-    var term = '';
+  void reviewIssues([String term = '']) {
     var showIgnored = false;
+    final Set<String> open = <String>{term};
     panel('Project issues', (w, h) {
-      final errors = index.exportErrors;
-      final warnings = index.warnings;
-      final ignored = warnings.where(ignoredWarnings.contains).length;
-      final List<String> rows = <String>[
-        ...errors,
-        ...warnings.where((String issue) => showIgnored || !ignoredWarnings.contains(issue)),
-      ].where((String issue) => _issueMatches(issue, term)).toList();
+      final List<IssueGroup> engine = engineIssues, warnings = _warningsBeside(engine);
+      final int errors = engine.length + index.errorGroups.length;
+      final int ignored = warnings.where(_ignored).length;
+      final List<IssueGroup> rows = _matching(<IssueGroup>[
+        ...engine,
+        ...index.errorGroups,
+        ...warnings.where((IssueGroup group) => showIgnored || !_ignored(group)),
+      ], term);
       return stack([
         searchBox('Filter results', term, (s) => setPanel(() => term = s)),
         bar([
-          label('${counted(errors.length, 'error')} · ${counted(warnings.length - ignored, 'warning')}'),
+          label('${counted(errors, 'error')} · ${counted(warnings.length - ignored, 'warning')}'),
           if (ignored > 0)
             tool(showIgnored ? 'Hide ignored' : 'Show ignored ($ignored)',
               () => setPanel(() => showIgnored = !showIgnored)),
@@ -47,76 +70,140 @@ extension _ExportEditor on _Studio {
         if (rows.isEmpty)
           hint(term.isEmpty ? 'No active issues.' : 'No matching issues.')
         else
-          ListView.builder(
-            key: ValueKey((term, showIgnored, ignored)),
-            height: math.max(32, h - 112),
-            itemCount: rows.length,
-            itemExtent: _issueRow,
-            itemBuilder: (_, i) {
-              final detail = rows[i];
-              final error = errors.contains(detail);
-              final ignored = ignoredWarnings.contains(detail);
-              return Row(spacing: 5, children: [
-                issueIcon(error),
-                Expanded(child: healthRow(detail)),
-                if (!error)
-                  tool(ignored ? 'Restore warning' : 'Ignore warning', () => setState(() {
-                    if (!ignoredWarnings.remove(detail)) ignoredWarnings.add(detail);
-                  }), icon: ignored ? ArcaneIcon.undo2 : ArcaneIcon.eyeOff,
-                    tip: ignored ? 'Restore warning' : 'Ignore warning for this session'),
-              ]);
-            },
-          ),
+          _issueList(ValueKey((term, showIgnored, ignored)), rows, open, math.max(32, h - 112), beside: (IssueGroup group, Widget row) {
+            final bool ignored = _ignored(group);
+            return Row(spacing: 5, children: [
+              issueIcon(group.error),
+              Expanded(child: row),
+              if (!group.error)
+                tool(ignored ? 'Restore warning' : 'Ignore warning', () => setState(() {
+                  ignored ? ignoredWarnings.removeAll(group.issues) : ignoredWarnings.addAll(group.issues);
+                }), icon: ignored ? ArcaneIcon.undo2 : ArcaneIcon.eyeOff,
+                  tip: ignored ? 'Restore warning' : 'Ignore warning for this session'),
+            ]);
+          }),
       ]);
     });
   }
 
-  /// The file that [issue] is about and where in it.
-  SettingLocation? _issueLocation(String issue) {
-    if (index.broken[issue] case final Link link) return (file: link.from, trail: link.trail);
-    if (index.locations[issue] case final SettingLocation location) return location;
-    final String? file = fileIn(issue);
-    return file == null || !pack.files.containsKey(file) ? null : (file: file, trail: const <Object>[]);
+  /// What an issue says, with names for files. A setting in front keeps its letters.
+  String sentence(String text) {
+    final String named = readable(text);
+    return named.startsWith(RegExp(r'[a-z]+[A-Z.\[]')) ? named : capital(named);
   }
 
   /// The place that [issue] is about and what is wrong there, with names for files.
   ({String place, String text}) _issueText(String issue) {
-    final SettingLocation? at = _issueLocation(issue);
-    if (at == null) return (place: '', text: capital(readable(issue)));
+    final SettingLocation? at = index.placeOf(issue);
+    if (at == null) return (place: '', text: sentence(issue));
     final ({String text, List<Object> trail}) parts = issueParts(issue, at.file, at.trail);
     return (
       place: <String>[nameOf(at.file).full, if (parts.trail.isNotEmpty) settingTitle(parts.trail)].join('   ·   '),
-      text: capital(readable(parts.text)),
+      text: sentence(parts.text),
     );
   }
 
-  bool _issueMatches(String issue, String query) {
-    if (query.trim().isEmpty) return true;
-    final (:String place, :String text) = _issueText(issue);
-    return '$issue $place $text'.toLowerCase().contains(query.trim().toLowerCase());
+  /// What [groups] have of [term], with the places that match it.
+  List<IssueGroup> _matching(List<IssueGroup> groups, String term) {
+    final String query = term.trim().toLowerCase();
+    if (query.isEmpty) return groups;
+    final List<IssueGroup> found = <IssueGroup>[];
+    for (final IssueGroup group in groups) {
+      if ('${group.text} ${readable(group.text)}'.toLowerCase().contains(query)) {
+        found.add(group);
+        continue;
+      }
+      final List<String> places = <String>[
+        for (final String issue in group.issues)
+          if ('$issue ${_issueText(issue).place}'.toLowerCase().contains(query)) issue,
+      ];
+      if (places.isNotEmpty) found.add((text: group.text, error: group.error, issues: places, files: <String>{for (final String issue in places) ?index.placeOf(issue)?.file}));
+    }
+    return found;
+  }
+
+  /// [groups] as rows. One of several places shows them below when it is in [open].
+  Widget _issueList(Key key, List<IssueGroup> groups, Set<String> open, double height, {Widget Function(IssueGroup group, Widget row)? beside}) {
+    final List<(IssueGroup, String?)> rows = <(IssueGroup, String?)>[
+      for (final IssueGroup group in groups) ...<(IssueGroup, String?)>[
+        (group, null),
+        if (group.issues.length > 1 && open.contains(group.text))
+          for (final String issue in group.issues) (group, issue),
+      ],
+    ];
+    return ListView.builder(
+      key: key,
+      height: height,
+      itemCount: rows.length,
+      itemExtent: _issueRow,
+      itemBuilder: (_, int i) {
+        final (IssueGroup group, String? issue) = rows[i];
+        if (issue != null) return Padding(padding: const EdgeInsets.only(left: 30), child: _placeRow(issue));
+        final Widget row = issueRow(group, open: open.contains(group.text), toggle: () => setPanel(() {
+          if (!open.remove(group.text)) open.add(group.text);
+        }));
+        return beside?.call(group, row) ?? row;
+      },
+    );
+  }
+
+  /// What [group] says. Several places open below it, or in the issues of the project.
+  Widget issueRow(IssueGroup group, {bool open = false, void Function()? toggle}) {
+    if (group.issues.length == 1) return healthRow(group.issues.single);
+    final String text = sentence(group.text), places = counted(group.issues.length, 'place');
+    final String where = group.files.length == 1 ? '$places in ${called(group.files.single)}' : '$places in ${group.files.length} files';
+    return _repairable(group.issues.first, _Press(
+      'All places of $text',
+      toggle ?? () => reviewIssues(group.text),
+      tip: '$text\n$where',
+      fill: true,
+      height: _issueRow - 2,
+      padding: 8,
+      child: Row(spacing: 9, children: <Widget>[
+        toggle != null && open ? ArcaneIcon.chevronDown(size: IconSize.sm) : ArcaneIcon.chevronRight(size: IconSize.sm),
+        Expanded(child: stack(<Widget>[label(text), label(where, size: 11, muted: true)], gap: 1)),
+      ]),
+    ));
+  }
+
+  /// One place of an issue that others share.
+  Widget _placeRow(String issue) {
+    final SettingLocation at = index.placeOf(issue)!;
+    final String setting = settingTitle(issueParts(issue, at.file, at.trail).trail);
+    return _Press(
+      '${called(at.file)}. $setting',
+      () => _openIssue(issue),
+      fill: true,
+      height: _issueRow - 2,
+      padding: 8,
+      child: Row(spacing: 9, children: <Widget>[
+        fileIcon(at.file),
+        Expanded(child: stack(<Widget>[nameLabel(at.file), if (setting.isNotEmpty) label(setting, size: 11, muted: true)], gap: 1)),
+      ]),
+    );
+  }
+
+  void _openIssue(String issue) {
+    final SettingLocation? at = index.placeOf(issue);
+    if (at == null) {
+      panel('Issue', (double w, double h) => scroll(label(_issueText(issue).text, wrap: true, selectable: true), h));
+      return;
+    }
+    closePanel();
+    if (index.heightIssues[issue] case final String dimension) {
+      editBuildLimits(dimension);
+    } else {
+      locate(at.file, at.trail);
+    }
   }
 
   Widget healthRow(String issue) {
-    final Link? link = index.broken[issue];
-    final SettingLocation? at = _issueLocation(issue);
+    final SettingLocation? at = index.placeOf(issue);
     final (:String place, :String text) = _issueText(issue);
     final String whole = place.isEmpty ? text : '$place\n$text';
-    void open() {
-      if (at == null) {
-        panel('Issue', (double w, double h) => scroll(label(text, wrap: true, selectable: true), h));
-        return;
-      }
-      closePanel();
-      if (index.heightIssues[issue] case final String dimension) {
-        editBuildLimits(dimension);
-      } else {
-        locate(at.file, at.trail);
-      }
-    }
-
-    final Widget row = _Press(
+    return _repairable(issue, _Press(
       whole.replaceFirst('\n', '. '),
-      open,
+      () => _openIssue(issue),
       tip: whole,
       fill: true,
       height: _issueRow - 2,
@@ -130,15 +217,18 @@ extension _ExportEditor on _Studio {
           ], gap: 1),
         ),
       ]),
-    );
-    if (link == null) return row;
-    return Row(
+    ));
+  }
+
+  Widget _repairable(String issue, Widget row) => switch (index.broken[issue]) {
+    null => row,
+    final Link link => Row(
       children: <Widget>[
         Expanded(child: row),
         tool('Repair', () => repairReference(link), tip: 'Repair ${called(link.to)}'),
       ],
-    );
-  }
+    ),
+  };
 
   void repairReference(Link issue) {
     final source = index;
@@ -211,19 +301,14 @@ extension _ExportEditor on _Studio {
 
   void reviewHealth(String title, Iterable<String> entries) {
     String term = '';
+    final Set<String> open = <String>{};
+    final List<IssueGroup> groups = groupIssues(entries, index.placeOf, error: false);
     panel(title, (w, h) {
-      final List<String> matches = entries.where((String issue) => _issueMatches(issue, term)).toList();
+      final List<IssueGroup> matches = _matching(groups, term);
       return stack([
         searchBox('Filter results', term, (s) => setPanel(() => term = s)),
         hint(matches.isEmpty ? 'No matching issues.' : counted(matches.length, 'result')),
-        if (matches.isNotEmpty)
-          ListView.builder(
-            key: ValueKey('health-$term'),
-            height: math.max(32, h - 103),
-            itemCount: matches.length,
-            itemExtent: _issueRow,
-            itemBuilder: (_, i) => healthRow(matches[i]),
-          ),
+        if (matches.isNotEmpty) _issueList(ValueKey('health-$term'), matches, open, math.max(32, h - 103)),
       ]);
     });
   }
@@ -289,7 +374,7 @@ extension _ExportEditor on _Studio {
         !ready || generating ? null : datapackPanel,
       ),
     ]),
-    if (viewError.isNotEmpty) Text(viewError, color: TextColor.error),
+    if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
   ]);
 
   void regionScreenshot() {
@@ -299,20 +384,23 @@ extension _ExportEditor on _Studio {
       final input = session.input!;
       final region = 'r.${input.x ~/ 32}.${input.z ~/ 32}';
       final area = session.area;
-      final size = math.max(96.0, height - 132);
+      final String? error = session.error;
+      final double trouble = error == null || area == null ? 0 : problemHeight(error, session.problem, height - 132) + 12;
+      final size = math.max(96.0, height - 132 - trouble);
       return stack([
         bar([
           label(region, bold: true),
           hint('Seed ${input.seed}   ·   512 × 512 blocks'),
-          hint(session.error ?? session.status),
-          if (session.error != null)
+          hint(session.status),
+          if (error != null)
             action('Retry', () => setState(() => session.follow(
               pack, seed, cx, cz, link: previewLink, force: true,
             ))),
         ]),
-        if (area == null)
-          _RegionLoader(session.status, size, failed: session.error != null)
-        else
+        if (error != null) problemLine(error, session.problem, room: area == null ? size : trouble - 12),
+        if (area == null && error == null)
+          _RegionLoader(session.status, size)
+        else if (area != null)
           _TerrainView(
             area: area,
             atlas: widget.atlas,

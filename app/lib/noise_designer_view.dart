@@ -238,7 +238,7 @@ extension _NoiseDesignView on _Studio {
   Widget _resultPicture(double w, double h) {
     final _NoiseState shown = designUI.shown;
     if (shown.error.isNotEmpty) {
-      return SizedBox(height: h, child: Center(child: inset(problemLine(shown.error, shown.problem))));
+      return SizedBox(height: h, child: Center(child: inset(problemLine(shown.error, shown.problem, room: h - 16))));
     }
     if (shown.image == null) return _RegionLoader('Sampling…', h);
     return noiseViewport(shown, h, detached: true);

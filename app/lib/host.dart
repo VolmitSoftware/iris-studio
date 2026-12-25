@@ -393,6 +393,13 @@ abstract class StudioHost implements RegionWorker {
   Future<(int, String)> direct(Uri uri, {String? body, String? bearer}) =>
       throw UnsupportedError('Direct connections unavailable');
 
+  /// The answer of a public site, asked without credentials and under a general name. Throws
+  /// when there is none, or when it has more than [limit] bytes.
+  Future<(int, Uint8List)> fetch(Uri address, {String? accept, required int limit, void Function(int bytes)? report});
+
+  /// Whether [fetch] may read the archives of GitHub. A page may not.
+  bool get readsArchives => false;
+
   /// Hosts that read the documents of a pack first pass them to [early].
   Future<Pack?> open({bool folder = false, void Function(Pack documents)? early});
   Future<Uint8List?> pick(String extension);
@@ -405,6 +412,7 @@ abstract class StudioHost implements RegionWorker {
   Future<bool> save(String name, Uint8List data);
   Future<String?> read(String key);
   Future<void> write(String key, String value);
+  Future<void> erase(String key);
   late final DraftStore drafts = createDrafts();
   DraftStore createDrafts() => MemoryDrafts();
 

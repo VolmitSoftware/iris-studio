@@ -13,7 +13,7 @@ extension _Inspector on _Studio {
       final next = pack.write(target, doc);
       change(() => history!.edit(next));
     } catch (error) {
-      setState(() => message = error.toString());
+      setState(() => message = problemText(error));
     }
   }
 

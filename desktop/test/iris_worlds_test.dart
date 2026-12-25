@@ -46,7 +46,7 @@ while read -r command name first rest; do
       case $first in
         hold) ;;
         crash) echo "java.lang.OutOfMemoryError: heap"; exit 1;;
-        fail) echo "STUDIO_FAILED $name $(printf 'java.io.IOException: no biome here' | base64)";;
+        fail) echo "STUDIO_FAILED $name $(printf 'no biome here' | base64)";;
         same) case $rest in *known) echo "STUDIO_UNCHANGED $name";; *) printf same > "$name/preview.bin"; echo "STUDIO_READY $name";; esac;;
         *) echo "STUDIO_PROGRESS $name Planning"; printf '%s' "$mark $first" > "$name/preview.bin"; echo "STUDIO_READY $name";;
       esac;;
@@ -181,7 +181,7 @@ void main() {
     final WorldView view = worlds.view();
     await expectLater(
       ask(view, pack('broken'), 'map'),
-      throwsA(isA<StateError>().having((StateError error) => error.message, 'message', startsWith('[studio] pack error: biomes/a.json has no layers'))),
+      throwsA(isA<StateError>().having((StateError error) => error.message, 'message', 'biomes/a.json has no layers')),
     );
     expect(await ask(view, pack('plains'), 'map'), 'plains map');
     expect(log().where((String line) => line == 'start'), hasLength(1));
@@ -192,7 +192,7 @@ void main() {
     final Pack plains = pack('plains');
     await expectLater(
       ask(view, plains, 'fail'),
-      throwsA(isA<StateError>().having((StateError error) => error.message, 'message', 'java.io.IOException: no biome here')),
+      throwsA(isA<StateError>().having((StateError error) => error.message, 'message', 'no biome here')),
     );
     expect(await ask(view, plains, 'map'), 'plains map');
     expect(log().where((String line) => line.startsWith('open')), hasLength(1));

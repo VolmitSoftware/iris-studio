@@ -345,9 +345,16 @@ extension _Editor on _Studio {
                 () => duplicateResource(path),
                 icon: ArcaneIcon.copy,
               ),
+            if (path != pack.dimension)
+              tool(
+                'Delete resource',
+                () => deleteFiles(<String>[path]),
+                icon: ArcaneIcon.trash2,
+                tip: 'Delete resource (Delete)',
+              ),
             tool(
               'Manage resource',
-              manageResource,
+              () => manageResource(path),
               icon: ArcaneIcon.ellipsis,
             ),
           ],
@@ -419,7 +426,7 @@ extension _Editor on _Studio {
   });
 
   Widget overview(double w, double h, {bool export = false}) {
-    final errors = index.exportErrors;
+    final List<IssueGroup> errors = index.errorGroups, engine = engineIssues;
     final Set<String> notes = <String>{...index.designNotes, ...index.notes};
     final ready = errors.isEmpty;
     final List<String> unused = index.detached;
@@ -459,29 +466,34 @@ extension _Editor on _Studio {
               action('My templates', () => templateLibrary()),
               action('History', () => navigate('History')),
               action('Export dimension', () => navigate('Export dimension')),
+              if (official != null) commitControl(),
             ]),
           ],
           rule(),
           heading('Project health'),
           if (ignoredWarnings.isNotEmpty)
             action('Manage ignored warnings', reviewIssues),
-          if (ready)
+          if (ready && engine.isEmpty)
             const Text(
               'Local reference checks passed.',
               color: TextColor.success,
             ),
-          if (errors.isNotEmpty) ...[
+          if (engine.isNotEmpty)
+            Text('${counted(engine.length, 'error')} from Iris', color: TextColor.error),
+          if (errors.isNotEmpty)
             Text(
               errors.length == 1
                   ? 'Resolve one issue before export'
                   : '${errors.length} issues to resolve before export',
               color: TextColor.error,
             ),
-            for (final error in errors.take(4)) healthRow(error),
+          if (errors.isNotEmpty || engine.isNotEmpty) ...[
+            for (final IssueGroup error in engine.followedBy(errors).take(4))
+              Row(spacing: 5, children: <Widget>[issueIcon(true), Expanded(child: issueRow(error))]),
             bar([
               action(
                 'Review issues',
-                () => reviewHealth('Project issues', errors),
+                reviewIssues,
               ),
             ]),
           ],
@@ -499,10 +511,10 @@ extension _Editor on _Studio {
             ),
           if (index.unrecognized.isNotEmpty)
             rowItem(
-              'Unlisted keys (${index.unrecognized.length})',
+              'Unlisted keys (${index.unrecognized.values.expand((Set<String> keys) => keys).map((String s) => s.split('/').last).toSet().length})',
               () => reviewHealth('Unlisted keys', [
                 for (final e in index.unrecognized.entries)
-                  '${e.key}   ${e.value.map((s) => s.split("/").last).toSet().join(", ")}',
+                  for (final String key in e.value.map((String s) => s.split('/').last).toSet()) '${e.key}   $key',
               ]),
               leading: art('file'),
             ),

@@ -72,6 +72,9 @@ abstract interface class FolderLinks {
   /// The draft that is linked to the folder at [path].
   Future<String?> draftOf(String path);
 
+  /// The path of the folder of each linked draft.
+  Future<Map<String, String>> places();
+
   /// Reads a folder that holds a pack or nothing. Anything else is refused.
   Future<(LinkedFolder, PackFiles)> open(String path);
 

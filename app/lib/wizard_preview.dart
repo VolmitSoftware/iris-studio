@@ -481,7 +481,7 @@ extension _WizardPreview on _Studio {
         else
           _RegionLoader('Sampling…', sceneHeight),
         hint(ui.description),
-        if (ui.error.isNotEmpty) hint(ui.error),
+        if (ui.error.isNotEmpty) failure(ui.error),
       ],
       rule(),
       if (d.name.isNotEmpty) label(d.base.title, bold: true),

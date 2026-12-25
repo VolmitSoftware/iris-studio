@@ -242,9 +242,10 @@ class _DraftFieldState extends State<_DraftField> {
         display(frame);
       } catch (e) {
         if (!active()) return;
-        error = e.toString();
+        error = problemText(e);
         problem = e is NoiseProblem ? e : null;
       }
+      widget.app.heard('${r.layer} ${widget.editor?.file ?? r.structure}', source, error, problem);
       job?.cancel();
       setState(() => pending = false);
     });
@@ -255,10 +256,10 @@ class _DraftFieldState extends State<_DraftField> {
     final frame = map, app = widget.app, ui = widget.editor;
     if (frame == null) {
       return stack([
-        if (problem case final NoiseProblem problem?)
-          SizedBox(height: widget.height, child: Center(child: inset(app.problemLine(error!, problem))))
+        if (error case final String error?)
+          SizedBox(height: widget.height, child: Center(child: inset(app.problemLine(error, problem, room: widget.height - 16))))
         else
-          _RegionLoader(error ?? status, widget.height, failed: error != null),
+          _RegionLoader(status, widget.height),
         if (error != null && problem == null) action(retry, () => setState(queue)),
       ]);
     }

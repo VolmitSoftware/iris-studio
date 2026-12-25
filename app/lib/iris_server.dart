@@ -104,7 +104,7 @@ extension _Server on _Studio {
 
   List<Widget> _outgoing(_ServerChanges changes) {
     final Pack draft = changes.draft, base = changes.base.source;
-    final Set<String> issues = index.exportErrors;
+    final List<IssueGroup> issues = index.errorGroups;
     return <Widget>[
       rule(),
       group('Outgoing changes   ·   ${changes.outgoing.length}'),
@@ -119,7 +119,7 @@ extension _Server on _Studio {
       rule(),
       if (issues.isNotEmpty || invalid.isNotEmpty) ...<Widget>[
         hint('Fix the project errors before applying.'),
-        for (final String issue in issues.take(6)) healthRow(issue),
+        for (final IssueGroup issue in issues.take(6)) issueRow(issue),
       ] else ...<Widget>[
         hint('Iris keeps the previous pack in packs/.backups. An open studio world reloads.'),
         Checkbox(

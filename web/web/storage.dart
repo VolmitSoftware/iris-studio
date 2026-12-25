@@ -142,6 +142,35 @@ class BrowserStorage implements DraftStore {
     },
   );
 
+  Future<void> erase(String key) => _transaction(
+    const <String>['drafts'],
+    'readwrite',
+    (web.IDBTransaction tx) {
+      tx.objectStore('drafts').delete(key.toJS);
+      return _finished(tx);
+    },
+  );
+
+  @override
+  Future<void> delete(String id) => _transaction(
+    _stores,
+    'readwrite',
+    (web.IDBTransaction tx) {
+      final web.IDBObjectStore drafts = tx.objectStore('drafts')..delete(id.toJS);
+      tx.objectStore('files')
+        ..delete(_range(id, ':'))
+        ..delete(_range(id, '/'));
+      tx.objectStore('history')
+        ..delete(id.toJS)
+        ..delete(_range(id, '/'));
+      final web.IDBRequest listed = drafts.get(_list.toJS);
+      listed.onsuccess = ((web.Event _) {
+        drafts.put(jsonEncode(_labels(listed.result)..remove(id)).toJS, _list.toJS);
+      }).toJS;
+      return _finished(tx);
+    },
+  );
+
   static Map<String, String> _labels(JSAny? text) {
     final Object? stored = text == null
         ? null

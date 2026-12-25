@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'atlas.dart';
 import 'file_record.dart';
 import 'pack.dart';
+import 'pack_commit.dart';
 
 /// The versions of a draft as storage holds them. [index] lists them. Each
 /// record holds what differs from another version, on a path that ends at the
@@ -32,6 +33,27 @@ class RevisionJournal {
   final Expando<Expando<List<String>>> _changes =
       Expando<Expando<List<String>>>();
   int _next = 1;
+  final Map<Pack, PackCommit> _commits = <Pack, PackCommit>{};
+  final Expando<Pack> _bases = Expando<Pack>();
+
+  /// The commit of an official pack that [version] continues, or null.
+  PackCommit? commitOf(Pack version) => _commits[_bases[version]];
+
+  /// The files of that commit.
+  Pack? baseOf(Pack version) => _bases[version];
+
+  /// [version] continues [commit], which has the files of [base].
+  void start(Pack version, Pack base, PackCommit commit) {
+    _commits[base] = commit;
+    _bases[version] = base;
+  }
+
+  /// New versions continue the same commit as the one before them.
+  void trace(History history) {
+    for (int i = 1; i < history.versions.length; i++) {
+      _bases[history.versions[i]] ??= _bases[history.versions[i - 1]];
+    }
+  }
 
   /// What the records that [restore] has read refer to.
   Map<int, int> parents = const <int, int>{};
@@ -42,15 +64,16 @@ class RevisionJournal {
       DateTime.parse(date(version)).toLocal().toString().substring(0, 19);
   int _id(Pack version) => _ids[version] ??= _next++;
 
-  /// Gives the packs that stand for earlier versions their ids and dates. Named versions keep
-  /// their files, so they need records of their own.
+  /// Gives the packs that stand for earlier versions their ids and dates. Named versions and
+  /// commits keep their files, so they need records of their own.
   void carry(Map<Pack, Pack> moved) {
     moved.forEach((Pack from, Pack to) {
       _ids[to] = _id(from);
       _dates[to] = date(from);
+      _bases[to] = _bases[from];
     });
     if (moved.isEmpty) return;
-    for (final Pack version in named.keys) {
+    for (final Pack version in <Pack>{...named.keys, ..._commits.keys}) {
       _ids[version] = _next++;
     }
   }
@@ -99,8 +122,13 @@ class RevisionJournal {
     for (int i = history.index + 1; i < versions.length; i++) {
       place(versions[i], _id(versions[i - 1]));
     }
+    trace(history);
+    final Map<Pack, Pack> bases = <Pack, Pack>{
+      for (final Pack version in <Pack>{...versions, ...named.keys}) version: ?baseOf(version),
+    };
+    final Set<Pack> commits = bases.values.toSet();
     final Set<int> listed = packs.keys.toSet();
-    for (final Pack version in named.keys) {
+    for (final Pack version in <Pack>{...named.keys, ...commits}) {
       final int? known = stored[_id(version)];
       place(version, known != null && listed.contains(known) ? known : head);
     }
@@ -116,6 +144,15 @@ class RevisionJournal {
           for (final MapEntry<Pack, String> name in named.entries)
             <Object>[_id(name.key), name.value],
         ],
+        if (commits.isNotEmpty) ...<String, dynamic>{
+          'commits': <List<Object>>[
+            for (final Pack base in commits)
+              if (_commits[base] case final PackCommit commit) <Object>[_id(base), commit.pack.name, commit.sha],
+          ],
+          'bases': <List<int>>[
+            for (final MapEntry<Pack, Pack> base in bases.entries) <int>[_id(base.key), _id(base.value)],
+          ],
+        },
       }),
       <int, Uint8List?>{
         for (final int id in stored.keys)
@@ -183,6 +220,11 @@ class RevisionJournal {
       for (final dynamic name in doc['names'] as List<dynamic>)
         version((name as List<dynamic>)[0] as int): name[1] as String,
     };
+    final Map<int, PackCommit> commits = <int, PackCommit>{
+      for (final dynamic commit in doc['commits'] as List<dynamic>? ?? const <dynamic>[])
+        (commit as List<dynamic>)[0] as int: PackCommit(OfficialPack.values.byName(commit[1] as String), commit[2] as String),
+    };
+    commits.keys.forEach(version);
     final History history = History.of(
       ids.map(version).toList(),
       index,
@@ -193,6 +235,10 @@ class RevisionJournal {
       _dates[pack] = dates[id];
       if (id >= _next) _next = id + 1;
     });
+    for (final dynamic base in doc['bases'] as List<dynamic>? ?? const <dynamic>[]) {
+      final [int id, int from] = List<int>.from(base as List<dynamic>);
+      if (commits[from] case final PackCommit commit) start(version(id), version(from), commit);
+    }
     this.parents = parents;
     named
       ..clear()
