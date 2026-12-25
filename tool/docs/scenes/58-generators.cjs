@@ -1,4 +1,4 @@
-// The generator and inspection views: noise, image maps, creatures, jigsaw, references and load.
+// Terrain shapes, image maps, creatures, uses and load layers.
 const fs = require('node:fs'), {crc32} = require('node:zlib'), {tmpdir} = require('node:os'), {dirname, join} = require('node:path');
 
 // Packs made for one picture
@@ -56,57 +56,178 @@ function amber({generators = {hills: generator(layer({style: 'SIMPLEX', zoom: 2}
   return Object.fromEntries(Object.entries(pack).map(([path, value]) => ['amber-hills/' + path, value]));
 }
 
-async function open(s, files) {
+async function load(s, files) {
   const file = join(fs.mkdtempSync(join(tmpdir(), 'pack-')), 'amber-hills.zip');
   fs.writeFileSync(file, zip(files));
   try { await s.load(file); } finally { fs.rmSync(dirname(file), {recursive: true, force: true}); }
 }
 
-/** Clicks without the film's pointer, for what happens off camera. */
-const tap = async (s, ...names) => { for (const name of names) await (await s.find(name)).click(); };
-const put = async (s, name, value) => {
-  const input = await s.find(name);
-  await input.fill(String(value));
-  await input.press('Enter');
+// Finding the way
+
+const input = label => app => app.locator(`input[name="${label}"], input[aria-label="${label}"]`).first();
+const inDialog = label => app => app.getByLabel(label, {exact: true}).last();
+const option = (s, text) => s.click(app => app.getByRole('option').filter({hasText: text}).first());
+const titled = key => (key[0].toUpperCase() + key.slice(1)).replaceAll('-', ' ');
+const canvas = app => app.locator('canvas').first();
+/** Waits for the picture. The film shows the first second of it. */
+const settle = async (s, seconds = .8) => {
+  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Sampling…|Preparing terrain/.test(document.body.innerText));
+  await s.wait(.3);
+  for (let i = 0; i < 4 && await busy(); i++) await s.wait(.2);
+  if (await busy()) await s.cut(async () => { for (let i = 0; i < 200 && await busy(); i++) await s.wait(.2); });
+  await s.quiet();
+  await s.wait(seconds);
+};
+/** Where an entry of the list on the left is. */
+const row = async (s, name) => {
+  for (let i = 0; i < 80; i++, await s.wait(.1)) {
+    for (const item of await s.app.getByRole('button', {name, exact: true}).all()) {
+      const box = await s.box(item).catch(() => undefined);
+      if (!box || box.width < 2 || box.x > 200) continue;
+      await item.scrollIntoViewIfNeeded().catch(() => {});
+      return s.box(item);
+    }
+    // A long list has only the rows that it shows.
+    if (i > 8 && i % 4 === 0) await s.frame.evaluate(() => {
+      let list = document.elementFromPoint(120, 450);
+      while (list && list.scrollHeight <= list.clientHeight + 1) list = list.parentElement;
+      if (list) list.scrollTop = list.scrollTop + list.clientHeight >= list.scrollHeight - 2 ? 0 : list.scrollTop + list.clientHeight * .8;
+    });
+  }
+  throw new Error(`The list has no ${name}`);
+};
+/** Shows the kinds of the pack, or the entries of one. */
+const list = async (s, kind) => {
+  await s.click('Pack', {after: .3});
+  while (await s.has('Back to Pack')) await s.click('Back to Pack', {after: .3});
+  if (kind) await s.click(await row(s, kind), {after: .3});
+};
+/** Closes the other open entries, so that the row of tabs goes away. */
+const alone = async (s, entry) => {
+  for (;;) {
+    const tabs = await s.app.getByRole('button', {name: /^Close [A-Z][a-z]+ ./}).all();
+    if (tabs.length < 2) break;
+    const names = await Promise.all(tabs.map(tab => tab.getAttribute('aria-label')));
+    await tabs[Math.max(0, names.findIndex(name => !entry || !name.endsWith(' ' + entry)))].click();
+    await s.wait(.3);
+  }
+};
+/** Opens an entry of the pack on one of its tabs, or its editor on one of the editor's tabs. */
+const open = async (s, kind, entry, tab, page = 'Design') => {
+  if (kind) await list(s, kind);
+  if (entry) await s.click(await row(s, 'Open ' + entry), {after: .3});
+  await s.quiet();
+  await alone(s, entry);
+  await s.click(page, {after: .3});
+  if (tab) await s.click(tab, {after: .3});
+  await settle(s, .5);
 };
 const view = async (s, name) => {
-  await tap(s, 'Views', name);
-  await s.quiet();
+  await s.click('Views', {after: .3});
+  await s.click(await row(s, name), {after: .3});
+  await settle(s);
+};
+/** Chooses a style in the open list of noise styles. */
+const style = async (s, text, name = text.toUpperCase()) => {
+  await s.type('Search choices', text);
+  await s.click(app => app.getByRole('option').filter({hasText: new RegExp('^' + name)}).first());
+};
+/** The space that several things take up together. */
+const around = async (s, ...targets) => {
+  const boxes = [];
+  for (const target of targets) boxes.push(await s.area(target));
+  const x = Math.min(...boxes.map(box => box.x)), y = Math.min(...boxes.map(box => box.y));
+  return {x, y, width: Math.max(...boxes.map(box => box.x + box.width)) - x, height: Math.max(...boxes.map(box => box.y + box.height)) - y};
+};
+/** A heading with a number behind it. */
+const heading = name => app => app.getByText(new RegExp(`^${name}\\s+\\d+$`)).first();
+/** The place in a picture with the highest [score], such as the lightest or the reddest one. */
+const spot = async (s, target, score) => {
+  const box = await s.area(target), cells = 24;
+  const shot = await s.page.screenshot({clip: await s.onFilm(box)});
+  const data = await require('sharp')(shot).removeAlpha().resize(cells, cells, {fit: 'fill'}).blur(1).raw().toBuffer();
+  let most = -Infinity, at;
+  for (let y = 3; y < cells - 3; y++) for (let x = 3; x < cells - 3; x++) {
+    const value = score(...data.subarray((y * cells + x) * 3, (y * cells + x) * 3 + 3));
+    if (value > most) [most, at] = [value, {x: box.x + (x + .5) / cells * box.width - 6, y: box.y + (y + .5) / cells * box.height - 6, width: 12, height: 12}];
+  }
+  return at;
+};
+/** Switches the open map to one of its layers. */
+const tab = async (s, name) => {
+  await s.click(name, {after: .3});
+  await settle(s, .4);
+};
+const field = {x: 290, y: 120, width: 640, height: 530};
+/** Moves the map to a place, off camera. */
+const place = async (s, x, z, scale) => {
+  await s.click('Position', {after: .3});
+  for (const [name, value] of [['Block X', x], ['Block Z', z], ['Blocks per pixel', scale]]) await inDialog(name)(s.app).fill(String(value));
+  await s.click('Go to position', {after: .4});
+  await settle(s);
 };
 
-// Noise
+// Terrain shapes
 
-const field = {x: 500, y: 152, width: 430, height: 358};
-const square = {x: 540, y: 156, width: 350, height: 350};
-const land = {x: 400, y: 90, width: 750, height: 480};
-
-/** One picture of the noise field for each generator, all from the same place. */
-async function noises(s, prefix, generators, {crop = field, span = 256, colors = 'Grayscale', relief = false, files} = {}) {
-  await open(s, amber({generators, files}));
-  await view(s, 'Noise');
-  await tap(s, colors, 'View');
-  await put(s, 'Span in blocks', span);
-  if (relief) await tap(s, '3D');
-  for (const name of Object.keys(generators)) {
-    await tap(s, `generators/${name}.json`);
-    await s.wait(.4);
-    await s.quiet();
-    await s.wait(.5);
-    await s.still(`generators/${prefix}-${name}`, [], {crop, pad: 0});
+const picture = app => app.getByLabel('Noise samples', {exact: true}).first();
+const relief = app => app.getByLabel('Noise terrain', {exact: true}).first();
+/** A square in the middle of the picture. */
+const square = async (s, target = picture) => {
+  const box = await s.area(target), side = Math.min(box.width, box.height);
+  return {x: box.x + (box.width - side) / 2, y: box.y + (box.height - side) / 2, width: side, height: side};
+};
+/** The values under the picture. */
+const below = async s => {
+  const box = await s.area(picture);
+  return {x: box.x + 4, y: box.y + box.height + 2, width: box.width - 8, height: 78};
+};
+/** The settings beside the picture, down to [bottom]. */
+const right = bottom => ({x: 942, y: 77, width: 338, height: bottom - 77});
+const range = async (s, blocks) => {
+  await s.click('View');
+  await s.type(input('Span in blocks'), blocks, {enter: true});
+};
+/** One picture of the noise for each terrain shape, all from the same place. */
+async function noises(s, prefix, generators, {span = 256, colors = 'Grayscale', lifted = false, whole = false, files} = {}) {
+  await load(s, amber({generators, files}));
+  const names = Object.keys(generators);
+  await open(s, 'Terrain shapes', titled(names[0]));
+  await s.click(colors);
+  await range(s, span);
+  if (lifted) await s.click('3D');
+  for (const [i, name] of names.entries()) {
+    if (i) await open(s, '', titled(name));
+    await settle(s, .3);
+    await s.page.mouse.move(5, 5);
+    await s.still(`generators/${prefix}-${name}`, [], {crop: lifted ? relief : whole ? await square(s) : picture, pad: 0});
   }
 }
 
+const land = {x: 400, y: 130, width: 750, height: 464};
 /** The 3D world of a pack. */
-async function world(s, name, files, {tilt = -28, labels = []} = {}) {
-  await open(s, files);
+async function world(s, name, files, {tilt = -28} = {}) {
+  await load(s, files);
   await view(s, '3D world');
-  await s.wait(1);
-  await s.quiet();
-  await s.drag({x: 420, y: 100, width: 700, height: 470}, 0, tilt, {button: 'right', seconds: .3});
-  await s.wait(.6);
-  await s.quiet();
-  await s.still('generators/' + name, labels, {crop: land, pad: 0});
+  await settle(s, .6);
+  // The browser refuses image maps for heights, biomes and noise. Only Iris itself draws them.
+  if (await s.frame.evaluate(() => /does not show|needs the engine/.test(document.body.innerText))) throw new Error('The browser does not draw this world');
+  await s.drag({x: 460, y: 160, width: 600, height: 400}, 0, tilt, {button: 'right', seconds: .3});
+  await settle(s, .6);
+  await s.still('generators/' + name, [], {crop: land, pad: 0});
 }
+
+const simplex = (more = {}, style = {}) => ({seed: 279, style: {style: 'SIMPLEX', ...style}, ...more});
+const wide = {zoom: 2.5};
+/** The same hills with cliffs. Iris adds the cliff heights to the seed, so the layer seed takes them out again. */
+const cliffs = (min, max, more = {}) => generator(
+  simplex({seed: 279 + Math.trunc(min * 10 + 10 + max * 310) - 10}, wide), {cliffHeightMin: min, cliffHeightMax: max, ...more});
+const grain = opacity => ({seed: 40, style: {style: 'STATIC'}, opacity});
+/** The hills of the before and after pictures. Water fills what lies under Y 63. */
+const shore = (more, style, extra) => amber({
+  generators: {hills: generator(simplex(more, {zoom: 2, ...style}), extra)}, links: [{generator: 'hills', min: -44, max: 84}],
+});
+/** Terrain shapes with one layer of a style each. */
+const styled = names => Object.fromEntries(names.map(name => [name, generator({seed: 279, style: {style: name.toUpperCase().replaceAll('-', '_')}})]));
 
 // Image maps
 
@@ -146,9 +267,13 @@ const biomes = () => {
 };
 const places = {landBiomes: ['meadow', 'forest', 'steppe'], seaBiomes: ['sea'], shoreBiomes: ['beach']};
 
+const side = {x: 928, y: 77, width: 352, height: 586};
+/** An image map with the name of its picture. */
+const mapped = name => name + ' · Image map';
+const drawing = app => app.getByLabel('World sampling', {exact: true}).first();
 /** The world side of several image maps, one picture each. A camera is how many steps to zoom out and how far the picture lies to the east. */
 async function images(s, maps, cameras = {}) {
-  await open(s, amber({
+  await load(s, amber({
     dimension: {worldBoundary: {size: 192}},
     files: {
       'images/island.png': await png(192, island), 'images/zones.png': await png(192, zones, 3), 'images/tiny.png': await png(12, island),
@@ -157,21 +282,16 @@ async function images(s, maps, cameras = {}) {
       ...Object.fromEntries(Object.entries(maps).map(([key, value]) => ['image-maps/' + key + '.json', value])),
     },
   }));
-  await view(s, 'Image maps');
-  for (const name of Object.keys(maps)) {
-    await tap(s, `image-maps/${name}.json`);
-    await s.wait(.8);
-    if (name === Object.keys(maps)[0]) {
-      await tap(s, 'Toggle sidebar'); await s.wait(.8);
-      if (!Object.keys(cameras).length) await tap(s, 'World boundary');
-    }
-    const [steps = 0, east = 0] = cameras[name] ?? [], world = app => app.locator('canvas').nth(1);
-    if (steps) await s.move(world);
-    for (let i = 0; i < steps; i++) { await s.page.mouse.wheel(0, 100); await s.wait(.2); }
-    if (east) await s.drag(world, east * (await s.area(world)).width / (215 / .8 ** steps), 0, {seconds: .3});
+  for (const [i, name] of Object.keys(maps).entries()) {
+    await open(s, i ? '' : 'Image maps', ['arrow', 'noisy'].includes(name) ? mapped(titled(name)) : titled(name));
+    if (!i && !Object.keys(cameras).length) await s.click('World boundary');
+    const [steps = 0, east = 0] = cameras[name] ?? [];
+    if (steps) await s.move(drawing);
+    for (let step = 0; step < steps; step++) { await s.page.mouse.wheel(0, 100); await s.wait(.2); }
+    if (east) await s.drag(drawing, east * (await s.area(drawing)).width / (215 / .8 ** steps), 0, {seconds: .3});
     await s.page.mouse.move(5, 5);
-    await s.quiet();
-    await s.still('generators/map-' + name, [], {crop: app => app.locator('canvas').nth(1), pad: 0});
+    await settle(s, .3);
+    await s.still('generators/map-' + name, [], {crop: drawing, pad: 0});
   }
 }
 
@@ -229,45 +349,6 @@ const people = () => ({
   'objects/ruins/shrine.iob': shrine(),
 });
 
-// Jigsaw
-
-const plan = {x: 505, y: 205, width: 410, height: 372}, model = {x: 535, y: 212, width: 345, height: 325};
-/** A structure kit in Amber Hills, open in the replay. */
-async function kit(s, name, key) {
-  await open(s, amber());
-  await view(s, 'Jigsaw replay');
-  await tap(s, 'Structure templates');
-  await s.wait(1);
-  await tap(s, name);
-  await (await s.find('Structure key')).fill(key);
-  await tap(s, 'Create structure');
-  await s.quiet();
-  await s.wait(.6);
-}
-const openPiece = async (s, name) => {
-  await view(s, 'Jigsaw connections');
-  await tap(s, `jigsaw-pieces/hills/village/${name}.json`);
-  await s.wait(.6);
-};
-
-const simplex = (more = {}, style = {}) => ({seed: 279, style: {style: 'SIMPLEX', ...style}, ...more});
-const wide = {zoom: 2.5};
-/** The same hills with cliffs. Iris adds the cliff heights to the seed, so the layer seed takes them out again. */
-const cliffs = (min, max, more = {}) => generator(
-  simplex({seed: 279 + Math.trunc(min * 10 + 10 + max * 310) - 10}, wide), {cliffHeightMin: min, cliffHeightMax: max, ...more});
-const grain = opacity => ({seed: 40, style: {style: 'STATIC'}, opacity});
-/** The hills of the before and after pictures. Water fills what lies under Y 63. */
-const shore = (more, style, extra) => amber({
-  generators: {hills: generator(simplex(more, {zoom: 2, ...style}), extra)}, links: [{generator: 'hills', min: -44, max: 84}],
-});
-/** One [third] of the noise styles of Iris. */
-const styles = (s, third) => {
-  const names = JSON.parse(fs.readFileSync(join(__dirname, '../../../build/iris/options.json'))).noiseStyles.map(style => style.id);
-  const share = Math.ceil(names.length / 3);
-  return noises(s, 'style', Object.fromEntries(names.slice(third * share, (third + 1) * share).map(style =>
-    [style.toLowerCase().replaceAll('_', '-'), generator({seed: 279, style: {style}})])), {crop: square, span: 300});
-};
-
 module.exports = {
   'generators/shapes-a': s => noises(s, 'value', {
     base: generator(simplex()),
@@ -304,7 +385,7 @@ module.exports = {
     opacity: generator(simplex({}, wide), {opacity: .5}),
     detail: generator([simplex({}, wide), grain(.35)]),
     smooth: generator([simplex({}, wide), grain(.35)], {surfaceDetail: 0}),
-  }),
+  }, {span: 440}),
   'generators/mixes-b': s => noises(s, 'mix', {
     cliffs: cliffs(20, 20.01),
     'cliffs-tall': cliffs(48, 48.01),
@@ -313,24 +394,29 @@ module.exports = {
     'cracks-less': generator(simplex({}, wide), {cellFractureHeight: .3, cellPercentSize: .6}),
     'cracks-zoom': generator(simplex({}, wide), {cellFractureHeight: .3, cellPercentSize: .3, cellFractureZoom: .5}),
     'cracks-even': generator(simplex({}, wide), {cellFractureHeight: .3, cellPercentSize: .3, cellFractureShuffle: 0}),
-  }),
+  }, {span: 440}),
   'generators/reliefs': s => noises(s, 'relief', {
     hills: generator(simplex({}, wide)),
     exponent: generator(simplex({exponent: 3}, wide)),
     lift: generator(simplex({exponent: .35}, wide)),
     cliffs: cliffs(20, 20.01),
     'cliffs-tall': cliffs(48, 48.01),
-  }, {relief: true, colors: 'Terrain'}),
+  }, {lifted: true, colors: 'Terrain'}),
   'generators/templates': s => noises(s, 'template', {
     continents: generator([{seed: 411, style: {style: 'IRIS', zoom: 5.5}}, {seed: 897, style: {style: 'SIMPLEX', zoom: 1.67}, opacity: .23}]),
     ridges: generator({seed: 351, style: {style: 'SIMPLEX', zoom: 2}, sinCentered: true, exponent: 3}),
     valleys: generator({seed: 513, style: {style: 'SIMPLEX'}, negative: true, exponent: 1.7}),
     dunes: generator({seed: 147, style: {style: 'SIMPLEX', zoom: .7}, bezier: true, sinCentered: true}),
     cliffs: generator([{seed: 39, style: {style: 'CELLULAR_HEIGHT', zoom: 2}, fracture: [{seed: 86, style: {style: 'SIMPLEX'}}]}, {seed: 202, style: {style: 'SIMPLEX'}, opacity: .17}]),
-  }, {crop: square, span: 400}),
-  'generators/styles-a': s => styles(s, 0),
-  'generators/styles-b': s => styles(s, 1),
-  'generators/styles-c': s => styles(s, 2),
+  }, {whole: true, span: 640}),
+  'generators/styles': async s => {
+    const smooth = ['simplex', 'clouds', 'iris', 'nowhere', 'fractal-billow-simplex', 'fractal-rm-simplex', 'fractal-smoke', 'fractal-water',
+      'cellular', 'cellular-iris', 'cellular-height', 'vascular', 'hexagon', 'hex-james', 'clover', 'glob', 'dune', 'crater', 'vortex', 'strata',
+      'gyroid', 'truchet', 'scales', 'sierpinski-triangle', 'flat', 'static'];
+    await noises(s, 'style', styled(smooth), {whole: true, span: 470});
+  },
+  'generators/styles-land': s =>
+    noises(s, 'style', styled(['plateau', 'mounds', 'ranges', 'alpine', 'terrace', 'karst', 'ravine', 'eroded']), {whole: true, span: 512}),
   'generators/land-a': async s => {
     const links = (min, max) => ({generators: {hills: generator(simplex({}, {zoom: 2}))}, links: [{generator: 'hills', min, max}]});
     await world(s, 'land-hills', shore());
@@ -356,67 +442,65 @@ module.exports = {
     await world(s, 'land-multiply', two(simplex({seed: 226, opacity: 1}, {zoom: .5}), {multiplicitive: true}));
   },
 
-  // Noise on film
+  // Terrain shapes on film
 
   'generators/noise-look': async s => {
-    await open(s, amber({generators: {hills: generator(simplex({}, wide))}}));
-    await tap(s, 'Views');
+    await load(s, amber({generators: {hills: generator(simplex({}, wide))}}));
     await s.roll();
     await s.say('Noise decides where the land is high and where it is low.');
-    await s.click('Noise');
-    await s.quiet();
+    await list(s, 'Terrain shapes');
+    await s.click(await row(s, 'Open Hills'));
+    await s.click('Design');
+    await settle(s, .5);
     await s.say('Grayscale shows the plain numbers: black is 0, white is 1.');
     await s.click('Grayscale');
     await s.wait(.6);
+    const [light, dark] = await s.cut(async () => [await spot(s, picture, value => value), await spot(s, picture, value => -value)]);
     await s.say('Click a light place. The value stands under the picture.');
-    await s.click({x: 732, y: 317, width: 10, height: 10});
-    await s.zoom({x: 494, y: 260, width: 446, height: 400}, 1.7);
+    await s.click(light);
+    await s.zoom(app => app.getByText(/value 0\.\d+/).first(), 1.6);
     await s.wait(1);
-    await s.say('Click a dark place. The value is smaller.');
-    await s.click({x: 598, y: 332, width: 10, height: 10});
-    await s.wait(1.2);
     await s.whole();
+    await s.say('Click a dark place. The value is smaller.');
+    await s.click(dark);
+    await s.wait(1.4);
     await s.say('3D lifts the light places. The gray picture becomes hills.');
     await s.click('3D');
-    await s.quiet();
+    await settle(s, .4);
     await s.say('Drag with the right mouse button to look from another side.');
-    await s.drag(field, 170, 0, {button: 'right', seconds: 1.4});
+    await s.drag(relief, 170, 0, {button: 'right', seconds: 1.4});
     await s.wait(.8);
     await s.say('Terrain colors the same values from deep blue to cream.');
     await s.click('Terrain');
     await s.click('2D');
-    await s.quiet();
-    await s.wait(1.2);
+    await settle(s, 1.2);
   },
   'generators/noise-style': async s => {
-    await open(s, amber({generators: {hills: generator(simplex())}}));
-    await view(s, 'Noise');
+    await load(s, amber({generators: {hills: generator(simplex())}}));
+    await open(s, 'Terrain shapes', 'Hills');
     await s.roll();
     await s.say('The style is the pattern a layer starts with.');
     await s.mark('Choose noise style', 'Style of this layer');
     await s.click('Choose noise style');
     await s.wait(1);
-    await s.say('The list has a picture for each of the 186 styles.');
-    await s.wheel({x: 330, y: 140, width: 600, height: 560}, 900);
+    await s.say('The list has a picture for each of the 67 styles.');
+    await s.wheel({x: 330, y: 140, width: 600, height: 520}, 900);
     await s.say('Type a part of the name to shorten the list.');
     await s.type('Search choices', 'vascular');
     await s.wait(.8);
     await s.say('VASCULAR draws bright veins around dark cells.');
     await s.click(app => app.getByRole('option').filter({hasText: /^VASCULAR/}).first());
-    await s.quiet();
-    await s.wait(.8);
+    await settle(s);
     await s.say('Style zoom makes the pattern larger. Set it to 2.');
-    await s.type('Style zoom', '2', {enter: true});
-    await s.quiet();
-    await s.wait(1);
+    await s.type(input('Style zoom'), '2', {enter: true});
+    await settle(s, 1);
     await s.say('Undo at the top right brings the last state back.');
     await s.click('Undo');
-    await s.quiet();
-    await s.wait(1);
+    await settle(s, 1);
   },
   'generators/noise-templates': async s => {
-    await open(s, amber({generators: {hills: generator(simplex())}}));
-    await view(s, 'Noise');
+    await load(s, amber({generators: {hills: generator(simplex())}}));
+    await open(s, 'Terrain shapes', 'Hills');
     await s.roll();
     await s.say('Five templates below the picture replace the layers with a finished mix.');
     await s.mark('Continents', 'Templates');
@@ -429,143 +513,106 @@ module.exports = {
     ]) {
       await s.say(text);
       await s.click(name);
-      await s.quiet();
-      await s.wait(1);
+      await settle(s, 1);
     }
   },
   'generators/noise-layers': async s => {
-    await open(s, amber({generators: {hills: generator(simplex({}, wide))}}));
-    await view(s, 'Noise');
-    await tap(s, 'Grayscale');
+    await load(s, amber({generators: {hills: generator(simplex({}, wide))}}));
+    await open(s, 'Terrain shapes', 'Hills');
+    await s.click('Grayscale');
     await s.roll();
     await s.say('One layer gives wide, smooth hills. A second one can add small bumps.');
     await s.click('Add layer');
-    await s.type('Search choices', 'clouds');
-    await s.click(app => app.getByRole('option').filter({hasText: /^CLOUDS/}).first());
-    await s.quiet();
+    await style(s, 'clouds');
+    await settle(s);
     await s.say('Style zoom 0.4 makes the pattern of the second layer small.');
-    await s.type('Style zoom', '0.4', {enter: true});
-    await s.quiet();
-    await s.wait(.6);
+    await s.type(input('Style zoom'), '0.4', {enter: true});
+    await settle(s, .6);
     await s.say('Both layers count the same, so the wide hills get lost.');
     await s.wait(.6);
     await s.say('Opacity sets the share of a layer. Set it to 0.2.');
-    await s.type('Layer opacity', '0.2', {enter: true});
-    await s.quiet();
-    await s.wait(.8);
+    await s.type(input('Layer opacity'), '0.2', {enter: true});
+    await settle(s);
     await s.say('Solo shows the selected layer alone.');
     await s.click('Solo');
-    await s.quiet();
-    await s.wait(1);
+    await settle(s, 1);
     await s.click('Solo');
-    await s.quiet();
+    await settle(s, .5);
     await s.say('In 3D you see wide hills with a rough skin.');
     await s.click('3D');
-    await s.quiet();
-    await s.wait(1.4);
+    await settle(s, 1.4);
   },
   'generators/noise-warp': async s => {
-    await open(s, amber({generators: {hills: generator({seed: 279, style: {style: 'VASCULAR', zoom: 1.5}})}}));
-    await view(s, 'Noise');
-    await tap(s, 'Grayscale');
+    await load(s, amber({generators: {hills: generator({seed: 279, style: {style: 'VASCULAR', zoom: 1.5}})}}));
+    await open(s, 'Terrain shapes', 'Hills');
+    await s.click('Grayscale');
     await s.roll();
     await s.say('These veins are straight. A warp bends the pattern.');
     await s.click('Add style warp');
-    await s.type('Search choices', 'nowhere');
-    await s.click(app => app.getByRole('option').filter({hasText: /^NOWHERE/}).first());
-    await s.app.locator(':focus').evaluate(e => e.blur());
-    await s.quiet();
-    await s.wait(1);
+    await style(s, 'nowhere');
+    await settle(s, 1);
     await s.say('Strength is the size of the bend in blocks. Try 60.');
-    await s.type('Warp 1 multiplier', '60', {enter: true});
-    await s.quiet();
-    await s.wait(1);
+    await s.type(input('Warp 1 multiplier'), '60', {enter: true});
+    await settle(s, 1);
     await s.say('Zoom sets how wide each bend is. Try 1.5.');
-    await s.type('Warp 1 zoom', '1.5', {enter: true});
-    await s.quiet();
-    await s.wait(1.4);
+    await s.type(input('Warp 1 zoom'), '1.5', {enter: true});
+    await settle(s, 1.4);
   },
   'generators/noise-terrain': async s => {
-    await open(s, amber({generators: {hills: generator(simplex({}, wide))}, links: []}));
+    await load(s, amber({generators: {hills: generator(simplex({}, wide))}, links: []}));
     await view(s, '3D world');
     await s.roll();
-    await s.say('Without a generator the land is flat at sea level.');
+    await s.say('Without a terrain shape the land is flat at sea level.');
     await s.wait(.6);
-    await s.say('Open Noise. The generator hills exists, but no biome uses it yet.');
-    await s.click('Noise');
-    await s.quiet();
+    await s.say('The terrain shape Hills exists, but no biome uses it yet.');
+    await list(s, 'Terrain shapes');
+    await s.click(await row(s, 'Open Hills'));
+    await s.click('Design');
+    await settle(s, .5);
     await s.click('Use in biome');
-    await s.click(app => app.getByRole('option').filter({hasText: 'biomes/meadow.json'}).first());
+    await option(s, 'Amber Meadow');
     await s.say('Black becomes the minimum height. White becomes the maximum.');
-    await s.type('Minimum offset', '-6');
-    await s.type('Maximum offset', '70');
+    await s.type(input('Minimum offset'), '-6');
+    await s.type(input('Maximum offset'), '70');
     await s.wait(.5);
     await s.click('Add terrain band');
-    await s.quiet();
+    await settle(s, .4);
     await s.say('Look at the 3D world again: the picture is land.');
+    await s.click('Views');
     await s.click('3D world');
-    await s.quiet();
-    await s.drag({x: 420, y: 100, width: 700, height: 470}, 120, -30, {button: 'right', seconds: 1.6});
+    await settle(s, .6);
+    await s.drag({x: 460, y: 160, width: 600, height: 400}, 120, -30, {button: 'right', seconds: 1.6});
     await s.wait(1.4);
-  },
-  'generators/noise-expression': async s => {
-    await open(s, amber({generators: {hills: generator(simplex())}, links: [{generator: 'hills', min: -12, max: 60}]}));
-    await view(s, 'Noise');
-    await s.roll();
-    await s.say('An expression is a formula that makes the noise.');
-    await s.click('New expression');
-    await s.type('Resource key', 'island');
-    await s.click('Create expression');
-    await s.quiet();
-    await s.wait(.6);
-    await s.say('Templates give you a start. Island is high in the middle.');
-    await s.click('Island');
-    await s.quiet();
-    await s.wait(1);
-    await s.say('A variable gives a number a name. Add one called radius.');
-    await s.click('Add variables');
-    await s.type('Variable name', 'radius');
-    await s.click('Add constant');
-    await s.type('Constant radius', '240', {enter: true});
-    await s.say('Use the name in the formula. The island grows to 240 blocks.');
-    await s.type('Formula', 'max(0, 1 - sqrt(x*x + y*y) / radius)', {enter: true, pace: .04});
-    await s.quiet();
-    await s.wait(1.2);
-    await s.say('In a generator, Expression replaces the style of a layer.');
-    await s.cut(async () => { await view(s, 'Noise'); await tap(s, 'generators/hills.json'); await s.quiet(); });
-    await s.click('Expression');
-    await s.click(app => app.getByRole('option').filter({hasText: 'island'}).first());
-    await s.quiet();
-    await s.wait(1.4);
-  },
-  'generators/expression-still': async s => {
-    await open(s, amber({files: {'expressions/island.json': {expression: 'max(0, 1 - sqrt(x*x + y*y) / radius)', variables: [{name: 'radius', staticValue: 240}]}}}));
-    await view(s, 'Noise');
-    await tap(s, 'expressions/island.json'); await s.quiet(); await s.wait(.6);
-    await s.still('generators/expression');
   },
   'generators/noise-stills': async s => {
-    await open(s, amber({generators: {hills: generator([simplex({}, wide), {seed: 40, style: {style: 'SIMPLEX', fracture: {style: 'NOWHERE', zoom: .3, multiplier: 18}}, opacity: .25}]), plains: generator(simplex({}, {zoom: 4}))}}));
-    await view(s, 'Noise');
-    await tap(s, 'generators/hills.json'); await s.quiet(); await s.wait(.6);
+    await load(s, amber({generators: {
+      hills: generator([simplex({}, wide), {seed: 40, style: {style: 'SIMPLEX', fracture: {style: 'NOWHERE', zoom: .3, multiplier: 18}}, opacity: .25}]),
+      plains: generator(simplex({}, {zoom: 4})),
+    }}));
+    await open(s, 'Terrain shapes', 'Hills');
     await s.still('generators/noise', [
-      ['generators/plains.json', 'List'], ['Terrain', 'Colors'], ['2D', '2D and 3D'], ['Fit range', 'Tools'], ['Create heightmap', 'Files'],
-      [{x: 560, y: 200, width: 300, height: 250}, 'Picture'], [{x: 502, y: 512, width: 424, height: 126}, 'Values'], ['Use in biome', 'Use in biome'],
-      ['Layer', 'Tabs'], ['Add layer', 'Layers'], ['Noise output', 'Tree'],
+      [await row(s, 'Open Plains'), '', 'within'], [await around(s, 'Terrain', 'Grayscale'), '', 'below'], [await around(s, '2D', '3D'), '', 'below'],
+      [await around(s, 'Fit range', 'Reset view'), '', 'below'], [await around(s, 'Create heightmap', 'Save noise image'), '', 'right'],
+      [picture, '', 'within'], [await below(s), '', 'within'], ['Use in biome', '', 'below'],
+      [await around(s, 'Layer', 'View'), '', 'right'], ['Add layer', '', 'left'], [await around(s, 'Noise output', 'Select noise 1'), '', 'left'],
     ]);
-    await tap(s, 'Select noise 1'); await s.wait(.6); await s.quiet();
-    await s.still('generators/noise-layer', [], {crop: {x: 946, y: 40, width: 334, height: 652}, pad: 0});
-    await s.wheel({x: 960, y: 400, width: 280, height: 250}, 1200); await s.wait(.5);
-    await s.still('generators/noise-layer-2', [], {crop: {x: 946, y: 40, width: 334, height: 652}, pad: 0});
-    await tap(s, 'Output'); await s.wait(.5);
-    await s.still('generators/noise-output', [], {crop: {x: 946, y: 40, width: 334, height: 652}, pad: 0});
-    await s.wheel({x: 960, y: 400, width: 280, height: 250}, 1200); await s.wait(.5);
-    await s.still('generators/noise-output-2', [], {crop: {x: 946, y: 40, width: 334, height: 652}, pad: 0});
-    await tap(s, 'View'); await s.wait(.5);
-    await s.still('generators/noise-view', [], {crop: {x: 946, y: 40, width: 334, height: 320}, pad: 0});
-    await tap(s, 'Measure area'); await s.wait(.4);
-    await s.drag(field, 130, 110, {x: .3, y: .3, seconds: .5}); await s.wait(.5);
-    await s.still('generators/noise-measure', [], {crop: {x: 494, y: 40, width: 446, height: 600}, pad: 0});
+    await s.click('Select noise 1');
+    await settle(s, .5);
+    await s.still('generators/noise-layer', [], {crop: right(675), pad: 0});
+    await s.wheel({x: 960, y: 400, width: 280, height: 200}, 1200);
+    await s.still('generators/noise-layer-2', [], {crop: right(700), pad: 0});
+    await s.click('Output');
+    await s.wait(.5);
+    await s.still('generators/noise-output', [], {crop: right(684), pad: 0});
+    await s.wheel({x: 960, y: 400, width: 280, height: 200}, 1200);
+    await s.still('generators/noise-output-2', [], {crop: right(702), pad: 0});
+    await s.click('View');
+    await s.wait(.5);
+    await s.still('generators/noise-view', [], {crop: right(383), pad: 0});
+    await s.click('Measure area');
+    await s.drag(picture, 130, 110, {x: .4, y: .3, seconds: .5});
+    await s.wait(.5);
+    await s.still('generators/noise-measure', [], {crop: {x: 270, y: 77, width: 666, height: 468}, pad: 0});
   },
 
   // Image maps
@@ -589,14 +636,15 @@ module.exports = {
     repeat: heights({source: 'arrow', outOfBounds: 'REPEAT'}), mirror: heights({source: 'arrow', outOfBounds: 'MIRROR'}),
   }, {arrow: [3], turned: [3], mirrored: [3], large: [], moved: [3, 60], fallback: [5], clamp: [5], repeat: [5], mirror: [5]}),
   'generators/map-lines': async s => {
-    await open(s, amber({dimension: {worldBoundary: {size: 160}}, files: {'images/island.png': await png(192, island), 'image-maps/island.json': heights()}}));
-    await view(s, 'Image maps');
-    await tap(s, 'image-maps/island.json'); await s.wait(.5); await tap(s, 'Toggle sidebar', 'Chunks'); await s.wait(1);
-    await s.page.mouse.move(5, 5); await s.wait(.3);
-    await s.still('generators/map-overlays', [], {crop: app => app.locator('canvas').nth(1), pad: 0});
+    await load(s, amber({dimension: {worldBoundary: {size: 160}}, files: {'images/island.png': await png(192, island), 'image-maps/island.json': heights()}}));
+    await open(s, 'Image maps', mapped('Island'));
+    await s.click('Chunks');
+    await s.page.mouse.move(5, 5);
+    await settle(s, .5);
+    await s.still('generators/map-overlays', [], {crop: drawing, pad: 0});
   },
   'generators/map-stills': async s => {
-    await open(s, amber({
+    await load(s, amber({
       region: places,
       files: {
         ...biomes(), 'images/island.png': await png(192, island), 'images/zones.png': await png(192, zones, 3),
@@ -610,38 +658,40 @@ module.exports = {
         {key: 'biomes', map: 'zones', application: 'BIOME'},
       ], worldBoundary: {size: 160}},
     }));
-    await view(s, 'Image maps');
-    await tap(s, 'image-maps/island.json'); await s.wait(.5); await tap(s, 'Toggle sidebar'); await s.wait(1);
+    await open(s, 'Image maps', mapped('Island'));
     await s.still('generators/image-map', [
-      ['image-maps/zones.json', 'List'], ['Import PNG', 'Import'], ['Create image map', 'Create'], ['Save interpretation', 'Save'],
-      [app => app.locator('canvas').nth(0), 'Source pixels'], [app => app.locator('canvas').nth(1), 'World sampling'], ['Chunks', 'Overlays'], ['Map', 'Tabs'],
+      [await row(s, 'Open ' + mapped('Zones'))], [await around(s, 'Import image', 'Replace image')], ['Create image map'],
+      [await around(s, 'Save source', 'Save interpretation')], [app => app.getByLabel('Source pixels', {exact: true}).first(), '', 'inside'],
+      [drawing, '', 'inside'], [await around(s, 'Chunks', 'World boundary')], [await around(s, 'Map', 'Bindings')],
     ]);
-    const side = {x: 916, y: 40, width: 364, height: 600};
     await s.still('generators/image-map-tab', [], {crop: side, pad: 0});
     for (const [tab, name] of [['Position', 'image-position'], ['Bindings', 'image-bindings']]) {
-      await tap(s, tab); await s.wait(.5); await s.still('generators/' + name, [], {crop: side, pad: 0});
+      await s.click(tab);
+      await s.wait(.5);
+      await s.still('generators/' + name, [], {crop: side, pad: 0});
     }
-    await tap(s, 'image-maps/zones.json'); await s.wait(1); await tap(s, 'Legend'); await s.wait(.5);
-    await s.still('generators/image-legend', [['Choose legend targets', 'Targets'], ['Add color', 'Add'], ['Assign #2D6A4F', 'Color']]);
+    await open(s, '', mapped('Zones'), 'Legend');
+    await s.still('generators/image-legend', [['Choose legend targets'], ['Add color'], ['Assign #2D6A4F']]);
   },
   'generators/map-land': async s => {
     const files = {'images/island.png': await png(192, island), 'image-maps/island.json': heights({blocksPerPixel: 2.6, origin: {x: 256, z: 256}})};
     await world(s, 'map-land', amber({generators: {hills: generator({seed: 1, style: {imageMap: 'island'}})}, links: [{generator: 'hills', min: -24, max: 90}], files}));
   },
   'generators/image-create': async s => {
-    await open(s, amber());
-    await tap(s, 'Views');
+    await load(s, amber());
     const file = join(tmpdir(), 'coast.png');
     fs.writeFileSync(file, await png(192, island));
     await s.roll();
-    await s.say('An image map puts your own drawing into the world. Open Image maps.');
-    await s.click('Image maps');
+    await s.say('An image map puts your own drawing into the world.');
+    await list(s);
+    await s.click('New');
     await s.wait(.4);
-    await s.say('Import a PNG. The resource key is its name in the pack.');
-    await s.click('Import PNG');
-    await s.type('Resource key', 'coast');
+    await s.say('First comes the picture. Click New and choose Image.');
+    await s.click('Image map');
+    await s.click('Image');
+    await s.type(inDialog('Name'), 'Coast');
     await s.wait(.3);
-    await s.choose('Import PNG', file);
+    await s.choose('Import image', file);
     await s.wait(1);
     await s.say('This is the picture alone. Create image map gives it a meaning.');
     await s.click('Create image map');
@@ -651,40 +701,53 @@ module.exports = {
     await s.wait(1.2);
     await s.clear();
     await s.click('Create map');
-    await s.wait(1);
+    await settle(s, .6);
     await s.say('Set the lowest and the highest point: 40 and 130.');
-    await s.type('minimumHeight', '40', {enter: true});
-    await s.type('maximumHeight', '130', {enter: true});
+    await s.type(input('minimumHeight'), '40', {enter: true});
+    await s.type(input('maximumHeight'), '130', {enter: true});
     await s.wait(.6);
-    await s.cut(async () => { await tap(s, 'Toggle sidebar'); await s.wait(1); });
     await s.say('World sampling shows the result. Click a place to read its height.');
-    await s.click(app => app.locator('canvas').nth(1), {x: .6, y: .4});
+    await s.click(drawing, {x: .6, y: .4});
     await s.wait(1.8);
   },
+  'generators/heightmap': async s => {
+    await load(s, amber({generators: {hills: generator(simplex({}, wide))}}));
+    await open(s, 'Terrain shapes', 'Hills');
+    await s.roll();
+    await s.say('Create heightmap turns the noise on screen into a picture and an image map.');
+    await s.click('Create heightmap');
+    await s.type(inDialog('Name'), 'Hills');
+    await s.wait(.4);
+    await s.click('Create map');
+    await settle(s, .4);
+    await s.say('The picture covers the same blocks as the noise did.');
+    await s.wait(1);
+  },
   'generators/image-place': async s => {
-    await open(s, amber({files: {'images/island.png': await png(192, island), 'image-maps/island.json': heights()}, dimension: {worldBoundary: {size: 200}}}));
-    await view(s, 'Image maps');
-    await tap(s, 'image-maps/island.json'); await s.wait(.5); await tap(s, 'Toggle sidebar', 'Position'); await s.wait(1);
+    await load(s, amber({files: {'images/island.png': await png(192, island), 'image-maps/island.json': heights()}, dimension: {worldBoundary: {size: 200}}}));
+    await open(s, 'Image maps', mapped('Island'), 'Position');
     await s.roll();
     await s.say('Position decides where the picture lies. The yellow frame is the world border.');
     await s.wait(.6);
     await s.say('Blocks per pixel 2 makes the island twice as wide as before.');
-    await s.type('Blocks per pixel', '2', {enter: true});
+    await s.type(input('Blocks per pixel'), '2', {enter: true});
     await s.wait(1);
     await s.say('The view follows the picture. The border looks smaller, and the island reaches past it.');
     await s.wait(.8);
     await s.say('Rotation turns it clockwise around the source pixel.');
     await s.click('Choose rotation');
-    await s.click('DEG_90');
+    await option(s, 'DEG_90');
     await s.wait(1);
     await s.say('World origin moves it. X 100 is 100 blocks to the east.');
-    await s.type('origin x', '100', {enter: true});
+    await s.type(input('origin x'), '100', {enter: true});
     await s.wait(1.4);
   },
   'generators/image-bind': async s => {
-    await open(s, await bound([bind('inlet', 'MASK')]));
-    await view(s, 'Image maps');
-    await tap(s, 'image-maps/island.json'); await s.quiet(); await s.wait(.5);
+    await load(s, {
+      ...await bound([bind('inlet', 'MASK')]),
+      'amber-hills/images/inlet.png': await png(192, (x, y) => 255 * Math.max(0, Math.min(1, 2.4 - Math.hypot(x - .1, y + .1) * 3.6))),
+    });
+    await open(s, 'Image maps', mapped('Island'));
     await s.roll();
     await s.say('A map does nothing until a dimension uses it. That link is a binding.');
     await s.click('Bindings');
@@ -693,165 +756,126 @@ module.exports = {
     await s.say('TERRAIN_HEIGHT makes the picture the height of the land.');
     await s.click('TERRAIN_HEIGHT');
     await s.click('Add binding');
-    await s.wait(.8);
-    await s.click('3D world');
-    await s.quiet();
-    await s.say('The land has the shape of the drawing, with sea around it.');
-    await s.wait(1.4);
-    await s.cut(async () => { await view(s, 'Image maps'); await tap(s, 'image-maps/island.json', 'Bindings'); await s.quiet(); });
+    await s.wait(1);
     await s.say('A mask limits the map. White keeps it, black gives back the noise.');
     await s.click('Add mask');
+    await s.wait(.4);
     await s.click(app => app.getByRole('option').first());
-    await s.wait(.8);
-    await s.click('3D world');
-    await s.quiet();
-    await s.say('Outside the mask the hills of the noise are back.');
-    await s.wait(1.8);
+    await s.wait(1);
+    await s.say('World sampling is dark where the noise makes the land again.');
+    await s.move(drawing);
+    await s.wait(2);
   },
   'generators/image-bound': async s => {
     const height = bind('island', 'TERRAIN_HEIGHT'), mask = bind('inlet', 'MASK');
-    await world(s, 'bound-none', await bound([]));
     await world(s, 'bound-height', await bound([height]));
+    await world(s, 'bound-none', await bound([]));
     await world(s, 'bound-biome', await bound([bind('zones', 'BIOME')]));
     await world(s, 'bound-both', await bound([height, bind('zones', 'BIOME')]));
     await world(s, 'bound-block', await bound([bind('arrow', 'SURFACE_BLOCK')]));
     await world(s, 'bound-mask', await bound([mask, {...height, masks: [{map: 'inlet'}]}]));
   },
   'generators/image-legend': async s => {
-    await open(s, amber({region: places, files: {
+    await load(s, amber({region: places, files: {
       ...biomes(), 'images/zones.png': await png(192, zones, 3),
       'image-maps/zones.json': {source: 'zones', type: 'COLOR_MAP', ...at96, unknownColor: 'IGNORE', colors: {'#1D4ED8': 'sea', '#DDB892': 'beach'}},
     }}));
-    await view(s, 'Image maps');
-    await tap(s, 'image-maps/zones.json'); await s.wait(.5); await tap(s, 'Toggle sidebar'); await s.wait(1);
+    await open(s, 'Image maps', mapped('Zones'));
     await s.roll();
     await s.say('In a color map every color stands for a biome, a region or a block.');
     await s.click('Legend');
     await s.wait(.5);
     await s.say('Choose BIOME as legend target.');
     await s.click('Choose legend targets');
-    await s.click('BIOME');
+    await option(s, 'BIOME');
     await s.wait(.5);
     await s.say('Green has no target yet. Click it and choose a biome.');
     await s.click('Assign #2D6A4F');
-    await s.click(app => app.getByRole('option').filter({hasText: 'biomes/forest.json'}).first());
+    await option(s, 'Forest');
     await s.wait(.6);
     await s.say('Do the same for the yellow land.');
     await s.click('Assign #D8A23A');
-    await s.click(app => app.getByRole('option').filter({hasText: 'biomes/steppe.json'}).first());
+    await option(s, 'Steppe');
     await s.wait(.6);
     await s.say('Click the picture to see which biome a place gets.');
-    await s.click(app => app.locator('canvas').nth(1), {x: .62, y: .4});
+    await s.click(drawing, {x: .62, y: .4});
     await s.wait(1.8);
   },
-  'generators/image-noise': async s => {
-    await open(s, amber({
-      generators: {hills: generator(layer('FLAT'))}, links: [{generator: 'hills', min: -24, max: 90}],
-      files: {'images/island.png': await png(192, island), 'image-maps/island.json': heights({blocksPerPixel: 2.6, origin: {x: 256, z: 256}})},
-    }));
-    await view(s, 'Noise');
-    await tap(s, 'View'); await put(s, 'Center X', 256); await put(s, 'Center Z', 256); await tap(s, 'Layer'); await s.quiet();
-    await s.roll();
-    await s.say('A noise layer can read an image map instead of a style.');
-    await s.mark('Image map', 'Picture as noise');
-    await s.click('Image map');
-    await s.click(app => app.getByRole('option').filter({hasText: 'island'}).first());
-    await s.quiet();
-    await s.wait(.8);
-    await s.say('Black is the minimum of the terrain band, white is the maximum.');
-    await s.click('3D world');
-    await s.quiet();
-    await s.wait(.6);
-    await s.say('Your drawing is an island in the 3D world.');
-    await s.drag({x: 420, y: 100, width: 700, height: 470}, 130, -20, {button: 'right', seconds: 1.8});
-    await s.wait(1.4);
-  },
-  'generators/heightmap': async s => {
-    await open(s, amber({generators: {hills: generator(simplex({}, wide))}}));
-    await view(s, 'Noise');
-    await s.roll();
-    await s.say('Create heightmap turns the noise on screen into a PNG and an image map.');
-    await s.click('Create heightmap');
-    await s.type('Map key', 'hills');
-    await s.wait(.4);
-    await s.click('Create map');
-    await s.quiet();
-    await s.say('The picture covers the same blocks as the noise did.');
-  },
+
   // Creatures
 
   'generators/people-stills': async s => {
-    await open(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}}));
-    await view(s, 'Entities and loot');
-    const side = {x: 950, y: 40, width: 330, height: 640};
-    await tap(s, 'spawners/hills/guard.json'); await s.wait(.8);
+    await load(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}}));
+    await open(s, 'Spawns', 'Guard');
+    const hours = {...await around(s, app => app.getByText(/^Active from/).first(), 'Add spawns'), height: 56};
     await s.still('generators/spawner', [
-      ['entities/hills/guard.json', 'List'], ['Create spawn group', 'Group'], [{x: 506, y: 150, width: 422, height: 58}, 'Hours'],
-      ['Add spawns', 'Ongoing'], ['Add initialSpawns', 'Initial'], ['Choose group', 'Position'], ['maxEntitiesPerChunk', 'Limit'], ['Night', 'Time'], ['Light min', 'Light'], ['Add maximum rate per chunk', 'Rate'],
+      [await row(s, 'Open Guard')], ['Create spawn group'], [hours], ['Add spawns'], ['Add initialSpawns'], ['Choose group', '', 'end'], [input('maxEntitiesPerChunk')],
+      [await around(s, 'Day', 'Any time')], [await around(s, input('Light min'), input('Light max'))], ['Add maximum rate per chunk'],
     ]);
-    await tap(s, 'entities/hills/guard.json'); await s.wait(.8);
+    await open(s, 'Creatures', 'Guard');
     await s.still('generators/entity');
-    await tap(s, 'loot/hills/guard.json'); await s.wait(.8);
+    await open(s, 'Loot', 'Hill Guard');
     await s.still('generators/loot');
-    await tap(s, 'markers/hills/guard.json'); await s.wait(.8);
+    await open(s, 'Markers', 'Guard');
     await s.still('generators/marker');
-    await tap(s, 'loot/hills/guard.json', 'Edit drop 1'); await s.wait(.8);
+    await open(s, 'Loot', 'Hill Guard');
+    await s.click('Edit drop 1');
+    await s.wait(.8);
     await s.still('generators/loot-item');
   },
   'generators/people-group': async s => {
-    await open(s, amber({region: places, files: biomes()}));
-    await tap(s, 'Views');
+    await load(s, amber({region: places, files: biomes()}));
     await s.roll();
-    await s.say('A creature needs two files: what it is and when it appears.');
-    await s.click('Entities and loot');
-    await s.click('Create spawn group');
+    await s.say('A creature needs two things: what it is and when it appears.');
+    await list(s);
+    await s.click('New');
+    await s.click('Spawn group');
+    await s.click('Spawn templates');
     await s.wait(.5);
-    await s.say('Create spawn group makes both. Night patrol brings skeletons after dark.');
+    await s.say('This panel makes both. Night patrol brings skeletons after dark.');
     await s.click('Night patrol');
     await s.wait(.8);
-    await s.say('The key is the name of the files. The name tag floats over the head.');
-    await s.type('Spawn key', 'hills/guard');
-    await s.type('Name tag', 'Hill Guard');
+    await s.say('The name is for your pack. The name tag floats over the head.');
+    await s.type(inDialog('Name'), 'Hill guard');
+    await s.type(inDialog('Name tag'), 'Hill Guard');
     await s.say('Spawn in decides where: the whole dimension, a region or one biome.');
     await s.click(app => app.getByRole('button', {name: /Spawn in/}).first());
-    await s.click(app => app.getByRole('option').filter({hasText: 'biomes/forest.json'}).first());
+    await option(s, 'Forest');
     await s.wait(.5);
     await s.say('Replace vanilla drops also makes a loot table.');
     await s.click('Replace vanilla drops');
     await s.wait(.8);
     await s.click('Create linked resources');
     await s.wait(1);
-    await s.say('Three files are ready: spawner, entity and loot.');
+    await s.say('Three things are ready: the spawn group, the creature and its loot.');
     await s.wait(1.4);
   },
   'generators/people-spawner': async s => {
-    await open(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}}));
-    await view(s, 'Entities and loot');
-    await tap(s, 'spawners/hills/guard.json');
+    await load(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}}));
+    await open(s, 'Spawns', 'Guard');
     await s.roll();
     await s.say('The strip shows the hours in which this group may appear.');
     await s.click('Night');
     await s.wait(.7);
     await s.say('Light max 7 keeps the skeletons away from torches.');
-    await s.type('Light max', '7', {enter: true});
+    await s.type(input('Light max'), '7', {enter: true});
     await s.wait(.5);
     await s.say('Chunk limit is the most creatures of this kind in one chunk.');
-    await s.type('maxEntitiesPerChunk', '3', {enter: true});
+    await s.type(input('maxEntitiesPerChunk'), '3', {enter: true});
     await s.wait(.5);
     await s.say('Min and Max set the size of a group. Rarity 1 is the most common.');
-    await s.type('spawns 1 maxSpawns', '3', {enter: true});
+    await s.type(input('spawns 1 maxSpawns'), '3', {enter: true});
     await s.wait(.6);
     await s.say('Add a second creature to the same group with the plus.');
     await s.click('Add spawns');
-    await s.click(app => app.getByRole('option').filter({hasText: 'sheep'}).first());
+    await option(s, /sheep/i);
     await s.wait(1.4);
   },
   'generators/people-entity': async s => {
-    await open(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}}));
-    await view(s, 'Entities and loot');
-    await tap(s, 'entities/hills/guard.json');
+    await load(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}}));
+    await open(s, 'Creatures', 'Guard');
     await s.roll();
-    await s.say('An entity is one creature: its kind, its gear and its behavior.');
+    await s.say('This is one creature: its kind, its gear and its behavior.');
     await s.wait(.4);
     await s.say('Give it an iron sword. Click Main hand and search.');
     await s.click(app => app.getByRole('button', {name: /Main hand/i}).first());
@@ -859,16 +883,15 @@ module.exports = {
     await s.click(app => app.getByRole('option').first());
     await s.wait(.8);
     await s.say('1 in 3 means one of three guards carries it.');
-    await s.type('mainHand rarity', '3', {enter: true});
+    await s.type(input('mainHand rarity'), '3', {enter: true});
     await s.wait(.6);
     await s.say('Glowing draws a bright outline that players see through walls.');
     await s.click('Glowing');
     await s.wait(1.4);
   },
   'generators/people-loot': async s => {
-    await open(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}}));
-    await view(s, 'Entities and loot');
-    await tap(s, 'loot/hills/guard.json');
+    await load(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}}));
+    await open(s, 'Loot', 'Hill Guard');
     await s.roll();
     await s.say('A loot table is a list of items and the rules for drawing from it.');
     await s.click('Add item');
@@ -876,21 +899,20 @@ module.exports = {
     await s.click(app => app.getByRole('option').first());
     await s.wait(.6);
     await s.say('1 in 8 makes the emerald a rare find.');
-    await s.type('Drop 3 rarity', '8', {enter: true});
+    await s.type(input('Drop 3 rarity'), '8', {enter: true});
     await s.wait(.5);
     await s.say('Picks are how many items come out. Attempts are how often Iris draws.');
-    await s.type('maxPicked', '3', {enter: true});
-    await s.type('maxTries', '16', {enter: true});
+    await s.type(input('maxPicked'), '3', {enter: true});
+    await s.type(input('maxTries'), '16', {enter: true});
     await s.wait(.6);
     await s.say('Every failed roll costs an attempt. Leave more attempts than picks.');
     await s.wait(1.2);
   },
   'generators/people-marker': async s => {
-    await open(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}, biome: {objects: [{place: ['ruins/shrine'], chance: .02}]}}));
-    await view(s, 'Entities and loot');
-    await tap(s, 'markers/hills/guard.json');
+    await load(s, amber({files: people(), dimension: {entitySpawners: ['hills/guard']}, biome: {objects: [{place: ['ruins/shrine'], chance: .02}]}}));
+    await open(s, 'Markers', 'Guard');
     await s.roll();
-    await s.say('A marker ties a spawner to a block inside an object, such as a ruin.');
+    await s.say('A marker ties a spawn group to a block inside an object, such as a ruin.');
     await s.click('Tag placement block');
     await s.wait(.6);
     await s.say('Choose the place where the object is planted.');
@@ -903,252 +925,98 @@ module.exports = {
     await s.wait(1.2);
   },
 
-  // Jigsaw
-
-  'generators/jig-create': async s => {
-    await open(s, amber());
-    await tap(s, 'Views');
-    await s.roll();
-    await s.say('A jigsaw structure grows out of pieces that fit together.');
-    await s.click('Jigsaw replay');
-    await s.click('Structure templates');
-    await s.wait(1);
-    await s.say('Three kits come with all their pieces. This one is a village.');
-    await s.click('Modular settlement');
-    await s.type('Structure key', 'hills/village');
-    await s.say('Place on the surface also adds it to your dimension.');
-    await s.click('Create structure');
-    await s.quiet();
-    await s.say('You see one village from above. Every box is a piece.');
-    await s.wait(.8);
-    await s.say('Textured model shows the same village in blocks.');
-    await s.click('Textured model');
-    await s.quiet();
-    await s.wait(.6);
-    await s.drag(plan, 160, 0, {button: 'right', seconds: 1.6});
-    await s.wait(1.4);
-  },
-  'generators/jig-replay': async s => {
-    await kit(s, 'Modular settlement', 'hills/village');
-    await s.roll();
-    await s.say('The replay shows how a village is put together. Go to the start.');
-    await s.click('Start');
-    await s.wait(.6);
-    await s.say('First comes one piece from the start pool: the village square.');
-    await s.wait(.4);
-    await s.say('Next piece jumps to the next one that found its place.');
-    for (let i = 0; i < 4; i++) { await s.click('Next piece'); await s.wait(.5); }
-    await s.say('Next rejection stops where a piece did not fit.');
-    await s.click('Next rejection');
-    await s.wait(.5);
-    await s.mark(app => app.getByText('Collision', {exact: true}).first(), 'Why');
-    await s.say('Collision: something else already stands there.');
-    await s.wait(1);
-    await s.say('Final layout shows the finished village.');
-    await s.click('Final layout');
-    await s.wait(1);
-    await s.say('The plus gives another seed: another village from the same pieces.');
-    await s.click('Next seed');
-    await s.wait(1);
-    await s.click('Next seed');
-    await s.wait(1.4);
-  },
-  'generators/jig-pool': async s => {
-    await kit(s, 'Modular settlement', 'hills/village');
-    await s.roll();
-    await s.say('A pool is a bag of pieces. Iris draws the next piece from it.');
-    await s.click('Graph');
-    await s.click('Inspect jigsaw-pools/hills/village/paths.json');
-    await s.quiet();
-    await s.wait(.6);
-    await s.say('Four pieces are in this bag. The number behind each is its weight.');
-    await s.click('Select member 4');
-    await s.wait(.5);
-    await s.say('The cottage has weight 2. Give it 12 to draw it much more often.');
-    await s.type(app => app.getByRole('textbox', {name: /weight/i}).last(), '12', {enter: true});
-    await s.wait(.6);
-    await s.say('Look at the village again. Most paths end in a cottage early.');
-    await s.click(app => app.getByRole('button', {name: /^Replay /}).first());
-    await s.quiet();
-    await s.wait(1.8);
-  },
-  'generators/jig-connect': async s => {
-    await kit(s, 'Modular settlement', 'hills/village');
-    await openPiece(s, 'end');
-    await put(s, 'Connector 1 name', 'iris:dor');
-    await openPiece(s, 'hall');
-    await s.wait(.6);
-    await s.roll();
-    await s.say('This is a path from above. The arrows are its connectors.');
-    await s.click('Connector 1');
-    await s.wait(.5);
-    await s.say('Matches lists what can be attached here, and what cannot.');
-    await s.click('Matches');
-    await s.wait(.8);
-    await s.say('The cottage does not fit: its connector has another name.');
-    await s.mark(app => app.getByText('Target name mismatch').first(), 'The reason');
-    await s.wait(1);
-    await s.say('Click the cottage to go to its connector.');
-    await s.click('Candidate 4');
-    await s.quiet();
-    await s.wait(.5);
-    await s.say('The name has a typing mistake. It has to be iris:door.');
-    await s.type('Connector 1 name', 'iris:door', {enter: true});
-    await s.wait(.5);
-    await s.cut(async () => { await openPiece(s, 'hall'); await tap(s, 'Connector 1', 'Matches'); await s.wait(.6); });
-    await s.say('Back at the path, the cottage fits.');
-    await s.wait(1.6);
-  },
-  'generators/jig-place': async s => {
-    await kit(s, 'Modular settlement', 'hills/village');
-    await s.roll();
-    await s.say('Placement decides how often the village stands in your world.');
-    await s.click('Placement');
-    await s.quiet();
-    await s.wait(1);
-    await s.say('The land is divided into squares. Each one gets a single village.');
-    await s.wait(.8);
-    await s.say('Spacing is the width of a square in chunks. Try 16.');
-    await s.type(app => app.getByRole('textbox', {name: /spacing$/i}).first(), '16', {enter: true});
-    await s.quiet();
-    await s.wait(1.2);
-    await s.say('Separation keeps two villages apart. It has to be smaller.');
-    await s.type(app => app.getByRole('textbox', {name: /separation$/i}).first(), '4', {enter: true});
-    await s.quiet();
-    await s.wait(1.6);
-  },
-  'generators/jig-stills': async s => {
-    await kit(s, 'Modular settlement', 'hills/village');
-    await s.still('generators/jig-replay', [
-      ['Assemble', 'Build'], ['Assembly seed', 'Seed'], ['Structure templates', 'Kits'], ['Footprint', 'Look'],
-      ['Assembly timeline', 'Timeline'], ['Next piece', 'Jumps'], ['Structure', 'Tabs'], ['maxDepth', 'Limits'],
-    ]);
-    await s.wheel({x: 960, y: 300, width: 280, height: 250}, 1400); await s.wait(.5);
-    await s.still('generators/jig-structure', [], {crop: {x: 916, y: 40, width: 364, height: 652}, pad: 0});
-    await tap(s, 'Placement'); await s.wait(1); await s.quiet();
-    await s.still('generators/jig-placement');
-    await tap(s, 'Graph'); await s.wait(.6);
-    await s.still('generators/jig-graph', [], {crop: {x: 916, y: 40, width: 364, height: 400}, pad: 0});
-    await tap(s, 'Inspect jigsaw-pools/hills/village/paths.json'); await s.wait(1);
-    await s.still('generators/jig-pool', [
-      [app => app.getByRole('button', {name: /^Replay /}).first(), 'Way back'], ['Add piece', 'Add'], ['Empty end', 'Empty'], ['Select member 1', 'Entry'], [{x: 974, y: 80, width: 294, height: 90}, 'Fallback'], [{x: 974, y: 285, width: 294, height: 66}, 'Weight'],
-    ]);
-    await openPiece(s, 'fork'); await s.wait(1);
-    await s.still('generators/jig-piece', [
-      ['Connections', 'Look'], ['Move on grid', 'Move'], [app => app.locator('canvas').first(), 'From above'], ['Add connector', 'Add'], ['Connector 1', 'List'],
-      ['Matches', 'Tabs'],
-    ]);
-    await tap(s, 'Matches'); await s.wait(.6);
-    await s.still('generators/jig-matches', [], {crop: {x: 906, y: 40, width: 374, height: 652}, pad: 0});
-    await tap(s, 'Rules'); await s.wait(.4);
-    await s.still('generators/jig-rules', [], {crop: {x: 906, y: 40, width: 374, height: 400}, pad: 0});
-  },
-  'generators/jig-pairs': async s => {
-    await kit(s, 'Modular settlement', 'hills/village');
-    await put(s, 'Assembly seed', 1338);
-    for (const [name, field, value, back] of [
-      ['base'], ['depth-1', 'maxDepth', 1, 4], ['depth-2', 'maxDepth', 2, 4], ['depth-7', 'maxDepth', 7, 4], ['seed-1', 'Assembly seed', 1331, 1338], ['seed-2', 'Assembly seed', 1333, 1338],
-    ]) {
-      if (field) await put(s, field, value);
-      await s.quiet(); await s.wait(.6);
-      await s.still('generators/jig-' + name, [], {crop: plan, pad: 0});
-      if (field) await put(s, field, back);
-    }
-    const near = async (name, amount = -300) => { await s.wheel(model, amount); await s.page.mouse.move(5, 5); await s.quiet(); await s.wait(1); await s.still('generators/jig-' + name, [], {crop: model, pad: 0}); };
-    await tap(s, 'Textured model'); await s.wait(1); await s.quiet(); await near('model', -45);
-    for (const [name, key] of [['Basic dungeon', 'dungeon'], ['Branching tunnels', 'tunnels']]) {
-      await kit(s, name, 'hills/' + key);
-      await put(s, 'Assembly seed', key === 'dungeon' ? 1334 : 1341);
-      await tap(s, 'Textured model'); await s.wait(1); await s.quiet(); await near(key);
-      await tap(s, 'Cutaway'); await s.wait(.6); await s.quiet(); await s.wait(1); await s.still(`generators/jig-${key}-cut`, [], {crop: model, pad: 0});
-    }
-  },
-
-  // Pack references
+  // Uses
 
   'generators/refs-stills': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    await view(s, 'Pack references'); await s.wait(.6);
-    await put(s, 'Filter references', 'flower-forest'); await s.wait(.6);
-    await s.still('generators/references', [
-      ['Filter references', 'Filter'], [app => app.getByRole('button', {name: /^Edit /}).first(), 'Uses'], [{x: 789, y: 144, width: 479, height: 28}, 'Is used'],
-    ]);
+    await open(s, 'Biomes', 'Temperate Flower Forest', '', 'Uses');
+    await s.still('generators/references', [['Filter uses', '', 'within'], [heading('Used by'), '', 'right'], [heading('Uses'), '', 'right']]);
   },
   'generators/refs-missing': async s => {
-    await open(s, amber({
-      region: {landBiomes: ['meadow', 'pine-coast']},
-      biome: {objects: [{place: ['ruins/shrine', 'trees/pine'], chance: .02}]}, files: {'objects/ruins/shrine.iob': shrine()},
+    await load(s, amber({
+      biome: {objects: [{place: ['ruins/shrine', 'trees/pine'], chance: .02}], loot: {tables: ['hills/chest']}}, files: {'objects/ruins/shrine.iob': shrine()},
     }));
-    await view(s, 'Pack references'); await s.wait(.6);
+    await open(s, 'Biomes', 'Amber Meadow', '', 'Uses');
     await s.still('generators/references-missing');
   },
   'generators/refs-find': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    await tap(s, 'Views');
+    await list(s, 'Biomes');
     await s.roll();
-    await s.say('Pack references shows which file uses which.');
-    await s.click('Pack references');
-    await s.quiet();
+    await s.say('Which region uses this biome? Open it and click Uses.');
+    await s.click(await row(s, 'Open Temperate Flower Forest'));
+    await s.click('Uses');
     await s.wait(.6);
-    await s.say('Type a part of a name to keep only the links that matter.');
-    await s.type('Filter references', 'meadows');
-    await s.wait(.8);
-    await s.say('The file on the left uses the file on the right.');
+    await s.say('Used by lists everything that names this biome.');
+    await s.mark(heading('Used by'), 'Needs this biome');
     await s.wait(1);
-    await s.say('Click the left side to go to the setting that makes the link.');
-    await s.click(app => app.getByRole('button', {name: /^Edit regions\//}).first());
+    await s.say('Uses lists what the biome itself needs.');
+    await s.mark(heading('Uses'), 'This biome needs');
+    await s.wait(1);
+    await s.say('Type a word to shorten both lists.');
+    await s.type('Filter uses', 'biomes');
+    await s.wait(.8);
+    await s.say('Click the region. It opens at the setting that makes the link.');
+    await s.click(app => app.getByRole('button', {name: /^Edit Region /}).first());
     await s.quiet();
     await s.wait(1.8);
+    await s.say('Back closes the setting. A second click leads to the biome again.');
+    await s.click('Back');
+    await s.wait(.8);
+    await s.click('Back');
+    await s.quiet();
+    await s.wait(1.6);
   },
 
-  // Load views
+  // Load layers
 
   'generators/load-stills': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    await tap(s, 'Views');
-    await view(s, 'Decorator Load'); await tap(s, 'Zoom out'); await s.wait(1); await s.quiet();
+    await view(s, 'Map');
+    await place(s, 0, 0, 8);
+    await tab(s, 'Decorator load');
     await s.still('generators/load', [
-      ['Decorator Load', 'Views'], [{x: 290, y: 84, width: 726, height: 560}, 'Map'], ['Iris', 'Source'], [{x: 1038, y: 46, width: 238, height: 324}, 'In view'],
+      [await around(s, 'Object load', 'Layer load')], [{x: 276, y: 82, width: 750, height: 612}, '', 'inside'], [{x: 1038, y: 82, width: 236, height: 364}, '', 'below'],
     ]);
-    for (const name of ['Object Load', 'Decorator Load', 'Layer Load']) {
-      await view(s, name); await s.wait(1); await s.quiet();
-      await s.still('generators/load-' + name.split(' ')[0].toLowerCase(), [], {crop: {x: 400, y: 80, width: 520, height: 420}, pad: 0});
+    for (const name of ['Object load', 'Decorator load', 'Layer load']) {
+      await tab(s, name);
+      await s.still('generators/load-' + name.split(' ')[0].toLowerCase(), [], {crop: {x: 480, y: 130, width: 520, height: 420}, pad: 0});
     }
   },
   'generators/load-pair': async s => {
     const plants = (count, chance) => ['short_grass', 'fern', 'dandelion', 'poppy', 'azure_bluet', 'oxeye_daisy', 'cornflower', 'allium', 'red_mushroom', 'brown_mushroom', 'lily_of_the_valley', 'sweet_berry_bush']
       .slice(0, count).map(name => ({palette: [block(name)], chance}));
+    let labels;
     for (const [name, chance] of [['before', .05], ['after', .01]]) {
       const files = biomes();
       files['biomes/forest.json'].decorators = plants(12, chance);
       files['biomes/steppe.json'].decorators = plants(5, .05);
-      await open(s, amber({region: {...places, seaBiomes: ['meadow'], shoreBiomes: ['meadow']}, dimension: {landChance: 1, biomeZoom: 4}, files, biome: {decorators: plants(2, .05)}}));
-      await view(s, 'Decorator Load'); await s.wait(1); await s.quiet();
-      await s.still('generators/load-' + name, [[{x: 458, y: 100, width: 60, height: 50}, 'Forest'], [{x: 385, y: 250, width: 60, height: 50}, 'Steppe'], [{x: 620, y: 230, width: 60, height: 50}, 'Meadow']], {crop: {x: 270, y: 40, width: 1010, height: 460}, pad: 0});
+      await load(s, amber({region: {...places, seaBiomes: ['meadow'], shoreBiomes: ['meadow']}, dimension: {landChance: 1, biomeZoom: 4}, files, biome: {decorators: plants(2, .05)}}));
+      await view(s, 'Map');
+      await tab(s, 'Decorator load');
+      // The forest is red, the steppe green and the meadow almost black.
+      labels ??= [await spot(s, field, (red, green) => red - green), await spot(s, field, (red, green) => green - red), await spot(s, field, (red, green) => -red - green)];
+      await s.still('generators/load-' + name, labels.map(box => [box, '', 'inside']), {crop: {x: 270, y: 76, width: 1010, height: 460}, pad: 0});
     }
   },
   'generators/load-clip': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    await tap(s, 'Views');
-    await tap(s, 'Biomes'); await tap(s, 'Zoom out'); await s.wait(1); await s.quiet();
+    await view(s, 'Map');
+    await place(s, 0, 0, 8);
     await s.roll();
-    await s.say('The load views show which biome asks for the most work.');
-    await s.click('Object Load');
-    await s.quiet();
+    await s.say('Three layers of the map show which biome asks for the most work.');
+    await tab(s, 'Object load');
     await s.wait(.6);
     await s.say('Red is the heaviest biome. Green has about a third of its load.');
     await s.wait(.8);
-    await s.say('Point at a red place. The line at the bottom names the biome.');
-    await s.move({x: 510, y: 400, width: 20, height: 20});
-    await s.wait(1.6);
-    await s.say('The pencil in the list opens this biome.');
-    await s.click('Edit biomes/tundra/amber-poplar-forest.json');
-    await s.quiet();
-    await s.wait(.6);
-    await s.move({x: 1005, y: 118, width: 16, height: 14});
-    await s.type('Find a setting', 'objects');
-    await s.say('The list objects says what the biome places, and how often.');
-    await s.click('Edit objects');
+    await s.say('Click a red place. The panel on the right names the biome.');
+    await s.click(await s.cut(() => spot(s, {...field, width: 740}, (red, green) => red - green)));
+    await settle(s, 1);
+    await s.say('Edit in Pack opens this biome.');
+    await s.click('Edit in Pack');
+    await settle(s, .6);
+    await s.say('Vegetation and objects says what the biome places, and how often.');
+    await s.wheel({x: 970, y: 260, width: 260, height: 240}, 120);
     await s.wait(1.8);
   },
 };

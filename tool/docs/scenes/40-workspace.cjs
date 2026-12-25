@@ -1,13 +1,12 @@
-// The workspace pages: files, settings, blocks, search, history, projects and export.
-const meadows = 'biomes/temperate/meadows.json', starter = 'biomes/starter.json', dimension = 'dimensions/amber-hills.json';
-const form = {x: 268, y: 80, width: 722, height: 420};
-const key = app => app.getByRole('textbox', {name: 'Resource key', exact: true});
+// The workspace pages: the pack, settings, blocks, search, history, projects and export.
+const form = {x: 268, y: 80, width: 722, height: 420}; // a settings list below two tabs. The dimension alone has none
+const nameField = app => app.getByLabel('Name', {exact: true}).last();
 const blockField = app => app.getByText('Find a block', {exact: true}).locator('xpath=following::input[1]');
 const searchField = app => app.locator('input[name="Search pack, settings and actions"]');
-const newKey = app => app.getByRole('textbox', {name: 'New key', exact: true});
 const panel = {x: 300, y: 60, width: 682, height: 440}; // where dialogs open
 const rows = {x: 268, y: 330, width: 722, height: 380}; // the lower half of a settings list
 const side = {x: 988, y: 76, width: 290, height: 640};
+const canopy = {x: 336, y: 600, width: 12, height: 12}; // a place in the cherry forest on the first map
 
 /** Off camera: clicks without a pointer that travels. */
 const tap = async (s, target) => { await (await s.find(target)).click(); await s.wait(.3); };
@@ -21,25 +20,36 @@ const fill = async (s, target, text) => {
 const park = async s => { s.at = [640, 40]; await s.move({x: 700, y: 14, width: 4, height: 4}); await s.wait(.3); };
 const escape = async s => { await s.page.keyboard.press('Escape'); await s.wait(.4); };
 
-/** Off camera: opens a file of the pack and leaves the tree as it was. */
-const open = (s, path) => s.cut(async () => {
+/** Off camera: opens something of the pack by its kind and name, on one of its tabs. */
+const open = (s, kind, name, tab = 'Settings') => s.cut(async () => {
   await tap(s, 'Pack');
-  await fill(s, 'Search pack', path);
-  await tap(s, path);
+  if (await s.has('Back to Pack')) await tap(s, 'Back to Pack');
+  await fill(s, 'Search pack', name);
+  await tap(s, `Open ${kind} ${name}`);
   await tap(s, 'Clear Search pack');
+  await tap(s, tab);
   await s.quiet();
   await park(s);
 });
-/** Lets a number stand in the middle of a large box, where nothing is written. */
+const dimension = s => open(s, 'Dimension', 'Amber Hills');
+const meadows = s => open(s, 'Biome', 'Meadows');
+/** Off camera: takes a biome out of the pack that a region needs. */
+const lose = async s => {
+  await meadows(s);
+  await tap(s, 'Manage resource'); await tap(s, 'Delete'); await tap(s, 'Delete biome');
+  await s.quiet();
+};
+/** Lets a number stand in the middle of a large box or above its right end, where nothing is written. */
 const middle = s => s.page.evaluate(() => {
   const mark = film.mark;
   if (mark.middle) return;
   film.mark = order => {
-    mark({...order, side: order.side === 'middle' ? 'above' : order.side});
-    if (order.side !== 'middle') return;
+    const own = ['middle', 'end'].includes(order.side);
+    mark({...order, side: own ? 'above' : order.side});
+    if (!own) return;
     const tag = document.getElementById('marks').lastElementChild, {x, y, width, height} = order.box;
-    tag.style.left = x + (width - tag.offsetWidth) / 2 + 'px';
-    tag.style.top = y + (height - tag.offsetHeight) / 2 + 'px';
+    tag.style.left = x + (width - tag.offsetWidth) / (order.side === 'middle' ? 2 : 1) + 'px';
+    if (order.side === 'middle') tag.style.top = y + (height - tag.offsetHeight) / 2 + 'px';
   };
   film.mark.middle = true;
 });
@@ -63,9 +73,13 @@ const around = async (s, first, last) => {
   const a = await s.area(first), b = await s.area(last);
   return {x: a.x, y: a.y, width: b.x + b.width - a.x, height: b.y + b.height - a.y};
 };
+/** The button in a row of a list that opens what the row points at. */
+const linked = async (s, row) => {
+  for (const item of await s.app.getByRole('button', {name: /^Open /}).all()) if (Math.abs((await s.box(item)).y - row.y) < 2) return item;
+};
 /** Off camera: a block that Minecraft does not have, which gives a warning. */
 const wrongBlock = async s => {
-  await open(s, starter);
+  await open(s, 'Biome', 'Rolling hills');
   for (const step of ['layers', '#1', 'palette', 'minecraft:grass_block', 'Edit block']) await tap(s, step);
   await s.quiet();
   await fill(s, blockField, 'minecraft:marble');
@@ -84,10 +98,10 @@ module.exports = {
   'workspace/layout': async s => {
     await hills(s);
     await picture(s, 'layout', [
-      [{x: 4, y: 3, width: 1272, height: 30}, 'below'],
-      [{x: 4, y: 42, width: 260, height: 654}, 'inside'],
-      [{x: 275, y: 42, width: 674, height: 654}, 'inside'],
-      [{x: 960, y: 42, width: 315, height: 654}, 'within'],
+      [{x: 4, y: 3, width: 1272, height: 30}, 'middle'],
+      [{x: 4, y: 42, width: 260, height: 654}, 'middle'],
+      [{x: 275, y: 42, width: 674, height: 654}, 'middle'],
+      [{x: 960, y: 81, width: 315, height: 615}, 'middle'],
       [{x: 4, y: 703, width: 1272, height: 21}, 'middle'],
     ]);
     await picture(s, 'toolbar-left', ['Toggle sidebar', 'Projects', 'Refresh', 'Reset zoom', 'Grid', 'Shading', 'Borders', 'Water', 'Overview', 'History'].map(name => [name, 'below']),
@@ -106,138 +120,155 @@ module.exports = {
   'workspace/files': async s => {
     await hills(s);
     await s.roll();
-    await s.say('The sidebar has two sides. Views shows your world in different ways.');
-    await s.zoom({x: 0, y: 0, width: 800, height: 455}, 1.6);
-    await s.click('Height');
+    await s.say('The map shows the biomes of your world. Click a color.');
+    await s.click(canopy);
+    await s.quiet();
+    await s.wait(.5);
+    await s.say('This is a cherry forest. Edit in Pack opens it.');
+    await s.mark('Edit in Pack', 'Opens the biome', {side: 'below'});
+    await s.wait(.6);
+    await s.clear();
+    await s.click('Edit in Pack');
     await s.quiet();
     await s.wait(.8);
-    await s.say('Pack shows the files behind it.');
-    await s.click('Pack');
-    await s.say('Folders sort the files by type. The number counts what is inside.');
-    await s.click('biomes');
-    await s.click('biomes/temperate');
-    await s.say('Click a file to open its settings.');
-    await s.click(meadows);
-    await s.quiet();
-    await s.say('Search pack finds files by any part of their name.');
+    await s.say('The arrow leads back to everything a pack can hold.');
+    await s.click('Back to Pack');
+    await s.wait(.8);
+    await s.say('Search pack finds things by any part of their name.');
     await s.type('Search pack', 'oak');
     await s.wait(.6);
-    await s.click('biomes/temperate/shore/oak-beach.json');
+    await s.click('Open Biome Temperate Oak Beach');
     await s.quiet();
-    await s.say('Each open file gets a tab. Click a tab to go back.');
-    await s.click('Switch to ' + meadows);
+    await s.say('Every open entry has a tab. Click a tab to go back.');
+    await s.click('Switch to Biome Cherry Forest');
     await s.quiet();
     await s.wait(.6);
-    await s.whole();
     await s.say('The cross closes a tab. Your edits stay.');
-    await s.click('Close biomes/temperate/shore/oak-beach.json');
+    await s.click('Close Biome Temperate Oak Beach');
     await s.wait(1);
   },
   'workspace/tree': async s => {
     await hills(s);
     await tap(s, 'Pack');
-    await tap(s, 'biomes');
-    await tap(s, 'biomes/temperate');
-    await s.quiet();
     await s.move({x: 700, y: 640, width: 4, height: 4});
     await picture(s, 'tree', [
-      ['Views', 'within'], ['Pack', 'within'], [{x: 8, y: 85, width: 192, height: 28}, 'within'], ['Collapse folders', 'below'], ['New resource', 'end'], ['biomes', 'right'], [meadows, 'right'],
+      [await around(s, 'Views', 'Iris'), 'right'], [{x: 8, y: 84, width: 222, height: 27}, 'within'], ['New', 'right'], [await words(s, 'Nature'), 'right'], ['Biomes', 'right'],
+    ], {crop: {x: 0, y: 36, width: 308, height: 664}});
+    await tap(s, 'Building parts');
+    await s.move({x: 700, y: 640, width: 4, height: 4});
+    await picture(s, 'kind-list', [
+      ['Back to Pack', 'above'], ['New building part', 'right'], [{x: 8, y: 123, width: 252, height: 28}, 'right'], [await around(s, 'By name', 'By use'), 'right'], ['Show All', 'right'], ['Open Barn', 'right'],
     ], {crop: {x: 0, y: 36, width: 308, height: 420}, zoom: 1.6});
-    await tap(s, 'New resource');
-    await fill(s, key, 'amber/pine-coast');
+    await tap(s, 'Back to Pack');
+    await tap(s, 'Trees');
+    await tap(s, 'New tree');
+    await fill(s, nameField, 'Wild Pear');
+    const type = await around(s, 'Recipe', 'Object'), field = await s.area(nameField);
     await picture(s, 'new-resource', [
-      [{x: 312, y: 78, width: 656, height: 156}, 'right'], ['Choose snippet type', 'right'], [key, 'within'], ['biomes/amber/pine-coast.json', 'within'], ['Starter settings', 'left'], ['Required fields only', 'right'], ['Create biome', 'left'], ['My templates', 'below'],
-    ], {crop: {x: 268, y: 36, width: 744, height: 444}});
+      [type, 'right'], [{x: 312, y: field.y - 5, width: 656, height: field.height + 10}, 'within'], [{x: 312, y: field.y + 36, width: 656, height: 28}, 'middle'], ['Create', 'below'], ['My templates', 'below'],
+    ], {crop: {x: 300, y: type.y - 46, width: 682, height: field.y - type.y + 204}});
   },
   'workspace/editor': async s => {
+    const inside = name => app => app.getByRole('button', {name, exact: true}).filter({hasText: name}).first();
     await hills(s);
-    await open(s, dimension);
-    await open(s, meadows);
-    await open(s, 'regions/wild/orchards.json');
-    await tap(s, 'Switch to ' + meadows);
+    await dimension(s);
+    await meadows(s);
+    await open(s, 'Region', 'Golden orchards');
+    await tap(s, 'Switch to Biome Meadows');
+    await tap(s, 'Design');
     await s.quiet();
-    await tap(s, 'References');
     await s.move({x: 640, y: 712, width: 4, height: 4});
     await s.wait(.8);
-    await picture(s, 'editor-tabs', [['Switch to ' + dimension, 'within'], ['Close ' + meadows, 'below'], ['Back', 'left'], [{x: 306, y: 84, width: 240, height: 24}, 'right']],
+    await picture(s, 'editor-tabs', [['Switch to Dimension Amber Hills', 'within'], ['Close Biome Meadows', 'below'], ['Back', 'left'], [{x: 306, y: 84, width: 104, height: 24}, 'right']],
       {crop: {x: 240, y: 36, width: 500, height: 80}, zoom: 1.8});
     await picture(s, 'editor-tools', [
-      ...['Settings', 'Preview', 'Design', 'Source', 'References', 'Find nested settings', 'Duplicate resource', 'Manage resource'].map(name => [name, 'below']), ['Open editors', 'left'],
-    ], {crop: {x: 800, y: 36, width: 480, height: 112}, zoom: 1.8});
+      ...['Settings', 'Preview', 'Design', 'Source', 'Uses', 'Show in Views', 'Pop out Preview', 'Find nested settings', 'Duplicate resource', 'Manage resource'].map(name => [name, 'below']), ['Open editors', 'left'],
+    ], {crop: {x: 700, y: 36, width: 580, height: 104}, zoom: 1.8});
     await tap(s, 'Settings');
-    await s.click('Switch to ' + meadows, {button: 'right'});
+    await s.click('Switch to Biome Meadows', {button: 'right'});
     await picture(s, 'tab-menu', [], {crop: {x: 268, y: 36, width: 560, height: 220}});
     await escape(s);
     await tap(s, 'Manage resource');
-    await fill(s, newKey, 'temperate/flower-meadows');
+    await fill(s, nameField, 'Flower Meadows');
     await picture(s, 'manage', [
-      [newKey, 'within'], ['Rename', 'left'], ['Duplicate', 'below'], ['Save as template', 'below'], ['Save file', 'below'], ['Delete', 'below'], [app => app.getByRole('button', {name: /^Edit regions\/wild\/orchards\.json/}), 'within'],
-    ], {crop: {x: 264, y: 30, width: 720, height: 330}});
+      [nameField, 'within'], ['Rename', 'left'], ['Duplicate', 'below'], ['Save as template', 'below'], ['Save file', 'below'], ['Delete', 'below'], [app => app.getByRole('button', {name: /^Edit Region Golden orchards/}), 'within'],
+    ], {crop: {x: 264, y: 30, width: 760, height: 330}});
     await tap(s, 'Close');
-    await tap(s, 'References');
+    await tap(s, 'Uses');
+    await s.move({x: 700, y: 640, width: 4, height: 4});
     await picture(s, 'references');
     await tap(s, 'Overview');
-    await picture(s, 'overview', [['Geography', 'below'], ['My templates', 'below'], ['Pack references', 'below'], [{x: 288, y: 161, width: 974, height: 526}, 'middle']]);
+    await s.move({x: 700, y: 640, width: 4, height: 4});
+    await picture(s, 'overview', [
+      [await around(s, 'New resource', 'New noise design'), 'end'], ['Geography', 'end'], ['My templates', 'end'], [await around(s, inside('History'), inside('Export dimension')), 'end'],
+      [{x: 280, y: 121, width: 988, height: 115}, 'below'],
+    ], {crop: {x: 268, y: 36, width: 1012, height: 300}});
   },
   'workspace/rename': async s => {
     await hills(s);
-    await open(s, starter);
+    await open(s, 'Biome', 'Rolling hills');
     await s.roll();
-    await s.say('Every file has a key. Other files use the key to point at it.');
-    await s.say('Manage resource changes the key.');
+    await s.say('This biome is called Rolling hills. Manage resource changes the name.');
     await s.mark('Manage resource', 'Manage resource', {side: 'left'});
+    await s.wait(.4);
     await s.click('Manage resource');
     await s.zoom(panel, 1.5);
     await s.say('Used by lists every setting that points here.');
+    await s.wait(.8);
+    await s.say('Type the new name and click Rename.');
+    await s.type(nameField, 'Quiet Hills');
     await s.wait(.6);
-    await s.say('Type a key with a slash, and the file moves into a folder.');
-    await s.type(newKey, 'amber/rolling-hills');
-    await s.mark(await words(s, 'Rename updates 3 references in this draft.'), 'Studio changes these for you', {side: 'right'});
-    await s.wait(1);
-    await s.clear();
     await s.click('Rename');
     await s.quiet();
     await s.whole();
-    await s.say('The region that uses the biome already has the new key.');
-    await open(s, 'regions/starter.json');
-    await s.zoom(form, 1.5);
-    await s.mark('Edit landBiomes', 'Changed with it');
+    await s.wait(.4);
+    await s.say('Uses shows the region that has this biome. Click it.');
+    await s.click('Uses');
+    await s.wait(.6);
+    await s.click(app => app.getByRole('button', {name: /^Edit Region Starter/}).first());
+    await s.quiet();
+    await s.say('The region already uses the new name.');
+    await s.mark(app => app.getByText('Quiet Hills', {exact: true}).last(), 'Changed with it', {side: 'right'});
     await s.wait(1.5);
   },
   'workspace/new-file': async s => {
     await hills(s);
     await s.cut(async () => { await tap(s, 'Pack'); await park(s); });
     await s.roll();
-    await s.say('The plus sign adds a file to the pack.');
-    await s.click('New resource');
-    await s.zoom(panel, 1.5);
+    await s.say('The plus sign adds something to the pack.');
+    await s.click('New');
+    await s.wait(.5);
     await s.say('Choose what to make. This one is a biome.');
-    await s.click(app => app.getByRole('button', {name: 'biomes', exact: true}).last());
-    await s.say('The key is the file name. A slash puts it into a folder.');
-    await s.type(key, 'amber/pine-coast');
+    await s.click(app => app.getByRole('button', {name: 'Biome', exact: true}).last());
+    await s.zoom({x: 300, y: 130, width: 682, height: 210}, 1.5);
+    await s.say('Give it a name. Studio makes the file name from it.');
+    await s.type(nameField, 'Pine Coast');
     await s.say('Starter settings fills in values that already work.');
-    await s.mark('Starter settings', 'Leave this on', {side: 'left'});
+    await s.mark('Choose start', 'Leave this on', {side: 'below'});
     await s.wait(1);
     await s.clear();
-    await s.click('Create biome');
+    await s.click('Create');
     await s.quiet();
     await s.whole();
-    await s.say('The file opens at once. Nothing uses it yet.');
-    await s.click('References');
+    await s.say('The biome opens at once.');
+    await s.wait(.6);
+    await s.click('Uses');
+    await s.say('Nothing uses it yet. Add it to a region to see it in the world.');
     await s.wait(1.2);
   },
   'workspace/popout': async s => {
     await hills(s);
-    await open(s, meadows);
+    await meadows(s);
     await s.move({x: 700, y: 640, width: 4, height: 4});
-    await picture(s, 'popout-button', ['Fit preview', 'Expand preview', 'Pop out Preview'].map(name => [name, 'below']), {crop: {x: 988, y: 110, width: 292, height: 160}, zoom: 2.2});
+    const fit = await s.area('Fit preview');
+    await picture(s, 'popout-button', ['Fit preview', 'Expand preview', 'Pop out Preview'].map(name => [name, 'below']), {crop: {x: 988, y: fit.y - 8, width: 292, height: 160}, zoom: 2.2});
   },
 
   // 41 Settings
 
   'workspace/settings': async s => {
     await hills(s);
-    await open(s, meadows);
+    await meadows(s);
     await s.roll();
     await s.say('Every line is one setting: the name on the left, the value on the right.');
     await s.zoom(form, 1.5);
@@ -261,7 +292,7 @@ module.exports = {
   },
   'workspace/slider': async s => {
     await hills(s);
-    await open(s, dimension);
+    await dimension(s);
     await s.roll();
     await s.say('Click the name of a setting to see more about it on the right.');
     await s.click('landChance');
@@ -283,7 +314,7 @@ module.exports = {
   },
   'workspace/list': async s => {
     await hills(s);
-    await open(s, meadows);
+    await meadows(s);
     await s.roll();
     await s.say('A list holds several entries. Click its name to open it.');
     await s.click('layers');
@@ -306,7 +337,7 @@ module.exports = {
   },
   'workspace/nested': async s => {
     await hills(s);
-    await open(s, meadows);
+    await meadows(s);
     await s.roll();
     await s.say('Some settings sit deep inside others. Search nested finds them all.');
     await s.click('Search nested');
@@ -325,40 +356,44 @@ module.exports = {
   },
   'workspace/snippet': async s => {
     await hills(s);
-    await open(s, meadows);
+    await meadows(s);
     await s.roll();
-    await s.say('This biome has a palette written into it. Other biomes could use it too.');
+    await s.say('This biome has a ground layer written into it. Other biomes could use it too.');
     await s.click('layers');
     await s.zoom({x: 640, y: 330, width: 640, height: 380}, 1.5);
     await s.click('Details #1');
     await s.say('Extract snippet moves these settings into a file of their own.');
     await s.click('Extract snippet');
     await s.zoom(panel, 1.5);
-    await s.type(key, 'soil/amber-grass');
-    await s.click('Create biome palette');
+    await s.type(nameField, 'Amber grass');
+    await s.wait(.4);
+    await s.click('Create');
     await s.quiet();
     await s.zoom(rows, 1.5);
     await s.wait(.8);
-    await s.say('The biome holds a link to the file in its place.');
+    await s.say('The biome points at the snippet now.');
     await s.wait(1.6);
   },
   'workspace/controls-a': async s => {
     await hills(s);
-    await open(s, meadows);
+    await meadows(s);
     await s.move({x: 700, y: 650, width: 4, height: 4});
+    const find = await s.area('Find a setting'), sets = app => app.getByRole('button', {name: /^Set \d+$/}), all = app => app.getByRole('button', {name: /^All \d+$/});
     await picture(s, 'form', [
-      [{x: 281, y: 156, width: 582, height: 26}, 'within'], [{x: 874, y: 156, width: 104, height: 26}, 'right'], ['Search nested', 'left'], ['Add property', 'right'], ['color', 'within'], ['Edit color', 'within'], ['Remove color', 'right'],
+      [{x: 281, y: find.y - 4, width: 582, height: 26}, 'within'], [await around(s, all, sets), 'right'], ['Search nested', 'left'], ['Add property', 'right'], ['color', 'within'], ['Edit color', 'within'], ['Remove color', 'right'],
     ], {crop: {x: 268, y: 76, width: 760, height: 440}});
     await s.type(number('rarity'), '2');
     await s.wait(.4);
-    const near = {x: 268, y: 185, width: 722, height: 120};
-    await picture(s, 'control-number', [], {crop: near, zoom: 1.6});
+    const near = async (target, above, height) => ({x: 268, y: (await s.area(target)).y - above, width: 722, height});
+    const rarity = await near('rarity', 40, 120);
+    await picture(s, 'control-number', [], {crop: rarity, zoom: 1.6});
     await s.type(number('rarity'), '0', {enter: true});
-    await picture(s, 'control-error', [], {crop: near, zoom: 1.6});
+    await picture(s, 'control-error', [], {crop: rarity, zoom: 1.6});
     await tap(s, app => app.getByRole('button', {name: /^Reset/}));
     await tap(s, 'biomeStyle');
-    const inner = await s.area('Add cellularFrequency');
-    await picture(s, 'control-object', [['biomeStyle', 'within'], ['Edit style', 'within'], [{x: 270, y: inner.y, width: 265, height: inner.height}, 'within']], {crop: {x: 268, y: 430, width: 722, height: 270}});
+    await s.move({x: 700, y: 60, width: 4, height: 4});
+    const inner = await s.area('Add cellularFrequency'), outer = await s.area('biomeStyle');
+    await picture(s, 'control-object', [['biomeStyle', 'within'], ['Edit style', 'within'], [{x: 270, y: inner.y, width: 265, height: inner.height}, 'within']], {crop: {x: 268, y: outer.y - 40, width: 722, height: 270}});
     await tap(s, 'Edit style'); await s.wait(1.2); await s.quiet();
     await picture(s, 'control-noise', [], {crop: {x: 300, y: 36, width: 680, height: 420}});
     await escape(s);
@@ -371,12 +406,12 @@ module.exports = {
     await picture(s, 'control-choice', [], {crop: {x: 300, y: 36, width: 680, height: 400}});
     await escape(s);
     await tap(s, 'layers'); await s.wheel(form, 300);
-    await s.move({x: 700, y: 60, width: 4, height: 4});
-    await picture(s, 'control-list', [], {crop: {x: 268, y: 380, width: 722, height: 240}});
+    await s.move({x: 700, y: 14, width: 4, height: 4});
+    await picture(s, 'control-list', [], {crop: await near('#1', 76, 260)});
     const row = await s.area('Format #3');
-    await picture(s, 'list-buttons', ['Open snippet/biome-palette/soil/dirt-coarse-1-3.json', 'Format #3', 'Move #3 up', 'Move #3 down', 'Duplicate #3', 'Details #3', 'Remove #3'].map(name => [name, 'below']),
+    await picture(s, 'list-buttons', [await linked(s, row), 'Format #3', 'Move #3 up', 'Move #3 down', 'Duplicate #3', 'Details #3', 'Remove #3'].map(name => [name, 'below']),
       {crop: {x: 790, y: row.y - 6, width: 200, height: 56}, zoom: 3});
-    await open(s, starter);
+    await open(s, 'Biome', 'Rolling hills');
     await tap(s, 'layers'); await tap(s, '#1'); await tap(s, 'palette'); await tap(s, 'minecraft:grass_block');
     await s.move({x: 640, y: 712, width: 4, height: 4});
     await s.wait(.8);
@@ -384,22 +419,22 @@ module.exports = {
   },
   'workspace/controls-b': async s => {
     await hills(s);
-    await open(s, meadows);
+    await meadows(s);
     await s.wheel(form, 420);
     await tap(s, 'Add lockLayers');
     await s.quiet();
-    await s.move({x: 700, y: 60, width: 4, height: 4});
+    await s.move({x: 700, y: 14, width: 4, height: 4});
     await s.wait(.8);
     const near = async (target, above, height) => ({x: 268, y: (await s.area(target)).y - above, width: 722, height});
     await picture(s, 'control-switch', [], {crop: await near('lockLayers', 40, 150)});
-    await open(s, dimension);
+    await dimension(s);
     await tap(s, 'dimensionHeight');
-    await s.move({x: 700, y: 60, width: 4, height: 4});
+    await s.move({x: 700, y: 14, width: 4, height: 4});
     await s.wait(.8);
     await picture(s, 'control-range', [], {crop: await near('dimensionHeight', 6, 120)});
     await tap(s, 'dimensionHeight');
     await tap(s, 'regions');
-    await s.move({x: 700, y: 60, width: 4, height: 4});
+    await s.move({x: 700, y: 14, width: 4, height: 4});
     await s.wait(.8);
     await picture(s, 'control-reference', [], {crop: await near('regions', 6, 156)});
     await tap(s, 'regions');
@@ -415,18 +450,18 @@ module.exports = {
     await s.wait(1);
     await picture(s, 'comparison', [], {crop: {x: 300, y: 30, width: 682, height: 580}});
     await escape(s);
-    await open(s, meadows);
+    await tap(s, 'Switch to Biome Meadows');
     await tap(s, 'Source');
+    await s.quiet();
+    await s.move({x: 700, y: 14, width: 4, height: 4});
     await picture(s, 'source', [], {crop: {x: 268, y: 36, width: 1012, height: 530}});
   },
   'workspace/controls-c': async s => {
     await hills(s);
-    await open(s, 'procedural/buildings/castle/watchtower.json');
-    await tap(s, 'Design');
-    await s.quiet();
+    await open(s, 'Building part', 'Watchtower', 'Design');
     await s.wait(1);
-    await s.move({x: 700, y: 60, width: 4, height: 4});
-    await picture(s, 'design-form', [], {crop: {x: 900, y: 116, width: 380, height: 584}});
+    await s.move({x: 700, y: 14, width: 4, height: 4});
+    await picture(s, 'design-form', [], {crop: {x: 900, y: 77, width: 380, height: 623}});
     await tap(s, 'Value of Storeys');
     await tap(s, 'Curve');
     await fill(s, number('from'), '3');
@@ -434,13 +469,14 @@ module.exports = {
     await s.wait(.6);
     await picture(s, 'control-curve', [], {crop: {x: 300, y: 30, width: 682, height: 460}});
     await escape(s);
-    await tap(s, 'New resource');
-    await tap(s, 'expressions');
-    await fill(s, key, 'rings');
-    await tap(s, 'Create expression');
+    if (await s.has('Back to Pack')) await tap(s, 'Back to Pack');
+    await tap(s, 'New');
+    await tap(s, app => app.getByRole('button', {name: 'Noise design', exact: true}).last());
+    await fill(s, nameField, 'Quiet land');
+    await tap(s, 'Create');
     await s.quiet();
     await tap(s, 'Design');
-    await tap(s, 'Rings');
+    await tap(s, 'Hills with detail');
     await s.quiet();
     await s.wait(1);
     await picture(s, 'control-expression');
@@ -450,7 +486,7 @@ module.exports = {
 
   'workspace/pick-block': async s => {
     await hills(s);
-    await open(s, starter);
+    await open(s, 'Biome', 'Rolling hills');
     await s.cut(async () => { await tap(s, 'layers'); await tap(s, '#1'); await tap(s, 'palette'); await park(s); });
     await s.roll();
     await s.say('The ground of this biome is made of one block: grass.');
@@ -477,7 +513,7 @@ module.exports = {
   },
   'workspace/blocks': async s => {
     await hills(s);
-    await open(s, starter);
+    await open(s, 'Biome', 'Rolling hills');
     await tap(s, 'layers'); await tap(s, '#1'); await tap(s, 'palette'); await tap(s, 'minecraft:grass_block');
     await tap(s, 'Edit block');
     await s.quiet();
@@ -496,7 +532,7 @@ module.exports = {
   },
   'workspace/reference': async s => {
     await hills(s);
-    await open(s, 'regions/starter.json');
+    await open(s, 'Region', 'Starter');
     await s.roll();
     await s.say('A region lists the biomes that can grow in it.');
     await s.zoom(form, 1.5);
@@ -505,13 +541,13 @@ module.exports = {
     await s.click('Edit #1');
     await s.wait(.8);
     await s.type(app => app.getByRole('combobox'), 'flower');
-    await s.click('temperate/flower-forest');
+    await s.click(app => app.getByText('Temperate Flower Forest', {exact: true}).last());
     await s.quiet();
-    await s.say('The region uses the other biome now. The arrow opens that file.');
-    await s.mark('Open biomes/temperate/flower-forest.json', 'Open the file', {side: 'below'});
+    await s.say('The region uses the other biome now. The arrow opens it.');
+    await s.mark('Open Biome Temperate Flower Forest', 'Open the biome', {side: 'below'});
     await s.wait(1);
     await s.clear();
-    await s.click('Open biomes/temperate/flower-forest.json');
+    await s.click('Open Biome Temperate Flower Forest');
     await s.quiet();
     await s.wait(.8);
     await s.say('Back returns to the setting you came from.');
@@ -522,14 +558,14 @@ module.exports = {
   },
   'workspace/create-reference': async s => {
     await hills(s);
-    await open(s, 'regions/starter.json');
+    await open(s, 'Region', 'Starter');
     await s.cut(async () => { await tap(s, 'landBiomes'); await park(s); });
     await s.roll();
     await s.say('This region has one land biome. Add item adds a second one.');
     await s.zoom(form, 1.5);
     await s.click('Add item');
     await s.wait(.6);
-    await s.say('Reference points at a biome file.');
+    await s.say('Reference points at a biome.');
     await s.click('Reference');
     await s.quiet();
     await s.wait(.6);
@@ -537,16 +573,17 @@ module.exports = {
     await s.say('The biome you need is missing. Create biome makes it right here.');
     await s.click('Create biome');
     await s.zoom(panel, 1.5);
-    await s.type(key, 'amber/pine-coast');
-    await s.click('Create biome');
+    await s.type(nameField, 'Pine Coast');
+    await s.wait(.4);
+    await s.click('Create');
     await s.quiet();
     await s.whole();
-    await s.say('The file exists, and the region already uses it.');
+    await s.say('The biome exists, and the region already uses it.');
     await s.wait(1.6);
   },
   'workspace/reference-picker': async s => {
     await hills(s);
-    await open(s, 'regions/wild/orchards.json');
+    await open(s, 'Region', 'Golden orchards');
     await tap(s, 'landBiomes');
     await tap(s, 'Edit #1');
     await s.wait(.5);
@@ -565,7 +602,7 @@ module.exports = {
     await s.say('Type what you are looking for. A part of the name is enough.');
     await s.type(searchField, 'flower');
     await s.wait(1);
-    await s.say('Settings looks inside the files as well.');
+    await s.say('Settings looks inside everything as well.');
     await s.click('Settings');
     await s.type(searchField, 'landChance');
     await s.wait(1);
@@ -573,15 +610,15 @@ module.exports = {
     await s.press('Enter');
     await s.quiet();
     await s.whole();
-    await s.say('The file opens, and the setting is marked.');
+    await s.say('The dimension opens, and the setting is marked.');
     await s.wait(1.4);
   },
   'workspace/history': async s => {
     await hills(s);
-    await open(s, dimension);
+    await dimension(s);
     await s.roll();
     await s.say('Every change you make becomes a revision.');
-    await s.zoom(rows, 1.5);
+    await s.zoom({...rows, y: 291}, 1.5);
     await s.type(number('landChance'), '0.3', {enter: true});
     await s.quiet();
     await s.type(number('fluidHeight'), '80', {enter: true});
@@ -612,7 +649,7 @@ module.exports = {
   },
   'workspace/history-pictures': async s => {
     await hills(s);
-    await open(s, dimension);
+    await dimension(s);
     await fill(s, number('landChance'), '0.3'); await s.page.keyboard.press('Enter'); await s.quiet();
     await fill(s, number('fluidHeight'), '80'); await s.page.keyboard.press('Enter'); await s.quiet();
     await tap(s, 'Search everywhere');
@@ -675,7 +712,7 @@ module.exports = {
   },
   'workspace/template': async s => {
     await hills(s);
-    await open(s, meadows);
+    await meadows(s);
     await s.roll();
     await s.say('This biome is worth keeping for other projects.');
     await s.click('Manage resource');
@@ -712,7 +749,7 @@ module.exports = {
   'workspace/template-pictures': async s => {
     const dialog = {x: 300, y: 30, width: 682};
     await hills(s);
-    await open(s, meadows);
+    await meadows(s);
     await tap(s, 'Manage resource');
     await tap(s, 'Save as template');
     await s.wait(.5);
@@ -742,9 +779,7 @@ module.exports = {
 
   'workspace/repair': async s => {
     await hills(s);
-    await open(s, meadows);
-    await tap(s, 'Manage resource'); await tap(s, 'Delete'); await tap(s, 'Delete resource');
-    await s.quiet();
+    await lose(s);
     await park(s);
     await s.wait(.8);
     await s.roll();
@@ -759,7 +794,7 @@ module.exports = {
     await s.click('Repair');
     await s.click('Choose replacement');
     await s.wait(.6);
-    await s.click('biomes/temperate/flower-forest.json');
+    await s.click(app => app.getByText('Temperate Flower Forest', {exact: true}).last());
     await s.wait(1);
     await s.click('Apply replacement');
     await s.quiet();
@@ -787,13 +822,11 @@ module.exports = {
     await picture(s, 'export-screenshot', [], {crop: {...dialog, height: 670}});
     await escape(s);
     await wrongBlock(s);
-    await open(s, meadows);
-    await tap(s, 'Manage resource'); await tap(s, 'Delete'); await tap(s, 'Delete resource');
-    await s.quiet();
+    await lose(s);
     await tap(s, 'Project issues');
     await s.wait(.5);
     await s.move({x: 1100, y: 640, width: 4, height: 4});
-    await picture(s, 'issues', [], {crop: {...dialog, height: 190}});
+    await picture(s, 'issues', [], {crop: {...dialog, height: 208}});
     await tap(s, 'Repair');
     await s.wait(.5);
     await picture(s, 'repair-panel', [], {crop: {...dialog, height: 236}});
@@ -821,6 +854,7 @@ module.exports = {
     await s.press('Enter');
     await s.quiet();
     await s.say('1 brings the map back.');
+    await s.cut(() => park(s));
     await s.press('1');
     await s.quiet();
     await s.wait(1.2);

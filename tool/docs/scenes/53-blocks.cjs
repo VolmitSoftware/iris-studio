@@ -1,18 +1,82 @@
-// Palettes, objects, recipes and blocks.
-const name = (s, text) => s.click(app => app.getByRole('button', {name: text, exact: true}).first());
+// Materials, objects, recipes and blocks.
 const canvas = app => app.locator('canvas').first();
-/** What the Download menu of a 3D view saves. */
+const input = label => app => app.locator(`input[name="${label}"], input[aria-label="${label}"]`).first();
+const inDialog = label => app => app.getByLabel(label, {exact: true}).last();
+const option = (s, text) => s.click(app => app.getByRole('option').filter({hasText: text}).first());
+/** Waits for the picture. The film shows the first second of it. */
+const settle = async (s, seconds = .8) => {
+  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Preparing terrain/.test(document.body.innerText));
+  await s.wait(.3);
+  for (let i = 0; i < 4 && await busy(); i++) await s.wait(.2);
+  if (await busy()) await s.cut(async () => { for (let i = 0; i < 200 && await busy(); i++) await s.wait(.2); });
+  await s.quiet();
+  await s.wait(seconds);
+};
+/** Where an entry of the list on the left is. */
+const row = async (s, name) => {
+  for (let i = 0; i < 80; i++, await s.wait(.1)) {
+    for (const item of await s.app.getByRole('button', {name, exact: true}).all()) {
+      const box = await s.box(item).catch(() => undefined);
+      if (!box || box.width < 2 || box.x > 200) continue;
+      await item.scrollIntoViewIfNeeded().catch(() => {});
+      return s.box(item);
+    }
+  }
+  throw new Error(`The list has no ${name}`);
+};
+/** Shows the kinds of the pack, or the entries of one. */
+const list = async (s, kind) => {
+  await s.click('Pack', {after: .3});
+  while (await s.has('Back to Pack')) await s.click('Back to Pack', {after: .3});
+  if (kind) await s.click(await row(s, kind), {after: .3});
+};
+/** Searches for an entry that is too far down in the list. */
+const seek = async (s, entry) => {
+  await s.quiet();
+  await s.wait(.4);
+  if (!await s.app.getByRole('button', {name: 'Open ' + entry, exact: true}).count()) await s.app.locator('input[placeholder^="Search "]').first().fill(entry);
+};
+/** Opens an entry of the pack on one of its tabs, or its editor on one of the editor's tabs. */
+const open = async (s, kind, entry, tab, page = 'Design') => {
+  await list(s, kind);
+  if (entry) {
+    await seek(s, entry);
+    await s.click(await row(s, 'Open ' + entry), {after: .3});
+  }
+  await s.quiet();
+  await alone(s, entry);
+  await s.click(page, {after: .3});
+  if (tab) await s.click(tab, {after: .3});
+  await settle(s, .5);
+};
+/** Closes the other open entries, so that the row of tabs goes away. */
+const alone = async (s, entry) => {
+  for (;;) {
+    const tabs = await s.app.getByRole('button', {name: /^Close [A-Z][a-z]+ ./}).all();
+    if (tabs.length < 2) break;
+    const names = await Promise.all(tabs.map(tab => tab.getAttribute('aria-label')));
+    await tabs[Math.max(0, names.findIndex(name => !entry || !name.endsWith(' ' + entry)))].click();
+    await s.wait(.3);
+  }
+};
+const view = async (s, name) => {
+  await s.click('Views', {after: .3});
+  await s.click(await row(s, name), {after: .3});
+  await settle(s);
+};
+/** The space that several things take up together. */
+const around = async (s, ...targets) => {
+  const boxes = [];
+  for (const target of targets) boxes.push(await s.area(target));
+  const x = Math.min(...boxes.map(box => box.x)), y = Math.min(...boxes.map(box => box.y));
+  return {x, y, width: Math.max(...boxes.map(box => box.x + box.width)) - x, height: Math.max(...boxes.map(box => box.y + box.height)) - y};
+};
+/** Saves the open model from the Download menu of its picture. */
 const download = async (s, kind) => {
   await (await s.find('Download')).click();
   const saved = s.page.waitForEvent('download');
   await (await s.find(app => app.getByRole('menuitem', {name: kind, exact: true}))).click();
   return saved;
-};
-/** Moves the 3D world to a place where the starter biome has most of the land. */
-const hills = async s => {
-  await s.type(input('Region X'), '1', {enter: true});
-  await s.type(input('Region Z'), '-1', {enter: true});
-  await s.cut(async () => { await s.wait(.6); await s.quiet(); await s.wait(1); });
 };
 const {inflateRawSync} = require('node:zlib');
 const fs = require('node:fs'), {tmpdir} = require('node:os'), {join} = require('node:path');
@@ -78,11 +142,11 @@ const prepare = async (s, template, edits) => {
 const mat = (role, block, more) => ({role, block: 'minecraft:' + block, ...more});
 const mix = (role, blocks, style, zoom, more) => ({role, palette: {style: {style}, zoom, palette: blocks.map(block => ({block: 'minecraft:' + block}))}, ...more});
 /** Places parts from left to right as the preview shows them. */
-const row = (gap, ...parts) => parts.map((part, i) => {
+const inRow = (gap, ...parts) => parts.map((part, i) => {
   const d = Math.round((i - (parts.length - 1) / 2) * gap), at = part.offset ?? {};
   return {...part, offset: {...at, x: d + (at.x ?? 0), z: -d + (at.z ?? 0)}};
 });
-const each = (gap, values, make) => row(gap, ...values.map(make));
+const each = (gap, values, make) => inRow(gap, ...values.map(make));
 const wood = [mat('wood', 'oak_log')], bare = [mat('wood', 'oak_wood')], rock = [mix('rock', ['stone', 'andesite'], 'SIMPLEX', 5)];
 const tree = [mat('wood', 'oak_wood'), mat('leaves', 'azalea_leaves')];
 const brick = [mat('wall', 'stone_bricks'), mat('trim', 'polished_andesite'), mat('window', 'iron_bars'), mat('floor', 'spruce_planks'), mat('roof', 'dark_oak_planks'), mat('gable', 'white_terracotta'), mat('fence', 'oak_planks')];
@@ -107,9 +171,9 @@ const moss = [mix('rock', ['stone', 'andesite'], 'STATIC', 1)];
 const dressed = spots => make(spots.map(role => mat(role, 'smooth_stone')), each(12, spots, role => ({role, stem: {length: 14, lean: 0}, children: [.3, .85].map(at => ({at, blob: {radius: 3.4, height: .4, depth: .4}}))})), {decorations: spots.map(at => ({block: 'minecraft:gold_block', on: [at], at, chance: 1}))});
 const gallery = {
   'stem-helix': stems(11, [{helixRadius: 2.5, helixTurns: 1}, {helixRadius: 2.5, helixTurns: 3}, {helixRadius: [[0, 4], [1, 0]], helixTurns: 3}], {length: 36, lean: 0, radius: .8}, bare, {joined: true}),
-  'blob-shell': make([mat('cap', 'red_mushroom_block')], row(17, ...[{}, {shell: 1}, {shell: 3}, {shell: 1, open: true}].map(value => ({blob: {radius: 6, height: 9, depth: 0, profile: [[0, 1], [.7, 1], [1, .8]], ...value}, children: [{mode: 'CARVE', at: 0, offset: {x: 6, y: -1, z: 6}, box: {width: 12, height: 20, depth: 12}}]})))),
+  'blob-shell': make([mat('cap', 'red_mushroom_block')], inRow(17, ...[{}, {shell: 1}, {shell: 3}, {shell: 1, open: true}].map(value => ({blob: {radius: 6, height: 9, depth: 0, profile: [[0, 1], [.7, 1], [1, .8]], ...value}, children: [{mode: 'CARVE', at: 0, offset: {x: 6, y: -1, z: 6}, box: {width: 12, height: 20, depth: 12}}]})))),
   'part-mode': make([mat('rock', 'smooth_stone'), mat('second', 'orange_terracotta')], [...each(16, [0, 1, 2], () => ({box: {width: 9, height: 7, depth: 9}})), ...each(16, ['ADD', 'FILL', 'CARVE'], mode => ({role: 'second', mode, offset: {x: 4, y: 3, z: 4}, blob: {radius: 4, depth: 3}})), ...each(16, [0, 1, 2], () => ({mode: 'CARVE', offset: {y: 4}, box: {width: 19, height: 9, depth: 19}}))]),
-  'wall-openings': walls(12, [{openings: [{count: 1, width: 3, height: 4, sill: 0, arched: true}]}, {openings: [{count: 3, width: 1, height: 2, sill: 2}]}, {openings: [{count: 2, width: 3, height: 3, sill: 2}]}]),
+  'wall-openings': walls(12, [{openings: [{count: 1, width: 3, height: 4, sill: 0, shape: 'ARCHED'}]}, {openings: [{count: 3, width: 1, height: 2, sill: 2}]}, {openings: [{count: 2, width: 3, height: 3, sill: 2}]}]),
   'building-jetty': homes(13, [{jetty: 0}, {jetty: 1}], {storeys: 3, roofs: [{shape: 'GABLE', ridge: 'SIDEWAYS'}]}),
   'decoration-spots': dressed(['ABOVE', 'BELOW', 'SIDE']),
   'decoration-spots-2': dressed(['TOP', 'BOTTOM', 'TIPS']),
@@ -179,7 +243,7 @@ const gallery = {
   'field-dip': fields(26, [{dip: 0}, {dip: 20}, {dip: 50}], {radius: 10, height: 16, ledges: 1, layer: 3, erosion: 0}),
   'field-holes': fields(20, [{holes: 0}, {holes: .4}, {holes: 1}], {radius: 5, height: 16, stretch: 2.4, facing: 90, erosion: 0, profile: [[0, 1], [1, 1]], holeSize: 4}),
   'field-holesize': fields(20, [{holeSize: 2}, {holeSize: 4}, {holeSize: 6}], {radius: 5, height: 16, stretch: 2.4, facing: 90, erosion: 0, profile: [[0, 1], [1, 1]], holes: 1}),
-  'field-shell': make(plain, row(19, ...[{}, {shell: 2}].map(value => ({field: {radius: 7, height: 11, erosion: .2, facing: right, ...value}, children: [{mode: 'CARVE', at: 0, offset: {x: 6, y: -1, z: 6}, box: {width: 12, height: 20, depth: 12}}]})))),
+  'field-shell': make(plain, inRow(19, ...[{}, {shell: 2}].map(value => ({field: {radius: 7, height: 11, erosion: .2, facing: right, ...value}, children: [{mode: 'CARVE', at: 0, offset: {x: 6, y: -1, z: 6}, box: {width: 12, height: 20, depth: 12}}]})))),
   'field-terraces': fields(18, [{terraces: 0}, {terraces: 2}, {terraces: 4}], {radius: 8, height: 12, profile: [[0, 1], [1, .1]]}),
   'field-facets': fields(18, [{facets: 0}, {facets: 6}, {facets: 14}], {radius: 7, height: 12, erosion: 0}),
   'field-cracks': fields(24, [{cracks: 0}, {cracks: 2}, {cracks: 6}], {radius: 9, height: 14, erosion: 0, profile: [[0, 1], [.8, 1], [1, .7]]}),
@@ -201,8 +265,8 @@ const gallery = {
   'roof-ridge': roofs(15, ['LONG', 'SIDEWAYS', 'FRONT_TO_BACK'].map(ridge => ({ridge})), {}, {width: 7, depth: 11}),
   'roof-flare': roofs(16, [{flare: 0}, {flare: 3}], {pitch: 2, shape: 'HIP'}, {width: 11, depth: 11}),
   'roof-parapet': roofs(13, [{parapet: 0}, {parapet: 2}, {parapet: 1, battlements: true}], {shape: 'FLAT'}),
-  'steps': make(brick, row(9, ...[{}, {solid: false}, {railing: true}, {shape: 'SPIRAL', width: 3, height: 9}].map(value => ({role: 'wall', steps: {height: 6, width: 3, ...value}})))),
-  'blocks': make([mat('post', 'spruce_planks')], row(6,
+  'steps': make(brick, inRow(9, ...[{}, {solid: false}, {railing: true}, {shape: 'SPIRAL', width: 3, height: 9}].map(value => ({role: 'wall', steps: {height: 6, width: 3, ...value}})))),
+  'blocks': make([mat('post', 'spruce_planks')], inRow(6,
     {blocks: [...[0, 1, 2].map(up => ({up, fixture: {block: 'minecraft:spruce_fence'}})), {up: 3, fixture: {block: 'minecraft:lantern'}}]},
     {blocks: [-1, 0, 1].map(right => ({right, fixture: {block: 'minecraft:spruce_stairs[facing=north]'}}))},
     {blocks: [{fixture: {block: 'minecraft:barrel'}}, {right: 1, fixture: {block: 'minecraft:barrel[facing=up]'}}, {up: 1, fixture: {block: 'minecraft:flower_pot'}}]})),
@@ -241,10 +305,9 @@ gallery['part-joined'].parts[0].joined = false;
 const photograph = async (s, wanted) => {
   const keys = Object.keys(gallery).filter(wanted);
   await prepare(s, 'Rolling hills', Object.fromEntries(keys.map(key => [`procedural/gallery/${key}.json`, gallery[key]])));
-  await name(s, 'Procedural'); await s.quiet();
   for (const key of keys) {
-    await s.type('Search Procedural', 'gallery/' + key, {pace: .01});
-    await name(s, `procedural/gallery/${key}.json`); await s.quiet(); await s.wait(.5);
+    const words = key.replaceAll('-', ' ');
+    await open(s, 'Recipes', words[0].toUpperCase() + words.slice(1));
     await portrait(s, 'blocks/recipe-' + key);
   }
 };
@@ -273,30 +336,29 @@ const pick = async (s, block) => {
   await s.click('Use block');
   await s.quiet();
 };
-const palettes = async (s, file = 'biomes/starter.json', edits) => {
-  if (edits) await prepare(s, 'Rolling hills', edits); else await s.create('Rolling hills', 'Amber Hills');
-  await name(s, 'Palettes');
-  await name(s, file);
-  await s.quiet();
+/** Opens the materials of Rolling hills, with other layers when the scene needs them. */
+const palettes = async (s, layers) => {
+  if (layers) await prepare(s, 'Rolling hills', {'biomes/starter.json': biome => ({...biome, layers})}); else await s.create('Rolling hills', 'Amber Hills');
+  await open(s, 'Biomes', 'Rolling hills', 'Materials');
 };
 const forest = [
   {palette: [{block: 'minecraft:grass_block', weight: 7}, {block: 'minecraft:podzol', weight: 2}, {block: 'minecraft:coarse_dirt'}]},
   {minHeight: 2, maxHeight: 4, palette: [{block: 'minecraft:dirt', weight: 8}, {block: 'minecraft:rooted_dirt', weight: 2}]},
   {minHeight: 2, maxHeight: 3, palette: [{block: 'minecraft:stone', weight: 5}, {block: 'minecraft:andesite'}]},
 ];
-const section = {x: 508, y: 118, width: 432, height: 330};
-/** Photographs the hills of the starter biome in the 3D world, always from the same place. */
+const section = {x: 382, y: 159, width: 460, height: 259};
+/** Photographs Rolling hills in the 3D world, always from the same place. */
 const shootLand = async (s, id) => {
-  await s.click('3D world'); await s.quiet(); await hills(s); await s.wait(1.2);
-  await s.still(id, [], {crop: {x: 480, y: 92, width: 660, height: 500}, pad: 0});
+  await view(s, '3D world'); await settle(s, 1.6);
+  await s.still(id, [], {crop: {x: 445, y: 126, width: 660, height: 468}, pad: 0});
 };
 Object.assign(module.exports, {
   'blocks/palettes': async s => {
-    await palettes(s, undefined, {'biomes/starter.json': biome => ({...biome, layers: forest})});
+    await palettes(s, forest);
     await s.still('blocks/palettes', [
-      ['biomes/starter.json', 'Files'], [{x: 506, y: 85, width: 348, height: 32}, 'Tabs'], [{x: 542, y: 122, width: 362, height: 293}, 'Section'],
-      ['Only this layer', 'Solo'], [{x: 565, y: 522, width: 222, height: 32}, 'Add'], [{x: 506, y: 555, width: 436, height: 150}, 'Layers'],
-      [{x: 966, y: 106, width: 304, height: 138}, 'Layer'], [{x: 966, y: 254, width: 304, height: 396}, 'Blocks', 'left'],
+      [{x: 4, y: 84, width: 260, height: 616}, 'List', 'foot'], [await around(s, 'Sea water', 'Slabs', {x: 284, y: 126, width: 66, height: 28}), 'Tabs', 'right'], [canvas, 'Section', 'inside'],
+      [await around(s, 'Only this layer', 'Resample'), 'Solo', 'right'], [await around(s, 'Add layer', 'Material templates'), 'Add', 'right'], [await around(s, 'Layer 1', 'Layer 3'), 'Layers', 'foot'],
+      [{x: 970, y: 122, width: 299, height: 196}, 'Layer', 'end'], [{x: 970, y: 331, width: 299, height: 371}, 'Blocks', 'left'],
     ]);
   },
   'blocks/palettes-layers': async s => {
@@ -343,8 +405,9 @@ Object.assign(module.exports, {
     await s.wait(.6);
     await s.say('Resample rolls the dice again. It only changes this picture.');
     await s.click('Resample');
+    await s.wait(.4);
     await s.click('Resample');
-    await s.wait(.6);
+    await s.wait(.8);
   },
   'blocks/palettes-template': async s => {
     await palettes(s);
@@ -355,14 +418,13 @@ Object.assign(module.exports, {
     await s.mark('Replace with Sandstone', 'Replace');
     await s.click('Replace with Sandstone');
     await s.quiet();
-    await s.say('The green hills turn to sand, with sandstone below.');
+    await s.say('The grass is gone. The ground is sand now, with sandstone below.');
     await s.wait(.6);
-    await s.say('Open 3D world to see the biome in the land.');
-    await s.click('3D world');
-    await s.cut(() => s.quiet());
-    await s.say('This biome covers region X 1, Z -1.');
-    await hills(s);
-    await s.drag({x: 700, y: 160, width: 400, height: 380}, 160, 25, {button: 'right', seconds: 1.8});
+    await s.say('Open the 3D world to see the biome in the land.');
+    await s.press('5');
+    await settle(s, .4);
+    await s.say('Most of this land is the biome you changed.');
+    await s.drag({x: 700, y: 200, width: 300, height: 300}, 160, 25, {button: 'right', seconds: 1.8});
     await s.wait(1);
   },
   'blocks/palettes-block': async s => {
@@ -375,7 +437,7 @@ Object.assign(module.exports, {
     await s.wait(.6);
     await s.click(app => app.getByRole('button', {name: 'oak_log', exact: true}).first());
     await s.say('Some blocks have states. The axis of a log says how it lies.');
-    await s.mark({x: 990, y: 210, width: 180, height: 54}, 'State');
+    await s.mark({x: 988, y: 212, width: 180, height: 56}, 'State');
     await s.click(app => app.getByRole('button', {name: 'x', exact: true}).first());
     await s.wait(.5);
     await s.say('Use block takes the block with the states you chose.');
@@ -391,21 +453,21 @@ Object.assign(module.exports, {
     await s.click(app => app.getByRole('button', {name: 'oak_log', exact: true}).first());
     await s.wait(.6);
     await s.still('blocks/palettes-picker', [
-      [{x: 18, y: 109, width: 938, height: 28}, 'Search', 'below'], ['oak_log', 'Block'],
-      [{x: 985, y: 62, width: 280, height: 58}, 'Name'], ['Use block', 'Use'], [{x: 988, y: 178, width: 190, height: 86}, 'States'], ['Set state', 'Own'],
+      [{x: 14, y: 107, width: 946, height: 32}, 'Search', 'below'], ['oak_log', 'Block'],
+      [{x: 990, y: 58, width: 276, height: 62}, 'Name'], ['Use block', 'Use'], [{x: 988, y: 178, width: 190, height: 90}, 'States'], ['Set state', 'Own'],
     ]);
   },
   'blocks/palettes-noise': async s => {
     await palettes(s);
     await s.click('Layer noise'); await s.quiet(); await s.wait(.6);
-    await from(s, 'STATIC'); await s.wait(1.2);
-    await s.still('blocks/palettes-noise', [], {crop: {x: 304, y: 32, width: 680, height: 660}, pad: 0});
+    await s.click(app => app.getByText('STATIC', {exact: true}).last()); await s.wait(1.2);
+    await s.still('blocks/palettes-noise', [], {crop: {x: 306, y: 34, width: 668, height: 656}, pad: 0});
   },
   // The same cut through the ground with one value changed. The small zoom brings the change into the picture.
   'blocks/palettes-values': async s => {
-    await palettes(s, undefined, {'biomes/starter.json': biome => ({...biome, layers: forest.map((layer, i) => i === 1 ? {...layer, zoom: .5} : layer)})});
+    await palettes(s, forest.map((layer, i) => i === 1 ? {...layer, zoom: .5} : layer));
     await s.still('blocks/palettes-thin', [], {crop: section, pad: 0});
-    await name(s, 'Layer 2');
+    await s.click('Layer 2');
     await s.type('Maximum thickness', '10', {enter: true}); await s.quiet(); await s.wait(.5);
     await s.still('blocks/palettes-uneven', [], {crop: section, pad: 0});
     await s.type('Minimum thickness', '10', {enter: true}); await s.quiet(); await s.wait(.5);
@@ -415,54 +477,60 @@ Object.assign(module.exports, {
   'blocks/palettes-land': async s => {
     await s.create('Rolling hills', 'Amber Hills');
     await shootLand(s, 'blocks/palettes-land-grass');
-    await name(s, 'Palettes'); await name(s, 'biomes/starter.json'); await s.quiet();
+    await open(s, 'Biomes', 'Rolling hills', 'Materials');
     await s.click('Material templates'); await s.click('Replace with Glacial shelf'); await s.quiet();
     await shootLand(s, 'blocks/palettes-land-ice');
   },
   ...Object.fromEntries([['static', 'STATIC', 5], ['patches', 'SIMPLEX', 1], ['fields', 'SIMPLEX', 2]].map(([id, style, zoom]) => ['blocks/palettes-pattern-' + id, async s => {
-    await palettes(s, undefined, {'biomes/starter.json': biome => ({...biome, layers: [{style: {style}, zoom, palette: [{block: 'minecraft:grass_block'}, {block: 'minecraft:coarse_dirt'}]}, {minHeight: 3, maxHeight: 3, palette: [{block: 'minecraft:dirt'}]}]})});
+    await prepare(s, 'Rolling hills', {'biomes/starter.json': biome => ({...biome, layers: [{style: {style}, zoom, palette: [{block: 'minecraft:grass_block'}, {block: 'minecraft:coarse_dirt'}]}, {minHeight: 3, maxHeight: 3, palette: [{block: 'minecraft:dirt'}]}]})});
     await shootLand(s, 'blocks/palettes-pattern-' + id);
   }])),
   ...Object.fromEntries([['any', {}], ['flat', {slopeCondition: {maximumSlope: 2}}]].map(([id, limit]) => ['blocks/palettes-slope-' + id, async s => {
-    await palettes(s, undefined, {'biomes/starter.json': biome => ({...biome, generators: biome.generators.map(entry => ({...entry, max: 60})), layers: [{palette: [{block: 'minecraft:grass_block'}], ...limit}, {minHeight: 3, maxHeight: 3, palette: [{block: 'minecraft:stone'}]}]})});
+    await prepare(s, 'Rolling hills', {'biomes/starter.json': biome => ({...biome, generators: biome.generators.map(entry => ({...entry, max: 60})), layers: [{palette: [{block: 'minecraft:grass_block'}], ...limit}, {minHeight: 3, maxHeight: 3, palette: [{block: 'minecraft:stone'}]}]})});
     await shootLand(s, 'blocks/palettes-slope-' + id);
   }])),
 });
-const from = (s, file) => s.click(app => app.getByText(file, {exact: true}).last());
 const trial = {x: 167, y: 118, width: 645, height: 440};
-const objects = async (s, file, template = 'Rolling hills') => {
+const objects = async (s, kind, entry, template = 'Rolling hills') => {
   await s.create(template, 'Amber Hills');
-  await name(s, 'Objects');
-  await name(s, file);
-  await s.quiet();
-  await s.wait(.5);
+  await open(s, kind, entry);
+};
+/** Opens the trial of a placement in a biome. */
+const tryOut = async (s, biome) => {
+  await s.click('Place object', {after: .5});
+  await option(s, biome);
+  await s.wait(1); await settle(s, 1.5);
 };
 /** Changes one value of the placement and photographs the land from the same place. */
 const values = async (s, id, change) => {
   await change();
-  await s.wait(.8); await s.quiet(); await s.wait(1.5);
+  await s.wait(.8); await settle(s, 1.5);
   await s.still('blocks/' + id, [], {crop: trial, pad: 0});
 };
-const recipes = async (s, file) => { await name(s, 'Procedural'); if (file) { await s.type('Search Procedural', file.replace(/^procedural\/|\.json$/g, ''), {pace: .02}); await name(s, file); } await s.quiet(); await s.wait(.5); };
 Object.assign(module.exports, {
   'blocks/objects': async s => {
-    await objects(s, 'objects/clutter/obelisk1.iob', 'Standard Overworld');
+    await objects(s, 'Objects', 'Obelisk 1', 'Standard Overworld');
     await s.still('blocks/objects', [
-      ['objects/clutter/obelisk1.iob', 'File'], [{x: 540, y: 97, width: 368, height: 408}, 'Preview'], ['Object layer', 'Slices'],
-      [{x: 836, y: 506, width: 110, height: 32}, 'Buttons'], [{x: 500, y: 540, width: 350, height: 150}, 'Models'],
-      [{x: 966, y: 114, width: 286, height: 36}, 'Files'], ['Place object', 'Place'], [{x: 972, y: 190, width: 294, height: 63}, 'Used by'], [{x: 966, y: 262, width: 304, height: 430}, 'Blocks', 'left'],
+      [{x: 4, y: 84, width: 260, height: 616}, 'List', 'foot'], [canvas, 'Preview', 'inside'], ['Object layer', 'Slices', 'left'],
+      [await around(s, 'Frame selection', 'Download'), 'Buttons', 'below'], [await around(s, 'Import object', 'Replace object'), 'Files', 'right'], ['Place object', 'Place', 'right'],
+      [{x: 970, y: 228, width: 300, height: 72}, 'Used by', 'end'], [{x: 970, y: 316, width: 300, height: 380}, 'Blocks', 'end'],
     ]);
   },
   'blocks/objects-look': async s => {
-    await objects(s, 'objects/clutter/obelisk1.iob');
+    await s.create('Rolling hills', 'Amber Hills');
+    await list(s);
     await s.roll();
-    await s.say('Every saved object of the pack is in this list.');
-    await name(s, 'objects/trees/oak/antioch3.iob');
+    await s.say('Trees are one of the kinds in the Pack tab.');
+    await s.click(await row(s, 'Trees'));
+    await s.click(await row(s, 'Open Antioch 3'));
+    await s.quiet();
+    await s.say('The tab Design shows the tree.');
+    await s.click('Design');
     await s.quiet();
     await s.say('Drag with the right button to turn it.');
     await s.drag(canvas, 170, 30, {button: 'right', seconds: 1.6});
     await s.say('The slider on the right cuts the top off, so you can look inside.');
-    await s.drag('Object layer', 0, 170, {y: .04, seconds: 2});
+    await s.drag('Object layer', 0, 250, {y: .02, seconds: 2});
     await s.wait(.7);
     await s.click('Surface');
     await s.say('Click a block in the list to see where the object uses it.');
@@ -472,17 +540,18 @@ Object.assign(module.exports, {
     await s.wait(.5);
   },
   'blocks/objects-import': async s => {
-    await objects(s, 'objects/clutter/camp1.iob');
+    await objects(s, 'Objects', 'Camp 1');
     const saved = await download(s, 'Iris object');
-    const folder = fs.mkdtempSync(join(tmpdir(), 'object-')), path = join(folder, 'hunter-camp.iob');
+    const folder = fs.mkdtempSync(join(tmpdir(), 'object-')), path = join(folder, 'camp.iob');
     await saved.saveAs(path);
+    await open(s, 'Objects', 'Obelisk 1');
     await s.roll();
     await s.say('The plus button adds an object from a file.');
-    await s.click('New in Objects');
-    await s.say('The key is the name in your pack. A slash makes a folder.');
-    await s.type('Resource key', 'camps/hunter-camp');
-    await s.say('Import .iob asks for the file on your computer.');
-    await s.choose(app => app.getByRole('button', {name: 'Import .iob', exact: true}).last(), path);
+    await s.click('New object');
+    await s.say('Give it a name.');
+    await s.type(inDialog('Name'), 'Hunter camp');
+    await s.say('Import object asks for the file on your computer.');
+    await s.choose(app => app.getByRole('button', {name: 'Import object', exact: true}).last(), path);
     await s.quiet();
     await s.wait(.6);
     await s.say('The camp is part of the pack. The next step gives it a place.');
@@ -490,36 +559,36 @@ Object.assign(module.exports, {
     fs.rmSync(folder, {recursive: true, force: true});
   },
   'blocks/objects-place': async s => {
-    await objects(s, 'objects/trees/oak/antioch3.iob');
+    await objects(s, 'Trees', 'Antioch 3');
     await s.roll();
     await s.say('Place object puts this tree into a biome.');
     await s.click('Place object');
     await s.say('Choose the biome it should grow in.');
-    await from(s, 'biomes/starter.json');
-    await s.cut(async () => { await s.wait(1); await s.quiet(); await s.wait(2); });
+    await option(s, 'Rolling hills');
+    await s.cut(async () => { await s.wait(1); await settle(s, 1); });
     await s.say('This is a piece of that land with the tree on it.');
     await s.wheel(trial, -700);
     await s.say('Chance 0.1 puts a tree into every tenth chunk. Try 1.');
     await s.type('Chance per chunk', '1');
-    await s.cut(async () => { await s.wait(.8); await s.quiet(); await s.wait(1); });
+    await s.cut(async () => { await s.wait(.8); await settle(s, .5); });
     await s.wait(.8);
     await s.say('Density says how many each of those chunks gets.');
     await s.type('Density per chunk', '4');
-    await s.cut(async () => { await s.wait(.8); await s.quiet(); await s.wait(1); });
+    await s.cut(async () => { await s.wait(.8); await settle(s, .5); });
     await s.wait(1);
     await s.say('Add placement writes it into the biome.');
     await s.click('Add placement');
     await s.quiet();
     await s.wait(.8);
-    await s.say('The entry opens in the pack, with all the settings an object can have.');
+    await s.say('The entry opens in the biome, with all the settings an object can have.');
     await s.wait(1.2);
   },
   'blocks/objects-trial': async s => {
-    await objects(s, 'objects/trees/oak/antioch3.iob');
-    await s.click('Place object'); await from(s, 'biomes/starter.json'); await s.wait(1); await s.quiet(); await s.wait(2);
+    await objects(s, 'Trees', 'Antioch 3');
+    await tryOut(s, 'Rolling hills');
     await s.still('blocks/objects-trial', [
-      [{x: 134, y: 80, width: 166, height: 30}, 'Tabs', 'left'], [trial, 'Land'], ['Fit region', 'Fit'],
-      [{x: 854, y: 97, width: 288, height: 122}, 'Chance', 'end'], [{x: 854, y: 228, width: 288, height: 101}, 'Height', 'end'], [{x: 854, y: 343, width: 288, height: 86}, 'Surface', 'end'], [{x: 854, y: 443, width: 288, height: 206}, 'Mode', 'end'], ['Add placement', 'Add'],
+      [await around(s, 'Placed', 'Original', 'Object'), 'Tabs', 'left'], [trial, 'Land'], ['Fit region', 'Fit'],
+      [{x: 854, y: 95, width: 288, height: 120}, 'Distribution', 'end'], [{x: 854, y: 226, width: 288, height: 104}, 'Height', 'end'], [{x: 854, y: 343, width: 288, height: 86}, 'Surface', 'end'], [{x: 854, y: 443, width: 288, height: 206}, 'Mode', 'end'], ['Add placement', 'Add'],
     ]);
     await s.wheel(trial, -700);
     await values(s, 'objects-chance-low', async () => {});
@@ -532,10 +601,10 @@ Object.assign(module.exports, {
     const plate = make([mat('wall', 'white_concrete'), mat('trim', 'orange_concrete'), mat('roof', 'orange_concrete')], [{role: 'wall', box: {width: 13, height: 4, depth: 13}, children: [{role: 'roof', roof: {shape: 'HIP', overhang: 1}}]}]);
     await prepare(s, 'Rolling hills', {
       'procedural/sites/hut.json': plate,
-      'biomes/starter.json': biome => ({...biome, generators: biome.generators.map(entry => ({...entry, max: 110}))}),
+      'biomes/starter.json': biome => ({...biome, generators: biome.generators.map(entry => ({...entry, max: 60}))}),
     });
-    await recipes(s, 'procedural/sites/hut.json');
-    await s.click('Placement'); await s.click('Place object'); await from(s, 'biomes/starter.json'); await s.wait(1); await s.quiet();
+    await open(s, 'Recipes', 'Hut', 'Placement');
+    await tryOut(s, 'Rolling hills');
     await s.type('Chance per chunk', '1'); await s.type('Spacing', '30'); await s.wait(1); await s.quiet();
     await s.wheel(trial, -900);
     await values(s, 'objects-mode-center', async () => {});
@@ -546,24 +615,28 @@ Object.assign(module.exports, {
   },
   'blocks/objects-turned': async s => {
     await prepare(s, 'Rolling hills', {'procedural/gallery/turned.json': make([mat('a', 'stone')], each(9, [0, 90, 180, 270], facing => ({object: {place: ['clutter/camp1'], facing}})))});
-    await recipes(s, 'procedural/gallery/turned.json');
+    await open(s, 'Recipes', 'Turned');
     await portrait(s, 'blocks/objects-turned');
   },
   'blocks/objects-water': async s => {
-    await objects(s, 'objects/clutter/obelisk1.iob');
-    await s.click('Place object');
-    await from(s, 'biomes/ocean/deep.json'); await s.wait(1); await s.quiet(); await s.wait(1);
-    await s.type('Chance per chunk', '1'); await s.type('Density per chunk', '2'); await s.wait(1); await s.quiet();
+    await s.create('Rolling hills', 'Amber Hills');
+    await view(s, '3D world');
+    await s.type(input('Region X'), '-1', {enter: true});
+    await s.type(input('Region Z'), '1', {enter: true});
+    await settle(s);
+    await open(s, 'Objects', 'Obelisk 1');
+    await tryOut(s, 'Ocean Deep');
+    await s.type('Chance per chunk', '0.3'); await s.wait(1); await s.quiet();
     await s.wheel(trial, -900);
     await values(s, 'objects-water-on', () => s.click('On water'));
   },
   'blocks/objects-settings': async s => {
-    await objects(s, 'objects/trees/oak/antioch3.iob');
-    await s.click('Place object'); await from(s, 'biomes/starter.json'); await s.wait(1); await s.quiet();
-    await s.click('Add placement'); await s.quiet(); await s.wait(1);
+    await objects(s, 'Trees', 'Antioch 3');
+    await tryOut(s, 'Rolling hills');
+    await s.click('Add placement'); await s.quiet(); await alone(s, 'Rolling hills'); await s.wait(1);
     await s.still('blocks/objects-settings', [
-      [{x: 280, y: 84, width: 300, height: 26}, 'Where'], ['Search nested', 'Search'], ['Add property', 'Add'],
-      [{x: 280, y: 115, width: 596, height: 28}, 'Find'], [{x: 886, y: 113, width: 94, height: 32}, 'Filter'],
+      [{x: 278, y: 82, width: 160, height: 30}, 'Where'], ['Search nested', 'Search'], ['Add property', 'Add'],
+      [{x: 280, y: 115, width: 594, height: 30}, 'Find'], [await around(s, app => app.getByRole('button', {name: /^All \d/}).first(), app => app.getByRole('button', {name: /^Set \d/}).first()), 'Filter'],
     ]);
     await s.roll();
     await s.say('This is the placement in the biome. Gray lines are settings you can add.');
@@ -578,8 +651,7 @@ Object.assign(module.exports, {
   },
   'blocks/objects-fixed': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    await s.click('Pack'); await s.wait(.4);
-    await name(s, 'dimensions/amber-hills.json').catch(() => s.click('amber-hills.json')); await s.quiet(); await s.wait(.6);
+    await open(s, 'Dimension', undefined, undefined, 'Settings');
     await s.roll();
     await s.say('An object at one fixed spot belongs to the dimension.');
     await s.type('Find a setting', 'staticObjects');
@@ -589,8 +661,8 @@ Object.assign(module.exports, {
     await s.wheel({x: 290, y: 300, width: 200, height: 300}, 1600); await s.wait(.5);
     await s.say('Choose the object.');
     await s.click('Edit object'); await s.wait(.5);
-    await s.type('Search choices', 'antioch3', {pace: .03}); await s.wait(.4);
-    await option(s, 'trees/oak/antioch3'); await s.quiet(); await s.wait(.5);
+    await s.type('Search choices', 'Antioch 3', {pace: .03}); await s.wait(.4);
+    await option(s, 'Antioch 3'); await s.quiet(); await s.wait(.5);
     await s.say('Then its position in the world.');
     await s.click('Edit position'); await s.quiet(); await s.wait(.6);
     for (const [axis, value] of [['x', '120'], ['y', '96'], ['z', '-40']]) {
@@ -608,52 +680,50 @@ const redCap = {
     {role: 'cap', blob: {radius: [3.5, 5.5], height: 3, depth: 0, shell: 1.2, open: true}, children: [{role: 'gills', mode: 'FILL', density: .4, at: .3, blob: {radius: 2.5, height: .5}}]},
   ]}],
 };
-const option = (s, text) => s.click(app => app.getByRole('option').filter({hasText: text}).first());
-const input = label => app => app.locator(`input[aria-label="${label}"]`).first();
 const blossom = [mat('wood', 'cherry_wood'), mat('leaves', 'cherry_leaves')];
-const line = (s, key) => name(s, 'Select ' + key);
+const oak = variants => ({'procedural/trees/blossom-oak.json': make(blossom, [{role: 'wood', colony: {radius: [4, 7], height: [6, 10], trunk: [3, 6], trunkRadius: .8, part: {...clump}}}], {variants})});
+const part = (s, key) => s.click('Select ' + key);
 const amount = async (s, field, value) => { await s.type(field, value, {enter: true}); await s.quiet(); };
-const fromTemplate = async (s, template, key) => {
-  await s.click('New template'); await s.wait(.6);
-  await s.type('Search choices', template, {pace: .02}); await s.wait(.4);
-  await option(s, template); await s.wait(.3);
-  await s.type('Resource key', key, {pace: .03}); await s.click('Create procedural object'); await s.quiet(); await s.wait(.6);
+/** Chooses what a new entry starts with. */
+const start = async (s, choice) => {
+  await s.click('Choose start', {after: .5});
+  await option(s, choice);
+  await s.wait(.3);
 };
-const setDecay = async (s, value) => { await (await s.find('Decay')).fill(String(value)); await s.quiet(); await s.wait(.6); };
 Object.assign(module.exports, {
-  // Object designer
+  // Recipe editor
   'blocks/designer': async s => {
     await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': redCap});
-    await name(s, 'Object designer'); await s.type('Search Object designer', 'red-cap', {pace: .02}).catch(() => {});
-    await name(s, 'procedural/fungi/red-cap.json'); await s.quiet(); await s.wait(.6);
-    await line(s, 'parts.0'); await s.wait(.4);
+    await open(s, 'Recipes', 'Red cap');
+    await part(s, 'parts.0'); await s.wait(.6);
     await s.still('blocks/designer', [
-      ['New template', 'New'], ['Vary seed', 'Seed'], [{x: 504, y: 122, width: 406, height: 346}, 'Preview'], [{x: 504, y: 500, width: 406, height: 30}, 'Decay'],
-      [{x: 502, y: 536, width: 412, height: 140}, 'Variants'], [{x: 1207, y: 53, width: 58, height: 28}, 'Add'], [{x: 942, y: 92, width: 324, height: 28}, 'Show'],
-      [{x: 942, y: 124, width: 326, height: 88}, 'Parts'], [{x: 942, y: 213, width: 326, height: 32}, 'Tools'], [{x: 936, y: 256, width: 330, height: 32}, 'Tabs'], [{x: 942, y: 292, width: 326, height: 400}, 'Settings', 'foot'],
+      ['New template', 'New'], ['Vary seed', 'Seed'], [{x: 488, y: 120, width: 392, height: 312}, 'Preview'], [{x: 486, y: 456, width: 394, height: 34}, 'Decay'],
+      [{x: 486, y: 494, width: 396, height: 140}, 'Variants'], [await around(s, 'Add root', 'Add child'), 'Add'], [await around(s, 'Whole model', 'Only this subtree'), 'Show'],
+      [{x: 273, y: 153, width: 202, height: 90}, 'Parts', 'below'], [{x: 273, y: 669, width: 202, height: 32}, 'Tools'], [await around(s, 'Parts', 'Placement'), 'Tabs'], [{x: 903, y: 121, width: 366, height: 580}, 'Settings', 'foot'],
     ]);
     await s.click('Add child'); await s.wait(.6);
-    await s.still('blocks/designer-add', [], {crop: {x: 304, y: 32, width: 680, height: 660}, pad: 0});
+    await s.still('blocks/designer-add', [], {crop: {x: 306, y: 34, width: 400, height: 656}, pad: 0});
   },
   'blocks/designer-build': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    await name(s, 'Object designer'); await s.quiet();
+    await list(s);
     await s.roll();
-    await s.say('Make an empty recipe. Its key is its name in the pack.');
-    await s.click(app => app.getByRole('button', {name: /^New in /}).first());
-    await s.type('Resource key', 'fungi/red-cap');
-    await s.click('Required fields only');
-    await s.click('Create procedural object');
+    await s.say('Make an empty recipe. New lists everything a pack can hold.');
+    await s.click('New');
+    await s.click(app => app.getByRole('button', {name: 'Recipe', exact: true}).last());
+    await s.type(inDialog('Name'), 'Red cap');
+    await start(s, 'Required fields only');
+    await s.click('Create');
     await s.quiet();
     await s.say('It is empty. Add root puts a part on the ground.');
     await s.click('Add root');
     await s.say('A stem is a line that grows. It becomes the stalk.');
-    await name(s, 'Add stem');
+    await s.click('Add stem');
     await s.quiet();
     await amount(s, 'Length', '7');
     await s.say('Add child puts a part on the stem. It grows from the tip.');
     await s.click('Add child');
-    await name(s, 'Add blob');
+    await s.click('Add blob');
     await s.quiet();
     await s.say('Radius 4 and depth 0 make half a ball.');
     await amount(s, 'Radius', '4');
@@ -664,10 +734,10 @@ Object.assign(module.exports, {
   },
   'blocks/designer-materials': async s => {
     await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': make([mat('main', 'stone')], [{stem: {length: 7}, children: [{blob: {radius: 4, depth: 0}}]}], {variants: 6})});
-    await recipes(s, 'procedural/fungi/red-cap.json');
+    await open(s, 'Recipes', 'Red cap');
     await s.roll();
     await s.say('Materials gives the parts their blocks.');
-    await name(s, 'Materials');
+    await s.click('Materials');
     await s.click('Choose main block');
     await pick(s, 'mushroom_stem');
     await s.say('The cap needs a material of its own.');
@@ -678,9 +748,9 @@ Object.assign(module.exports, {
     await s.click('Choose cap block');
     await pick(s, 'red_mushroom_block');
     await s.say('Select the blob and choose its role.');
-    await line(s, 'parts.0.children.0');
+    await part(s, 'parts.0.children.0');
     await s.click('Choose Role');
-    await from(s, 'cap');
+    await option(s, 'cap');
     await s.quiet();
     await s.say('A giant mushroom, with two parts and two materials.');
     await s.drag(canvas, 120, 20, {button: 'right', seconds: 1.6});
@@ -688,9 +758,9 @@ Object.assign(module.exports, {
   },
   'blocks/designer-number': async s => {
     const needle = {role: 'rock', stem: {length: 12, radius: 1.6, lean: 0}};
-    await prepare(s, 'Rolling hills', {'procedural/rocks/needles.json': make([mix('rock', ['stone', 'andesite'], 'SIMPLEX', 5)], [{role: 'rock', cluster: {layout: 'LINE', count: 5, radius: 12, facing: right, part: needle}}], {variants: 6})});
-    await recipes(s, 'procedural/rocks/needles.json');
-    await line(s, 'parts.0.cluster.part');
+    await prepare(s, 'Rolling hills', {'procedural/shapes/needles.json': make([mix('rock', ['stone', 'andesite'], 'SIMPLEX', 5)], [{role: 'rock', cluster: {layout: 'LINE', count: 5, radius: 12, facing: right, part: needle}}], {variants: 6})});
+    await open(s, 'Recipes', 'Needles');
+    await part(s, 'parts.0.cluster.part');
     await s.quiet();
     await s.roll();
     await s.say('These five needles are copies of one stem, all 12 blocks long.');
@@ -707,7 +777,7 @@ Object.assign(module.exports, {
     await s.click('Value of Taper');
     await s.click('Keyframes');
     await s.say('Left is the foot, right is the tip. Drag the tip down to 0.');
-    await s.drag({x: 956, y: 116, width: 8, height: 8}, 0, 190, {seconds: 1.2});
+    await s.drag({x: 954, y: 115, width: 8, height: 8}, 0, 208, {seconds: 1.2});
     await s.wait(.8);
     await s.click('Apply Taper');
     await s.quiet();
@@ -715,9 +785,9 @@ Object.assign(module.exports, {
     await s.wait(1.6);
   },
   'blocks/designer-library': async s => {
-    await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': redCap, 'procedural/rocks/boulder.json': make([mix('rock', ['stone', 'andesite'], 'SIMPLEX', 5)], [{role: 'rock', field: {radius: 7, height: 7}}], {variants: 4})});
-    await recipes(s, 'procedural/fungi/red-cap.json');
-    await line(s, 'parts.0');
+    await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': redCap, 'procedural/shapes/boulder.json': make([mix('rock', ['stone', 'andesite'], 'SIMPLEX', 5)], [{role: 'rock', field: {radius: 7, height: 7}}], {variants: 4})});
+    await open(s, 'Recipes', 'Red cap');
+    await part(s, 'parts.0');
     await s.roll();
     await s.say('Save part keeps the selected part, with everything on it.');
     await s.click('Save part');
@@ -725,9 +795,9 @@ Object.assign(module.exports, {
     await s.click('Save to library');
     await s.quiet();
     await s.say('Open another recipe. This one is a boulder.');
-    await s.type('Search Procedural', 'boulder');
-    await name(s, 'procedural/rocks/boulder.json');
+    await s.click(await row(s, 'Open Boulder'));
     await s.quiet();
+    if (!await s.has('Add child')) await s.click('Design');
     await s.say('Add child lists your saved parts below the shapes.');
     await s.click('Add child');
     await s.wheel({x: 420, y: 380, width: 440, height: 140}, 500);
@@ -738,63 +808,66 @@ Object.assign(module.exports, {
     await s.click('Materials');
     await s.wait(1.4);
   },
-  // Compare objects
+  // Compare
   'blocks/compare': async s => {
-    await objects(s, 'objects/trees/oak/antioch3.iob');
-    await name(s, 'Compare objects'); await s.quiet(); await s.wait(.6);
-    await s.click('Right model'); await s.type('Search choices', 'antioch4', {pace: .02}); await s.wait(.4); await from(s, 'objects/trees/oak/antioch4.iob'); await s.quiet(); await s.wait(.6);
-    await s.frame.evaluate(() => document.activeElement?.blur()); await s.move({x: 600, y: 620, width: 20, height: 20}); await s.wait(.6);
+    await s.create('Rolling hills', 'Amber Hills');
+    await view(s, 'Objects');
+    await s.click('Antioch 3'); await s.click('Compare'); await s.quiet(); await s.wait(.6);
+    await s.click('Right model'); await option(s, 'Antioch 4'); await s.quiet(); await s.wait(.6);
+    await s.frame.evaluate(() => document.activeElement?.blur()); await s.move({x: 700, y: 640, width: 20, height: 20}); await s.wait(.6);
     await s.still('blocks/compare', [
-      ['Left model', 'Left'], ['Swap sides', 'Swap', 'above'], [{x: 784, y: 45, width: 462, height: 25}, 'Right', 'above'], ['Open Right model', 'Open', 'below'], [{x: 276, y: 338, width: 494, height: 28}, 'Size'],
-      [{x: 276, y: 376, width: 160, height: 26}, 'Blocks'], [{x: 1010, y: 376, width: 262, height: 224}, 'Counts', 'left'],
+      ['Left model', 'Left'], ['Swap sides', 'Swap', 'above'], ['Right model', 'Right'], ['Open Right model', 'Open', 'above'], [{x: 536, y: 376, width: 362, height: 28}, 'Size'],
+      [{x: 536, y: 414, width: 104, height: 26}, 'Blocks'], [{x: 1064, y: 414, width: 208, height: 160}, 'Counts', 'left'],
     ]);
   },
   'blocks/compare-two': async s => {
-    await objects(s, 'objects/trees/oak/antioch3.iob');
+    await s.create('Rolling hills', 'Amber Hills');
+    await view(s, 'Objects');
+    await s.click('Antioch 3'); await s.quiet();
     await s.roll();
-    await s.say('Compare objects shows two models side by side.');
-    await name(s, 'Compare objects');
+    await s.say('Compare shows two models side by side.');
+    await s.click('Compare');
     await s.quiet();
     await s.say('Click a name to choose the model for that side.');
     await s.click('Right model');
-    await s.type('Search choices', 'antioch4');
+    await s.type('Search choices', 'Antioch 4');
     await s.wait(.4);
-    await from(s, 'objects/trees/oak/antioch4.iob');
+    await option(s, 'Antioch 4');
     await s.quiet();
     await s.say('Each side turns on its own.');
     await s.drag(app => app.locator('canvas').nth(1), 110, 10, {button: 'right', seconds: 1.4});
     await s.say('Change is the right number minus the left number.');
-    await s.mark({x: 1010, y: 376, width: 262, height: 224}, 'Counts', {side: 'left'});
+    await s.mark({x: 1064, y: 414, width: 208, height: 160}, 'Counts', {side: 'left'});
     await s.wait(.8);
     await s.say('Swap sides turns the comparison around.');
     await s.click('Swap sides');
     await s.quiet();
     await s.wait(1.2);
   },
-  // Procedural
+  // Recipes
   'blocks/recipe-template': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    await name(s, 'Procedural'); await name(s, 'procedural/buildings/cottage.json'); await s.quiet();
+    await open(s, 'Trees', 'Antioch 3');
     await s.roll();
-    await s.say('New template lists finished recipes to start from.');
-    await s.click('New template');
-    await option(s, 'Branching oak');
-    await s.say('Give yours a key. A slash makes a folder.');
-    await s.type('Resource key', 'trees/blossom-oak');
-    await s.click('Create procedural object');
+    await s.say('The plus button makes a new tree.');
+    await s.click('New tree');
+    await s.type(inDialog('Name'), 'Blossom oak');
+    await s.say('Start with lists finished recipes. This one is a branching oak.');
+    await start(s, 'Branching oak');
+    await s.click('Create');
     await s.quiet();
     await s.say('The recipe grows six different oaks. Click one to look at it.');
     await s.click('Variant 2');
     await s.wait(.6);
     await s.say('The trunk is the first part. Make it taller.');
-    await line(s, 'parts.0');
+    await part(s, 'parts.0');
     await s.click('Value of Length');
     await s.type('Maximum value', '16');
     await s.type('Minimum value', '12');
     await s.click('Apply Length');
     await s.quiet();
     await s.say('Under Materials, give the leaves another block.');
-    await name(s, 'Materials');
+    await s.click('Materials');
     await s.click('Choose crown block');
     await pick(s, 'cherry_leaves');
     await s.wait(.5);
@@ -802,14 +875,14 @@ Object.assign(module.exports, {
     await s.wait(1);
   },
   'blocks/recipe-variants': async s => {
-    await prepare(s, 'Rolling hills', {'procedural/trees/blossom-oak.json': make(blossom, [{role: 'wood', colony: {radius: [4, 7], height: [6, 10], trunk: [3, 6], trunkRadius: .8, part: {...clump}}}], {variants: 6})});
-    await recipes(s, 'procedural/trees/blossom-oak.json');
+    await prepare(s, 'Rolling hills', oak(6));
+    await open(s, 'Trees', 'Blossom oak');
     await s.roll();
     await s.say('One recipe, six variants. The world picks one for each tree.');
     await s.click('Variant 1'); await s.wait(.5);
     await s.click('Variant 3'); await s.wait(.5);
     await s.say('The Variants tab sets how many there are.');
-    await name(s, 'Variants');
+    await s.click(app => app.getByRole('button', {name: 'Variants', exact: true}).first());
     await amount(s, input('Variants'), '12');
     await s.say('The seed decides what they look like. Try one before you keep it.');
     await amount(s, input('Preview seed'), '77');
@@ -828,55 +901,61 @@ Object.assign(module.exports, {
     await s.wait(1.2);
   },
   'blocks/recipe-place': async s => {
-    await prepare(s, 'Rolling hills', {'procedural/trees/blossom-oak.json': make(blossom, [{role: 'wood', colony: {radius: [4, 7], height: [6, 10], trunk: [3, 6], trunkRadius: .8, part: {...clump}}}], {variants: 12})});
-    await recipes(s, 'procedural/trees/blossom-oak.json');
+    await prepare(s, 'Rolling hills', oak(12));
+    await open(s, 'Trees', 'Blossom oak');
     await s.roll();
     await s.say('The Placement tab puts the recipe into the world.');
-    await name(s, 'Placement');
+    await s.click('Placement');
     await s.say('Place object uses all variants. Place #0 uses only this one.');
     await s.click('Place object');
-    await from(s, 'biomes/starter.json');
-    await s.cut(async () => { await s.wait(1); await s.quiet(); await s.wait(1); });
+    await option(s, 'Rolling hills');
+    await s.cut(async () => { await s.wait(1); await settle(s, .5); });
     await s.say('Chance 1 and density 2 give two trees in every chunk.');
     await s.type('Chance per chunk', '1');
     await s.type('Density per chunk', '2');
-    await s.cut(async () => { await s.wait(1); await s.quiet(); await s.wait(1.5); });
+    await s.cut(async () => { await s.wait(1); await settle(s, 1); });
     await s.wheel(trial, -900);
     await s.wait(1);
     await s.click('Add placement');
     await s.quiet();
-    await s.say('Open 3D world to see the forest.');
-    await name(s, 'Views').catch(() => {}); await s.click('3D world');
-    await s.cut(() => s.quiet());
-    await hills(s);
+    await s.say('Open the 3D world to see the forest.');
+    await s.click('Views', {after: .5});
+    await s.click(await row(s, '3D world'));
+    await settle(s, 1.4);
     await s.wheel({x: 700, y: 380, width: 80, height: 80}, -500);
     await s.wait(1.6);
   },
   'blocks/recipe-templates': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    await name(s, 'Procedural'); await name(s, 'procedural/buildings/cottage.json'); await s.quiet();
     for (const template of ['Branching oak', 'Tall spruce', 'Willow', 'Palm', 'Mangrove', 'Jungle giant', 'Bush', 'Boulder', 'Crystal fan', 'Stalactite', 'Stone arch', 'Basalt spires', 'Giant mushroom']) {
-      const key = template.toLowerCase().replace(' ', '-');
-      await fromTemplate(s, template, 'own/' + key);
-      await portrait(s, 'blocks/template-' + key, {width: 420, height: 380});
+      const isTree = ['Branching oak', 'Tall spruce', 'Willow', 'Palm', 'Mangrove', 'Jungle giant'].includes(template);
+      await list(s);
+      await s.click('New', {after: .4});
+      await s.click(app => app.getByRole('button', {name: isTree ? 'Tree' : 'Recipe', exact: true}).last(), {after: .4});
+      await s.type(inDialog('Name'), 'My ' + template.toLowerCase(), {pace: .01});
+      await start(s, template);
+      await s.click('Create'); await s.quiet(); await alone(s, 'My ' + template.toLowerCase()); await s.wait(.6);
+      await portrait(s, 'blocks/template-' + template.toLowerCase().replace(' ', '-'), {width: 420, height: 380});
     }
   },
   'blocks/recipe-wear': async s => {
     const old = {...make(house, [{building: {width: 13, depth: 9, storeys: 2, frames: ['CORNERS'], windows: [{width: 1, height: 2}], doors: [{porch: 'NONE'}]}}]), wear: {decay: 0, rubble: .4}};
     await prepare(s, 'Rolling hills', {'procedural/sites/old-house.json': old});
-    await recipes(s, 'procedural/sites/old-house.json');
-    for (const decay of [0, .3, .6, .9]) { await setDecay(s, decay); await portrait(s, `blocks/recipe-decay-${Math.round(decay * 100)}`, {width: 700, height: 560}); }
+    await open(s, 'Recipes', 'Old house');
+    for (const decay of [0, .3, .6, .9]) {
+      await (await s.find('Decay')).fill(String(decay)); await s.quiet(); await s.wait(.6);
+      await portrait(s, `blocks/recipe-decay-${Math.round(decay * 100)}`, {width: 700, height: 560});
+    }
   },
   'blocks/recipe-themes': async s => {
     const themes = [['stone', 'stone_bricks', 'polished_andesite'], ['desert', 'cut_sandstone', 'smooth_sandstone'], ['nether', 'nether_bricks', 'polished_blackstone']];
     const stones = ([stone, base]) => [mat('stone', stone), mat('base', base)];
     await prepare(s, 'Rolling hills', {'procedural/sites/waystone.json': {variants: 12, seed: 1337, params: [{name: 'height', whole: true, value: [3, 7]}], themes: themes.map(([name, ...blocks]) => ({name, materials: stones(blocks)})), materials: stones(themes[0].slice(1)),
       parts: [{role: 'base', box: {width: 3, height: 1, depth: 3}, children: [{role: 'stone', choose: [{weight: 2, part: {stem: {length: {param: 'height'}, section: 'SQUARE', lean: 0}}}, {part: {box: {width: 3, height: {param: 'height'}, depth: 3, taper: .2}}}]}]}]}});
-    await recipes(s, 'procedural/sites/waystone.json');
-    await name(s, 'Themes'); await s.wait(.5);
-    await s.still('blocks/recipe-themes', [], {crop: {x: 496, y: 80, width: 776, height: 620}, pad: 0});
-    await name(s, 'Params'); await s.wait(.4);
-    await s.still('blocks/recipe-params', [], {crop: {x: 936, y: 288, width: 332, height: 160}, pad: 0});
+    await open(s, 'Recipes', 'Waystone', 'Themes');
+    await s.still('blocks/recipe-themes', [], {crop: {x: 482, y: 80, width: 790, height: 622}, pad: 0});
+    await s.click('Params'); await s.wait(.4);
+    await s.still('blocks/recipe-params', [], {crop: {x: 900, y: 82, width: 372, height: 180}, pad: 0});
   },
   // Blocks and mods
   'blocks/blocks-view': async s => {
@@ -884,21 +963,23 @@ Object.assign(module.exports, {
       'blocks/mossy-path.json': {block: 'minecraft:mossy_cobblestone_stairs', data: {facing: 'east'}, backup: {block: 'minecraft:cobblestone_stairs'}},
       'biomes/starter.json': biome => ({...biome, layers: [{palette: [{block: 'minecraft:grass_block', weight: 8}, {block: 'mossy-path'}]}, ...biome.layers]}),
     });
-    await name(s, 'Blocks and mods'); await name(s, 'blocks/mossy-path.json'); await s.quiet(); await s.wait(.6);
+    await open(s, 'Blocks', 'Mossy path');
     await s.still('blocks/blocks-view', [
-      ['New in Blocks and mods', 'New'], ['Edit block and states', 'Edit'], [{x: 560, y: 120, width: 320, height: 240}, 'Picture'], [{x: 506, y: 400, width: 436, height: 200}, 'States'],
-      ['weight', 'Weight'], [{x: 972, y: 200, width: 296, height: 90}, 'Backup'], ['Add tile data', 'Tile'],
+      [{x: 234, y: 83, width: 28, height: 28}, 'New', 'left'], ['Edit block and states', 'Edit'], [{x: 500, y: 120, width: 220, height: 240}, 'Picture'], [{x: 280, y: 398, width: 664, height: 180}, 'States'],
+      [{x: 970, y: 168, width: 300, height: 30}, 'Weight'], [{x: 970, y: 244, width: 300, height: 90}, 'Backup'], ['Add tile data', 'Tile'],
     ]);
   },
   'blocks/blocks-backup': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    await name(s, 'Blocks and mods'); await s.quiet();
+    await list(s);
     await s.roll();
-    await s.say('A block file gives a block a name of its own in the pack.');
-    await s.click('New block');
-    await s.type('Resource key', 'amber-floor');
-    await s.click('Create block');
+    await s.say('An entry for a block gives it a name of its own in the pack.');
+    await s.click('New');
+    await s.click(app => app.getByRole('button', {name: 'Block', exact: true}).last());
+    await s.type(inDialog('Name'), 'Amber floor');
+    await s.click('Create');
     await s.quiet();
+    await s.click('Design');
     await s.say('This one uses a block of a mod. Type its full name.');
     await s.click('Edit block and states');
     await s.type('Find a block', 'amberworks:amber_tiles');
@@ -910,12 +991,12 @@ Object.assign(module.exports, {
     await s.click('Choose backup');
     await pick(s, 'orange_terracotta');
     await s.wait(.6);
-    await s.say('In a palette, Pack blocks shows the blocks of your pack.');
-    await name(s, 'Palettes'); await name(s, 'biomes/starter.json'); await s.quiet();
+    await s.cut(() => open(s, 'Biomes', 'Rolling hills', 'Materials'));
+    await s.say('In the materials of a biome, Pack blocks shows the blocks of your pack.');
     await s.click('Add material');
     await s.click(app => app.getByRole('button', {name: /^Pack blocks/}).first());
     await s.wait(.4);
-    await s.click(app => app.getByRole('button', {name: 'amber-floor', exact: true}).first());
+    await s.click(app => app.getByRole('button', {name: /amber.floor/i}).first());
     await s.wait(.5);
     await s.click('Use block');
     await s.quiet();
@@ -923,9 +1004,9 @@ Object.assign(module.exports, {
   },
   'blocks/blocks-mod': async s => {
     await prepare(s, 'Rolling hills', {'mods/autumn.json': {name: 'Autumn', blockReplacers: [{find: [{block: 'minecraft:oak_leaves'}], replace: {palette: [{block: 'minecraft:orange_terracotta'}]}, exact: false, chance: 1}]}});
-    await name(s, 'Blocks and mods'); await name(s, 'mods/autumn.json'); await s.quiet(); await s.wait(.6);
+    await open(s, 'Mods', 'Autumn');
     await s.still('blocks/blocks-mod', [
-      [{x: 506, y: 145, width: 440, height: 145}, 'Rules'], ['Replace blocks', 'Blocks'], [{x: 962, y: 70, width: 312, height: 178}, 'Target'], [{x: 962, y: 262, width: 312, height: 275}, 'Lists'],
+      [{x: 280, y: 108, width: 664, height: 142}, 'Rules'], ['Replace blocks', 'Blocks'], [{x: 965, y: 112, width: 308, height: 132}, 'Target'], [{x: 965, y: 252, width: 308, height: 280}, 'Lists'],
     ]);
   },
 });

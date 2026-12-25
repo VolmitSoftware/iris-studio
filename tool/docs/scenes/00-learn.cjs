@@ -19,13 +19,21 @@ async function put(s, name, value) {
   await s.quiet();
 }
 
-/** Opens a view and one of the files in its list. */
-async function view(s, name, search, file) {
-  await tap(s, name);
-  if (!search) return;
-  await (await s.find('Search ' + name)).fill(search);
+/** Opens something in Pack by its name, and one of its tabs. */
+async function entry(s, kind, name, ...tabs) {
+  await tap(s, first('Pack'));
+  if (await s.has(first('Back to Pack'))) await tap(s, 'Back to Pack');
+  await tap(s, first(kind));
+  await (await s.find('Search ' + kind.toLowerCase())).fill(name);
   await s.wait(.5);
-  await tap(s, app => app.getByRole('button', {name: file, exact: true}).first());
+  await tap(s, `Open ${name}`, ...tabs.map(first));
+  await s.wait(.6);
+  await s.quiet();
+}
+
+/** Opens one of the layers of the map. */
+async function layer(s, name) {
+  await tap(s, first('Views'), first('Map'), last(name));
   await s.wait(.6);
   await s.quiet();
 }
@@ -145,8 +153,8 @@ async function strips(s, name, rows, width = 1280) {
 const pair = (s, name, ...cards) => figure(s, name, `<div class="row">${cards.map(([image, title, words]) => card(image, title, words)).join('')}</div>`);
 
 const land = {x: 809, y: 117, width: 419, height: 369};
-const world = {x: 330, y: 96, width: 890, height: 484};
-const map = {x: 323, y: 76, width: 580, height: 580};
+const world = {x: 330, y: 132, width: 890, height: 455};
+const map = {x: 412, y: 84, width: 532, height: 570};
 
 /** The 3D world at a region, once that region is on screen. */
 async function region(s, x, z) {
@@ -219,17 +227,17 @@ module.exports = {
   },
   'learn/together': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    await place(s, 1280, 256, 2);
+    await place(s, 1792, -768, 2);
     const studio = await piece(s, {x: 0, y: 0, width: 1280, height: 728});
     await tap(s, 'Pack');
     const pack = await piece(s, {x: 0, y: 78, width: 270, height: 616});
-    await tap(s, 'Views', '3D world');
-    await region(s, 2, 0);
-    await camera(s, world, {wheel: -200});
-    const server = await piece(s, {x: 440, y: 100, width: 690, height: 468});
+    await tap(s, first('Views'), '3D world');
+    await region(s, 3, -2);
+    await camera(s, world, {wheel: -120});
+    const server = await piece(s, {x: 430, y: 136, width: 690, height: 446});
     await figure(s, 'learn/together', `<div class="row" style="align-items:center">
       <div style="flex:2.2"><img src="${studio}"><b>Iris Studio</b><p>You design the dimension</p></div><div class="next">${arrow}</div>
-      <div style="flex:.8"><img src="${pack}" style="height:300px;object-position:top"><b>Pack</b><p>The files of the design</p></div><div class="next">${arrow}</div>
+      <div style="flex:.8"><img src="${pack}" style="height:300px;object-position:top"><b>Pack</b><p>Everything the design is made of</p></div><div class="next">${arrow}</div>
       <div style="flex:1.7"><img src="${server}"><b>Iris on your server</b><p>Builds the world from the pack</p></div></div>`);
   },
   'learn/idea': async s => {
@@ -261,35 +269,35 @@ module.exports = {
 
   'learn/nest': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    await tap(s, 'Regions');
-    await place(s, 1280, 256, 2);
+    await layer(s, 'Regions');
+    await place(s, 1792, -768, 4);
     const dimension = await piece(s, map);
+    const count = parseInt(await s.app.getByText(/^\d+ in view$/).first().innerText(), 10);
     await tap(s, app => app.getByRole('button', {name: /^Golden orchards/}).first());
     await s.wait(.6);
     const region = await piece(s, map);
-    await tap(s, 'Biomes');
-    await s.wait(.6);
+    await layer(s, 'Biomes');
     const biomes = await piece(s, map);
     await tap(s, app => app.getByRole('button', {name: /^Golden Poplar Grove/}).first());
     await s.wait(.6);
     const biome = await piece(s, map);
-    await view(s, 'Noise', 'highplains', 'generators/highplains.json');
-    const shape = await piece(s, {x: 494, y: 152, width: 442, height: 358});
-    await view(s, 'Palettes', 'golden-poplar', 'biomes/temperate/golden-poplar-grove.json');
-    const layers = await piece(s, {x: 536, y: 118, width: 356, height: 288});
-    await view(s, 'Palettes', 'meadows', 'biomes/temperate/meadows.json');
+    await entry(s, 'Terrain shapes', 'Woodland', 'Design');
+    const shape = await piece(s, {x: 340, y: 160, width: 400, height: 310});
+    await entry(s, 'Biomes', 'Golden Poplar Grove', 'Design', 'Materials');
+    const layers = await piece(s, {x: 400, y: 196, width: 420, height: 244});
+    await entry(s, 'Biomes', 'Meadows', 'Design', 'Materials');
     await s.still('learn/layers', [
-      [{x: 498, y: 112, width: 436, height: 336}, 'The ground', 'inside'], [{x: 498, y: 528, width: 436, height: 166}, 'Layers', 'end'], [{x: 956, y: 256, width: 312, height: 148}, 'Palette', 'end'],
-    ], {crop: {x: 490, y: 40, width: 786, height: 658}, pad: 0});
-    await view(s, 'Objects', 'young-yellow', 'objects/trees/poplar/young-yellow.iob');
-    const tree = await piece(s, {x: 554, y: 164, width: 350, height: 280});
+      [{x: 284, y: 192, width: 656, height: 276}, 'The ground', 'inside'], [{x: 280, y: 526, width: 664, height: 166}, 'Surface', 'end'], [{x: 966, y: 372, width: 306, height: 200}, 'Blocks', 'end'],
+    ], {crop: {x: 270, y: 116, width: 1010, height: 586}, pad: 0});
+    await entry(s, 'Trees', 'Golden poplar', 'Design');
+    const tree = await piece(s, {x: 533, y: 160, width: 312, height: 250});
     await figure(s, 'learn/nest', `<style>.next { align-self: flex-start; margin-top: 150px } .made img { aspect-ratio: 5/4 }</style><div class="row">
       ${card(dimension, 'Dimension', 'The whole world. Each color is a region')}<div class="next">${arrow}</div>
       ${card(region, 'Region', 'One of its areas: Golden orchards')}<div class="next">${arrow}</div>
       ${card(biome, 'Biome', 'One landscape inside the region: Golden Poplar Grove')}</div>
       <p style="margin:26px 0 14px;padding-top:22px;border-top:2px solid #34373d;color:#f2f3f5">What the Golden Poplar Grove is made of</p>
       <div class="row made">${card(shape, 'Generator', 'The shape of the ground')}${card(layers, 'Layers', 'The blocks of the ground')}${card(tree, 'Objects', 'Trees, rocks and camps')}</div>`);
-    await pair(s, 'learn/region-biome', [dimension, 'Regions view', 'Five regions'], [biomes, 'Biomes view', 'The same place: the biomes inside those regions']);
+    await pair(s, 'learn/region-biome', [dimension, 'Regions', `${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][count]} regions`], [biomes, 'Biomes', 'The same place: the biomes inside those regions']);
   },
   'learn/seed': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
@@ -302,17 +310,18 @@ module.exports = {
     await s.create('Standard Overworld', 'Amber Hills');
     await tap(s, 'Hide legend');
     // Studio draws 448 samples over 1.35 times the width of the map, which is 1010 pixels here.
-    await place(s, 256, 256, 3 * 512 / 614 * 1010 * 1.35 / 448);
-    const ground = await piece(s, {x: 468, y: 63, width: 614, height: 614}), side = 614, region = 614 / 3, lines = [];
+    const side = 600, region = side / 3, lines = [];
+    await place(s, 256, 256, 3 * 512 / side * 1010 * 1.35 / 448);
+    const ground = await piece(s, {x: 475, y: 89.5, width: side, height: side});
     for (let i = 0; i <= 3; i++) lines.push(`<path d="M${i * region} 0V${side}M0 ${i * region}H${side}" stroke="#fff" stroke-width="3"/>`);
     for (let i = 1; i < 32; i++) lines.push(`<path d="M${region + i * region / 32} ${region}v${region}M${region} ${region + i * region / 32}h${region}" stroke="#fff" stroke-opacity=".55" stroke-width=".7"/>`);
     for (let z = -1; z < 2; z++) for (let x = -1; x < 2; x++) lines.push(`<text x="${(x + 1) * region + 12}" y="${(z + 1) * region + 28}">r.${x}.${z}</text>`);
-    await figure(s, 'learn/files', `<div style="position:relative;width:100%"><img src="${ground}" style="border-radius:0"><svg viewBox="0 0 614 614" style="position:absolute;inset:0;width:100%">${lines.join('')}</svg></div>`, {width: 760});
+    await figure(s, 'learn/files', `<div style="position:relative;width:100%"><img src="${ground}" style="border-radius:0"><svg viewBox="0 0 ${side} ${side}" style="position:absolute;inset:0;width:100%">${lines.join('')}</svg></div>`, {width: 760});
   },
   'learn/noise': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    const field = {x: 494, y: 152, width: 442, height: 358};
-    await view(s, 'Noise', 'terrain', 'generators/terrain.json');
+    const field = {x: 340, y: 160, width: 400, height: 310};
+    await entry(s, 'Terrain shapes', 'Terrain', 'Design');
     await tap(s, 'Grayscale', '2D');
     const flat = await piece(s, field);
     await tap(s, '3D');
@@ -320,14 +329,17 @@ module.exports = {
     await pair(s, 'learn/noise', [flat, 'Noise from above', 'Bright spots are high, dark spots are low'], [await piece(s, field), 'The same noise as land']);
   },
   'learn/plants': async s => {
-    await design(s, 'Standard Overworld', 'Vegetation');
-    await camera(s, land, {wheel: -260});
-    const planted = await piece(s, land);
+    await design(s, 'Continental', 'Geography');
+    await put(s, 'World seed', 28);
+    await tap(s, first('Vegetation'));
+    await camera(s, land, {wheel: -90});
+    const bare = {...land, height: 332};
+    const planted = await piece(s, bare);
     await poke(s, 322, 114);
     await s.wait(1);
     await s.quiet();
-    await pair(s, 'learn/plants', [await piece(s, land), 'Without plants and objects'], [planted, 'With plants and objects']);
-    await tap(s, first('World settings'));
+    await pair(s, 'learn/plants', [await piece(s, bare), 'Without plants and objects'], [planted, 'With plants and objects']);
+    await design(s, 'Standard Overworld', 'World settings');
     await s.wait(.6);
     await s.still('learn/height', [], {crop: {x: 768, y: 82, width: 494, height: 292}, pad: 0});
   },
@@ -340,23 +352,19 @@ module.exports = {
     await s.page.mouse.down();
     await s.page.mouse.move(v.x + v.width / 2, v.y + v.height / 2, {steps: 8});
     await s.page.mouse.up();
-    await camera(s, world, {wheel: -90});
-    await s.still('learn/inside', [], {crop: {x: 500, y: 86, width: 720, height: 462}, pad: 0});
+    await camera(s, world, {wheel: -50});
+    await s.still('learn/inside', [], {crop: {x: 500, y: 128, width: 720, height: 462}, pad: 0});
   },
   'learn/build': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    await view(s, 'Jigsaw replay', 'hamlet/plains', 'structures/generated/hamlet/plains.json');
-    await s.still('learn/hamlet', [], {crop: {x: 492, y: 120, width: 444, height: 394}, pad: 0});
-    await view(s, 'Entities and loot', 'buildings', 'spawners/buildings/livestock.json');
-    await s.still('learn/spawner', [], {crop: {x: 498, y: 302, width: 438, height: 328}, pad: 0});
-    await tap(s, 'Pack');
-    await (await s.find('Search pack')).fill('temperate/golden-poplar-grove');
-    await s.wait(.6);
-    await tap(s, app => app.getByRole('button', {name: /golden-poplar-grove\.json$/}).first());
-    await tap(s, 'Preview');
+    await entry(s, 'Towns', 'Plains hamlet', 'Design');
+    await s.still('learn/hamlet', [], {crop: {x: 271, y: 160, width: 673, height: 280}, pad: 0});
+    await entry(s, 'Spawns', 'Livestock', 'Design');
+    await s.still('learn/spawner', [], {crop: {x: 271, y: 300, width: 664, height: 218}, pad: 0});
+    await entry(s, 'Biomes', 'Golden Poplar Grove', 'Preview');
     await s.wait(1.5);
     await s.quiet();
-    await camera(s, {x: 345, y: 136, width: 860, height: 510}, {wheel: -70});
+    await camera(s, {x: 345, y: 136, width: 860, height: 510}, {wheel: -45});
     await s.still('learn/biome', [], {crop: {x: 345, y: 152, width: 860, height: 494}, pad: 0});
   },
 
@@ -461,11 +469,10 @@ module.exports = {
     await Promise.all([s.page.waitForEvent('download'), s.find('Save ZIP').then(b => b.click())]);
     await s.wait(.8);
     await s.still('learn/message', [], {crop: {x: 700, y: 630, width: 580, height: 98}, pad: 0});
-    // A list that names a deleted file brings the sign for issues.
-    await tap(s, 'Pack');
-    await (await s.find('Search pack')).fill('global-clutter');
-    await s.wait(.6);
-    await tap(s, 'loot/global-clutter.json', 'Manage resource', 'Delete', 'Delete resource', 'Views', 'Biomes');
+    // Something that names a deleted table brings the sign for issues.
+    await entry(s, 'Loot', 'Global Clutter');
+    await tap(s, 'Manage resource', 'Delete', 'Delete loot table');
+    await layer(s, 'Biomes');
     await s.find('Project issues');
     await strips(s, 'learn/top-bar', [
       [{x: 0, y: 0, width: 470, height: 36}, [8, 36], [40, 68], [76, 160], [168, 374], [392, 420], [424, 452]],
@@ -474,12 +481,16 @@ module.exports = {
   },
   'learn/files-tab': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    await tap(s, 'Pack');
-    await tap(s, 'dimensions/amber-hills.json').catch(() => {});
+    await entry(s, 'Biomes', 'Meadows', 'Settings');
+    await (await s.find('Search biomes')).fill('');
+    // With one thing open there is no row of tabs above the entry.
+    const other = s.app.getByRole('button', {name: /^Close .*Amber Hills$/}).first();
+    if (await other.isVisible()) await other.click();
     await s.wait(1);
+    await s.quiet();
     await labelled(s, 'learn/editor', [
-      [{x: 6, y: 80, width: 260, height: 32}, 164, 96], [{x: 2, y: 116, width: 266, height: 584}, 134, 600], [{x: 812, y: 42, width: 382, height: 30}, 800, 57],
-      [{x: 274, y: 76, width: 712, height: 624}, 740, 390], [{x: 990, y: 78, width: 288, height: 352}, 1134, 370],
+      [{x: 6, y: 80, width: 260, height: 74}, 164, 96], [{x: 2, y: 158, width: 266, height: 542}, 134, 600], [{x: 734, y: 40, width: 340, height: 36}, 722, 57],
+      [{x: 274, y: 78, width: 712, height: 622}, 740, 390], [{x: 990, y: 78, width: 288, height: 352}, 1134, 370],
     ]);
   },
   'learn/light': {look: 'light', play: async s => {
@@ -523,7 +534,7 @@ module.exports = {
     await s.say('The workspace has a sidebar, a work area and two bars.');
     await s.mark({x: 0, y: 40, width: 270, height: 660}, 'Sidebar');
     await s.wait(.8);
-    await s.say('Views lists ways to look at your dimension. This map shows its biomes.');
+    await s.say('Views lists ways to look at your dimension. The map shows its biomes.');
     await s.mark({x: 274, y: 42, width: 680, height: 656}, 'Work area', {side: 'inside'});
     await s.wait(1);
     await s.say('Click another view and the work area changes.');
@@ -531,12 +542,18 @@ module.exports = {
     await s.cut(() => s.quiet());
     await s.drag({x: 480, y: 160, width: 600, height: 400}, 160, 10, {button: 'right', seconds: 1.6});
     await s.wait(.6);
-    await s.say('Pack lists the files behind the dimension.');
-    await s.click('Pack');
+    await s.say('Click a hill. Edit in Pack opens the biome you clicked.');
+    await s.click({x: 700, y: 330, width: 60, height: 30});
+    await s.wait(.6);
+    await s.click('Edit in Pack', {after: .1});
     await s.cut(() => s.quiet());
-    await s.say('A file opens with its settings. Here you change values.');
-    await s.mark({x: 274, y: 76, width: 712, height: 624}, 'Settings', {side: 'within'});
+    await s.say('Pack lists everything the dimension is made of. Here you change it.');
+    await s.mark({x: 936, y: 116, width: 340, height: 584}, 'Settings', {side: 'within'});
     await s.wait(1.2);
+    await s.say('Show in Views takes you back to the picture.');
+    await s.click('Show in Views', {after: .1});
+    await s.cut(() => s.quiet());
+    await s.wait(.8);
     await s.clear();
     await s.zoom({x: 960, y: 0, width: 320, height: 182}, 2.2);
     await s.say('The top bar has search, undo and redo.');

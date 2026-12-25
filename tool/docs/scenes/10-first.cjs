@@ -1,4 +1,6 @@
 // The first page of the course: a dimension from a template, from the start page to a ZIP.
+const button = name => app => app.getByRole('button', {name, exact: true}).first();
+
 module.exports = {
   'first/create': async s => {
     await s.open();
@@ -12,7 +14,7 @@ module.exports = {
     await s.click('Rolling hills');
     await s.quiet();
     await s.say('The picture shows a real piece of that landscape.');
-    const land = {x: 700, y: 230, width: 370, height: 280};
+    const land = {x: 700, y: 230, width: 370, height: 260};
     await s.click(land, {after: .1});
     await s.cut(() => s.quiet());
     await s.say('Click it once. Then drag with the right mouse button to turn it.');
@@ -23,11 +25,9 @@ module.exports = {
     await s.click('Use template');
     await s.say('Give your dimension a name.');
     await s.type('Dimension name', 'Amber Hills');
-    await s.say('Studio makes the identifier from the name. Minecraft uses the identifier.');
-    await s.mark('Identifier', 'Used by Minecraft');
     await s.wait(.6);
     await s.say('The steps on the left can wait. Go straight to Review.');
-    await s.click({x: 303, y: 355, width: 62, height: 28}, {after: .1});
+    await s.click(app => app.getByRole('button', {name: 'Review', exact: true}).last(), {after: .1});
     await s.cut(() => s.quiet());
     await s.wait(.6);
     await s.say('Review lists what will be made. Create project makes the files.');
@@ -40,13 +40,13 @@ module.exports = {
   'first/look': async s => {
     await s.create('Rolling hills', 'Amber Hills');
     await s.still('first/workspace', [
-      [{x: 2, y: 78, width: 266, height: 620}, 'Views', 'inside'], ['Pack', 'Files'], ['Search everywhere', 'Search'], ['Export dimension', 'Export'],
+      [{x: 2, y: 78, width: 266, height: 620}, 'Views', 'inside'], ['Pack', 'What it is made of'], ['Search everywhere', 'Search'], ['Export dimension', 'Export'],
     ]);
     await s.roll();
     await s.say('The map shows your world from above: biomes, with water over them.');
     await s.wait(1);
     await s.say('Choose 3D world to see the land itself.');
-    await s.click('3D world');
+    await s.click(button('3D world'));
     await s.quiet();
     await s.say('Hold the right mouse button and drag to turn the land.');
     const land = {x: 480, y: 160, width: 600, height: 400};
@@ -66,6 +66,7 @@ module.exports = {
     await s.say('To take the dimension to a server, open Export at the bottom right.');
     await s.mark('Export dimension', 'Export');
     await s.click('Export dimension');
+    await s.quiet();
     await s.say('Save ZIP downloads the whole pack as one file.');
     await s.mark('Save ZIP', 'Download');
     const [file] = await Promise.all([s.page.waitForEvent('download'), s.click('Save ZIP')]);

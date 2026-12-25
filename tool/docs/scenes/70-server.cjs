@@ -15,21 +15,42 @@ async function pair(s, options = 'apply=true pregen=true') {
 }
 const land = {x: 560, y: 260, width: 60, height: 60};
 
-const upper = {x: 300, y: 34, width: 680, height: 380};
-/** A picture of the panel from one height to another, with room for numbers on both sides. */
+/** The window over the workspace, and the upper left part of a page of the side Iris. */
+const upper = {x: 300, y: 34, width: 680, height: 380}, page = {x: 272, y: 34, width: 680, height: 380};
+const sheet = {x: 272, y: 34, width: 760, height: 440}, wide = {x: 272, y: 34, width: 1000, height: 560};
+/** A picture of the window from one height to another, with room for numbers on both sides. */
 const slice = (y, height) => ({x: 276, y, width: 728, height});
-const corner = {x: 1150, y: 560, width: 40, height: 40};
-/** The part of the open panel from one text to another. */
-async function part(s, from, to = from) {
+/** The same for a page of the side Iris. */
+const paper = (height, width = 700) => ({x: 270, y: 40, width, height});
+/** Only the words of a line that is as wide as the page. */
+const words = async (s, target) => (await s.find(target)).evaluate(e => {
+  const range = document.createRange();
+  range.selectNodeContents(e);
+  const {x, y, width, height} = range.getBoundingClientRect();
+  return {x, y, width, height};
+});
+/** The part of the window or page from one text to another. */
+async function part(s, from, to = from, {x = 306, width = 668} = {}) {
   const a = await s.area(from), b = await s.area(to);
-  return {x: 306, y: a.y - 6, width: 668, height: b.y + b.height - a.y + 12};
+  return {x, y: a.y - 6, width, height: b.y + b.height - a.y + 12};
 }
-/** Changes the rarity of a biome, off camera. */
-async function edit(s) {
-  await s.click('Edit biomes/frozen/hills.json');
+/** Opens the settings of a biome, off camera. */
+async function hills(s) {
+  await s.click('Pack');
+  await s.click('Biomes');
+  await s.type('Search biomes', 'frozen hills');
+  await s.click(app => app.getByRole('button', {name: /^Open Frozen Hills/}));
+  await s.click('Settings');
   await s.quiet();
+  await s.move(rarity);
 }
 const rarity = app => app.locator('input[name="rarity"]');
+/** A page of the side Iris, off camera. */
+async function side(s, name) {
+  await s.click('Iris');
+  await s.click(name);
+  await s.quiet();
+}
 const secret = app => app.locator('input[type=password]');
 
 /**
@@ -180,48 +201,53 @@ module.exports = {
     await s.move(land);
     await s.say('This is a copy. The server changes only when you apply something.');
     await s.wait(.6);
-    await s.say('Server snapshot shows the connection.');
-    await s.click('Server snapshot');
-    await s.zoom({x: 300, y: 34, width: 680, height: 250});
-    await s.wait(1.6);
-    await s.cut(async () => {
-      await s.whole();
-      await s.still('server/snapshot', [
-        ['http://127.0.0.1:25672', 'Address', 'within'],
-        [app => app.getByText(/Session ends/), 'Access and end of the session', 'left'],
-        [app => app.getByText(/^Revision/), 'Revision', 'within'],
-        ['Check for updates', 'Compare', 'left'],
-        ['Disconnect', 'End the connection', 'right'],
-        ['Server diagnostics', 'Live state', 'foot'],
-      ], {crop: slice(34, 250)});
-      await s.zoom({x: 300, y: 34, width: 680, height: 250});
-    });
+    await s.say('Click Iris in the sidebar. The first line names the server.');
+    await s.click('Iris');
+    await s.mark('Server pine-coast', 'Connected');
+    await s.wait(1);
+    await s.say('Connection shows what you may do and when the connection ends.');
+    await s.click('Connection');
+    await s.zoom(page);
+    await s.mark(app => app.getByText(/control until \d\d:\d\d$/), '');
+    await s.wait(1.8);
   }},
   'server/apply': {after: 'server/connect', play: async s => {
     await pair(s);
-    await edit(s);
+    await hills(s);
     await s.roll();
     await s.say('This biome gets rarity 3, so it turns up less often.');
     await s.type(rarity, '3', {enter: true});
     await s.quiet();
-    await s.say('The server still has the old value. Open Server snapshot.');
-    await s.click('Server snapshot');
-    await s.zoom(upper);
-    await s.say('Studio counts one changed file. Review Apply shows it.');
+    await s.say('The server still has the old value. Click Iris, then Server changes.');
+    await s.click('Iris');
+    await s.click('Server changes');
+    await s.zoom(sheet);
+    await s.say('Studio counts one local change. Review Apply shows it.');
+    await s.move('Review Apply');
+    await s.cut(async () => {
+      await s.whole();
+      await s.still('server/snapshot', [
+        [await words(s, app => app.getByText(/^pine-coast\s+·/)), 'Pack and address', 'right'],
+        [await words(s, app => app.getByText(/^Revision/)), 'Revision and local changes', 'right'],
+        ['Check for updates', 'Compare', 'below'],
+        ['Review Apply', 'Send', 'right'],
+      ], {crop: paper(180)});
+      await s.zoom(sheet);
+    });
     await s.click('Review Apply');
     await s.wait(.4);
     await s.say('Here is the value on the server, then yours.');
-    await s.mark('/ rarity 1 → 3', 'From 1 to 3');
+    await s.mark(app => app.getByText(/^Rarity\s+1\s+→\s+3$/), 'From 1 to 3');
     await s.wait(1);
     await s.cut(async () => {
       await s.whole();
       await s.still('server/review-apply', [
-        ['biomes/frozen/hills.json', 'Changed file', 'left'],
-        ['/ rarity 1 → 3', 'Server value, then yours', 'within'],
-        ['Replace these files on the server', 'Your yes', 'left'],
+        [app => app.getByText(/^Outgoing changes/), 'Changed files', 'right'],
+        [await words(s, app => app.getByText(/^Rarity\s+1\s+→\s+3$/)), 'Server value, then yours', 'right'],
+        [await words(s, app => app.getByText('Replace these files on the server')), 'Your yes', 'right'],
         ['Apply to server', 'Send', 'below'],
-      ], {crop: slice(34, 402)});
-      await s.zoom(upper);
+      ], {crop: paper(450, 1010)});
+      await s.zoom(sheet);
     });
     await s.say('Tick the box, then choose Apply to server.');
     await s.click('Replace these files on the server');
@@ -229,7 +255,7 @@ module.exports = {
     await s.cut(async () => {
       await s.find(app => app.getByText(/^Iris verified/), {limit: 60});
       await s.whole();
-      await s.move(corner);
+      await s.move({x: 700, y: 420, width: 60, height: 40});
     });
     await s.say('Iris checked the pack and kept the old one as a backup.');
     await s.zoom(app => app.getByText(/^Iris verified/), 1.7);
@@ -237,34 +263,33 @@ module.exports = {
   }},
   'server/update': {after: 'server/apply', play: async s => {
     await pair(s);
-    await edit(s);
+    await hills(s);
     await s.type(rarity, '3', {enter: true});
     await apps.change();
+    await side(s, 'Server changes');
     await s.roll();
     await s.say('Somebody else changed the pack on the server while you worked.');
-    await s.click('Server snapshot');
-    await s.zoom(upper);
+    await s.zoom(wide);
     await s.click('Check for updates');
     await s.find(app => app.getByText(/^Incoming changes/));
-    await s.zoom({x: 300, y: 250, width: 680, height: 350});
     await s.say('Three files are different on the server. One of them you edited too.');
-    await s.mark('biomes/frozen/hills.json', 'Edited on both sides', {hold: 1});
+    await s.mark('Frozen Hills', 'Edited on both sides', {hold: 1});
     await s.cut(async () => {
       await s.whole();
       await s.still('server/incoming', [
-        ['biomes/frozen/hills.json', 'Conflict, not ticked', 'left'],
-        ['biomes/frozen/ice-spikes.json', 'Ticked, comes in', 'left'],
-        ['Compare biomes/frozen/hills.json', 'Show the difference', 'right'],
+        [await words(s, 'Frozen Hills'), 'Conflict, not ticked', 'right'],
+        [await words(s, 'Ice Spikes'), 'Ticked, comes in', 'right'],
+        ['Compare Biome Frozen Hills', 'Show the difference', 'above'],
         [app => app.getByText(/^Import selected/), 'Import', 'right'],
-      ], {crop: slice(34, 572)});
-      await s.zoom({x: 300, y: 250, width: 680, height: 350});
+      ], {crop: paper(500, 1010)});
+      await s.zoom(wide);
     });
     await s.say('The compare button shows your value and the one on the server.');
-    await s.click('Compare biomes/frozen/tundra-winter.json');
+    await s.click('Compare Biome Winter Forest');
     await s.wait(1.4);
     await s.say('Ticked files come in. The file you edited stays as it is.');
     await s.click(app => app.getByText(/^Import selected/));
-    await s.cut(async () => { await s.whole(); await s.move(corner); await s.quiet(); });
+    await s.cut(async () => { await s.whole(); await s.quiet(); });
     await s.say('Both changes are in your draft. Undo takes them out again.');
     await s.mark('Undo', 'One step back');
     await s.wait(1.4);
@@ -274,26 +299,31 @@ module.exports = {
     // Land that exists goes by too fast, so every take fills another place.
     const far = 10_000 + Math.floor(Math.random() * 40) * 5000;
     await apps.pregen(`radius=1500 world=pine_coast center=${far},0 gui=false`);
-    await s.click('Server snapshot');
-    await s.click('Server diagnostics');
-    await s.find('Pause', {limit: 30});
-    await s.wait(12);
-    await s.still('server/diagnostics', [
-      [await part(s, 'Authoring pack', 'No pending server operations'), 'State of the pack'],
-      [app => app.getByText(/errors?\s+·/), 'Last check of the pack'],
-      [app => app.getByText(/%$/), 'Progress'],
-      [app => app.getByText(/per second/), 'Speed'],
-      [app => app.getByText(/^Time remaining/), 'Time left'],
-      ['Pause', 'Hold the job'],
-      ['Cancel pregeneration', 'End the job'],
-    ], {crop: slice(34, 590)});
+    await s.click('Iris');
+    await s.cut(async () => {
+      await s.click('Monitor');
+      await s.find('Pause', {limit: 30});
+      await s.wait(12);
+      await s.still('server/diagnostics', [
+        [await part(s, 'Not in use', 'In-game Studio closed', {x: 280, width: 230}), 'State of the pack', 'right'],
+        [await words(s, app => app.getByText(/errors?\s+·/)), 'Last check of the pack', 'right'],
+        [await words(s, app => app.getByText(/%$/)), 'Progress', 'right'],
+        [await words(s, app => app.getByText(/per second/)), 'Speed', 'right'],
+        [await words(s, app => app.getByText(/^Time remaining/)), 'Time left', 'right'],
+        ['Pause', 'Hold the job', 'below'],
+        ['Cancel pregeneration', 'End the job', 'right'],
+      ], {crop: paper(420)});
+      await s.click('Connection');
+      await s.move(land);
+    });
     await s.roll();
-    await s.say('Server diagnostics shows what Iris is doing on the server.');
-    await s.zoom(upper);
-    await s.mark(await part(s, 'Authoring pack', 'No pending server operations'), '');
+    await s.say('Monitor shows what Iris is doing on the server.');
+    await s.click('Monitor');
+    await s.find('Pause');
+    await s.zoom(page);
     await s.say('First comes the pack. Applying needs it to be free.');
+    await s.mark(await part(s, 'Not in use', 'In-game Studio closed', {x: 280, width: 230}), '');
     await s.wait(1);
-    await s.zoom({x: 300, y: 300, width: 680, height: 390});
     await s.say('A running pregeneration shows its progress, speed and time left.');
     await s.wait(3.2);
     await s.say('Pause holds the job. Nothing it finished is lost.');
@@ -302,8 +332,8 @@ module.exports = {
     await s.wait(1.6);
     await s.cut(async () => {
       await s.whole();
-      await s.still('server/diagnostics-paused', [['Resume', 'Continue']], {crop: slice(34, 590)});
-      await s.zoom({x: 300, y: 300, width: 680, height: 390});
+      await s.still('server/diagnostics-paused', [['Resume', 'Continue', 'below']], {crop: paper(420)});
+      await s.zoom(page);
     });
     await s.say('Resume goes on from the same place.');
     await s.click('Resume');
@@ -342,30 +372,27 @@ module.exports = {
     await s.wait(1);
   },
   'server/pregen': async s => {
-    const desk = await Desk.open(s, 'pregen', 'list');
+    const desk = await Desk.open(s, 'pregen', 'map');
     await s.roll();
-    await s.say('Pregeneration is on the left, under Generation.');
+    await s.say('Click Iris in the sidebar, then Pregeneration.');
+    await desk.click('Iris', 'list');
     await desk.click('Pregeneration', 'empty');
     await s.zoom({x: 272, y: 34, width: 760, height: 400});
     await s.say('Seed and chunk say where. Radius 2 means two chunks each way.');
     await desk.click('Radius in chunks', 'radius');
     await s.mark('Generate 25 chunks', '5 by 5 chunks');
     await s.wait(1);
-    await s.cut(async () => {
-      await s.whole();
-      await s.still('server/pregen', [
-        ['World seed', 'Seed', 'within'], [{x: 466, y: 105, width: 354, height: 28}, 'Middle', 'within'], ['Radius in chunks', 'Size', 'right'],
-        ['Generate 25 chunks', 'Start', 'right'], [{x: 565, y: 186, width: 418, height: 418}, 'Sketch', 'right'],
-      ], {crop: {x: 272, y: 40, width: 780, height: 610}});
-      await s.zoom({x: 272, y: 34, width: 760, height: 400});
-    });
     await desk.click('Generate 25 chunks', 'begin');
     await desk.say('The first chunk takes the longest.', 'run', 7);
     await desk.play('run', 7);
     await s.whole();
     await desk.show('done');
     await s.say('Studio shows the chunk in the middle.');
-    await s.wait(1.6);
+    await s.wait(1);
+    await s.cut(() => s.still('server/pregen', [
+      ['World seed', 'Seed', 'within'], [{x: 466, y: 105, width: 354, height: 28}, 'Middle', 'within'], ['Radius in chunks', 'Size', 'right'],
+      ['Generate 25 chunks', 'Start', 'right'], [{x: 636, y: 200, width: 268, height: 366}, 'Chunk', 'right'],
+    ], {crop: {x: 272, y: 40, width: 1000, height: 548}}));
     await s.move({x: 620, y: 560, width: 200, height: 30});
     await desk.show('low');
     await s.say('Type a height in Slice at Y, here 70.');
@@ -375,34 +402,40 @@ module.exports = {
     await s.wait(1);
   },
   'server/checks': async s => {
-    const desk = await Desk.open(s, 'checks', 'list');
+    const desk = await Desk.open(s, 'checks', 'map');
     await s.roll();
-    await s.say('Iris checks is on the left, under Generation.');
-    await desk.click('Iris checks', 'empty');
-    await s.say('Say which chunk you want, here 8 and 30.');
+    await s.say('Click Iris in the sidebar. Iris checks is the first page.');
+    await desk.click('Iris', 'list');
+    await s.mark('Iris checks', '');
+    await s.wait(.6);
+    await s.say('Say which chunk you want, here 28 and 31.');
     await desk.click('Chunk X', 'x');
     await desk.click('Chunk Z', 'z');
     await desk.say('Generate chunk asks Iris for it.', 'chunk', 5);
     await desk.click('Generate chunk', 'begin');
     await desk.play('chunk', 5);
     await desk.show('chunk');
-    await s.say('Iris made a steep slope of snow and ice, with a few trees.');
+    await s.say('Iris made a steep peak of snow and ice.');
     await s.wait(1.6);
-    await s.cut(() => s.still('server/checks', [
-      [{x: 286, y: 118, width: 536, height: 58}, 'Place', 'right'], ['Generate chunk', 'Start', 'foot'],
-      ['Chunk slice', 'Sliders', 'left'], ['Slice at Y', 'Exact height', 'within'],
-      [app => app.getByText(/^Chunk 8, 30/), 'Numbers', 'within'],
-    ], {crop: {x: 272, y: 40, width: 1000, height: 650}}));
+    await s.cut(async () => {
+      await desk.show('all');
+      const seed = await s.area('World seed'), z = await s.area('Chunk Z');
+      await s.still('server/checks', [
+        [{...seed, width: z.x + z.width - seed.x}, 'Place', 'right'], ['Generate chunk', 'Start', 'foot'],
+        ['Chunk slice', 'Sliders', 'left'], ['Slice at Y', 'Exact height', 'within'],
+        [app => app.getByText(/^Chunk 28, 31/), 'Numbers', 'within'],
+      ], {crop: {x: 272, y: 40, width: 1000, height: 660}});
+    });
     await s.move({x: 620, y: 560, width: 200, height: 30});
     await desk.show('low');
-    await s.say('The list names all 35 kinds of blocks. Click one to read more.');
-    await s.mark({x: 286, y: 508, width: 968, height: 184}, '');
+    await s.say('The list names all 18 kinds of blocks. Click one to read more.');
+    await s.mark({x: 286, y: 576, width: 968, height: 116}, '');
     await s.wait(1.2);
     await s.say('Type 20 in Slice at Y to look into the ground.');
     await desk.click('Slice at Y', 'slice');
     await s.wait(.6);
-    await s.say('A cave opens under the stone. Its floor is ice and snow.');
-    await s.zoom({x: 520, y: 50, width: 500, height: 340});
+    await s.say('A cave opens under the peak. Its floor is ice and snow.');
+    await s.zoom({x: 470, y: 38, width: 600, height: 376});
     await s.wait(1.8);
   },
   'server/region': async s => {
@@ -440,13 +473,15 @@ module.exports = {
     await desk.click('Live region', 'dock');
     await s.say('The region stays on the right, whatever you open.');
     await s.wait(.6);
-    await desk.click('Pack', 'settings');
+    await s.say('Edit in Pack opens the dimension. Choose its tab Settings.');
+    await desk.click('Edit in Pack', 'pack');
+    await desk.click('Settings', 'settings');
     await s.say('landChance is the share of land. Lower it to 0.35.');
     await desk.click({x: 502, y: 549, width: 133, height: 22}, 'typed');
     await desk.say('Iris checks the draft, then makes the region again.', 'redraw', 7);
     await desk.play('redraw', 7);
     await desk.show('done');
-    await s.say('The hill at the back is gone. The sea takes its place.');
+    await s.say('The sea now covers the whole left corner.');
     await s.zoom({x: 850, y: 90, width: 420, height: 540}, 1.35);
     await s.wait(1.8);
     await s.cut(async () => {
@@ -485,7 +520,7 @@ module.exports = {
     const desk = await Desk.open(s, 'export', 'closed');
     await s.still('server/build', [
       ['Export pack folder', 'Folder', 'foot'], ['Validate with Iris', 'Check', 'left'], ['Compile .iris', 'One file', 'below'], ['Minecraft datapack', 'Without Iris', 'right'],
-    ], {crop: {x: 250, y: 40, width: 762, height: 370}});
+    ], {crop: {x: 258, y: 40, width: 754, height: 326}});
     await desk.show('datapack');
     await s.still('server/datapack', [
       [{x: 313, y: 114, width: 104, height: 28}, 'Version', 'right'], [{x: 313, y: 194, width: 234, height: 28}, 'World type', 'right'],
@@ -499,29 +534,30 @@ module.exports = {
     await s.load(join(apps.pictures, 'packs/amber-hills.zip'));
     await s.move(land);
     await s.roll();
-    await s.say('This is the browser. Its map is a quick sketch.');
-    await s.click('Position');
-    await s.zoom(upper);
-    await s.say('The desktop app has the same project open and shows a code.');
-    await s.click('Pair desktop preview');
-    await s.say('Paste that code here.');
+    await s.say('This is the browser. The app has the same project open and shows a code.');
+    await s.click('Iris');
+    await s.click('Connection');
+    await s.zoom(page);
+    await s.say('Paste that code into Preview code.');
     await s.click(secret);
     await (await s.find(secret)).fill(code);
     await s.wait(.5);
     await s.cut(async () => {
       await s.whole();
-      await s.still('server/share', [[secret, 'The code', 'within'], ['Connect preview', 'Connect', 'below']], {crop: slice(34, 250)});
-      await s.zoom(upper);
+      await s.still('server/share', [[secret, 'The code', 'within'], ['Connect preview', 'Connect', 'right']], {crop: paper(300)});
+      await s.zoom(page);
     });
     await s.click('Connect preview', {after: .1});
     await s.cut(async () => {
+      await s.find('End preview link', {limit: 90});
       await s.whole();
-      await s.find(app => app.getByText(/Iris . Desktop/), {limit: 90});
-      await s.quiet();
-      await s.move(land);
     });
-    await s.say('The label says that Iris on the desktop made this map.');
-    await s.mark(app => app.getByText(/Iris . Desktop/), 'Made by Iris');
+    await s.say('The first line says that Iris now runs in the app.');
+    await s.mark('Iris on Studio desktop', '');
+    await s.wait(1.2);
+    await s.say('Go back to Views. Iris draws the map.');
+    await s.click('Views');
+    await s.cut(async () => { await s.quiet(200); await s.move(land); });
     await s.wait(1.6);
     await s.click('3D world');
     await s.cut(async () => { await s.find(app => app.getByText(/Generated by Iris/), {limit: 200}); await s.quiet(); });
@@ -532,7 +568,7 @@ module.exports = {
   'server/exact': async s => {
     await Desk.open(s, 'map', 'iris');
     await s.still('server/map', [
-      ['Use bundled Iris', 'Iris or sketch', 'above'], [app => app.getByText(/blocks.px/), 'Scale', 'right'],
+      ['Draw with Iris', 'Iris or drawing', 'above'], [app => app.getByText(/blocks.px/), 'Scale', 'right'],
       [{x: 962, y: 90, width: 310, height: 584}, 'Lists', 'left'],
     ]);
   },

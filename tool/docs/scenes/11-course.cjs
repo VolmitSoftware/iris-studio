@@ -26,27 +26,32 @@ const land = {x: 520, y: 200, width: 560, height: 340};
 class Hand {
   constructor(s) { this.s = s; }
 
-  /** Opens a view, and a file in its list. */
-  async view(name, file) {
-    if (await this.s.app.getByPlaceholder('Search pack').isVisible().catch(() => false)) await this.click('Views');
+  /** Opens one of the kinds in Pack. Dimension and Water open at once, the others list what there is. */
+  async kind(name) {
+    const back = this.s.app.getByRole('button', {name: 'Back to Pack', exact: true});
+    const list = this.s.app.getByRole('button', {name: 'New', exact: true});
+    if (!await back.isVisible() && !await list.isVisible()) await this.click('Pack');
+    if (await back.isVisible()) await this.click('Back to Pack');
     await this.click(button(name));
-    if (file && name === 'Cave explorer') await this.click('Cave design');
-    if (file) await this.open(file);
   }
 
-  /** The row of a file in the list beside a view. The project has the same name as its dimension. */
-  async open(file) {
-    for (let i = 0; i < 40; i++) {
-      const {app} = this.s;
-      for (const rows of [app.getByText(file, {exact: true}), app.getByRole('button', {name: file + '.json', exact: true})]) {
-        for (const row of await rows.all()) {
-          const box = await this.s.box(row).catch(() => ({x: 0}));
-          if (box.x > 200 && box.x < 420) return this.click(box);
-        }
-      }
-      await this.s.wait(.1);
+  /** Opens something in Pack by its name, and one of its tabs. */
+  async open(kind, name, ...tabs) {
+    if (kind === 'Dimension' || kind === 'Water') await this.kind(kind);
+    else {
+      const row = this.s.app.getByRole('button', {name: 'Open ' + name, exact: true}).first();
+      const here = this.s.app.getByRole('button', {name: 'New ' + kind.slice(0, -1).toLowerCase(), exact: true});
+      if (!await here.isVisible() || !await row.isVisible()) await this.kind(kind);
+      await this.click('Open ' + name);
     }
-    throw new Error('The list has no ' + file);
+    for (const tab of tabs) await this.click(button(tab));
+  }
+
+  /** Opens a view, and a layer of the map. */
+  async view(name, layer) {
+    await this.click(button('Views'));
+    await this.click(last(name));
+    if (layer) await this.click(button(layer));
   }
 
   /** Opens a list of choices, searches it and takes one. */
@@ -54,11 +59,6 @@ class Hand {
     await this.click(opener);
     await this.type(search, text, false);
     await this.click(option(name));
-  }
-
-  /** Fills a field in, unless Studio has already done it. */
-  async want(target, text) {
-    if (await (await this.s.find(target)).inputValue() !== text) await this.type(target, text, false);
   }
 
   /** Takes a block in the block window. */
@@ -86,16 +86,10 @@ class Hand {
     throw new Error('The settings have no ' + name);
   }
 
-  /** Opens the settings of a file. */
-  async settings(file) {
-    await this.view('Geography', file);
-    await this.click('Settings');
-  }
-
-  /** Gives the open file another key. */
-  async rename(key) {
+  /** Gives the open entry another name. */
+  async rename(name) {
     await this.click('Manage resource');
-    await this.type('New key', key, false);
+    await this.type('Name', name, false);
     await this.click('Rename');
   }
 }
@@ -142,11 +136,8 @@ class Slow extends Hand {
 async function blank(a) {
   await a.say('Create dimension starts a design from nothing.');
   await a.click('Create dimension');
-  await a.say('Give your dimension a name.');
+  await a.say('Give your dimension a name. Files and commands get it as pine-coast.');
   await a.type('Dimension name', 'Pine Coast', false);
-  await a.say('Studio makes the identifier from the name. Files and commands use it.');
-  await a.mark('Identifier', 'Used by files and commands');
-  await a.rest(1);
   await a.say('Author and description are notes for people who open your pack.');
   await a.type('Description', 'Pine forest on a cold coast', false);
   await a.say('Foundation is the landscape you start with. Blank is empty and flat.');
@@ -167,8 +158,10 @@ async function blank(a) {
 // Lesson 12
 
 async function noise(a) {
-  await a.view('Noise');
-  await a.say('This is the generator of your land. FLAT gives the same height everywhere.');
+  await a.say('Pack holds everything your dimension is made of. Open Terrain shapes.');
+  await a.open('Terrain shapes', 'Flat');
+  await a.say('Design shows the shape of your land. FLAT is the same height everywhere.');
+  await a.click(button('Design'));
   await a.rest(1);
   await a.say('Choose SIMPLEX, a soft pattern like clouds.');
   await a.pick('Choose noise style', 'SIMPLEX', /^SIMPLEX\b(?!_)/);
@@ -181,21 +174,21 @@ async function noise(a) {
 
 async function output(a) {
   await a.say('Output changes the pattern after it is made.');
-  await a.click('Output');
+  await a.click(button('Output'));
   await a.say('An exponent of 2 presses low ground flat and keeps the peaks.');
   await a.type(field('Generator exponent'), 2);
   await a.rest(1);
-  await a.say('The interpolator blends the ground where two biomes meet.');
-  await a.pick('Choose Interpolator function', 'BILINEAR_STARCAST_9');
+  await a.say('Interpolation blends the ground where two biomes meet. ROUND is soft on every side.');
+  await a.pick('Choose Interpolator function', 'ROUND', /^ROUND\b(?!_)/);
   await a.type(field('Interpolator horizontalScale'), 24);
-  await a.say('This generator makes hills now, so give it that name.');
-  await a.rename('hills');
+  await a.say('This shape makes hills now, so give it that name.');
+  await a.rename('Hills');
   await a.rest(1);
 }
 
 async function heights(a) {
-  await a.view('Geography', 'biomes/starter');
   await a.say('The biome decides how high the pattern reaches, counted from the sea.');
+  await a.open('Biomes', 'Starter Plains', 'Design');
   await a.mark(field('Terrain 1 min'), 'Lowest');
   await a.mark(field('Terrain 1 max'), 'Highest');
   await a.rest(1);
@@ -209,20 +202,20 @@ async function heights(a) {
 // Lesson 13
 
 async function names(a) {
-  await a.view('Geography', 'regions/starter');
   await a.say('The region is a list of biomes. It needs a real name.');
-  await a.rename('lowlands');
-  await a.say('Studio changes every file that uses the old key.');
-  await a.view('Geography', 'regions/lowlands');
-  await a.type(field('name'), 'Lowlands');
+  await a.open('Regions', 'Starter');
+  await a.rename('Lowlands');
+  await a.say('The dimension learns the new name by itself.');
+  await a.rest(.5);
   await a.say('Now the biome. It becomes the pine forest.');
-  await a.open('biomes/starter');
-  await a.rename('pine-forest');
+  await a.open('Biomes', 'Starter Plains');
+  await a.rename('Pine Forest');
+  await a.rest(1);
 }
 
 async function forest(a) {
-  await a.view('Geography', 'biomes/pine-forest');
-  await a.type(field('name'), 'Pine Forest');
+  await a.say('Design shows the forest as land, with its settings beside it.');
+  await a.click(button('Design'));
   await a.say('Biome gives the forest its Minecraft climate, grass color and weather.');
   await a.pick('Choose derivative', 'taiga', /minecraft:taiga/);
   await a.say('Vanilla biome tells Minecraft what to treat it as.');
@@ -234,27 +227,26 @@ async function forest(a) {
 }
 
 async function meadow(a) {
-  await a.open('regions/lowlands');
-  await a.say('Create biome adds a second biome to this region.');
+  await a.say('Open the region. Create biome adds a second biome to it.');
+  await a.open('Regions', 'Lowlands', 'Design');
   await a.click('Create biome');
   await a.say('Meadow brings low ground, grass and a mild climate with it.');
   await a.click('Meadow');
-  await a.type('Biome name', 'Meadow', false);
-  await a.want('Biome key', 'meadow');
+  await a.type('Name', 'Meadow', false);
   await a.say('Plants come in a later lesson. Set Ground cover to None.');
-  await a.pick('Ground cover', 'None');
+  await a.pick('Choose Ground cover', 'None');
   await a.click(last('Create biome'));
   await a.rest(1);
 }
 
 /** Makes an empty biome for one of the lists of the region and takes the forest out of that list. */
-async function role(a, list, key, vanilla, min, max) {
+async function role(a, list, name, vanilla, min, max) {
   await a.click('Add ' + list);
   await a.click(last('Create biome'));
-  await a.type('Resource key', key, false);
-  await a.click(last('Create biome'));
+  await a.type('Name', name, false);
+  await a.click(last('Create'));
   await a.click(`Remove ${list} 1`);
-  await a.open('biomes/' + key);
+  await a.click(`Design ${list} ${name}`);
   await a.pick('Choose derivative', vanilla, new RegExp(`minecraft:${vanilla}$`));
   await a.pick('Choose vanillaDerivative', vanilla, new RegExp(`minecraft:${vanilla}$`));
   await a.type(field('Terrain 1 min'), min);
@@ -262,20 +254,20 @@ async function role(a, list, key, vanilla, min, max) {
 }
 
 async function sea(a) {
-  await a.open('regions/lowlands');
-  await a.say('The forest also stands in the Sea and Shore lists. Give both their own biome.');
+  await a.say('The forest also stands in the lists Sea and Shore. Give both their own biome.');
+  await a.open('Regions', 'Lowlands', 'Design');
   await a.mark('Add seaBiomes', 'Sea');
   await a.mark('Add shoreBiomes', 'Shore');
   await a.rest(1);
-  await a.say('Add an entry to Sea and create a biome with the key sea.');
+  await a.say('Add an entry to Sea and create a biome with that name.');
   await a.click('Add seaBiomes');
   await a.click(last('Create biome'));
-  await a.type('Resource key', 'sea', false);
-  await a.click(last('Create biome'));
+  await a.type('Name', 'Sea', false);
+  await a.click(last('Create'));
   await a.say('Take the forest out of the list.');
   await a.click('Remove seaBiomes 1');
-  await a.say('Open the biome. It has its name already and needs a cold ocean.');
-  await a.open('biomes/sea');
+  await a.say('Click the new biome to open it. It needs a cold ocean.');
+  await a.click('Design seaBiomes Sea');
   await a.pick('Choose derivative', 'cold_ocean', /minecraft:cold_ocean$/);
   await a.pick('Choose vanillaDerivative', 'cold_ocean', /minecraft:cold_ocean$/);
   await a.say('Both heights are below zero, so this ground is always under water.');
@@ -285,46 +277,66 @@ async function sea(a) {
 }
 
 async function beach(a) {
-  await a.open('regions/lowlands');
-  await role(a, 'shoreBiomes', 'beach', 'beach', 0, 3);
+  await a.open('Regions', 'Lowlands', 'Design');
+  await role(a, 'shoreBiomes', 'Beach', 'beach', 0, 3);
 }
 
 async function region(a) {
-  await a.open('dimensions/pine-coast');
-  await a.say('Mountains get a region of their own. Open the dimension and create one.');
+  await a.say('Mountains get a region of their own. The dimension holds the regions.');
+  await a.open('Dimension', '', 'Design');
   await a.click('Create region');
-  await a.type('Region name', 'Uplands', false);
-  await a.want('Region key', 'uplands');
+  await a.type('Name', 'Uplands', false);
   await a.say('The pine forest grows here too, so it is the first biome.');
-  await a.click('Add region');
+  await a.mark('First land biome', 'Its first biome');
+  await a.click(last('Create region'));
   await a.rest(1);
 }
 
 async function highlands(a) {
-  await a.open('regions/uplands');
   await a.say('Create the highlands in this region.');
   await a.click('Create biome');
   await a.click('Forest');
-  await a.type('Biome name', 'Highlands', false);
-  await a.want('Biome key', 'highlands');
+  await a.type('Name', 'Highlands', false);
   await a.say('Terrain chooses the shape. Mountain range goes up to 136 blocks.');
-  await a.pick('Terrain', 'Mountain range');
+  await a.pick('Choose Terrain', 'Mountain range');
   await a.say('Polar brings little rain. Windswept hills gives a cool sky.');
-  await a.pick('Climate', 'Polar');
-  await a.pick('Minecraft biome', 'windswept_hills', /windswept_hills/);
-  await a.off(async q => { await q.pick('Object', 'None'); await q.pick('Ground cover', 'None'); });
+  await a.pick('Choose Climate', 'Polar');
+  await a.pick('Choose Minecraft biome', 'windswept_hills', /windswept_hills/);
+  await a.off(async q => { await q.pick('Choose Object', 'None'); await q.pick('Choose Ground cover', 'None'); });
   await a.click(last('Create biome'));
   await a.say('The region needs the same sea and beach as the lowlands.');
-  await a.open('regions/uplands');
-  await a.pick('Add seaBiomes', 'sea');
-  await a.pick('Add shoreBiomes', 'beach');
+  await a.open('Regions', 'Uplands', 'Design');
+  await a.pick('Add seaBiomes', 'Sea');
+  await a.pick('Add shoreBiomes', 'Beach');
+  await a.rest(1);
+}
+
+const mapColors = [['Pine Forest', '#2F6B46'], ['Meadow', '#8DBB5A'], ['Highlands', '#8F9284'], ['Beach', '#E4C88D'], ['Sea', '#3A6EA5']];
+
+async function color(a, name, hex) {
+  await a.open('Biomes', name, 'Settings');
+  await a.property('color');
+  await a.type('Hex color', hex);
+  await a.click('Use color');
+}
+
+async function colors(a) {
+  await a.say('The forest is blue on the maps, like water. Give it a color you know.');
+  await a.open('Biomes', 'Pine Forest', 'Settings');
+  await a.say('Settings lists everything a biome can have. Search for color.');
+  await a.property('color');
+  await a.type('Hex color', '#2F6B46');
+  await a.click('Use color');
+  await a.rest(.5);
+  await a.say('Do the same in the other four biomes.');
+  await a.off(async q => { for (const [name, hex] of mapColors.slice(1)) await color(q, name, hex); });
+  await a.view('Map');
   await a.rest(1);
 }
 
 async function sizes(a) {
-  await a.view('Geography', 'dimensions/pine-coast');
   await a.say('The biomes are small patches. Four numbers of the dimension change that.');
-  await a.rest(1);
+  await a.open('Dimension', '', 'Design');
   await a.say('Land chance 0.8 gives you more land than sea.');
   await a.type(field('landChance'), .8);
   await a.rest(1);
@@ -340,51 +352,32 @@ async function sizes(a) {
 }
 
 async function shores(a) {
-  for (const name of ['lowlands', 'uplands']) {
-    await a.open('regions/' + name);
-    if (name === 'lowlands') await a.say('Shore width makes sure that steep coasts get a beach too.');
-    else await a.say('Set it in both regions.');
-    await a.type(field('shoreMinimumWidth'), 5);
-  }
-  await a.say('The Biomes map shows wide land with a coast.');
-  await a.view('Biomes');
+  await a.say('Shore width makes sure that steep coasts get a beach too.');
+  await a.open('Regions', 'Lowlands', 'Design');
+  await a.type(field('shoreMinimumWidth'), 5);
+  await a.say('Set it in both regions.');
+  await a.open('Regions', 'Uplands', 'Design');
+  await a.type(field('shoreMinimumWidth'), 5);
+  await a.say('The map shows wide land with a coast.');
+  await a.view('Map');
   await a.rest(1.5);
-}
-
-const mapColors = [['pine-forest', '#2F6B46'], ['meadow', '#8DBB5A'], ['highlands', '#8F9284'], ['beach', '#E4C88D'], ['sea', '#3A6EA5']];
-
-async function color(a, key, hex) {
-  await a.settings('biomes/' + key);
-  await a.property('color');
-  await a.type('Hex color', hex);
-  await a.click('Use color');
-}
-
-async function colors(a) {
-  await a.say('The forest has the blue of the water on the maps. Give it a color you know.');
-  await a.settings('biomes/pine-forest');
-  await a.say('Search for color and add it.');
-  await a.property('color');
-  await a.type('Hex color', '#2F6B46');
-  await a.click('Use color');
-  await a.say('Do the same in the other four biomes.');
-  await a.off(async q => { for (const [key, hex] of mapColors.slice(1)) await color(q, key, hex); await q.view('Biomes'); });
 }
 
 // Lesson 14
 
 /** Lets the blocks of the first layer lie in patches. */
-async function spread(a, file) {
+async function spread(a) {
   await a.click('Layer 1');
   await a.type(field('Layer zoom'), .5);
   await a.click('Layer noise');
   await a.pick(last('Edit style'), 'SIMPLEX', /^SIMPLEX\b(?!_)/);
-  await a.view('Palettes', file);
+  await a.click(button('Design'));
+  await a.click(button('Materials'));
 }
 
 async function floor(a) {
-  await a.view('Palettes', 'biomes/pine-forest');
-  await a.say('Palettes cuts the ground open. The forest is grass and nothing else.');
+  await a.say('Materials cuts the ground of a biome open. The forest is grass and nothing else.');
+  await a.open('Biomes', 'Pine Forest', 'Design', 'Materials');
   await a.rest(1);
   await a.say('Material templates has a forest floor.');
   await a.click('Material templates');
@@ -406,19 +399,19 @@ async function patches(a) {
   await a.click('Layer noise');
   await a.pick(last('Edit style'), 'SIMPLEX', /^SIMPLEX\b(?!_)/);
   await a.rest(1);
-  await a.view('Palettes', 'biomes/pine-forest');
-  await a.rest(1);
+  await a.click(button('Design'));
+  await a.rest(1.5);
 }
 
 async function light(a) {
-  await a.open('biomes/meadow');
+  await a.open('Biomes', 'Meadow', 'Design', 'Materials');
   await a.click('Remove block 3');
   await a.click('Remove block 2');
 }
 
 async function sand(a) {
-  await a.open('biomes/beach');
   await a.say('The beach needs sand. Start with the Sandstone template.');
+  await a.open('Biomes', 'Beach', 'Design', 'Materials');
   await a.click('Material templates');
   await a.click('Replace with Sandstone');
   await a.rest(1);
@@ -431,21 +424,26 @@ async function sand(a) {
 }
 
 async function bed(a) {
-  await a.open('biomes/sea');
+  await a.open('Biomes', 'Sea', 'Design', 'Materials');
   await a.click('Material templates');
   await a.click('Replace with Reef bed');
 }
 
 async function stones(a) {
-  await a.open('biomes/highlands');
-  await a.say('High ground is thin grass with bare stone between it.');
+  await a.open('Biomes', 'Highlands', 'Design', 'Materials');
   for (const [i, name, weight] of [[2, 'stone', 3], [3, 'gravel', 1]]) {
     await a.click('Change block ' + i);
     await a.block(name);
     await a.type(field('Weight ' + i), weight);
   }
   await a.type(field('Weight 1'), 4);
-  await a.off(q => spread(q, 'biomes/highlands'));
+  await spread(a);
+}
+
+/** Leaves a layer out where the ground is steep. */
+async function limit(a) {
+  await a.property('slopeCondition');
+  await a.property('maximumSlope', 3);
 }
 
 async function slopes(a) {
@@ -457,15 +455,15 @@ async function slopes(a) {
   await a.property('maximumSlope', 3);
   await a.say('3 is a slope of 45 degrees. Steeper ground skips the layer.');
   await a.rest(1);
-  await a.view('Palettes', 'biomes/highlands');
+  await a.click(button('Design'));
   await a.say('Give the soil in layer 2 the same limit. Only stone is left.');
   await a.off(async q => {
     await q.click('Layer 2');
     await q.click('Layer settings');
-    await q.property('slopeCondition');
-    await q.property('maximumSlope', 3);
+    await limit(q);
+    await q.click(button('Design'));
   });
-  await a.rest(1);
+  await a.rest(1.5);
 }
 
 const ores = [
@@ -486,8 +484,8 @@ async function ore(a, [name, values]) {
 }
 
 async function deposits(a) {
-  await a.settings('dimensions/pine-coast');
   await a.say('Ores are deposits: pockets of another block in the rock.');
+  await a.open('Dimension');
   await a.property('deposits');
   await a.click('Edit #1');
   await a.say('Heights count from the bottom of the world, so 64 is Y 0.');
@@ -496,10 +494,9 @@ async function deposits(a) {
 }
 
 async function moreOres(a) {
-  await a.settings('dimensions/pine-coast');
+  await a.open('Dimension');
   for (const [i, kind] of ores.slice(1).entries()) {
-    while (!await a.s.has('Root')) await a.click('Edit deposits');
-    await a.click('Root');
+    if (await a.s.has('Root')) await a.click('Root');
     await a.click('Edit deposits');
     await a.click(`Duplicate #${i + 1}`);
     await a.click(`Edit #${i + 2}`);
@@ -510,8 +507,8 @@ async function moreOres(a) {
 // Lesson 15
 
 async function rivers(a) {
-  await a.view('Hydrology', 'dimensions/pine-coast');
-  await a.say('Hydrology is everything about water on land. It is still off.');
+  await a.say('Water has its own place in Pack. It is still off.');
+  await a.open('Water');
   await a.rest(1);
   await a.say('Winding river turns it on and gives the rivers soft banks.');
   await a.pick('Water templates', 'Winding river');
@@ -532,22 +529,22 @@ async function lakes(a) {
 
 // Lesson 16
 
-async function cave(a, template, key) {
-  await a.view('Cave explorer');
-  await a.pick('Cave templates', template);
-  await a.type('Resource key', key, false);
-  await a.click('Create cave');
-  await a.rest(1);
-}
-
 async function assign(a) {
-  await a.pick('Assign cave', 'pine-coast');
+  await a.pick('Assign cave', 'Pine Coast');
   await a.click('Assign cave');
 }
 
 async function halls(a) {
-  await a.say('A cave template is a finished shape. Pillar halls are wide and high.');
-  await cave(a, 'Pillar halls', 'halls');
+  await a.say('The plus beside the search field makes something new. Choose Cave.');
+  await a.click('Pack');
+  await a.click('New');
+  await a.click(last('Cave'));
+  await a.type('Name', 'Halls', false);
+  await a.say('Start with a finished shape. Pillar halls are wide and high.');
+  await a.pick('Choose start', 'Pillar halls');
+  await a.click(last('Create'));
+  await a.click(button('Design'));
+  await a.rest(1);
   await a.say('Nothing uses the shape yet. Assign it to the dimension.');
   await assign(a);
   await a.rest(1);
@@ -555,7 +552,11 @@ async function halls(a) {
 
 async function passages(a) {
   await a.say('Winding passages are tunnels. They connect the halls.');
-  await cave(a, 'Winding passages', 'passages');
+  await a.pick('Cave templates', 'Winding passages');
+  await a.type('Name', 'Passages', false);
+  await a.click(last('Create'));
+  await a.click(button('Design'));
+  await a.rest(1);
   await a.say('Assign them to the dimension too.');
   await assign(a);
   await a.say('This template is dense. A gap of 160 leaves rock between the tunnels.');
@@ -573,25 +574,24 @@ async function mouths(a) {
 }
 
 async function moss(a) {
-  await a.view('Geography', 'regions/lowlands');
   await a.say('A cave biome paints the floor, walls and ceiling of the caves.');
+  await a.open('Regions', 'Lowlands', 'Design', 'Geography');
   await a.click('Add caveBiomes');
   await a.click(last('Create biome'));
-  await a.type('Resource key', 'moss-cave', false);
-  await a.click(last('Create biome'));
-  await a.open('biomes/moss-cave');
-  await a.type(field('name'), 'Moss Cave');
+  await a.type('Name', 'Moss Cave', false);
+  await a.click(last('Create'));
+  await a.click('Design caveBiomes Moss Cave');
   await a.say('Lush caves is its Minecraft biome.');
   await a.pick('Choose derivative', 'lush_caves', /minecraft:lush_caves/);
   await a.pick('Choose vanillaDerivative', 'lush_caves', /minecraft:lush_caves/);
-  await a.open('regions/uplands');
   await a.say('The uplands use the same cave biome.');
-  await a.pick('Add caveBiomes', 'moss-cave');
+  await a.open('Regions', 'Uplands', 'Design', 'Geography');
+  await a.pick('Add caveBiomes', 'Moss Cave');
 }
 
 async function mossBlocks(a) {
-  await a.view('Palettes', 'biomes/moss-cave');
   await a.say('Change the grass to moss.');
+  await a.open('Biomes', 'Moss Cave', 'Design', 'Materials');
   await a.click('Change block 1');
   await a.block('moss_block');
   await a.type(field('Weight 1'), 5);
@@ -608,8 +608,8 @@ async function mossBlocks(a) {
 }
 
 async function pools(a) {
-  await a.view('Hydrology', 'dimensions/pine-coast');
   await a.say('Underground river puts water on the floor of the caves.');
+  await a.open('Water');
   await a.pick('Water templates', 'Underground river');
   await a.rest(1.5);
 }
@@ -624,40 +624,20 @@ const lessons = [
   [halls, passages, mouths, moss, mossBlocks, pools],
 ];
 
-/** What is open when a step begins. */
+/** What is open when a step begins. The others begin with the map. */
 const places = new Map([
-  [noise, ['3D world']],
-  [output, ['Noise']],
-  [heights, ['3D world']],
-  [names, ['Geography']],
-  [forest, ['Geography']],
-  [meadow, ['Geography', 'regions/lowlands']],
-  [sea, ['Geography', 'regions/lowlands']],
-  [beach, ['Geography', 'regions/lowlands']],
-  [region, ['Geography', 'dimensions/pine-coast']],
-  [highlands, ['Geography', 'regions/uplands']],
-  [sizes, ['Biomes']],
-  [shores, ['Geography', 'regions/lowlands']],
-  [colors, ['Geography', 'biomes/pine-forest']],
-  [floor, ['3D world']],
-  [patches, ['Palettes', 'biomes/pine-forest']],
-  [light, ['Palettes', 'biomes/meadow']],
-  [sand, ['Palettes', 'biomes/meadow']],
-  [bed, ['Palettes', 'biomes/sea']],
-  [stones, ['Palettes', 'biomes/highlands']],
-  [slopes, ['Palettes', 'biomes/highlands']],
-  [deposits, ['Geography']],
-  [rivers, ['3D world']],
-  [lakes, ['Hydrology', 'dimensions/pine-coast']],
-  [halls, ['Cave explorer']],
-  [passages, ['Cave explorer']],
-  [mouths, ['Cave explorer', 'caves/passages']],
-  [moss, ['Cave explorer']],
-  [mossBlocks, ['Palettes']],
-  [pools, ['Cave explorer']],
+  [output, a => a.open('Terrain shapes', 'Flat', 'Design')],
+  [heights, a => a.open('Terrain shapes', 'Hills', 'Design')],
+  [forest, a => a.open('Biomes', 'Pine Forest')],
+  [highlands, a => a.open('Regions', 'Uplands', 'Design')],
+  [patches, a => a.open('Biomes', 'Pine Forest', 'Design', 'Materials')],
+  [slopes, a => a.open('Biomes', 'Highlands', 'Design', 'Materials')],
+  [lakes, a => a.open('Water')],
+  [passages, a => a.open('Caves', 'Halls', 'Design')],
+  [mouths, a => a.open('Caves', 'Passages', 'Design')],
 ]);
 
-const enter = async (a, step) => places.has(step) && a.view(...places.get(step));
+const enter = async (a, step) => places.has(step) && places.get(step)(a);
 
 /** Builds lessons quickly and keeps the pack after every step. The last step of lesson 3 is course-3. */
 async function packs(s, from = 1, to = lessons.length, name = 'course') {
@@ -687,10 +667,10 @@ const clip = (from, ...steps) => async s => {
 };
 
 /** The land in the 3D world, without the sliders around it. */
-const picture = {x: 326, y: 100, width: 896, height: 470};
+const picture = {x: 326, y: 138, width: 896, height: 432};
 
-/** The picture of a map, and of a noise. */
-const map = {x: 285, y: 52, width: 650, height: 636}, sample = {x: 494, y: 150, width: 443, height: 365};
+/** The picture of the map, without its list and its corner. */
+const map = {x: 285, y: 118, width: 650, height: 540}, sample = {x: 276, y: 164, width: 654, height: 310};
 
 /** Words on the page. */
 const text = words => app => app.getByText(words, {exact: true}).first();
@@ -702,31 +682,26 @@ async function span(s, first, last) {
 }
 
 /** Opens the 3D world and takes a picture of all of it. */
-async function world(s, name, turn = 0) {
+async function world(s, name) {
   const a = new Quick(s);
   await a.view('3D world');
   await s.wait(1);
   await s.quiet();
-  if (turn) { await s.drag(land, turn, 0, {button: 'right', seconds: .3}); await s.wait(.5); await s.quiet(); }
   await s.still(name, [], {crop: picture});
 }
 
-/** The same view once for each value of one field. */
-async function compare(s, file, name, shots, view = '3D world', turn = 0) {
+/** The map once for each value of one field of the dimension. */
+async function compare(s, name, shots) {
   const a = new Quick(s);
   for (const [value, still] of shots) {
-    await a.view('Geography', file);
+    await a.open('Dimension', '', 'Design');
     await a.type(field(name), value);
-    await a.view(view);
+    await a.view('Map');
     await s.wait(1);
     await s.quiet();
-    if (turn) { await s.drag(land, turn, 0, {button: 'right', seconds: .3}); await s.wait(.5); await s.quiet(); }
-    await s.still('course/' + still, [], {crop: view === '3D world' ? picture : map});
+    await s.still('course/' + still, [], {crop: map, pad: 0});
   }
 }
-
-/** A file in the tree of the Pack tab. */
-const inPack = (name, i = 0) => app => app.getByText(name, {exact: true}).nth(i);
 
 module.exports = {
   'course/packs': s => packs(s),
@@ -744,7 +719,7 @@ module.exports = {
     await a.click('Create dimension');
     await a.type('Dimension name', 'Pine Coast', false);
     await a.type('Description', 'Pine forest on a cold coast', false);
-    await s.still('course/project', [['Dimension name', 'Name'], ['Identifier', 'Identifier'], ['Author', 'Author'], ['Description', 'Description']]);
+    await s.still('course/project', [['Dimension name', 'Name'], ['Author', 'Author'], ['Description', 'Description']]);
     await a.click(button('Foundation'));
     await a.click('Blank');
     await a.click(button('World settings'));
@@ -752,37 +727,32 @@ module.exports = {
   },
   'course/files': async s => {
     await s.load('course-1');
+    const a = new Slow(s);
     await s.roll();
-    await s.say('Pack shows the files your dimension is made of. There are four.');
-    await s.click('Pack');
-    await s.quiet();
+    await s.say('Pack shows what your dimension is made of, sorted by kind.');
+    await a.click('Pack');
     await s.wait(.6);
     await s.say('The dimension holds what is true everywhere and names its regions.');
-    await s.click(inPack('pine-coast.json'));
-    await s.quiet();
+    await a.click(button('Dimension'));
     await s.wait(.8);
     await s.say('The region names the biomes that may grow in it.');
-    await s.click(last('regions'));
-    await s.click(inPack('starter.json'));
-    await s.quiet();
+    await a.click(button('Regions'));
+    await a.click('Open Starter');
     await s.wait(.8);
     await s.say('The biome says what the ground is made of and how high it is.');
-    await s.click(last('biomes'));
-    await s.click(inPack('starter.json'));
-    await s.quiet();
+    await a.open('Biomes', 'Starter Plains');
+    await a.click('Edit generators');
+    await a.click('Edit #1');
     await s.wait(.8);
-    await s.say('The generator is the shape of the ground. This one is flat.');
-    await s.click(last('generators'));
-    await s.click(inPack('flat.json'));
-    await s.quiet();
+    await s.say('The terrain shape is the pattern of high and low ground. This one is flat.');
+    await a.open('Terrain shapes', 'Flat');
     await s.wait(1.5);
   },
   'course/files-pictures': async s => {
     await s.load('course-1');
-    await s.click('Pack');
-    for (const folder of ['regions', 'generators', 'biomes']) await s.click(last(folder));
-    await s.quiet();
-    await s.still('course/files', [[inPack('pine-coast.json'), 'Dimension'], [inPack('starter.json', 1), 'Region'], [inPack('starter.json', 0), 'Biome'], [inPack('flat.json'), 'Generator']]);
+    const a = new Quick(s);
+    await a.click('Pack');
+    await s.still('course/files', [['Dimension', 163], ['Region', 191], ['Biome', 219], ['Terrain shape', 275]].map(([name, y]) => [{x: 8, y: y - 9, width: 190, height: 18}, name, 'right']));
     await world(s, 'course/blank-done');
   },
   'course/back': async s => {
@@ -807,10 +777,12 @@ module.exports = {
   'course/heights': clip('2-output', heights),
   'course/relief': async s => {
     await s.load('course-2');
+    await new Quick(s).open('Biomes', 'Starter Plains', 'Design');
     const a = new Slow(s);
     await s.roll();
-    await s.say('Height shows the land from above. Blue is under water.');
-    await a.click(button('Height'));
+    await s.say('Views has the pictures of your land. Open the map and choose Height.');
+    await a.view('Map', 'Height');
+    await s.say('Blue is under water, green is low and brown is high.');
     await s.move({x: 620, y: 250, width: 120, height: 90});
     await s.wait(.8);
     await s.move({x: 820, y: 420, width: 80, height: 60});
@@ -826,18 +798,17 @@ module.exports = {
   'course/terrain-pictures': async s => {
     await s.load('course-2-noise');
     const a = new Quick(s);
-    await a.view('Noise');
-    await s.still('course/noise-view', [[sample, 'Noise'], ['Choose noise style', 'Style'], [field('Style zoom'), 'Zoom'], ['Output', 'Second page']]);
+    await a.open('Terrain shapes', 'Flat', 'Design');
+    await s.still('course/noise-view', [[sample, 'Noise', 'inside'], ['Choose noise style', 'Style'], [field('Style zoom'), 'Zoom'], [button('Output'), 'Second page']]);
     await s.load('course-2');
     await world(s, 'course/terrain-done');
     for (const [value, name] of [[1, 'zoom-1'], [8, 'zoom-8'], [3, 'zoom-3']]) {
-      await a.view('Noise');
+      await a.open('Terrain shapes', 'Hills', 'Design');
       await a.type(field('Style zoom'), value);
       await world(s, 'course/' + name);
     }
     for (const [value, name] of [[1, 'exponent-1'], [4, 'exponent-4'], [2, 'exponent-2']]) {
-      await a.view('Noise');
-      await a.click('Output');
+      await a.open('Terrain shapes', 'Hills', 'Design', 'Output');
       await a.type(field('Generator exponent'), value);
       await world(s, 'course/' + name);
     }
@@ -845,10 +816,10 @@ module.exports = {
   'course/range-pictures': async s => {
     await s.load('course-2');
     const a = new Quick(s);
-    await a.view('Geography', 'biomes/starter');
-    await s.still('course/offsets', [['hills', 'Generator'], [field('Terrain 1 min'), 'Lowest'], [field('Terrain 1 max'), 'Highest']]);
+    await a.open('Biomes', 'Starter Plains', 'Design');
+    await s.still('course/offsets', [['Choose Terrain 1 generator', 'Generator'], [field('Terrain 1 min'), 'Lowest'], [field('Terrain 1 max'), 'Highest']]);
     for (const [min, max, name] of [[3, 20, 'range-low'], [-40, 70, 'range-deep'], [-14, 70, 'range-mid']]) {
-      await a.view('Geography', 'biomes/starter');
+      await a.open('Biomes', 'Starter Plains', 'Design');
       await a.type(field('Terrain 1 min'), min);
       await a.type(field('Terrain 1 max'), max);
       await world(s, 'course/' + name);
@@ -867,41 +838,40 @@ module.exports = {
   'course/region-pictures': async s => {
     await s.load('course-3');
     const a = new Quick(s);
-    await a.view('Biomes');
+    await a.view('Map');
     await s.still('course/biomes-map');
     await s.load('course-3-beach');
-    await a.view('Geography', 'regions/lowlands');
+    await a.open('Regions', 'Lowlands', 'Design');
     await s.still('course/region-panel', [['Create biome', 'Makes a biome'], ['Add landBiomes', 'Land', 'left'], ['Add seaBiomes', 'Sea', 'left'], ['Add shoreBiomes', 'Shore', 'left'], ['Remove landBiomes 1', 'Takes it out', 'foot']]);
     await s.load('course-3-forest');
-    await a.view('Geography', 'regions/lowlands');
+    await a.open('Regions', 'Lowlands', 'Design');
     await a.click('Create biome');
     await a.click('Meadow');
-    await a.type('Biome name', 'Meadow', false);
-    await a.want('Biome key', 'meadow');
-    await s.still('course/create-biome', [['Meadow', 'Landscapes'], ['In region', 'Between its neighbors'], ['Biome name', 'Name and key'], ['Land region', 'Region'], ['Terrain', 'Shape'], ['Climate', 'Rain']]);
+    await a.type('Name', 'Meadow', false);
+    await s.still('course/create-biome', [['Meadow', 'Landscapes'], ['In region', 'Between its neighbors'], ['Name', 'Name'], ['Choose Land region', 'Region', 'left'], ['Choose Terrain', 'Shape', 'left'], ['Choose Climate', 'Rain', 'left']]);
   },
   'course/size-pictures': async s => {
     await s.load('course-3');
-    await compare(s, 'dimensions/pine-coast', 'continentZoom', [[1, 'continent-1'], [12, 'continent-12'], [4, 'continent-4']], 'Biomes');
-    await compare(s, 'dimensions/pine-coast', 'biomeZoom', [[1, 'biome-1'], [4, 'biome-4']], 'Biomes');
-    await compare(s, 'dimensions/pine-coast', 'landChance', [[.35, 'chance-35'], [.625, 'chance-62'], [.8, 'chance-80']], 'Biomes');
+    await compare(s, 'continentZoom', [[1, 'continent-1'], [12, 'continent-12'], [4, 'continent-4']]);
+    await compare(s, 'biomeZoom', [[1, 'biome-1'], [4, 'biome-4']]);
+    await compare(s, 'landChance', [[.35, 'chance-35'], [.625, 'chance-62'], [.8, 'chance-80']]);
   },
   'course/shore-pictures': async s => {
     await s.load('course-3');
     const a = new Quick(s);
     for (const [value, name] of [[0, 'shore-0'], [20, 'shore-20'], [5, 'shore-5']]) {
-      for (const region of ['lowlands', 'uplands']) {
-        await a.view('Geography', 'regions/' + region);
+      for (const region of ['Lowlands', 'Uplands']) {
+        await a.open('Regions', region, 'Design');
         await a.type(field('shoreMinimumWidth'), value);
       }
-      await a.view('Biomes');
+      await a.view('Map');
       if (value === 0) {
         for (let i = 0; i < 2; i++) await a.click('Zoom in');
-        await s.drag(map, 200, 260, {button: 'middle', seconds: .3});
+        await s.drag(map, 230, -190, {button: 'middle', seconds: .3});
       }
       await s.wait(1);
       await s.quiet();
-      await s.still('course/' + name, [], {crop: map});
+      await s.still('course/' + name, [], {crop: map, pad: 0});
     }
   },
 
@@ -914,9 +884,9 @@ module.exports = {
   'course/palette-pictures': async s => {
     await s.load('course-4-floor');
     const a = new Quick(s);
-    await a.view('Palettes', 'biomes/pine-forest');
+    await a.open('Biomes', 'Pine Forest', 'Design', 'Materials');
     await a.click('Layer 1');
-    await s.still('course/palettes', [[{x: 514, y: 126, width: 420, height: 300}, 'Ground'], ['Material templates', 'Finished stacks'], ['Layer 1', 'Layers'], [field('Minimum thickness'), 'Thickness'], [field('Layer zoom'), 'Pattern'], [field('Weight 1'), 'Share']]);
+    await s.still('course/palettes', [[{x: 324, y: 200, width: 580, height: 236}, 'Ground', 'inside'], ['Material templates', 'Finished stacks'], [{x: 284, y: 569, width: 656, height: 128}, 'Layers', 'end'], [field('Minimum thickness'), 'Thickness'], [field('Layer zoom'), 'Pattern'], [field('Weight 1'), 'Share']]);
   },
 
   // Lesson 5
@@ -924,9 +894,10 @@ module.exports = {
   'course/lakes': clip('5-rivers', lakes),
   'course/find-river': async s => {
     await s.load('course-5');
+    await new Quick(s).open('Water');
     await s.roll();
-    await s.say('Where does the river run? The Rivers map knows.');
-    await s.click('Rivers');
+    await s.say('Where does the river run? Rivers map opens the map of all water.');
+    await s.click('Rivers map');
     await s.quiet();
     await s.wait(.8);
     await s.say('Click a kind of water in the list to light it up.');
@@ -944,12 +915,12 @@ module.exports = {
   'course/water-pictures': async s => {
     await s.load('course-5-rivers');
     const a = new Quick(s);
-    await a.view('Hydrology', 'dimensions/pine-coast');
+    await a.open('Water');
     await a.click('Channels');
     await a.click('river');
-    await s.still('course/hydrology', [['Water templates', 'Templates'], [await span(s, 'Channel', '3D'), 'Preview'], [await span(s, 'stream', 'major'), 'Size'], [{x: 948, y: 46, width: 306, height: 62}, 'Groups'], [text('Catchment'), 'Begins'], [text('Half width'), 'Width']]);
+    await s.still('course/hydrology', [['Water templates', 'Templates'], [await span(s, 'Channel', '3D'), 'Preview'], [await span(s, 'stream', 'major'), 'Size'], [await span(s, 'Climate', 'Caves'), 'Groups'], [text('Catchment'), 'Begins'], [text('Half width'), 'Width']]);
     await s.load('course-5');
-    await a.view('Rivers');
+    await a.view('Map', 'Rivers');
     await s.still('course/rivers-map');
   },
 
@@ -962,16 +933,17 @@ module.exports = {
   'course/pools': clip('6-mossBlocks', pools),
   'course/explore': async s => {
     await s.load('course-6');
-    await new Quick(s).view('Cave explorer');
     await s.roll();
-    await s.say('Region caves hides the rock and shows only the caves.');
+    await s.say('Caves shows one kind of cave. Region caves shows all of them together.');
+    await s.click(last('Caves'));
+    await s.quiet();
     await s.click('Region caves');
     await s.quiet();
     await s.wait(1);
     await s.say('Mint is air, blue is water. Turn them with the right mouse button.');
-    await s.drag({x: 480, y: 180, width: 600, height: 340}, 240, 10, {button: 'right', seconds: 2});
+    await s.drag({x: 586, y: 164, width: 640, height: 390}, 240, 10, {button: 'right', seconds: 2});
     await s.say('Pull the top number of Y down to look deeper.');
-    await s.drag({x: 1240, y: 151, width: 26, height: 18}, 0, 300, {seconds: 2.4});
+    await s.drag({x: 1240, y: 185, width: 26, height: 18}, 0, 283, {seconds: 2.4});
     await s.quiet();
     await s.wait(1.2);
     await s.say('Section shows a flat cut through rock and caves.');
@@ -982,11 +954,11 @@ module.exports = {
   'course/cave-pictures': async s => {
     await s.load('course-6-halls');
     const a = new Quick(s);
-    await a.view('Cave explorer', 'caves/halls');
+    await a.open('Caves', 'Halls', 'Design');
     await a.click('Shape');
-    await s.still('course/cave-design', [['caves/halls.json', 'File'], ['Cave templates', 'Templates'], ['Assign cave', 'Use'], [await span(s, 'Across X', '3D cutaway'), 'Views'], [await span(s, 'Shape', 'Position'), 'Groups'], [await span(s, field('Cavern size'), field('Cavern coverage')), 'Size']]);
+    await s.still('course/cave-design', [['Open Halls', 'Cave'], ['Cave templates', 'Templates'], ['Assign cave', 'Use'], [await span(s, 'Across X', '3D cutaway'), 'Views'], [await span(s, 'Shape', 'Position'), 'Groups'], [await span(s, field('Cavern size'), field('Cavern coverage')), 'Size']]);
     await s.load('course-6');
-    await a.view('Cave explorer');
+    await a.view('Caves');
     await a.click('Region caves');
     await s.still('course/region-caves');
   },

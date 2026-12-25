@@ -6,7 +6,7 @@ const {gunzipSync} = require('node:zlib');
 
 const step = name => app => app.getByRole('button', {name, exact: true}).first();
 
-/** A new design from a foundation, open at one of its steps. `alone` leaves the starter region only. */
+/** A new design from a foundation, open at one of its steps. `alone` leaves the starter region only and shows region 0, 0. */
 async function design(s, foundation, name, {seed, alone = false} = {}) {
   await s.open();
   await (await s.find('Create dimension')).click();
@@ -16,6 +16,8 @@ async function design(s, foundation, name, {seed, alone = false} = {}) {
   if (alone) {
     await step('Regions')(s.app).click();
     await (await s.find('Clear regions')).click();
+    await step('Water')(s.app).click();
+    await s.quiet();
   }
   if (seed !== undefined) {
     await step('Geography')(s.app).click();
@@ -30,6 +32,13 @@ async function create(s) {
   await step('Review')(s.app).click();
   await (await s.find('Create project')).click();
   await s.find('Search everywhere', {limit: 60});
+  await s.quiet();
+}
+
+/** Opens Water on the side Pack of the workspace. */
+async function openWater(s) {
+  await (await s.find('Pack')).click();
+  await (await s.find('Water')).click();
   await s.quiet();
 }
 
@@ -54,14 +63,20 @@ const land = {x: 809, y: 117, width: 419, height: 369};
 const high = {...land, y: 82};
 const panel = {x: 240, y: 40, width: 508, height: 650};
 const idle = {x: 620, y: 700, width: 4, height: 4};
-const model = {x: 580, y: 172, width: 354, height: 302};
-const channel = {x: 540, y: 227, width: 346, height: 324};
-const sample = {x: 638, y: 150, width: 480, height: 330};
+const model = {x: 580, y: 152, width: 354, height: 322};
+const channel = {x: 428, y: 222, width: 346, height: 298};
+const sample = {x: 638, y: 170, width: 480, height: 330};
+
+/** Waits until the land in 3D is complete. */
+async function drawn(s) {
+  await s.wait(.6);
+  await s.quiet();
+  while (await s.app.getByText(/Updating…/).count()) await s.wait(.3);
+}
 
 /** A picture of one place without numbers, after the preview has settled. */
 async function shot(s, name, crop = land) {
-  await s.wait(.6);
-  await s.quiet();
+  await drawn(s);
   await s.wait(.6);
   await s.still('wizard2/' + name, [], {crop, pad: 0});
 }
@@ -93,7 +108,7 @@ module.exports = {
       ['Rivers, ponds and lakes', 'The main switch'], ['Density (0–1)', 'How much water'], ['Climate zones', 'Wet and dry zones'],
       ['Choose Channel fluid', 'Water or lava'], ['Water templates', 'Shapes'], [{x: 775, y: 82, width: 186, height: 28}, 'Preview'],
     ]);
-    await design(s, 'Rolling hills', 'Water', {seed: 7, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 19, alone: true});
     await threeD(s);
     await shot(s, 'density-half');
     await fill(s, 'Density (0–1)', 0);
@@ -107,22 +122,22 @@ module.exports = {
     await pick(s, 'Channel fluid', 'water');
     await pick(s, 'Pond fluid', 'lava');
     await shot(s, 'ponds-lava');
-    await design(s, 'Rolling hills', 'Water', {seed: 9, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 42, alone: true});
     await threeD(s);
     for (const policy of ['Inherit region', 'Wetlands', 'Dry uplands', 'Oasis', 'No local sources', 'Headwaters']) {
-      await pick(s, 'Water policy for starter', policy);
+      await pick(s, 'Water policy for Starter', policy);
       await shot(s, 'policy-' + slug(policy));
     }
   },
   'wizard2/climate-pictures': async s => {
-    await design(s, 'Rolling hills', 'Water', {seed: 19, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 23, alone: true});
     await zoomMap(s, 4);
     await shot(s, 'climate-on', map);
     await flip(s, 'Climate zones');
     await shot(s, 'climate-off', map);
   },
   'wizard2/coast-pictures': async s => {
-    await design(s, 'Rolling hills', 'Water', {seed: 27, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 18, alone: true});
     await threeD(s);
     await shot(s, 'coast-off');
     await flip(s, 'Dedicated ocean and shore biomes');
@@ -154,19 +169,20 @@ module.exports = {
     await shot(s, 'coast-lava');
   },
   ...Object.fromEntries([
-    ['Mountain stream', {seed: 52, at: [300, 200, 240]}],
-    ['River delta', {seed: 39, sea: true, low: true, at: [95, -65, 230]}],
+    ['Mountain stream', {seed: 19, at: [-240, -240, 736]}],
+    ['River delta', {seed: 8, sea: true, low: true, at: [-110, -10, 290]}],
     ['Winding river', {seed: 35, at: [190, 200, 310]}],
-    ['Lake country', {seed: 19, at: [-60, 220, 230]}],
-    ['Oases', {seed: 26, at: [110, 130, 380]}],
+    ['Lake country', {seed: 19, scale: 3, at: [140, -240, 520]}],
+    ['Oases', {seed: 8, at: [0, 0, 512]}],
     ['Tidal caves', {seed: 68, sea: true, at: [0, 0, 512]}],
     ['Sinking rivers', {seed: 22, at: [180, 20, 320]}],
-  ].map(([template, {seed, sea, low, at}]) => [`wizard2/${slug(template)}-pictures`, async s => {
+  ].map(([template, {seed, sea, low, scale, at}]) => [`wizard2/${slug(template)}-pictures`, async s => {
     await design(s, 'Rolling hills', 'Geography', {seed, alone: true});
     if (low) {
       await fill(s, 'Low offset', 1);
       await fill(s, 'High offset', 6);
     }
+    if (scale) await fill(s, 'Terrain scale', scale);
     await step('Water')(s.app).click();
     await s.quiet();
     await flip(s, 'Winding river');
@@ -183,7 +199,7 @@ module.exports = {
       if (template !== 'Winding river') await flip(s, 'Winding river');
       if (template === 'Mountain stream') await flip(s, template);
       await create(s);
-      await s.press('h');
+      await openWater(s);
       await (await s.find(tier)).click();
       await shot(s, `channel-${template ? slug(template) : 'plain-' + tier}`, channel);
     }
@@ -198,7 +214,7 @@ module.exports = {
     }
   },
   'wizard2/water-clip': async s => {
-    await design(s, 'Rolling hills', 'Water', {seed: 7, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 19, alone: true});
     await s.roll();
     await s.say('This is the Water step. Rivers, ponds and lakes are on already.');
     await s.mark('Rivers, ponds and lakes', 'Main switch');
@@ -226,7 +242,7 @@ module.exports = {
     await s.wait(1);
   },
   'wizard2/coast-clip': async s => {
-    await design(s, 'Rolling hills', 'Water', {seed: 27, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 18, alone: true});
     await threeD(s);
     await bottom(s);
     await s.roll();
@@ -252,24 +268,24 @@ module.exports = {
     await s.wait(1.5);
   },
   'wizard2/policy-clip': async s => {
-    await design(s, 'Rolling hills', 'Water', {seed: 9, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 42, alone: true});
     await threeD(s);
     await s.wheel(panel, 160);
     await s.roll();
     await s.say('A water policy makes one biome wetter or drier than its region.');
-    await s.mark('Choose Water policy for starter', 'Policy of the biome');
+    await s.mark('Choose Water policy for Starter', 'Policy of the biome');
     await s.wait(.5);
-    await s.click('Choose Water policy for starter');
-    await s.say('Wetlands brings more rain. The rivers grow, and there are more ponds.');
+    await s.click('Choose Water policy for Starter');
+    await s.say('Wetlands brings more rain, and the rivers grow much wider.');
     await s.click('Wetlands');
     await s.quiet();
     await s.wait(1.8);
-    await s.click('Choose Water policy for starter');
-    await s.say('Oasis makes many ponds. No stream starts here.');
+    await s.click('Choose Water policy for Starter');
+    await s.say('Oasis makes ponds instead. No river or stream starts here.');
     await s.click('Oasis');
     await s.quiet();
     await s.wait(1.8);
-    await s.click('Choose Water policy for starter');
+    await s.click('Choose Water policy for Starter');
     await s.say('No local sources leaves the biome without its own water.');
     await s.click('No local sources');
     await s.quiet();
@@ -439,7 +455,7 @@ module.exports = {
   },
   'wizard2/kit-pictures': async s => {
     await design(s, 'Rolling hills', 'Structures', {seed: 19, alone: true});
-    for (const [kit, closer] of [['Basic dungeon', 330], ['Branching tunnels', 460], ['Modular settlement', 400]]) {
+    for (const [kit, closer] of [['Basic dungeon', 50], ['Branching tunnels', 460], ['Modular settlement', 400]]) {
       await (await s.find(kit)).click();
       await s.wait(.8);
       await s.wheel(land, -closer);
@@ -536,21 +552,21 @@ module.exports = {
 
   'wizard2/review-pictures': async s => {
     await design(s, 'Standard Overworld', 'Review', {seed: 12});
+    await drawn(s);
     await s.still('wizard2/review', [
-      [{x: 250, y: 103, width: 488, height: 44}, 'Checked'], [{x: 250, y: 156, width: 488, height: 416}, 'Files by folder'], ['Review files', 'The list'],
-      ['Create project', 'Make the files'], [high, 'The land', 'inside'],
+      [{x: 246, y: 100, width: 494, height: 50}, 'Checked'], [{x: 246, y: 156, width: 494, height: 536}, 'Files by kind'], [high, 'The land', 'inside'],
     ]);
-    await (await s.find('Review files')).click();
+    await (await s.find('Show names')).click();
     await s.wait(.4);
     await s.wheel(panel, 420);
     await s.still('wizard2/review-files', [], {crop: panel, pad: 0});
     await create(s);
-    await s.still('wizard2/after', [
-      ['Geography', 'Size and height'], ['Palettes', 'Blocks'], ['Procedural', 'Trees'], ['Hydrology', 'Water'], ['Entities and loot', 'Creatures'], ['Pack', 'Files'],
-    ]);
+    await (await s.find('Pack')).click();
+    await s.move(idle);
+    await s.still('wizard2/after');
   },
   'wizard2/message-pictures': async s => {
-    await design(s, 'Rolling hills', 'Water', {seed: 27, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 18, alone: true});
     await flip(s, 'Dedicated ocean and shore biomes');
     await fill(s, 'Deep depth', 200);
     await step('Review')(s.app).click();
@@ -565,23 +581,23 @@ module.exports = {
     await design(s, 'Standard Overworld', 'Review', {seed: 12});
     await s.roll();
     await s.say('Review is the last step. Studio has checked every file.');
-    await s.mark('558 files ready', 'Ready');
+    await s.mark(app => app.getByText(/^\d+ files ready$/), 'Ready');
     await s.wait(.6);
-    await s.say('The list counts the files by folder. This design has 47 biomes.');
+    await s.say('The list counts them by kind. This design has 47 biomes.');
     await s.mark({x: 246, y: 215, width: 494, height: 27}, '47 biomes');
     await s.wait(.6);
-    await s.say('Review files shows their names.');
-    await s.click('Review files');
+    await s.say('Show names lists all of them.');
+    await s.click('Show names');
     await s.wheel(panel, 320);
     await s.wait(.6);
-    await s.say('Create project makes the files and opens the workspace.');
+    await s.say('Create project saves the design and opens the workspace.');
     await s.click('Create project');
     await s.cut(async () => { await s.find('Search everywhere', {limit: 60}); await s.quiet(); });
     await s.say('Your dimension is saved in this browser. You can change everything here.');
     await s.wait(1.2);
   },
   'wizard2/message-clip': async s => {
-    await design(s, 'Rolling hills', 'Water', {seed: 27, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 18, alone: true});
     await flip(s, 'Dedicated ocean and shore biomes');
     await bottom(s);
     await s.roll();
@@ -603,13 +619,14 @@ module.exports = {
     await s.wait(1);
   },
   'wizard2/change-clip': async s => {
-    await design(s, 'Rolling hills', 'Water', {seed: 7, alone: true});
+    await design(s, 'Rolling hills', 'Water', {seed: 19, alone: true});
     await create(s);
     await s.roll();
     await s.say('The project exists. Now you want more water in it.');
-    await s.click('Hydrology');
+    await s.click('Pack');
+    await s.say('Pack has an editor for every design step. This one is Water.');
+    await s.click('Water');
     await s.quiet();
-    await s.say('Every design step has a view here. Water is called Hydrology.');
     await s.click('3D');
     await s.quiet();
     await s.wait(1);

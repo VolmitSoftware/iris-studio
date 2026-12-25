@@ -39,6 +39,8 @@ async function press(s, ...targets) {
   await calm(s);
 }
 
+/** The button below the settings. The list on the left has one of the same name. */
+const review = app => app.getByRole('button', {name: 'Review', exact: true}).last();
 const starts = text => app => app.getByRole('button', {name: new RegExp('^' + text)});
 
 /** Scrolls over the middle of a box without the pointer. */
@@ -70,8 +72,8 @@ async function close(s, amount = -80) {
 /** A seed where region 0, 0 has a coast and hardly any starter land. The map stays there when regions change. */
 async function wideLand(s) {
   await set(s, 'Land chance', .8);
-  await set(s, 'World seed', 11);
   await press(s, 'Fit current region');
+  await set(s, 'World seed', 9);
 }
 
 /** The hills of the starter biome alone in 3D, without rivers and ponds. */
@@ -108,7 +110,7 @@ module.exports = {
     await s.say('Twelve steps build your dimension. The number shows where you are.');
     await s.mark(list, 'The steps');
     await s.wait(.8);
-    await s.say('Type a name first. Studio fills in the identifier.');
+    await s.say('Type a name first. The files get the same name.');
     await s.type('Dimension name', 'Amber Hills');
     await s.say('Next goes on to the following step.');
     await s.click('Next');
@@ -126,7 +128,7 @@ module.exports = {
     await calm(s);
     await s.wait(.5);
     await s.say('Review jumps to the end. Your files are made there, not before.');
-    await s.click({x: 360, y: 290, width: 62, height: 28});
+    await s.click(review);
     await s.find('Create project');
     await s.mark('Create project', 'Makes the files');
     await s.wait(1.2);
@@ -139,16 +141,16 @@ module.exports = {
     await set(s, 'Author', 'Robin');
     await set(s, 'Description', 'Quiet hills with orchards and redwoods');
     await s.still('wizard/project', [
-      [list, 'The steps'], ['Dimension name', 'Name'], ['Identifier', 'Identifier'], ['Author', 'Author'], ['Description', 'Description'],
-      ['Next', 'Next'], [{x: 303, y: 355, width: 62, height: 28}, 'Review'], ['Cancel', 'Cancel'],
-      [{x: 775, y: 82, width: 487, height: 264}, 'Picture'], [{x: 775, y: 490, width: 487, height: 118}, 'Files'],
+      [list, 'The steps'], ['Dimension name', 'Name'], ['Author', 'Author'], ['Description', 'Description'],
+      ['Next', 'Next'], [review, 'Review'], ['Cancel', 'Cancel'],
+      [{x: 775, y: 82, width: 487, height: 264}, 'Picture'], [{x: 775, y: 420, width: 487, height: 70}, 'Facts'],
     ]);
   },
   'wizard/tools': async s => {
     await design(s, 'Rolling hills', 'Geography');
     await s.still('wizard/map-tools', [
       ['Height', 'Tab'], ['3D', '3D'], ['Grid', 'Grid'], ['Shading', 'Shading'], ['Fit current region', 'Fit'],
-      [{x: 775, y: 517, width: 240, height: 18}, 'What you see'], [{x: 775, y: 538, width: 487, height: 126}, 'Measured'],
+      [{x: 775, y: 517, width: 350, height: 18}, 'What you see'], [{x: 775, y: 538, width: 487, height: 126}, 'Measured'],
       [{x: 775, y: 669, width: 390, height: 18}, 'Region'],
     ], {crop: pane, pad: 0});
     await press(s, '3D');
@@ -385,15 +387,15 @@ module.exports = {
       [{x: 254, y: 212, width: 480, height: 106}, 'Chosen'], [{x: 254, y: 320, width: 480, height: 170}, 'Not chosen'],
       [map, 'Map'], [{x: 775, y: 538, width: 487, height: 17}, 'Shares'],
     ]);
-    await set(s, 'Region identifier', 'pine-coast');
+    await set(s, 'Region name', 'Pine Coast');
     await press(s, 'Add region');
-    await (await s.find('Region identifier')).scrollIntoViewIfNeeded();
-    const row = await s.find('Choose Climate for pine-coast');
+    await (await s.find('Region name')).scrollIntoViewIfNeeded();
+    const row = await s.find('Choose Climate for Pine Coast');
     await row.scrollIntoViewIfNeeded();
     await s.wait(.3);
     await s.still('wizard/custom-regions', [
-      ['Region identifier', 'Identifier'], ['Add region', 'Add', 'right'], ['Rainfall', 'Rainfall', 'right'],
-      ['Choose Climate for starter', 'Starter'], ['Choose Climate for pine-coast', 'Climate'], ['Remove pine-coast', 'Remove', 'below'],
+      ['Region name', 'Name'], ['Add region', 'Add', 'right'], ['Rainfall', 'Rainfall', 'right'],
+      ['Choose Climate for Starter', 'Starter'], ['Choose Climate for Pine Coast', 'Climate'], ['Remove Pine Coast', 'Remove', 'below'],
     ], {crop: {x: 206, y: 220, width: 560, height: 470}, pad: 0});
   },
   'wizard/regions-clip': async s => {
@@ -429,8 +431,8 @@ module.exports = {
     await s.zoom({...work, y: 72}, 1.22);
     await s.move({x: 480, y: 58, width: 20, height: 8});
     await s.roll();
-    await s.say('A biome of your own needs an identifier. This one is called frost.');
-    await s.type('Biome identifier', 'frost');
+    await s.say('A biome of your own needs a name. This one is called Frost.');
+    await s.type('Biome name', 'Frost');
     await s.say('Choose what it starts from. Frozen brings snow and high peaks.');
     await s.click('Frozen');
     await s.wait(.4);
@@ -448,7 +450,7 @@ module.exports = {
     await design(s, 'Rolling hills', 'Biomes');
     await s.still('wizard/biomes', [
       [{x: 250, y: 158, width: 488, height: 36}, 'Region'], [{x: 250, y: 200, width: 440, height: 59}, 'Land biomes'],
-      ['Biome identifier', 'Identifier'], [{x: 250, y: 497, width: 465, height: 96}, 'Start'], ['Add biome', 'Add'],
+      ['Biome name', 'Name'], [{x: 250, y: 497, width: 465, height: 96}, 'Start'], ['Add biome', 'Add'],
       ['Land', 'Land'], ['Sea', 'Sea'], ['Surface', 'Surface'], [{x: 775, y: 538, width: 487, height: 93}, 'Shares'],
     ]);
   },
