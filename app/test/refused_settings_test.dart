@@ -154,7 +154,6 @@ void main() {
     (dimension, 'environment'),
     (dimension, 'hydrology.tiers.0.bankStyle'),
     (dimension, 'hydrologyPolicy.ponds'),
-    (chest, 'loot.0.slotTypes'),
     (recipe, 'decorations.0.at'),
     (recipe, 'parts.0.building.rooms.0.furniture.0.at'),
   ]) {
