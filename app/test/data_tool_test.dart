@@ -82,7 +82,7 @@ files["tiles.json"] = {"blockEntities": {"minecraft:beehive": ["minecraft:bee_ne
 files = {name: json.dumps(value).encode() for name, value in files.items()}
 files["noise/FLAT"] = bytes(4)
 files["golden/engine.json"] = b"[1]"
-files["browser/reads.json"] = b'{"biomes": ["children", "rarity"]}'
+files["browser/reads.json"] = b'{"world": {"biomes": ["children", "rarity"]}, "cave": ["fluidHeight"]}'
 files["engine.dart"] = b"enum Shape { ROUND }\n"
 files["tints.json"] = b'{"vine":{"0":{"":7842607}}}'
 files["shapes.json"] = b'{"assets/minecraft/blockstates/stone.json": {"variants": {}}}'
@@ -271,7 +271,8 @@ void main() {
   test('the properties behind the ground of a world become a constant', () {
     expect(run('whole').exitCode, 0);
     expect(text('app/lib/iris_options.dart'),
-        endsWith("const Map<String, Set<String>> worldReads = <String, Set<String>>{\n  'biomes': <String>{'children', 'rarity'},\n};\n"));
+        endsWith("const Map<String, Set<String>> worldReads = <String, Set<String>>{\n  'biomes': <String>{'children', 'rarity'},\n};\n"
+            "\n/// The properties of a dimension that a cave on its own comes from.\nconst Set<String> caveReads = <String>{'fluidHeight'};\n"));
   });
 
   test('the data version and the tile data rules become constants', () {

@@ -1,9 +1,8 @@
 import 'dart:math' as math;
 
 import 'atlas.dart';
-import 'caves.dart';
+import 'cave_look.dart' show designOf;
 import 'layout_objects.dart';
-import 'materials.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'preview.dart';
@@ -49,7 +48,7 @@ Future<Raster?> _draw(SketchSteps steps, PackTrace pack, Atlas atlas, Sketches s
     case 'dimensions' || 'regions' || 'image-maps':
       return (await rendered()).image;
     case 'caves' || 'snippet/cave-profile' || 'snippet/cave-field-module':
-      return _cave(pack, seed, file);
+      return steps(sketches.cavePicture(pack.source, seed, file, designOf(pack, file), smallPicture));
     case 'entities' || 'spawners' || 'markers' || 'mods':
       return null;
     case 'loot':
@@ -63,16 +62,6 @@ Future<Raster?> _draw(SketchSteps steps, PackTrace pack, Atlas atlas, Sketches s
 
 /// A browser scales the picture itself. A huge one would take too much memory for a row.
 Raster? _image(PngImage image) => image.width * image.height <= 1 << 20 ? image : null;
-
-/// One layer of blocks through the middle of the cave.
-Raster? _cave(Pack pack, int seed, String file) {
-  final Json doc = pack.read(file);
-  final Json? noise = file.startsWith('snippet/cave-profile/') ? doc : resolveMaterial(pack, doc['noise']);
-  final Json design = <String, dynamic>{...doc, 'noise': ?noise}, dimension = pack.read(pack.dimension);
-  final CavePosition at = CavePosition(file, y: caveMiddle(design, WorldHeight.read(dimension, pack)));
-  final CaveVolume cave = caveSketch(design, dimension, at, seed, pack: pack, within: (_, int z) => z == at.z);
-  return cave.counts[CaveCell.rock.index] == CaveVolume.total ? null : cave.render(CavePlane.x, CaveVolume.n ~/ 2, cell: 1);
-}
 
 /// The largest of the first objects of a layout beside its wall, or beside the next largest.
 /// More are too small to see.

@@ -120,6 +120,26 @@ class SmoothMaps {
         final String table = request.string();
         final int from = request.int32(), to = request.int32();
         values(kept.pack.chests(table, from, to, <int>[for (int left = request.int32(); left > 0; left--) request.int32()]));
+      case 12:
+        final int handle = request.int32();
+        final IrisCarving cave = kept.caves[handle] = kept.pack.cave(jsonDecode(request.string()) as Json,
+            key: request.string(), dimension: request.string(), seed: request.int64(), offset: request.int64(), ground: request.int32());
+        out
+          ..add((ByteData(8)..setInt64(0, int.parse(cave.seed), Endian.little)).buffer.asUint8List())
+          ..addByte(cave.dense ? 1 : 0);
+        int32(cave.biomes.length);
+        for (final String biome in cave.biomes) {
+          final Uint8List bytes = utf8.encode(biome);
+          int32(bytes.length);
+          out.add(bytes);
+        }
+      case 13:
+        final CutCave cave = kept.caves[request.int32()]! as CutCave;
+        final BlockBox box = BlockBox(request.int32(), request.int32(), request.int32(),
+            width: request.int32(), height: request.int32(), depth: request.int32(), step: request.int32());
+        final CaveBlocks blocks = cave.cut(box, density: request.byte() == 1);
+        values(blocks.cells);
+        if (blocks.density case final Float32List density?) values(density);
       default:
         throw StateError('Unknown operation $operation');
     }
@@ -143,6 +163,7 @@ class _Kept {
   final IrisPack pack;
   final Map<int, IrisField> fields = <int, IrisField>{};
   final Map<int, IrisWorld> worlds = <int, IrisWorld>{};
+  final Map<int, IrisCarving> caves = <int, IrisCarving>{};
   _Kept(this.pack);
 }
 

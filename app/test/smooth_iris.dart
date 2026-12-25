@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/cave_water.dart';
+import 'package:iris_studio/caves.dart' show caveHeights, caveNumber;
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/iris_options.dart';
@@ -24,7 +25,7 @@ Future<WorldMap> mapOf(Pack pack, int seed, MapRequest request, {CaveWater? pool
 /// land of Iris.
 class SmoothIris implements IrisNoise {
   /// What was asked of it.
-  int packs = 0, opened = 0, worlds = 0, cells = 0, chests = 0;
+  int packs = 0, opened = 0, worlds = 0, caves = 0, cells = 0, chests = 0;
 
   /// The paths it was given.
   final List<String> put = <String>[];
@@ -134,6 +135,104 @@ class _SmoothPack implements IrisPack {
       }
     }
     return filled;
+  }
+
+  @override
+  IrisCarving cave(Json document, {required String key, required String dimension, required int seed, int offset = 0, required int ground}) {
+    _iris.caves++;
+    final Json? noise = document['noise'] as Json?;
+    if (noise != null && noise['enabled'] != true) throw const NoiseProblem('', '', 'This profile is disabled');
+    if (noise == null && document['cavern'] == null && document['tunnel'] == null) throw const NoiseProblem('', '', 'Cave design is unavailable');
+    final int bottom = ((read('dimensions/$dimension.json')['dimensionHeight'] as Json?)?['min'] as num? ?? IrisDimension.dimensionHeight['min'] as num).toInt();
+    final int own = (document['seed'] as num? ?? _hash(key)).toInt();
+    final _SmoothCave cave = _SmoothCave(document, noise == null ? seed + offset + own : seed, bottom, ground);
+    return CutCave(cave.cell, seed: '${cave._seed}', biomes: cave._biomes, density: noise == null ? null : cave.density);
+  }
+}
+
+/// Oval rooms, straight tunnels and round pillars in a grid, or noise. It opens what the settings of a cave name, but it
+/// is not the cave of Iris.
+class _SmoothCave {
+  static const int _rock = 0, _open = 1, _pillar = 2, _water = 3, _lava = 4;
+  final Json _doc;
+  final int _seed;
+  final (double, double) _span;
+  final int _ground;
+  late final Json? _noise = _doc['noise'] as Json?, _room = _doc['cavern'] as Json?, _tunnel = _doc['tunnel'] as Json?;
+  late final Json? _pillars = _room?['pillars'] as Json?;
+  late final SmoothNoise _field = SmoothNoise(_seed, 24);
+  _SmoothCave(this._doc, this._seed, int bottom, this._ground) : _span = caveHeights(_doc['depth'], _doc['noise'], bottom, _ground);
+
+  late final List<String> _biomes = <String>{'${_doc['biome'] ?? ''}', '${_pillars?['biome'] ?? ''}'}.difference(<String>{''}).toList();
+
+  static double _off(double at, double spacing) => (at + spacing / 2) % spacing - spacing / 2;
+
+  double density(int x, int y, int z) => _field.at(x.toDouble(), y.toDouble(), z.toDouble());
+
+  int cell(int x, int y, int z) {
+    final int cover = _doc['opensToSurface'] == true ? 0 : caveNumber(_doc['surfaceClearance'], 4).round();
+    if (y < _span.$1 || y > _span.$2 || y >= _ground - cover) return _rock;
+    final int own = (_biomes.indexOf('${_doc['biome'] ?? ''}') + 1) << 4, skin = (_biomes.indexOf('${_pillars?['biome'] ?? ''}') + 1) << 4;
+    if (_noise case final Json noise?) {
+      return density(x, y, z) > caveNumber(noise['thresholdBias'], IrisCaveProfile.thresholdBias) ? own | _open : _rock;
+    }
+    final double middle = (_span.$1 + _span.$2) / 2, east = x + _seed % 97, south = z + _seed % 89.0;
+    final int fluid = _doc['allowLava'] == true && y <= caveNumber(_doc['lavaLevel'], -999)
+        ? _lava
+        : _doc['allowFluid'] == true && y <= caveNumber(_doc['fluidLevel'], _ground)
+            ? _water
+            : _open;
+    if (_tunnel case final Json tunnel?) {
+      final double width = caveNumber(tunnel['width'], CaveTunnel.width), spacing = caveNumber((tunnel['spacing'] as Json?)?['horizontal'], CaveTunnelSpacing.horizontal);
+      if (math.min(_off(east, spacing).abs(), _off(south, spacing).abs()) < width / 2 && (y - middle).abs() < width / 2) return own | fluid;
+    }
+    if (_room case final Json room?) {
+      final double size = caveNumber(room['size'], CaveCavern.size), coverage = caveNumber(room['coverage'], CaveCavern.coverage);
+      final double a = _off(east, size * 1.36), b = _off(south, size * 1.36);
+      final double extent = math.sqrt(math.max(0, 1 - 4 * (a * a + b * b) / (size * size * (.74 + coverage)))) * caveNumber(room['height'], CaveCavern.height) / 2;
+      if (coverage == 0 || (y - middle).abs() >= extent) return _rock;
+      if (_pillars case final Json pillars?) {
+        final double spacing = caveNumber(pillars['spacing'], CavePillars.spacing), thickness = caveNumber(pillars['thickness'], CavePillars.thickness);
+        final double c = _off(east, spacing), d = _off(south, spacing), away = math.sqrt(c * c + d * d) - thickness / 2;
+        if (away < 0) return skin | _pillar;
+        if (away < 1 + caveNumber(pillars['ring'], 0) && skin != 0) return skin | fluid;
+      }
+      return own | fluid;
+    }
+    return _rock;
+  }
+}
+
+/// A cave whose blocks are what a test says.
+class CutCave implements IrisCarving {
+  final int Function(int x, int y, int z) _cell;
+  final double Function(int x, int y, int z)? _density;
+  @override
+  final String seed;
+  @override
+  final List<String> biomes;
+
+  /// What was asked of it.
+  final List<BlockBox> boxes = <BlockBox>[];
+  CutCave(this._cell, {this.seed = '1', this.biomes = const <String>[], this._density});
+
+  @override
+  bool get dense => _density != null;
+
+  @override
+  Future<CaveBlocks?> blocks(BlockBox box, bool Function() active, {bool density = false}) async =>
+      active() ? cut(box, density: density) : null;
+
+  CaveBlocks cut(BlockBox box, {required bool density}) {
+    boxes.add(box);
+    final Uint8List cells = Uint8List(box.blocks);
+    final Float32List? values = density ? Float32List(box.blocks) : null;
+    for (int i = 0; i < cells.length; i++) {
+      final int x = box.x + i % box.width * box.step, z = box.z + i ~/ box.width % box.depth * box.step, y = box.y + i ~/ (box.width * box.depth);
+      cells[i] = _cell(x, y, z);
+      values?[i] = _density!(x, y, z);
+    }
+    return (cells: cells, density: values);
   }
 }
 

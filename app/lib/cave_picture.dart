@@ -3,7 +3,7 @@ part of 'studio.dart';
 /// A cave, a noise profile or one of its fields, cut open. Changes come in from the editor.
 extension _CavePicture on _Studio {
   Widget cavePicture(double w, double h) =>
-      splitView(w, h, caveScene(h, pack.read(path)), cavePosition(), width: 302, id: 'caves-$path');
+      splitView(w, h, caveScene(h), cavePosition(), width: 302, id: 'caves-$path');
 
   /// Where the sample is taken.
   Widget cavePosition() {
@@ -20,13 +20,7 @@ extension _CavePicture on _Studio {
             _ => ui.z,
           },
           (v) => setState(() {
-            if (key == 'X') {
-              ui.x = v;
-            } else if (key == 'Y') {
-              ui.y = v;
-            } else {
-              ui.z = v;
-            }
+            ui.move(x: key == 'X' ? v : null, y: key == 'Y' ? v : null, z: key == 'Z' ? v : null);
           }),
           title: key,
           min: -30000000,
@@ -41,15 +35,13 @@ extension _CavePicture on _Studio {
       bar([
         tool(
           'Map center',
-          () => setState(() {
-            ui.x = mapX;
-            ui.z = mapZ;
-          }),
+          () => setState(() => ui.move(x: mapX, z: mapZ)),
         ),
         tool(
           'Origin',
           () => setState(() {
-            ui.x = ui.y = ui.z = ui.offset = 0;
+            ui.move(x: 0, y: 0, z: 0);
+            ui.offset = 0;
           }),
         ),
       ]),
@@ -90,10 +82,10 @@ extension _CavePicture on _Studio {
     );
   }
 
-  Widget caveScene(double h, Json doc, {List<Widget> tools = const <Widget>[]}) {
+  Widget caveScene(double h, {List<Widget> tools = const <Widget>[]}) {
     final _CaveState ui = caveUI;
     final bool named = fileType == 'caves';
-    ui.prepare(this, pack, path, named ? doc : <String, dynamic>{'noise': doc}, seed);
+    ui.prepare(this, pack, path, designOf(pack, path), seed);
     final CaveVolume? cube = ui.volume;
     if (cube == null) {
       return ui.problem.isEmpty ? _RegionLoader('Sampling…', math.max(206.0, h * .54)) : inset(problemLine(ui.problem, ui.found));
@@ -157,7 +149,7 @@ extension _CavePicture on _Studio {
             'Geometry',
             'Biome',
             if (cube.density != null) 'Density',
-            if (ui.combined != null && ui.design!.exact) 'Difference',
+            if (ui.combined != null && ui.design!.ground == null) 'Difference',
           ])
             tool(
               item,
@@ -275,9 +267,12 @@ extension _CavePicture on _Studio {
                 ),
           ], gap: 12),
         hint(
-          cube.exact
-              ? 'Iris${ui.channel == 'Blocks' ? ' shape, sketched blocks' : ''}   ·   ${ui.together ? "Combined carving" : nameOf(path).title}   ·   seed ${cube.seed}'
-              : 'Iris noise   ·   sketched caves   ·   seed ${cube.seed}',
+          <String>[
+            ui.channel == 'Blocks' ? 'Iris shape, sketched blocks' : 'Iris',
+            ui.together ? 'Combined carving' : nameOf(path).title,
+            if (cube.ground case final int ground?) 'flat ground at Y $ground' else 'world terrain',
+            'seed ${cube.seed}',
+          ].join('   ·   '),
         ),
       ], gap: 6),
     );

@@ -367,10 +367,10 @@ const Map<String, (ArcaneGlyph Function({IconSize size}), bool)> _glyphs = <Stri
 };
 
 extension _Chrome on _Studio {
-  /// See [ScreenPart]. Colors need no input of their own.
+  /// See [ScreenPart]. Colors and the seed of the world need no input of their own.
   Widget part(Object inputs, Widget Function() build, {Key? key}) => PlatformSlot(
     partSlot,
-    ScreenPart((dark, inputs), build),
+    ScreenPart((dark, seed, inputs), build),
     key: key,
     fallback: Builder(builder: (_) => build()),
   );

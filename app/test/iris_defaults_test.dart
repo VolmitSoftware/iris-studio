@@ -96,54 +96,12 @@ Future<void> main() async {
     });
   });
 
-  group('a cave sketch', () {
-    List<int> cells(Json doc, {int y = 0, Json dimension = const <String, dynamic>{}}) => caveSketch(
-      doc,
-      <String, dynamic>{
-        'dimensionHeight': <String, dynamic>{'min': -64, 'max': 256},
-        'fluidHeight': 63,
-        ...dimension,
-      },
-      CavePosition(null, y: y),
-      1337,
-    ).cells;
-    const Json room = <String, dynamic>{'cavern': <String, dynamic>{}};
-
-    test('takes the heights of Iris', () {
-      Json depth(Json range) => <String, dynamic>{...room, 'depth': range};
-      expect(
-        cells(depth(<String, dynamic>{'min': 4})),
-        cells(depth(<String, dynamic>{'min': 4, 'max': CaveDepth.max})),
-      );
-      expect(
-        cells(depth(<String, dynamic>{'max': 60})),
-        cells(depth(<String, dynamic>{'min': CaveDepth.min, 'max': 60})),
-      );
-      Json noise(Object? range) => <String, dynamic>{
-        'noise': <String, dynamic>{'enabled': true, 'verticalRange': ?range},
-      };
-      expect(cells(noise(null)), cells(noise(IrisCaveProfile.verticalRange)));
-      expect(
-        cells(noise(<String, dynamic>{'min': 8})),
-        cells(noise(<String, dynamic>{'min': 8, 'max': IrisRange.max})),
-      );
-      expect(cells(noise(<String, dynamic>{'min': 8})), isNot(cells(noise(null))));
-      expect(caveHeights(null, null, -64, 256), (-64, 256));
-      expect(caveHeights(null, const <String, dynamic>{}, -64, 256), (-64, 320));
-      expect(caveHeights(const <String, dynamic>{}, null, -64, 256), (CaveDepth.min, CaveDepth.max));
-    });
-
-    test('takes the lava of the dimension', () {
-      const Json deep = <String, dynamic>{
-        ...room,
-        'depth': <String, dynamic>{'min': -90, 'max': -20},
-      };
-      List<int> flooded(int height) => cells(deep, y: -32, dimension: <String, dynamic>{'caveLavaHeight': height});
-      List<int> level(int y) => cells(<String, dynamic>{...deep, 'lavaLevel': y}, y: -32);
-      expect(cells(deep, y: -32), level(-64 + IrisDimension.caveLavaHeight));
-      expect(flooded(20), level(-44));
-      expect(flooded(20), isNot(cells(deep, y: -32)));
-    });
+  test('the heights of a cave', () {
+    expect(caveHeights(null, null, -64, 256), (-64, 256));
+    expect(caveHeights(null, const <String, dynamic>{}, -64, 256), (-64, 320));
+    expect(caveHeights(null, const <String, dynamic>{'verticalRange': <String, dynamic>{'min': 8}}, -64, 256), (-56, -64 + IrisRange.max));
+    expect(caveHeights(const <String, dynamic>{}, null, -64, 256), (CaveDepth.min, CaveDepth.max));
+    expect(caveHeights(const <String, dynamic>{'min': 4}, null, -64, 256), (4, CaveDepth.max));
   });
 
   test('the light of a spawner', () {

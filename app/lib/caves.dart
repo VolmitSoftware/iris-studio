@@ -2,12 +2,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
-import 'cave_pillars.dart';
-import 'iris_engine.dart' show AquiferPockets, CavernShape, NamedCaveFluid, PillarStand, PillarStands;
+import 'iris_noise.dart';
 import 'iris_options.dart';
 import 'iris_values.dart';
 import 'materials.dart' show resolveMaterial;
-import 'smooth_noise.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'region.dart';
@@ -189,13 +187,17 @@ const Map<String, Json> caveTemplates = <String, Json>{
 class CavePosition {
   final String? path;
   final int x, y, z, offset;
+
+  /// Whether the place is still to be found, by [caveSpot].
+  final bool open;
   const CavePosition(
     this.path, {
     this.x = 0,
     this.y = 0,
     this.z = 0,
     this.offset = 0,
-  });
+  }) : open = false;
+  const CavePosition.open(this.path, {this.offset = 0}) : x = 0, y = 0, z = 0, open = true;
 }
 
 enum CaveCell {
@@ -230,7 +232,9 @@ enum CavePlane {
 class CaveVolume {
   static const n = 64, total = n * n * n;
   final int x, y, z;
-  final bool exact;
+
+  /// The height of the flat ground over it. Null under the terrain of a world.
+  final int? ground;
   final String seed;
   final Uint8List cells = Uint8List(total);
   final Uint16List labels = Uint16List(total);
@@ -242,9 +246,28 @@ class CaveVolume {
     this.z,
     this.seed,
     this.biomes, {
-    this.exact = false,
+    this.ground,
     this.density,
   });
+
+  /// The blocks around [at] in [cave], or null once [active] is false.
+  static Future<CaveVolume?> carved(IrisCarving cave, CavePosition at, WorldHeight world, bool Function() active, {int step = 1}) async {
+    const int half = n ~/ 2;
+    final BlockBox box = BlockBox(at.x - half * step, lowest(at.y, world), at.z - half * step,
+        width: n, height: n, depth: n, step: step);
+    final CaveBlocks? blocks = await cave.blocks(box, active, density: cave.dense && step == 1);
+    if (blocks == null) return null;
+    final CaveVolume out = CaveVolume(box.x, box.y, box.z, cave.seed, <String>['', ...cave.biomes], ground: flatGround(world), density: blocks.density);
+    for (int i = 0; i < total; i++) {
+      out.cells[i] = blocks.cells[i] & 15;
+      out.labels[i] = blocks.cells[i] >> 4;
+    }
+    return out;
+  }
+
+  /// The lowest layer of a volume around the height [y].
+  static int lowest(int y, WorldHeight world) => (y - n ~/ 2).clamp(world.floor, math.max(world.floor, world.ceiling - n));
+
   static int index(int x, int y, int z) => (y * n + z) * n + x;
 
   /// The same cave with only the biomes that [doc] paints itself. Iris also
@@ -254,7 +277,7 @@ class CaveVolume {
       '${doc['biome'] ?? IrisCave.biome}',
       '${objectOrEmpty(objectOrEmpty(doc['cavern'])['pillars'])['biome'] ?? CavePillars.biome}',
     };
-    final CaveVolume out = CaveVolume(x, y, z, seed, <String>['', ...own.difference(<String>{''})], exact: exact, density: density);
+    final CaveVolume out = CaveVolume(x, y, z, seed, <String>['', ...own.difference(<String>{''})], ground: ground, density: density);
     final List<int> kept = <int>[for (final String biome in biomes) math.max(0, out.biomes.indexOf(biome))];
     out.cells.setAll(0, cells);
     for (int i = 0; i < total; i++) {
@@ -276,7 +299,6 @@ class CaveVolume {
       start[2],
       meta['seed'],
       ['', ...List<String>.from(meta['biomes'])],
-      exact: true,
       density: detailed ? Float32List(total) : null,
     );
     final buffer = ByteData.sublistView(bytes);
@@ -428,11 +450,10 @@ class CaveVolume {
   }
 }
 
-/// The ground that a cave sketch lies under.
-int sketchGround(WorldHeight world) => world.sea + 14;
+/// The ground over a cave that is shown on its own.
+int flatGround(WorldHeight world) => world.sea + 14;
 
-/// A construction sketch shows clearances, relative dimensions, fluids and
-/// pillar geometry. Actual spatial distribution comes from CavePreview.
+/// A number, the middle of a range or a share.
 double caveNumber(dynamic value, Object fallback) {
   if (value is num && value.isFinite) return value.toDouble();
   if (value is Json) {
@@ -465,280 +486,17 @@ double caveNumber(dynamic value, Object fallback) {
   return (floor.toDouble(), top.toDouble());
 }
 
-/// The height that a sample of [design] is taken around: the middle of the depths that the world has.
-int caveMiddle(Json design, WorldHeight world) => _middle(design['depth'], design['noise'], world).round();
-
-double _middle(Object? depth, Object? noise, WorldHeight world) {
-  final (double from, double to) = caveHeights(depth, noise, world.floor, world.ceiling);
-  final double low = math.max(from, world.floor.toDouble()), high = math.max(low, math.min(to, world.ceiling.toDouble()));
-  return (low + (noise is Map || depth == null ? math.min(high, sketchGround(world)) : high)) / 2;
+/// The heights that [design] has under flat ground.
+(double, double) caveSpan(Json design, WorldHeight world) {
+  final (double from, double to) = caveHeights(design['depth'], design['noise'], world.floor, world.ceiling);
+  final double low = from.clamp(world.floor, world.ceiling).toDouble();
+  return (low, math.max(low, math.min(to, flatGround(world).toDouble())));
 }
 
-CaveVolume caveSketch(
-  Json doc,
-  Json dimension,
-  CavePosition p,
-  int seed, {
-  Pack? pack,
-  int horizontalStep=1,
-  bool Function(int x, int z)? within,
-}) {
-  final world = WorldHeight.read(dimension, pack);
-  final floor = world.floor, top = world.ceiling;
-  final double surface = sketchGround(world).toDouble();
-  final depth = doc['depth'], room = doc['cavern'], tube = doc['tunnel'];
-  final noise = doc['noise'];
-  final (double low, double high) = caveHeights(depth, noise, floor, top);
-  final double center = _middle(depth, noise, world);
-  final biome = '${doc['biome'] ?? IrisCave.biome}';
-  final salt = seed + p.offset + caveNumber(doc['seed'], 0).round();
-  final pillars = room is Map ? room['pillars'] : null;
-  final PillarField? field = PillarField.of(pillars, salt);
-  final out = CaveVolume(
-    p.x - 32*horizontalStep,
-    (p.y - 32).clamp(floor, math.max(floor, top - 64)),
-    p.z - 32*horizontalStep,
-    '$salt',
-    ['', biome, if (field != null && field.painted) field.biome],
-    density: noise is Map ? Float32List(CaveVolume.total) : null,
-  );
-  final fade = math.max(.01, caveNumber(doc['fade'], IrisCave.fade));
-  final cover = flagOr(doc['opensToSurface'], IrisCave.opensToSurface)
-      ? 0
-      : caveNumber(doc['surfaceClearance'], IrisCave.surfaceClearance);
-  final verticalFade = math.max(.01, caveNumber(doc['ceilingFade'], IrisCave.ceilingFade));
-  final spacing = pillars is Map
-      ? math.max(1.0, caveNumber(pillars['spacing'], CavePillars.spacing))
-      : CavePillars.spacing;
-  final thickness = pillars is Map
-      ? caveNumber(pillars['thickness'], CavePillars.thickness)
-      : CavePillars.thickness;
-  final flare = pillars is Map
-      ? caveNumber(pillars['flare'], CavePillars.flare)
-      : CavePillars.flare;
-  final width = room is Map
-      ? math.max(2.0, caveNumber(room['size'], CaveCavern.size))
-      : CaveCavern.size;
-  final roomH = room is Map
-      ? caveNumber(room['height'], CaveCavern.height)
-      : CaveCavern.height;
-  final rough = room is Map ? caveNumber(room['roughness'], CaveCavern.roughness) : 0.0;
-  final coverage = room is Map ? caveNumber(room['coverage'], CaveCavern.coverage) : 0.0;
-  final int terrace = room is Map ? caveNumber(room['terraces'], CaveCavern.terraces).round() : 0;
-  final tubeW = tube is Map ? caveNumber(tube['width'], CaveTunnel.width) : 0.0;
-  final tubeH = tube is Map ? caveNumber(tube['height'], tubeW) : 0.0;
-  final gap = tube is Map && tube['spacing'] is Map
-      ? math.max(1.0, caveNumber(tube['spacing']['horizontal'], CaveTunnelSpacing.horizontal))
-      : CaveTunnelSpacing.horizontal.toDouble();
-  final level = caveNumber(doc['fluidLevel'], surface - 14);
-  final lava = caveNumber(
-    doc['lavaLevel'],
-    floor + numberOr(dimension['caveLavaHeight'], IrisDimension.caveLavaHeight),
-  );
-  final fluid = switch (doc['fluid']) {
-    'LAVA' => 4,
-    'WATER' => 3,
-    _ => 5,
-  };
-  final double bias = noise is Map ? caveNumber(noise['thresholdBias'], IrisCaveProfile.thresholdBias) : 0.0;
-  final bool carves = noise is Map && flagOr(noise['enabled'], IrisCaveProfile.enabled);
-  final bool burns = flagOr(doc['allowLava'], IrisCave.allowLava);
-  final shift = salt * .001;
-  double sq(double d) => d * d;
-  double dist(double v, double step) => (v + step / 2) % step - step / 2;
-  double sway(double x, double z) => math.sin((x + z) * .08 + shift) * 3;
-  double rise(double x, double z) => math.sin(x * .095 + shift) * 4 + math.cos(z * .08) * 2;
-  double envelope(double y) => math
-      .min(math.min((y - low) / fade, (high - y) / fade), (surface - cover - y) / verticalFade)
-      .clamp(0.0, 1.0);
-  double extentAt(double x, double z) {
-    final double dx = dist(x + sway(x, z), width * 1.36), dz = dist(z - sway(x, z), width * 1.36);
-    final double basin = 1 - 4 * (sq(dx) + sq(dz)) / (width * width * math.max(.01, .74 + coverage));
-    return math.sqrt(basin.clamp(0, 1)) * roomH * .5;
-  }
-
-  // A step is level ground: what lies over its riser must be open down to it.
-  double groundUnder(int y) {
-    if (terrace < 1) return y.toDouble();
-    final int above = (y - salt) % terrace;
-    return y - above + above * CavernShape.RISER_SHARE;
-  }
-
-  bool hollowAt(int y, double middle, double extent) {
-    bool open(double y) => (y - middle).abs() < extent * envelope(y);
-    return open(y.toDouble()) && (terrace < 1 || open(groundUnder(y)));
-  }
-
-  final Uint8List hollow = field == null ? Uint8List(0) : Uint8List(CaveVolume.total);
-  for (int k = 0; k < 64; k++) {
-    final double z = (out.z + k * horizontalStep).toDouble();
-    for (int i = 0; i < 64; i++) {
-      if (within?.call(out.x + i * horizontalStep, out.z + k * horizontalStep) == false) continue;
-      final double x = (out.x + i * horizontalStep).toDouble();
-      final double extent = extentAt(x, z), slope = rise(x, z);
-      final double distance = field != null
-          ? double.infinity
-          : math.sqrt(sq(dist(x + sway(x, z) * .3, spacing)) + sq(dist(z, spacing)));
-      final double horizontal = dist(z + math.sin(x * .082 + shift) * 9, gap).abs();
-      final double cross = dist(x + math.sin(z * .065 + shift) * 6, gap).abs();
-      for (int j = 0; j < 64; j++) {
-        final y = out.y + j;
-        final n = CaveVolume.index(i, j, k);
-        final double fit = envelope(y.toDouble());
-        if (fit <= 0) continue;
-        final dy = (y - center - slope * rough).abs();
-        bool cut = false, pillar = false;
-        if (carves) {
-          final d =
-              (math.sin(x * .167 + shift) +
-                  math.cos(y * .27 + z * .12) +
-                  math.sin(z * .144 + x * .058)) /
-              3;
-          out.density![n] = d;
-          cut = d * fit > bias;
-        }
-        bool inRoom = false;
-        if (room is Map && coverage > 0 && hollowAt(y, center + slope * rough, extent)) {
-          inRoom = true;
-          pillar =
-              pillars is Map &&
-              distance <
-                  thickness *
-                      .5 *
-                      (1 +
-                          (flare - 1) * math.pow(dy / math.max(.1, extent), 3));
-          cut = !pillar;
-        }
-        if (tube is Map &&
-            tubeW > 0 &&
-            tubeH > 0 &&
-            (sq(math.min(horizontal, cross) / tubeW) +
-                        sq((y - center - slope) / tubeH)) *
-                    4 <
-                fit) {
-          cut = true;
-          pillar = inRoom = false;
-        }
-        if (field != null && inRoom) hollow[n] = 1;
-        out.cells[n] = pillar
-            ? 2
-            : !cut
-            ? 0
-            : burns && y <= lava
-            ? 4
-            : 1;
-        if (cut && biome.isNotEmpty) out.labels[n] = 1;
-      }
-    }
-  }
-  final int bottom = math.max(floor, low.floor()), roof = math.min(top, high.ceil());
-  List<CaveRoom> rooms(double x, double z) {
-    final double extent = extentAt(x, z), middle = center + rise(x, z) * rough;
-    final List<CaveRoom> found = <CaveRoom>[];
-    double? start;
-    for (int y = bottom; y <= roof; y++) {
-      final bool open = y < roof && hollowAt(y, middle, extent);
-      if (open) {
-        start ??= y - .5;
-      } else if (start != null) {
-        found.add((start, y - .5));
-        start = null;
-      }
-    }
-    return found;
-  }
-
-  if (field != null) _stand(out, field, hollow, rooms, salt, horizontalStep);
-  if (flagOr(doc['allowFluid'], IrisCave.allowFluid)) {
-    final double deepest = surface - caveNumber(doc['fluidMinDepthBelowSurface'], IrisCave.fluidMinDepthBelowSurface);
-    _pockets(out, math.min(level, deepest).floor(), level, fluid, salt, horizontalStep,
-        settles: flagOr(doc['fluidRequiresFloor'], IrisCave.fluidRequiresFloor));
-  }
-  return out;
-}
-
-/// Sets the pillars of [field] into the open cells marked in [hollow].
-void _stand(CaveVolume out, PillarField field, Uint8List hollow, List<CaveRoom> Function(double x, double z) rooms, int salt, int horizontalStep) {
-  double sq(double d) => d * d;
-  final SmoothNoise roughness = SmoothNoise(salt, PillarStands.UNEVENNESS_BLOCKS);
-  final double span = 64.0 * horizontalStep, reach = field.margin;
-  for (final PillarStand stand in field.near(out.x.toDouble(), out.z.toDouble(), span, span, rooms)) {
-    final double away = stand.reach() + reach;
-    int from(double at, int origin) => math.max(0, ((at - away - origin) / horizontalStep).ceil());
-    int to(double at, int origin) => math.min(63, ((at + away - origin) / horizontalStep).floor());
-    for (int k = from(stand.z(), out.z); k <= to(stand.z(), out.z); k++) {
-      final double z = (out.z + k * horizontalStep).toDouble();
-      for (int i = from(stand.x(), out.x); i <= to(stand.x(), out.x); i++) {
-        final double x = (out.x + i * horizontalStep).toDouble();
-        if (sq(x - stand.x()) + sq(z - stand.z()) > away * away) continue;
-        for (int j = 0; j < 64; j++) {
-          final int n = CaveVolume.index(i, j, k);
-          if (hollow[n] == 0) continue;
-          final double y = (out.y + j).toDouble();
-          final double outside = stand.outside(x, y, z, roughness.at(x, y, z));
-          if (outside <= 0) {
-            out.cells[n] = CaveCell.pillar.index;
-            out.labels[n] = field.painted ? 2 : 0;
-          } else if (out.cells[n] != CaveCell.pillar.index && field.paints(stand, outside, y)) {
-            out.labels[n] = 2;
-          }
-        }
-      }
-    }
-  }
-}
-
-/// Fills smooth pockets of a cave up to [top]. A fluid that [settles] stays
-/// only in small basins with a floor.
-void _pockets(CaveVolume out, int top, double level, int fluid, int salt, int horizontalStep, {required bool settles}) {
-  const int n = CaveVolume.n;
-  final SmoothNoise noise = SmoothNoise(salt ^ fluid);
-  final int layers = math.min(n, top - out.y + 1);
-  for (int j = 0; j < layers; j++) {
-    final double spans = ((level - out.y - j) / AquiferPockets.DEPTH_SPAN_BLOCKS).clamp(0, AquiferPockets.MOST_DEPTH_SPANS);
-    final double cutoff = AquiferPockets.CUTOFF_AT_FLUID_HEIGHT + spans * AquiferPockets.CUTOFF_RISE_PER_DEPTH_SPAN;
-    for (int k = 0; k < n; k++) {
-      for (int i = 0; i < n; i++) {
-        final int cell = CaveVolume.index(i, j, k);
-        if (out.cells[cell] != CaveCell.open.index) continue;
-        final double pocket = noise.at((out.x + i * horizontalStep) / AquiferPockets.POCKET_SPACING_BLOCKS,
-            (out.y + j) / AquiferPockets.POCKET_VERTICAL_SPACING_BLOCKS, (out.z + k * horizontalStep) / AquiferPockets.POCKET_SPACING_BLOCKS);
-        if (pocket > cutoff) out.cells[cell] = fluid;
-      }
-    }
-  }
-  if (!settles) return;
-  final int most = NamedCaveFluid.MAX_POOL_CELLS ~/ (horizontalStep * horizontalStep);
-  bool solid(int cell) => out.cells[cell] == CaveCell.rock.index || out.cells[cell] == CaveCell.pillar.index;
-  final List<int> refused = <int>[];
-  for (int j = 0; j < layers; j++) {
-    final Uint8List seen = Uint8List(n * n);
-    for (int start = 0; start < n * n; start++) {
-      if (seen[start] != 0 || out.cells[j * n * n + start] != fluid) continue;
-      final List<int> basin = <int>[start];
-      bool holds = j > 0;
-      seen[start] = 1;
-      for (int at = 0; at < basin.length; at++) {
-        final int here = basin[at], i = here % n, k = here ~/ n;
-        if (holds && !solid((j - 1) * n * n + here)) holds = false;
-        for (final (int a, int c) in <(int, int)>[(i - 1, k), (i + 1, k), (i, k - 1), (i, k + 1)]) {
-          if (a < 0 || c < 0 || a >= n || c >= n) continue;
-          final int next = c * n + a, cell = j * n * n + next;
-          if (solid(cell)) continue;
-          if (out.cells[cell] != fluid) {
-            holds = false;
-          } else if (seen[next] == 0) {
-            seen[next] = 1;
-            basin.add(next);
-          }
-        }
-      }
-      if (!holds || basin.length > most) refused.addAll(basin.map((int cell) => j * n * n + cell));
-    }
-  }
-  for (final int cell in refused) {
-    out.cells[cell] = CaveCell.rejected.index;
-  }
+/// The middle of what [design] can open under flat ground.
+int caveMiddle(Json design, WorldHeight world) {
+  final (double low, double high) = caveSpan(design, world);
+  return ((low + high) / 2).round();
 }
 
 /// The resources with a cave list of their own.

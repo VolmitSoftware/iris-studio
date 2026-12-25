@@ -293,11 +293,34 @@ void main() {
 
     test('a cave design depends on its own file and not on unrelated ones', () async {
       const String path = 'caves/test.json';
-      final Pack pack = meadows.write(path, <String, dynamic>{'radius': 6});
-      final SketchJob<CaveVolume> job = sketches.cave(pack, 1, const CavePosition(path), pack.read(path));
-      await job.result;
-      expect(job.inputs!.matches(pack.write('biomes/unrelated.json', <String, dynamic>{'name': 'Other'})), isTrue);
-      expect(job.inputs!.matches(pack.write(path, <String, dynamic>{'radius': 9})), isFalse);
+      Json hall(int size) => <String, dynamic>{
+        'cavern': <String, dynamic>{'size': size, 'style': 'snippet/style/walls'},
+      };
+      final Pack pack = meadows.write(path, hall(60)).write('snippet/style/walls.json', <String, dynamic>{'style': 'SIMPLEX'});
+      Pack below(Json change) => pack.write(pack.dimension, <String, dynamic>{...pack.read(pack.dimension), ...change});
+      for (final SketchJob<Object?> job in <SketchJob<Object?>>[
+        sketches.cave(pack, 1, const CavePosition(path), pack.read(path)),
+        sketches.cavePicture(pack, 1, path, pack.read(path), 88),
+      ]) {
+        await job.result;
+        bool kept(Pack next) => job.inputs!.matches(next);
+        expect(kept(pack.write('biomes/unrelated.json', <String, dynamic>{'name': 'Other'})), isTrue);
+        for (final Json land in const <Json>[
+          <String, dynamic>{'name': 'Other'}, <String, dynamic>{'regions': <String>['far']}, <String, dynamic>{'biomeZoom': 7}, //
+          <String, dynamic>{'landChance': .1}, <String, dynamic>{'regionStyle': <String, dynamic>{'style': 'SIMPLEX'}},
+          <String, dynamic>{'hydrology': <String, dynamic>{'enabled': false}},
+        ]) {
+          expect(kept(below(land)), isTrue, reason: '$land');
+        }
+        expect(kept(pack.write(path, hall(90))), isFalse);
+        expect(kept(pack.write('snippet/style/walls.json', <String, dynamic>{'style': 'PERLIN'})), isFalse);
+        for (final Json world in const <Json>[
+          <String, dynamic>{'fluidHeight': 40}, <String, dynamic>{'caveLavaHeight': 31}, <String, dynamic>{'varyCaveWalls': true}, //
+          <String, dynamic>{'caveDensitySamplingStep': 3}, <String, dynamic>{'dimensionHeight': <String, dynamic>{'min': -128, 'max': 320}},
+        ]) {
+          expect(kept(below(world)), isFalse, reason: '$world');
+        }
+      }
     });
 
     test('no estimate starts before its caller has returned', () async {

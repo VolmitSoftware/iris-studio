@@ -262,6 +262,9 @@ class CaveGrowth {
   /// Whether the pattern of this row reaches a place.
   bool grows(int x, int y, int z, int salt) => _spots(x, y, z, salt) <= chance;
 
+  /// Reads the pattern for many places in one go: x, y and z of one after the other.
+  void expect(Int32List places) => _spots.expect(places);
+
   static IrisWallBandRule _band(Json band) => IrisWallBandRule(
       from: numberOr(band['from'], IrisWallBand.from).toDouble(),
       to: numberOr(band['to'], IrisWallBand.to).toDouble(),

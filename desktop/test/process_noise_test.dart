@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/pack.dart';
@@ -74,6 +75,32 @@ void main() {
     for (final List<Ground> wanted in <List<Ground>>[Ground.values, <Ground>[Ground.surface, Ground.height], <Ground>[Ground.cave]]) {
       expect(ground(here, wanted), ground(there, wanted));
     }
+  });
+
+  test('a cave from the process is the cave of Iris', () async {
+    const Json hall = <String, dynamic>{
+      'biome': 'höhle',
+      'cavern': <String, dynamic>{'pillars': <String, dynamic>{'biome': 'skin'}},
+    };
+    const Json network = <String, dynamic>{'noise': <String, dynamic>{'enabled': true}};
+    const BlockBox box = BlockBox(-9, -60, 1200, width: 7, height: 5, depth: 3, step: 4);
+    for (final Json design in <Json>[hall, network]) {
+      IrisCarving open(IrisPack pack) => pack.cave(design, key: 'deep/hall', dimension: dimension, seed: -9007199254740991, offset: 3, ground: 77);
+      final IrisCarving here = open(asked), there = open(direct);
+      expect((here.seed, here.dense), (there.seed, there.dense));
+      expect(here.biomes, there.biomes);
+      Future<void> same() async {
+        final CaveBlocks one = (await here.blocks(box, () => true, density: here.dense))!, other = (await there.blocks(box, () => true, density: there.dense))!;
+        expect(one.cells, other.cells);
+        expect(one.density, other.density);
+      }
+
+      await same();
+      process.end();
+      await same();
+      expect(await here.blocks(box, () => false), isNull);
+    }
+    expect(() => asked.cave(const <String, dynamic>{}, key: '', dimension: dimension, seed: 1, ground: 77), throwsA(isA<NoiseProblem>()));
   });
 
   test('a problem keeps its file, its place and its reason', () {

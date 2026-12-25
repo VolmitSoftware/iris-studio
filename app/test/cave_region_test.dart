@@ -64,7 +64,7 @@ void main() {
         .write('biomes/family.json', skinned('packed_ice'))
         .write('caves/upper.json', <String, dynamic>{
           'biome': 'family',
-          'noise': <String, dynamic>{'enabled': true, 'thresholdBias': .1, 'verticalRange': <String, dynamic>{'min': 0, 'max': 100}},
+          'noise': <String, dynamic>{'enabled': true, 'thresholdBias': .3, 'verticalRange': <String, dynamic>{'min': 0, 'max': 100}},
         })
         .write('caves/room.json', <String, dynamic>{
           'depth': <String, dynamic>{'min': -30, 'max': 20},

@@ -370,17 +370,18 @@ class Parcel {
   }
 
   static Parcel caveRequest(int seed, CavePosition at, Json doc) => Parcel(<String, dynamic>{
-    'seed': seed, 'path': at.path, 'x': at.x, 'y': at.y, 'z': at.z, 'offset': at.offset, 'doc': doc,
+    'seed': seed, 'path': at.path, 'x': at.x, 'y': at.y, 'z': at.z, 'offset': at.offset, 'open': at.open, 'doc': doc,
   });
-  CavePosition toCavePosition() =>
-      CavePosition(meta['path'], x: meta['x'], y: meta['y'], z: meta['z'], offset: meta['offset']);
+  CavePosition toCavePosition() => meta['open']
+      ? CavePosition.open(meta['path'], offset: meta['offset'])
+      : CavePosition(meta['path'], x: meta['x'], y: meta['y'], z: meta['z'], offset: meta['offset']);
 
   static Parcel cave(CaveVolume cave) => Parcel(<String, dynamic>{
-    'x': cave.x, 'y': cave.y, 'z': cave.z, 'seed': cave.seed, 'biomes': cave.biomes, 'exact': cave.exact,
+    'x': cave.x, 'y': cave.y, 'z': cave.z, 'seed': cave.seed, 'biomes': cave.biomes, 'ground': cave.ground,
   }, <TypedData>[cave.cells, cave.labels, ?cave.density]);
   CaveVolume toCave() => CaveVolume(
     meta['x'], meta['y'], meta['z'], '${meta['seed']}', List<String>.from(meta['biomes']),
-    exact: meta['exact'],
+    ground: meta['ground'],
     density: arrays.length > 2 ? arrays[2] as Float32List : null,
   )
     ..cells.setAll(0, arrays[0] as Uint8List)
@@ -389,7 +390,7 @@ class Parcel {
   /// The page still shows [cave], so its cells travel as a copy.
   static Parcel dressRequest(int seed, CaveVolume? cave, CaveHome? home) => Parcel(<String, dynamic>{
     'seed': seed,
-    if (cave != null) ...<String, dynamic>{'x': cave.x, 'y': cave.y, 'z': cave.z, 'biomes': cave.biomes, 'exact': cave.exact},
+    if (cave != null) ...<String, dynamic>{'x': cave.x, 'y': cave.y, 'z': cave.z, 'biomes': cave.biomes, 'ground': cave.ground},
     if (home != null) 'home': <String>[home.biome, home.region],
   }, <TypedData>[if (cave != null) ...<TypedData>[Uint8List.fromList(cave.cells), Uint16List.fromList(cave.labels)]]);
   CaveHome? toCaveHome() => switch (meta['home']) {

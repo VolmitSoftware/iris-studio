@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'atlas.dart' show Json;
 import 'turn.dart';
 
 /// Something that Iris cannot draw. [file] is its path in the pack and [at] the place in it. Both may be empty.
@@ -85,6 +86,10 @@ abstract interface class IrisPack {
   /// [chestSlots] of chest [from], with entry -1 in an empty one, then for each entry how many of the chests hold it.
   /// A slot takes as many of an entry as [sizes] says. Throws a [NoiseProblem].
   Int32List chests(String table, int from, int to, List<int> sizes);
+
+  /// Throws a [NoiseProblem]. A shape without a seed rolls from [key], [offset] moves it to another seed, and [ground] is
+  /// the Y of the flat ground above it.
+  IrisCarving cave(Json document, {required String key, required String dimension, required int seed, int offset = 0, required int ground});
 }
 
 abstract interface class IrisField {
@@ -112,6 +117,29 @@ abstract interface class IrisWorld {
 
   /// Writes the rows [from] to [to] of [area].
   void fill(Map<Ground, TypedData> targets, NoiseArea area, int from, int to);
+}
+
+/// Columns that lie [step] apart, from the lowest corner. Their blocks are listed by their height, then by z, then by x.
+class BlockBox {
+  final int x, y, z, width, height, depth, step;
+  const BlockBox(this.x, this.y, this.z, {required this.width, this.height = 1, required this.depth, this.step = 1});
+  int get blocks => width * height * depth;
+}
+
+/// A byte for each block: its CaveCell in the lower 4 bits, and above them the place of its biome, counted from 1.
+typedef CaveBlocks = ({Uint8List cells, Float32List? density});
+
+/// One cave on its own, carved as Iris carves it.
+abstract interface class IrisCarving {
+  /// The seed that it rolls from.
+  String get seed;
+  List<String> get biomes;
+
+  /// Whether it is cut by noise, which has a density.
+  bool get dense;
+
+  /// Null once [active] is false.
+  Future<CaveBlocks?> blocks(BlockBox box, bool Function() active, {bool density = false});
 }
 
 /// Calls [fill] for the rows [from] to [to], [piece] at a time, and lets other work through every few milliseconds.

@@ -120,6 +120,20 @@ void main() {
     }
   });
 
+  test('a reader takes expected places in one go', () {
+    final IrisField field = noise.field(pack, NoiseKind.style, 'SIMPLEX', 5);
+    final List<(int, int, double)> places = <(int, int, double)>[
+      for (int i = -9; i < 9; i++) (i, 3 * i, i + .5),
+      (2, 2, 7), (3, 3, 7),
+    ];
+    final FieldReader alone = FieldReader(field, 2), told = FieldReader(field, 2);
+    final List<double> values = <double>[for (final (int i, int j, double y) in places) alone.at(i, j, y)];
+    told.expect(Float64List.fromList(<double>[for (final (int i, int j, double y) in places) ...<double>[i.toDouble(), j.toDouble(), y]]));
+    final int read = iris.cells;
+    expect(<double>[for (final (int i, int j, double y) in places) told.at(i, j, y)], values);
+    expect(iris.cells, read);
+  });
+
   test('a source names every file it reads, also the missing ones', () {
     final Pack linked = pack
         .write('generators/linked.json', <String, dynamic>{

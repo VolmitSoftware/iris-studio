@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:image/image.dart' as im;
 import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/cave_look.dart' show designOf;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/mojang_io.dart';
@@ -58,12 +59,15 @@ Future<void> main() async {
       })
       .write('images/map.png', im.encodePng(im.Image(width: 4, height: 4)))
       .write('images/huge.png', im.encodePng(im.Image(width: 1100, height: 1000)))
-      .write('procedural/broken.json', utf8.encode('{"parts":'));
+      .write('procedural/broken.json', utf8.encode('{"parts":'))
+      .write('snippet/cave-profile/round.json', <String, dynamic>{'enabled': true})
+      .write('snippet/cave-field-module/round.json', <String, dynamic>{'threshold': .3})
+      .write('caves/off.json', <String, dynamic>{'noise': <String, dynamic>{'enabled': false}});
   Future<Raster?> drawn(String file) => drawSmall(pack, atlas, sketches, 1337, file).result;
 
   for (final String file in <String>[
     'biomes/starter.json', 'generators/terrain.json', 'caves/halls.json', 'loot/stone.json', 'objects/cube.iob',
-    'procedural/wall.json', 'structures/site.json', //
+    'procedural/wall.json', 'structures/site.json', 'snippet/cave-profile/round.json', 'snippet/cave-field-module/round.json', //
   ]) {
     test('$file has a small picture', () async {
       final Raster picture = (await drawn(file))!;
@@ -115,8 +119,15 @@ Future<void> main() async {
   });
 
   test('what has nothing to show is left to its icon', () async {
-    for (final String file in <String>['spawners/night.json', 'loot/drops.json', 'structures/plan.json', 'procedural/broken.json']) {
+    for (final String file in <String>['spawners/night.json', 'loot/drops.json', 'structures/plan.json', 'procedural/broken.json', 'caves/off.json']) {
       expect(await drawn(file), isNull, reason: file);
     }
+  });
+
+  test('a cave field is carved alone, at the usual threshold', () {
+    expect(designOf(pack, 'snippet/cave-profile/round.json'), <String, dynamic>{'noise': <String, dynamic>{'enabled': true}});
+    final Json noise = designOf(pack, 'snippet/cave-field-module/round.json')['noise'] as Json;
+    expect(noise['modules'], <Json>[pack.read('snippet/cave-field-module/round.json')]);
+    expect(<Object?>[noise['baseWeight'], noise['detailWeight']], <Object?>[0, 0]);
   });
 }

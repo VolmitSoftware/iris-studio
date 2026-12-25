@@ -2,7 +2,9 @@ import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/view_list.dart' show viewOf;
+import 'package:iris_studio_desktop/surface.dart' show PixelImage;
 
 import 'desktop_widgets.dart';
 import 'editing.dart';
@@ -215,6 +217,33 @@ void main() {
       await desk.pressHere('Dock Preview');
       expect(desk.has('Pop out Preview'), isTrue, reason: it.$1);
     }
+    await desk.close();
+  });
+
+  testWidgets('another world seed draws the small pictures of a list on screen again', (WidgetTester tester) async {
+    final EditingDesk desk = EditingDesk(tester);
+    await desk.openAll(editingPack(), size: const Size(1600, 1200));
+    await desk.design('structures/vault.json');
+    await desk.pressHere('Placement');
+    await desk.press('Back to Pack');
+    await desk.press('Caves');
+    // The icon of a cave stands there until its picture is drawn.
+    Pixels? picture() => switch (tester.widget<Image>(find.descendant(of: desk.named('Open Hall'), matching: find.byType(Image))).image) {
+      final PixelImage image => image.pixels,
+      _ => null,
+    };
+    Future<List<int>?> drawn([Pixels? last]) async {
+      for (int i = 0; i < 200 && identical(picture(), last); i++) {
+        await tester.pump(const Duration(milliseconds: 5));
+      }
+      return picture()?.rgba.toList();
+    }
+
+    final List<int>? first = await drawn();
+    expect(first, isNotNull);
+    final Pixels? shown = picture();
+    await desk.type('World seed', '4242');
+    expect(await drawn(shown), isNot(first));
     await desk.close();
   });
 }

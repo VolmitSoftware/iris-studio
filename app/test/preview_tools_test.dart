@@ -119,7 +119,6 @@ void main() {
           -28,
           '-8123456789012345678',
           ['', 'fungal'],
-          exact: true,
           density: detailed ? Float32List(CaveVolume.total) : null,
         );
         cube.cells.last = CaveCell.lava.index;
@@ -128,7 +127,7 @@ void main() {
         final data = cave.encode(cube);
         final decoded = cave.decode(data);
         expect(decoded.y, 30);
-        expect(decoded.exact, isTrue);
+        expect(decoded.ground, isNull);
         expect(decoded.seed, cube.seed);
         expect(decoded.cells.last, CaveCell.lava.index);
         expect(decoded.biomes[decoded.labels.last], 'fungal');

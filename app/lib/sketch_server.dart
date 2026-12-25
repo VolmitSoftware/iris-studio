@@ -170,6 +170,7 @@ class SketchServer {
       'ground' => _do(_sketches.blocks(pack!, seed!, parcel.toBlockRequest()), Parcel.blockSketch),
       'shade' => _do(_sketches.shade(parcel.toNoise(), parcel.toLook()), Parcel.pixels),
       'cave' => _do(_sketches.cave(pack!, seed!, parcel.toCavePosition(), parcel.meta['doc']), Parcel.cave),
+      'cavePicture' => _do(_sketches.cavePicture(pack!, seed!, parcel.meta['file'], parcel.meta['doc'], parcel.meta['pixels']), imageParcel),
       'dress' => _do(_sketches.dress(pack!, seed!, parcel.arrays.isEmpty ? null : parcel.toCave(), home: parcel.toCaveHome()), Parcel.scene),
       'survey' => _survey(pack!, parcel),
       'variant' => _do(_sketches.variant(pack!, parcel.meta['file'], parcel.meta['number']), bytesParcel),

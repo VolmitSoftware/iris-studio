@@ -6,6 +6,7 @@ import 'cave_dressing.dart';
 import 'cave_land.dart';
 import 'cave_pools.dart' show CaveWaterworks;
 import 'caves.dart';
+import 'iris_noise.dart';
 import 'iris_values.dart';
 import 'pack.dart';
 import 'pack_noise.dart';
@@ -13,10 +14,13 @@ import 'sketches.dart' show ModelSource;
 import 'turn.dart';
 import 'water_config.dart' show flagOr;
 
+/// Some columns of one cave from the layer [y] up, with a cell of [CaveBlocks] for each block.
+typedef _Piece = ({int y, List<String> biomes, Uint8List cells});
+
 /// The caves under a region, dressed like those of a single cave. A cell is
 /// four blocks wide, and what grows stands on single blocks.
 class RegionCaves {
-  static const int step = 4, cells = 128, _tile = CaveVolume.n, _tiles = cells ~/ _tile;
+  static const int step = 4, cells = 128, _tile = 8, _tiles = cells ~/ _tile, _layers = CaveVolume.n;
   static const String _rock = 'studio:rock';
   final CaveDressing _cave;
 
@@ -39,7 +43,6 @@ class RegionCaves {
     if (!flagOr(dimension['carvingEnabled'], IrisDimension.carvingEnabled)) return null;
     final CaveLand? land = CaveLand.of(noise, pack, seed, x, z, step, cells);
     if (land == null) return null;
-    int column(int blockX, int blockZ) => (blockZ - z) ~/ step * cells + (blockX - x) ~/ step;
     final Map<String, Json> designs = <String, Json>{};
     final Map<(String, String), Set<String>> chosen = <(String, String), Set<String>>{};
     final List<Set<String>> caves = <Set<String>>[
@@ -56,9 +59,10 @@ class RegionCaves {
         }),
     ];
     final WorldHeight world = WorldHeight.read(dimension, pack);
-    final Map<(String, int), CaveVolume> volumes = <(String, int), CaveVolume>{};
+    final Map<(String, int), _Piece> pieces = <(String, int), _Piece>{};
     for (final MapEntry<String, Json>(key: String cave, value: Json design) in designs.entries) {
-      final int middle = caveMiddle(design, world);
+      final IrisCarving carving = noise.cave(pack, cave, design, seed);
+      final int y = CaveVolume.lowest(caveMiddle(design, world), world);
       for (int tile = 0; tile < _tiles * _tiles; tile++) {
         final int u = tile % _tiles * _tile, v = tile ~/ _tiles * _tile;
         bool here = false;
@@ -66,22 +70,16 @@ class RegionCaves {
           here = caves[(v + i ~/ _tile) * cells + u + i % _tile].contains(cave);
         }
         if (!here) continue;
-        await nextTurn();
-        if (!active()) throw const FormatException('Estimate cancelled');
-        volumes[(cave, tile)] = caveSketch(
-          design,
-          dimension,
-          CavePosition(cave, x: x + (u + _tile ~/ 2) * step, y: middle, z: z + (v + _tile ~/ 2) * step, offset: design['seed'] == null ? _offset(cave) : 0),
-          seed,
-          pack: pack,
-          horizontalStep: step,
-          within: (int blockX, int blockZ) => caves[column(blockX, blockZ)].contains(cave),
-        );
+        if (pieces.length % 16 == 0) await nextTurn();
+        final CaveBlocks blocks =
+            await carving.blocks(BlockBox(x + u * step, y, z + v * step, width: _tile, height: _layers, depth: _tile, step: step), active) ??
+                (throw const FormatException('Estimate cancelled'));
+        pieces[(cave, tile)] = (y: y, biomes: carving.biomes, cells: blocks.cells);
       }
     }
-    if (volumes.isEmpty) return null;
-    final CaveSpace space = _joined(volumes, caves, x, z);
-    final int underground = sketchGround(world) - world.floor;
+    if (pieces.isEmpty) return null;
+    final CaveSpace space = _joined(pieces, caves, x, z);
+    final int underground = flatGround(world) - world.floor;
     final CaveObjects objects = CaveObjects(
       pack,
       <String>{
@@ -124,36 +122,34 @@ class RegionCaves {
     return RegionCaves._(dressed, space.y - world.floor, surfaces, files, found, objects.sampled);
   }
 
-  /// Caves without a seed of their own do not repeat each other.
-  static int _offset(String cave) => cave.codeUnits.fold(0, (int sum, int unit) => (sum * 31 + unit) % 100003);
-
-  /// All of the volumes in one space. The last cave of a column has the last
+  /// All of the pieces in one space. The last cave of a column has the last
   /// word on its cells.
-  static CaveSpace _joined(Map<(String, int), CaveVolume> volumes, List<Set<String>> caves, int x, int z) {
-    final Iterable<int> levels = volumes.values.map((CaveVolume volume) => volume.y);
-    final int y = levels.reduce(math.min), height = levels.reduce(math.max) + _tile - y;
+  static CaveSpace _joined(Map<(String, int), _Piece> pieces, List<Set<String>> caves, int x, int z) {
+    final Iterable<int> levels = pieces.values.map((_Piece piece) => piece.y);
+    final int y = levels.reduce(math.min), height = levels.reduce(math.max) + _layers - y;
     final List<String> biomes = <String>[''];
     int named(String biome) {
       if (!biomes.contains(biome)) biomes.add(biome);
       return biomes.indexOf(biome);
     }
 
-    final Map<CaveVolume, List<int>> names = <CaveVolume, List<int>>{
-      for (final CaveVolume volume in volumes.values) volume: <int>[for (final String biome in volume.biomes) named(biome)],
+    final Map<String, List<int>> names = <String, List<int>>{
+      for (final MapEntry<(String, int), _Piece>(key: (String cave, int _), value: _Piece piece) in pieces.entries)
+        cave: <int>[0, for (final String biome in piece.biomes) named(biome)],
     };
     final Uint8List open = Uint8List(cells * cells * height);
     final CaveSpace space = CaveSpace(cells, height, cells, open, Uint16List(open.length), biomes, x: x, y: y, z: z, step: step);
     for (int v = 0; v < cells; v++) {
       for (int u = 0; u < cells; u++) {
         for (final String cave in caves[v * cells + u]) {
-          final CaveVolume volume = volumes[(cave, v ~/ _tile * _tiles + u ~/ _tile)]!;
-          final List<int> labels = names[volume]!;
-          for (int j = 0; j < _tile; j++) {
-            final int from = CaveVolume.index(u % _tile, j, v % _tile), cell = volume.cells[from];
-            if (cell == CaveCell.rock.index && volume.labels[from] == 0) continue;
-            final int to = space.at(u, j + volume.y - y, v);
+          final _Piece piece = pieces[(cave, v ~/ _tile * _tiles + u ~/ _tile)]!;
+          final List<int> labels = names[cave]!;
+          for (int j = 0; j < _layers; j++) {
+            final int found = piece.cells[(j * _tile + v % _tile) * _tile + u % _tile], cell = found & 15;
+            if (found == CaveCell.rock.index) continue;
+            final int to = space.at(u, j + piece.y - y, v);
             open[to] = cell == CaveCell.rejected.index ? CaveCell.open.index : cell;
-            space.labels[to] = labels[volume.labels[from]];
+            space.labels[to] = labels[found >> 4];
           }
         }
       }

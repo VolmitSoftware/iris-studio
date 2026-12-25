@@ -46,7 +46,6 @@ allowed = <(String, Set<String>, String)>[
   ('app/water', <String>{'bed'}, 'a block for a palette that is unset'),
   ('app/schema', <String>{'minLength'}, 'a keyword of JSON Schema'),
   // Iris has null here and exports no meaning for it.
-  ('app/caves', <String>{'seed'}, 'null in Iris'),
   ('app/layout_sketches', <String>{'fluid'}, 'null in Iris'),
   // The name that the renderer registers for the default block.
   (

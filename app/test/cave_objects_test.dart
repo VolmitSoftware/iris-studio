@@ -250,7 +250,7 @@ void main() {
     expect(posts(<String, dynamic>{'chance': .0001, 'headroom': <String, dynamic>{'min': 40}}), 0);
   });
 
-  test('a room shows the recipes and objects of its biome', () {
+  test('a room shows the recipes and objects of its biome', () async {
     final Pack pack = stocked.write('biomes/den.json', <String, dynamic>{
       'name': 'Den',
       'proceduralObjects': <String, dynamic>{
@@ -258,7 +258,7 @@ void main() {
       },
       'objects': <Json>[_row('cube', <String, dynamic>{'chance': .001})],
     });
-    final CaveScene scene = CaveBuild(pack, noise, 7, null, home: (biome: 'den', region: '')).dress();
+    final CaveScene scene = (await CaveBuild.of(pack, noise, 7, null, () => true, home: (biome: 'den', region: ''))).dress();
     final Set<String> blocks = <String>{for (final int id in scene.blocks) scene.palette[id].split('[').first};
     expect(blocks, containsAll(<String>['minecraft:tuff', 'minecraft:basalt', 'minecraft:calcite']));
   });

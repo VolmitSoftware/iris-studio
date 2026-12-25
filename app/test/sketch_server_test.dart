@@ -335,15 +335,23 @@ void main() {
     final Pack pack = create();
     for (final String name in <String>['Pillar halls', 'Noise network']) {
       final Json doc = <String, dynamic>{...caveTemplates[name]!, 'biome': 'deep'};
-      const CavePosition at = CavePosition('caves/a.json', x: 3, y: -20, z: 9, offset: 4);
-      final CaveVolume a = await s.remote.cave(pack, 5, at, doc).result;
-      final CaveVolume b = caveSketch(doc, pack.read(pack.dimension), at, 5, pack: pack);
-      expect(a.cells, b.cells);
-      expect(a.labels, b.labels);
-      expect(a.density, b.density);
-      expect((a.x, a.y, a.z, a.seed, a.exact), (b.x, b.y, b.z, b.seed, b.exact));
-      expect(a.biomes, b.biomes);
+      for (final CavePosition at in const <CavePosition>[
+        CavePosition('caves/a.json', x: 3, y: -20, z: 9, offset: 4),
+        CavePosition.open('caves/a.json', offset: 4),
+      ]) {
+        final CaveVolume a = await s.remote.cave(pack, 5, at, doc).result;
+        final CaveVolume b = await smoothSketches().cave(pack, 5, at, doc).result;
+        expect(a.cells, b.cells);
+        expect(a.labels, b.labels);
+        expect(a.density, b.density);
+        expect((a.x, a.y, a.z, a.seed, a.ground), (b.x, b.y, b.z, b.seed, b.ground));
+        expect(a.biomes, b.biomes);
+      }
+      expect((await s.remote.cavePicture(pack, 5, 'caves/a.json', doc, 88).result)!.rgba,
+          (await smoothSketches().cavePicture(pack, 5, 'caves/a.json', doc, 88).result)!.rgba);
     }
+    final Json solid = <String, dynamic>{'cavern': <String, dynamic>{'coverage': 0}};
+    expect(await s.remote.cavePicture(pack, 5, 'caves/a.json', solid, 88).result, isNull);
     s.remote.stop();
   });
 

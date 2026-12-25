@@ -57,6 +57,7 @@ void main() {
         'layers': <Json>[_of('mud')],
         'hydrologyPolicy': water,
       });
+  Future<CaveVolume> roomIn(Pack pack, int seed, [String biome = 'den']) => caveRoom(pack, noise, seed, biome, () => true);
   int columns(CaveVolume room, bool Function(int cell) counts) {
     int found = 0;
     for (int i = 0; i < CaveVolume.n * CaveVolume.n; i++) {
@@ -69,23 +70,25 @@ void main() {
     return found;
   }
 
-  test('a room is cut by the first cavern of its biome that has no tunnels', () {
+  test('a room is cut by the first cavern of its biome that has no tunnels', () async {
     final Json own = _cavern();
     final Pack source = pack(own);
-    final CaveVolume room = caveRoom(source, 7, 'den');
-    final CaveVolume same = caveSketch(own, source.read(source.dimension),
-        CavePosition('caves/own.json', x: room.x + CaveVolume.n ~/ 2, y: room.y + CaveVolume.n ~/ 2, z: room.z + CaveVolume.n ~/ 2), 7,
-        pack: source);
+    final CaveVolume room = await roomIn(source, 7);
+    final CaveVolume same = (await CaveVolume.carved(
+        noise.cave(source, 'caves/own.json', own, 7),
+        CavePosition('caves/own.json', x: room.x + CaveVolume.n ~/ 2, y: room.y + CaveVolume.n ~/ 2, z: room.z + CaveVolume.n ~/ 2),
+        WorldHeight.read(source.read(source.dimension), source),
+        () => true))!;
     expect(room.cells, same.cells);
     expect(room.labels, same.labels);
     expect(source.cavernOf('biomes/den.json')?.$1, 'caves/own.json');
     expect(pack(own, caves: <String>['galleries', 'fog']).cavernOf('biomes/den.json')?.$1, 'caves/galleries.json');
   });
 
-  test('a cavern that reaches below the world is shown between its floor and its ceiling', () {
+  test('a cavern that reaches below the world is shown between its floor and its ceiling', () async {
     for (final int depth in <int>[-148, -400]) {
       final Pack source = pack(_cavern(size: 62, height: 14, coverage: .074)..['depth'] = _between(depth, 16));
-      final CaveScene scene = CaveBuild(source, noise, 1337, null, home: (biome: 'den', region: '')).dress();
+      final CaveScene scene = (await CaveBuild.of(source, noise, 1337, null, () => true, home: (biome: 'den', region: ''))).dress();
       final List<int> open = <int>[
         for (int y = 0; y < CaveScene.size; y++)
           Iterable<int>.generate(CaveScene.size * CaveScene.size).where((int i) => scene.block(i % CaveScene.size, y, i ~/ CaveScene.size) == 'minecraft:air').length,
@@ -96,16 +99,16 @@ void main() {
     }
   });
 
-  test('a biome without a cavern gets the room that any biome fits in', () {
+  test('a biome without a cavern gets the room that any biome fits in', () async {
     final CaveVolume stage = caveStage(7);
     for (final List<String> caves in <List<String>>[<String>[], <String>['fog'], <String>['missing']]) {
-      expect(caveRoom(pack(_cavern(), caves: caves), 7, 'den').cells, stage.cells, reason: '$caves');
+      expect((await roomIn(pack(_cavern(), caves: caves), 7)).cells, stage.cells, reason: '$caves');
     }
-    expect(caveRoom(hills, 7, 'nowhere').cells, stage.cells);
-    expect(caveRoom(pack(_cavern(coverage: 0)), 7, 'den').cells, stage.cells);
+    expect((await roomIn(hills, 7, 'nowhere')).cells, stage.cells);
+    expect((await roomIn(pack(_cavern(coverage: 0)), 7)).cells, stage.cells);
   });
 
-  test('small, wide, low and high caverns show pillars and most of a floor over solid rock', () {
+  test('small, wide, low and high caverns show pillars and most of a floor over solid rock', () async {
     const int n = CaveVolume.n;
     for (final (int size, int height, int spacing, int terraces) in <(int, int, int, int)>[
       (44, 24, 13, 0),
@@ -117,7 +120,7 @@ void main() {
       (210, 90, 38, 11),
     ]) {
       for (final int seed in <int>[7, 1337]) {
-        final CaveVolume room = caveRoom(pack(_cavern(size: size, height: height, spacing: spacing, terraces: terraces)), seed, 'den');
+        final CaveVolume room = await roomIn(pack(_cavern(size: size, height: height, spacing: spacing, terraces: terraces)), seed);
         final String reason = '$size x $height with seed $seed';
         expect(columns(room, (int cell) => cell == CaveCell.pillar.index), greaterThan(12), reason: reason);
         expect(columns(room, (int cell) => cell != CaveCell.rock.index), greaterThan(n * n * .35), reason: reason);
@@ -136,21 +139,21 @@ void main() {
     }
   });
 
-  test('the walls, the skin of the pillars, the pool and the crevasse are in the room', () {
-    Set<String> blocks(Json own, {num chance = .01}) {
+  test('the walls, the skin of the pillars, the pool and the crevasse are in the room', () async {
+    Future<Set<String>> blocks(Json own, {num chance = .01}) async {
       final Json water = <String, dynamic>{
         'cavePools': <String, dynamic>{'density': chance, 'cut': 1, 'rim': _of('tuff')},
         'crevasses': <String, dynamic>{'chance': chance, 'lid': _of('brittle_ice')},
       };
-      final CaveScene scene = CaveBuild(pack(own, water: water), noise, 7, null, home: (biome: 'den', region: '')).dress();
+      final CaveScene scene = (await CaveBuild.of(pack(own, water: water), noise, 7, null, () => true, home: (biome: 'den', region: ''))).dress();
       return <String>{for (final int id in scene.blocks) scene.palette[id].split('[').first};
     }
 
     const Set<String> wet = <String>{'minecraft:water', 'minecraft:tuff', 'minecraft:brittle_ice'};
     for (final Json own in <Json>[_cavern(), _cavern(size: 88, height: 40, terraces: 6), _cavern(size: 44, height: 24)]) {
-      expect(blocks(own), containsAll(<String>{'minecraft:mud', 'minecraft:calcite', ...wet}));
+      expect(await blocks(own), containsAll(<String>{'minecraft:mud', 'minecraft:calcite', ...wet}));
     }
-    expect(blocks(_cavern(), chance: 0).intersection(wet), isEmpty);
-    expect(blocks(<String, dynamic>{..._cavern(), 'biome': 'skin'}), contains('minecraft:mud'));
+    expect((await blocks(_cavern(), chance: 0)).intersection(wet), isEmpty);
+    expect(await blocks(<String, dynamic>{..._cavern(), 'biome': 'skin'}), contains('minecraft:mud'));
   });
 }

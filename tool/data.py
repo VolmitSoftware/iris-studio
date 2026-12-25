@@ -344,12 +344,17 @@ def placed_blocks(placed):
     return ("\n".join(lines) + "\n").encode()
 
 
-def world_reads(folders):
-    """The properties that can change the ground of a world, by the folder of their files."""
+def reads(document):
+    """The properties that can change the ground of a world, by the folder of their files, and those that can change a cave."""
+    def names(properties):
+        return f"<String>{{{', '.join(map(dart, properties))}}}"
+
     lines = ["", "/// The properties of a file that the ground of a world comes from. Of other folders the whole file counts.",
              "const Map<String, Set<String>> worldReads = <String, Set<String>>{"]
-    lines += [f"  {dart(folder)}: <String>{{{', '.join(map(dart, names))}}}," for folder, names in folders.items()]
-    return ("\n".join([*lines, "};"]) + "\n").encode()
+    lines += [f"  {dart(folder)}: {names(properties)}," for folder, properties in document["world"].items()]
+    lines += ["};", "", "/// The properties of a dimension that a cave on its own comes from.",
+              f"const Set<String> caveReads = {names(document['cave'])};"]
+    return ("\n".join(lines) + "\n").encode()
 
 
 def shapes(files, states, tints):
@@ -375,7 +380,7 @@ def main(source):
         "app/lib/iris_values.dart": values(
             parts["defaults"], parts["limits"], parts["schemas"], parts["options"]["curveShapes"]),
         "app/lib/iris_options.dart": options(parts["options"], registries["block"])
-        + placed_blocks(json.loads(files["placed-blocks.json"])) + world_reads(json.loads(files["browser/reads.json"])),
+        + placed_blocks(json.loads(files["placed-blocks.json"])) + reads(json.loads(files["browser/reads.json"])),
         "app/lib/iris_engine.dart": engine(files["engine.dart"]),
         "app/lib/iris_tiles.dart": tiles(json.loads(files["tiles.json"])),
         "app/lib/assets/iris/editor.gz": pack({

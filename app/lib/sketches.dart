@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'atlas.dart' show Atlas, Json;
 import 'block_request.dart';
 import 'cave_scene.dart';
+import 'cave_spot.dart';
 import 'cave_water.dart';
 import 'caves.dart';
 import 'geography.dart' show biomeSketch;
@@ -206,7 +207,12 @@ abstract interface class Sketches {
   /// Measures the wanted noises one after the other, as [measureCosts] does. True once all are done.
   SketchJob<bool> costs(Pack pack, CostRequest request, OnCost onCost);
   SketchJob<BlockSketch> blocks(Pack pack, int seed, BlockRequest request);
+
+  /// The cave [doc] alone under flat ground.
   SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc);
+
+  /// The cave [doc] of [file] from above, where it shows well. Null for one without an opening.
+  SketchJob<Pixels?> cavePicture(Pack pack, int seed, String file, Json doc, int pixels);
 
   /// The rock, growth, objects and water around [cave]. Without a cave it is
   /// the room of [home], which holds one pool, one crevasse and one of each
@@ -392,18 +398,28 @@ class LocalSketches with MapDrawing implements Sketches {
       });
 
   @override
-  SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc) {
-    final PackTrace trace = PackTrace(pack);
-    return _run((bool Function() active) async {
-      trace.use(<String>{?at.path});
-      return caveSketch(doc, trace.read(trace.dimension), at, seed, pack: trace);
-    }, trace);
-  }
+  SketchJob<CaveVolume> cave(Pack pack, int seed, CavePosition at, Json doc) =>
+      _trace(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
+        pack.use(<String>{?at.path});
+        final IrisCarving cave = noise.cave(pack, at.path ?? '', doc, seed, offset: at.offset);
+        final WorldHeight world = WorldHeight.read(pack.read(pack.dimension), pack);
+        final CavePosition? place = at.open ? await caveSpot(cave, doc, world, active) : at;
+        return (place == null ? null : await CaveVolume.carved(cave, place, world, active)) ?? (throw const SketchCancelled());
+      });
+
+  @override
+  SketchJob<Pixels?> cavePicture(Pack pack, int seed, String file, Json doc, int pixels) =>
+      _trace(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
+        pack.use(<String>{file});
+        final IrisCarving cave = noise.cave(pack, file, doc, seed);
+        final Uint8List? cells = await caveLayer(cave, doc, WorldHeight.read(pack.read(pack.dimension), pack), active);
+        return cells == null ? null : caveFromAbove(cells, size: pixels);
+      });
 
   @override
   SketchJob<CaveScene> dress(Pack pack, int seed, CaveVolume? cave, {CaveHome? home}) =>
       _trace(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
-        final CaveBuild build = CaveBuild(pack, noise, seed, cave, home: home);
+        final CaveBuild build = await CaveBuild.of(pack, noise, seed, cave, active, home: home);
         build.objects.load(await _models(pack)(build.objects.files));
         return build.dress();
       });

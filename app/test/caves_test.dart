@@ -9,6 +9,8 @@ import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:test/test.dart';
 
+import 'smooth_iris.dart';
+
 void main() {
   const shape = 'caves/forest/halls.json', profile = 'caves/base.json';
   final pack =
@@ -19,7 +21,7 @@ void main() {
           .write(shape, caveTemplates['Pillar halls']!)
           .write(profile, caveTemplates['Noise network']!);
   test('a cave from Iris drops the biomes of the region map and keeps its own', () {
-    final CaveVolume cave = CaveVolume(1, 2, 3, '7', <String>['', 'map', 'own', 'skin'], exact: true);
+    final CaveVolume cave = CaveVolume(1, 2, 3, '7', <String>['', 'map', 'own', 'skin'], ground: 64);
     for (int i = 0; i < 4; i++) {
       cave.cells[i] = CaveCell.open.index;
       cave.labels[i] = i;
@@ -31,7 +33,7 @@ void main() {
       },
     });
     expect(<String>[for (int i = 0; i < 4; i++) painted.biomes[painted.labels[i]]], <String>['', '', 'own', 'skin']);
-    expect((painted.x, painted.y, painted.z, painted.exact), (1, 2, 3, true));
+    expect((painted.x, painted.y, painted.z, painted.ground), (1, 2, 3, 64));
     expect(painted.cells, cave.cells);
     expect(cave.painted(const <String, dynamic>{}).labels.every((int label) => label == 0), isTrue);
   });
@@ -122,12 +124,14 @@ void main() {
       'dimensionHeight': <String, dynamic>{'min': -256, 'max': 512},
       'fluidHeight': 306,
     });
-    final int ground = sketchGround(world);
+    final int ground = flatGround(world);
+    expect(ground, 320);
     int middle(Json design) => caveMiddle(design, world);
     Json between(int min, int max) => <String, dynamic>{'min': min, 'max': max};
     expect(middle(<String, dynamic>{'noise': <String, dynamic>{'verticalRange': between(282, 700)}}), ((26 + ground) / 2).round());
     expect(middle(<String, dynamic>{'cavern': <String, dynamic>{}}), ((ground - 256) / 2).round());
     expect(middle(<String, dynamic>{'cavern': <String, dynamic>{}, 'depth': between(-40, 200)}), 80);
+    expect(caveSpan(<String, dynamic>{'cavern': <String, dynamic>{}, 'depth': between(100, 900)}, world), (100, ground));
   });
 
   test('the nearest noise and every shape cut a place and the strongest shape comes last', () {
@@ -154,27 +158,23 @@ void main() {
     expect(cut(hosts(region: <String, dynamic>{'caveProfile': <String, dynamic>{'enabled': false}})).first, 'caves/wide.json');
   });
 
-  test(
-    'all cave templates have visible geometry and reproducible ranged values',
-    () {
-      final dim = pack.read(pack.dimension);
-      for (final e in caveTemplates.entries) {
-        final cave = caveSketch(e.value, dim, const CavePosition(null), 1337);
-        expect(cave.counts[0], lessThan(CaveVolume.total), reason: e.key);
-        if (e.key == 'Flooded chambers') expect(cave.counts[3], isPositive);
-        if (e.key == 'Magma tubes') expect(cave.counts[4], isPositive);
-        if (e.key == 'Noise network') expect(cave.density, isNotNull);
-      }
-      final doc = pack.read(shape);
-      final a = caveSketch(doc, dim, const CavePosition(null), 22);
-      expect(caveSketch(doc, dim, const CavePosition(null), 22).cells, a.cells);
-      doc['cavern']['pillars']['thickness'] = 1;
-      expect(
-        caveSketch(doc, dim, const CavePosition(null), 22).counts[2],
-        lessThan(a.counts[2]),
-      );
-    },
-  );
+  test('a carved cave keeps its cells, biomes, density and place', () async {
+    const WorldHeight world = WorldHeight(-64, 256, 320, 63);
+    int cell(int x, int y, int z) => x == 3 && z == -5 ? 2 << 4 | CaveCell.pillar.index : x > y ? 1 << 4 | CaveCell.open.index : CaveCell.rock.index;
+    final CutCave cave = CutCave(cell, seed: '-9', biomes: <String>['moss', 'skin'], density: (int x, int y, int z) => x + y / 64);
+    final CaveVolume carved = (await CaveVolume.carved(cave, const CavePosition('caves/a.json', x: 10, y: -10, z: 4), world, () => true))!;
+    expect((carved.x, carved.y, carved.z, carved.ground, carved.seed), (-22, -42, -28, flatGround(world), '-9'));
+    expect(carved.biomes, <String>['', 'moss', 'skin']);
+    final int pillar = CaveVolume.index(3 + 22, 20, -5 + 28);
+    expect((carved.cells[pillar], carved.labels[pillar], carved.density![pillar]), (CaveCell.pillar.index, 2, 3 + (20 - 42) / 64));
+
+    final CaveVolume wide = (await CaveVolume.carved(cave, const CavePosition(null, y: -90), world, () => true, step: 4))!;
+    expect((wide.x, wide.y, wide.z, wide.density), (-128, -64, -128, null));
+    expect(wide.cells[CaveVolume.index(33, 1, 33)], CaveCell.open.index);
+    expect(wide.cells[CaveVolume.index(15, 1, 33)], CaveCell.rock.index);
+    expect((await CaveVolume.carved(cave, const CavePosition(null, y: 900), world, () => true))!.y, world.ceiling - CaveVolume.n);
+    expect(await CaveVolume.carved(cave, const CavePosition(null), world, () => false), isNull);
+  });
   test('the templates show most of the pillar forms Iris has', () {
     final Set<String> shapes = <String>{
       for (final Json cave in caveTemplates.values)
@@ -200,7 +200,7 @@ void main() {
       data.setUint16(offset + 1, 1);
       data.setFloat32(offset + 3, -.25);
       final cave = CaveVolume.decode(bytes, info);
-      expect(cave.exact, isTrue);
+      expect(cave.ground, isNull);
       expect(cave.seed, info['seed']);
       final text = cave.describe(CavePlane.x, 19, 41, 37);
       expect(text, contains('X -37   Y 10   Z 126'));
@@ -240,71 +240,5 @@ void main() {
     for (int i = 0; i < slice.rgba.length; i++) {
       expect(slice.rgba[i], slice.rgba[(i ~/ 512 & ~7) * 512 + (i % 512 & ~7)]);
     }
-  });
-  group('fluid pockets', () {
-    final Json dim = pack.read(pack.dimension);
-    CaveVolume wet(Json extra, {int y = -10}) => caveSketch(<String, dynamic>{
-          'depth': <String, dynamic>{'min': -48, 'max': 60},
-          'allowFluid': true,
-          'fluid': 'WATER',
-          'fluidLevel': 20,
-          'allowLava': false,
-          'cavern': <String, dynamic>{'size': 90, 'height': 60, 'coverage': .6},
-          ...extra,
-        }, dim, CavePosition(null, y: y), 4);
-
-    test('leave most of a wet cave dry and stay under the fluid level', () {
-      final CaveVolume cave = wet(<String, dynamic>{'fluidRequiresFloor': false});
-      final int water = cave.counts[CaveCell.water.index], open = cave.counts[CaveCell.open.index];
-      expect(water, isPositive);
-      expect(water, lessThan(open));
-      for (int i = 0; i < CaveVolume.total; i++) {
-        if (cave.cells[i] == CaveCell.water.index) expect(cave.y + i ~/ 4096, lessThanOrEqualTo(20));
-      }
-    });
-    test('keep their distance from the ground', () {
-      final CaveVolume cave = wet(<String, dynamic>{'fluidRequiresFloor': false, 'fluidMinDepthBelowSurface': 1024});
-      expect(cave.counts[CaveCell.water.index], 0);
-    });
-    test('need a small basin where a floor is required', () {
-      final CaveVolume cave = wet(<String, dynamic>{});
-      expect(cave.counts[CaveCell.rejected.index], isPositive);
-      for (int i = 4096; i < CaveVolume.total; i++) {
-        if (cave.cells[i] == CaveCell.water.index) {
-          expect(cave.cells[i - 4096], anyOf(CaveCell.rock.index, CaveCell.pillar.index));
-        }
-      }
-    });
-  });
-
-  test('terraces give a cavern level ground and leave its ceiling alone', () {
-    final Json dim = pack.read(pack.dimension);
-    CaveVolume hall(int terraces) => caveSketch(<String, dynamic>{
-          'depth': <String, dynamic>{'min': -48, 'max': 60},
-          'cavern': <String, dynamic>{'size': 90, 'height': 40, 'coverage': .4, 'terraces': terraces},
-        }, dim, const CavePosition(null), 4);
-    (Map<int, int>, List<int>) edges(CaveVolume cave) {
-      final Map<int, int> floors = <int, int>{};
-      final List<int> ceilings = <int>[];
-      for (int column = 0; column < 4096; column++) {
-        for (int y = 1; y < 63; y++) {
-          final bool open = cave.cells[y * 4096 + column] == 1;
-          if (open && cave.cells[(y - 1) * 4096 + column] == 0) floors.update(cave.y + y, (int n) => n + 1, ifAbsent: () => 1);
-          if (open && cave.cells[(y + 1) * 4096 + column] == 0) ceilings.add(cave.y + y);
-        }
-      }
-      return (floors, ceilings);
-    }
-
-    // The share of the floor on the three heights that hold most of it.
-    double level(Map<int, int> floors) {
-      final List<int> sizes = floors.values.toList()..sort();
-      return sizes.reversed.take(3).fold<int>(0, (int a, int b) => a + b) / sizes.fold<int>(0, (int a, int b) => a + b);
-    }
-
-    final (Map<int, int> smooth, List<int> above) = edges(hall(0));
-    final (Map<int, int> stepped, List<int> kept) = edges(hall(8));
-    expect(level(stepped), greaterThan(level(smooth) * 1.3));
-    expect(kept.length, closeTo(above.length, above.length * .2));
   });
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/iris_noise.dart';
 
 /// Hands Iris the request of a pack and waits for the answer: a line that starts with [ProcessNoise.reply], nothing
@@ -43,7 +44,9 @@ enum _Operation {
   fillWorld(6),
   forget(9),
   read(10),
-  chests(11);
+  chests(11),
+  cave(12),
+  fillCave(13);
 
   /// Its number in Iris.
   final int number;
@@ -105,6 +108,16 @@ class _ProcessPack implements IrisPack {
     // The answer may not start at a multiple of four.
     return Uint8List.fromList(numbers).buffer.asInt32List();
   });
+
+  @override
+  IrisCarving cave(Json document, {required String key, required String dimension, required int seed, int offset = 0, required int ground}) =>
+      _ProcessCave(this, (_Request request) => request
+        ..string(utf8.encode(jsonEncode(document)))
+        ..string(utf8.encode(key))
+        ..string(utf8.encode(dimension))
+        ..int64(seed)
+        ..int64(offset)
+        ..int32(ground));
 
   Uint8List _send(_Operation operation, void Function(_Request request) write) {
     final _Request request = _Request()
@@ -254,6 +267,36 @@ class _ProcessWorld extends _Opened implements IrisWorld {
   }
 }
 
+class _ProcessCave extends _Opened implements IrisCarving {
+  @override
+  late String seed;
+  @override
+  late bool dense;
+  @override
+  late List<String> biomes;
+  _ProcessCave(super._pack, super._source);
+  @override
+  _Operation get _operation => _Operation.cave;
+  @override
+  void _read(_Answer answer) {
+    seed = '${answer.int64()}';
+    dense = answer.byte() != 0;
+    biomes = answer.strings();
+  }
+
+  @override
+  Future<CaveBlocks?> blocks(BlockBox box, bool Function() active, {bool density = false}) async {
+    if (!active()) return null;
+    final Uint8List values = _fill(_Operation.fillCave, (_Request request) {
+      <int>[box.x, box.y, box.z, box.width, box.height, box.depth, box.step].forEach(request.int32);
+      request.byte(density ? 1 : 0);
+    });
+    final Float32List? dense = density ? Float32List(box.blocks) : null;
+    if (dense != null) Uint8List.sublistView(dense).setRange(0, dense.lengthInBytes, values, box.blocks);
+    return (cells: Uint8List.fromList(Uint8List.sublistView(values, 0, box.blocks)), density: dense);
+  }
+}
+
 /// The bytes of a request, little endian.
 class _Request {
   Uint8List _bytes = Uint8List(256);
@@ -328,6 +371,11 @@ class _Answer {
   int int32() {
     _at += 4;
     return _data.getInt32(_at - 4, Endian.little);
+  }
+
+  int int64() {
+    _at += 8;
+    return _data.getInt64(_at - 8, Endian.little);
   }
 
   String string() {

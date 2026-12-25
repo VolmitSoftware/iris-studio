@@ -408,6 +408,11 @@ class RemoteSketches with MapDrawing implements Sketches {
     (Parcel p) => p.toCave(), () => page.cave(pack, seed, at, doc));
 
   @override
+  SketchJob<Pixels?> cavePicture(Pack pack, int seed, String file, Json doc, int pixels) => _next.run<Pixels?>(
+    'cavePicture', pack, () => Parcel(<String, dynamic>{'seed': seed, 'file': file, 'doc': doc, 'pixels': pixels}),
+    parcelImage, () => page.cavePicture(pack, seed, file, doc, pixels));
+
+  @override
   SketchJob<CaveScene> dress(Pack pack, int seed, CaveVolume? cave, {CaveHome? home}) => _next.run<CaveScene>(
     'dress', pack, () => Parcel.dressRequest(seed, cave, home),
     (Parcel p) => p.toScene(), () => page.dress(pack, seed, cave, home: home));

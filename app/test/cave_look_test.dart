@@ -55,16 +55,16 @@ void main() {
     final Pack source = pack(const <String, dynamic>{})
         .write('snippet/decorator/lichen.json', <String, dynamic>{'partOf': 'WALL', 'chance': 1, ..._blocks('glow_lichen')})
         .write('snippet/decorator/flower.json', <String, dynamic>{..._blocks('poppy')});
-    expect(CaveLook.of(source, 'caves/halls.json')!.at!.path, 'caves/halls.json');
+    expect(CaveLook.of(source, 'caves/halls.json')!.cave, 'caves/halls.json');
     final CaveLook wall = CaveLook.of(source, 'snippet/decorator/lichen.json')!;
-    expect(wall.at, isNull);
+    expect(wall.cave, isNull);
     expect(blocks(await wall.job(smoothSketches(), 7).result), contains('minecraft:glow_lichen'));
     expect(CaveLook.of(source, 'snippet/decorator/flower.json'), isNull);
     expect(CaveLook.of(source, 'biomes/den.json'), isNull);
   });
 
-  test('the stage always has the pool and the crevasse of a biome unless it has none', () {
-    CaveScene stage(num density, num chance, {int seed = 7, Json crack = const <String, dynamic>{}}) => CaveBuild(
+  test('the stage always has the pool and the crevasse of a biome unless it has none', () async {
+    Future<CaveScene> stage(num density, num chance, {int seed = 7, Json crack = const <String, dynamic>{}}) async => (await CaveBuild.of(
           pack(<String, dynamic>{
             'hydrologyPolicy': <String, dynamic>{
               'cavePools': <String, dynamic>{'density': density, 'cut': 1, 'rim': _blocks('calcite')},
@@ -74,10 +74,11 @@ void main() {
           noise,
           seed,
           null,
+          () => true,
           home: (biome: 'den', region: 'starter'),
-        ).dress();
+        )).dress();
     for (final double chance in <double>[.01, 1]) {
-      expect(blocks(stage(chance, chance)), containsAll(<String>['minecraft:water', 'minecraft:calcite', 'minecraft:brittle_ice']));
+      expect(blocks(await stage(chance, chance)), containsAll(<String>['minecraft:water', 'minecraft:calcite', 'minecraft:brittle_ice']));
     }
     final Json largest = <String, dynamic>{
       'length': <int>[IrisCrevasses.MAX_LENGTH, IrisCrevasses.MAX_LENGTH],
@@ -85,9 +86,9 @@ void main() {
       'depth': <int>[IrisCrevasses.MAX_DEPTH, IrisCrevasses.MAX_DEPTH],
     };
     for (final int seed in <int>[1, 7, 1337]) {
-      expect(blocks(stage(1, 1, seed: seed, crack: largest)), contains('minecraft:brittle_ice'), reason: 'seed $seed');
+      expect(blocks(await stage(1, 1, seed: seed, crack: largest)), contains('minecraft:brittle_ice'), reason: 'seed $seed');
     }
-    final Set<String> dry = blocks(stage(0, 0));
+    final Set<String> dry = blocks(await stage(0, 0));
     expect(dry, contains('minecraft:mud'));
     expect(dry.intersection(<String>{'minecraft:water', 'minecraft:calcite', 'minecraft:brittle_ice'}), isEmpty);
   });

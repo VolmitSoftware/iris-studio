@@ -23,24 +23,42 @@ CaveHome homeOf(ResourceIndex index, String biome) {
   return (biome: biome, region: region.isEmpty ? '' : loadKey(region));
 }
 
-/// How a resource is shown in rock. Without a place it gets a stage.
+/// The cave that [path] shows: a cave as it is, a profile or one of its fields in a cave of its own.
+Json designOf(Pack pack, String path) {
+  final Json doc = pack.read(path);
+  return switch (Schemas.forPath(path)) {
+    'snippet/cave-profile' => <String, dynamic>{'noise': doc},
+    // Without other noise and the usual threshold only the field decides.
+    'snippet/cave-field-module' => <String, dynamic>{
+      'noise': <String, dynamic>{
+        'enabled': true,
+        'verticalRange': doc['verticalRange'] ?? IrisCaveFieldModule.verticalRange,
+        'baseWeight': 0,
+        'detailWeight': 0,
+        'densityThreshold': <String, dynamic>{'min': 0, 'max': 0},
+        'modules': <Json>[doc],
+      },
+    },
+    _ => <String, dynamic>{...doc, 'noise': ?resolveMaterial(pack, doc['noise'])},
+  };
+}
+
+/// How a resource is shown in rock. Without a cave it gets a stage.
 class CaveLook {
   static const String _sample = 'studio-decorator';
   final Pack pack;
-  final CavePosition? at;
+
+  /// The file of the cave.
+  final String? cave;
   final Json doc;
   final CaveHome? home;
-  const CaveLook._(this.pack, this.at, this.doc, this.home);
+  const CaveLook._(this.pack, this.cave, this.doc, this.home);
 
   /// Null for a resource that shows nothing underground.
   static CaveLook? of(Pack pack, String path, {CaveHome? home}) {
     switch (Schemas.forPath(path)) {
       case 'caves' || 'snippet/cave-profile' || 'snippet/cave-field-module':
-        final Json doc = pack.read(path);
-        final Json? profile = path.startsWith('snippet/cave-profile/') ? doc : resolveMaterial(pack, doc['noise']);
-        final Json design = <String, dynamic>{...doc, 'noise': ?profile};
-        final int y = caveMiddle(design, WorldHeight.read(pack.read(pack.dimension), pack));
-        return CaveLook._(pack, CavePosition(path, y: y), design, home);
+        return CaveLook._(pack, path, designOf(pack, path), home);
       case 'snippet/decorator':
         final Json doc = pack.read(path);
         final Object part = doc['partOf'] ?? IrisDecorator.partOf;
@@ -61,8 +79,7 @@ class CaveLook {
 
   /// The room around the cave, drawn on the thread for sketches.
   SketchJob<CaveScene> job(Sketches sketches, int seed) => SketchSteps.job((SketchSteps steps) async {
-    final CavePosition? at = this.at;
-    final CaveVolume? cave = at == null ? null : await steps(sketches.cave(pack, seed, at, doc));
-    return steps(sketches.dress(pack, seed, cave, home: home));
+    final CaveVolume? shape = cave == null ? null : await steps(sketches.cave(pack, seed, CavePosition.open(cave), doc));
+    return steps(sketches.dress(pack, seed, shape, home: home));
   });
 }

@@ -16,6 +16,9 @@ abstract class CaveField {
   const CaveField();
   double call(int x, int y, int z, int salt);
 
+  /// Reads what [call] will be asked for in one go: x, y and z of one block after the other.
+  void expect(Int32List places) {}
+
   /// The numbers of many blocks: x, y and z of one after the other.
   Float32List all(Int32List places, int salt) {
     final Float32List values = Float32List(places.length ~/ 3);
@@ -38,14 +41,19 @@ class _Pattern extends CaveField {
   double call(int x, int y, int z, int salt) => _noise.at(x, z, _level(y));
 
   @override
-  Float32List all(Int32List places, int salt) {
+  void expect(Int32List places) => _noise.expect(_moved(places));
+
+  @override
+  Float32List all(Int32List places, int salt) => _noise.all(_moved(places));
+
+  Float64List _moved(Int32List places) {
     final Float64List at = Float64List(places.length);
     for (int i = 0; i < places.length; i += 3) {
       at[i] = places[i].toDouble();
       at[i + 1] = places[i + 2].toDouble();
       at[i + 2] = _level(places[i + 1]);
     }
-    return _noise.all(at);
+    return at;
   }
 }
 

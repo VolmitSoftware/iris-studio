@@ -5,52 +5,86 @@ extension _CaveGrowing on CaveDressing {
   void _grow() {
     final int step = space.step, width = space.width, height = space.height, layer = width * space.depth;
     final Uint8List cells = space.cells;
-    // The cell, the floor and the roof of every place beside a wall.
-    final List<int> walls = <int>[];
+    // The column, the floor and the roof of every gap in the rock.
+    final List<(int, int, int)> gaps = <(int, int, int)>[];
     for (int column = 0; column < layer; column++) {
-      final int x = column % width, z = column ~/ width;
       int floor = -1;
       for (int y = 0; y <= height; y++) {
         if (y < height && CaveSpace.isOpen(cells[y * layer + column])) {
           if (floor < 0) floor = y;
           continue;
         }
-        if (floor < 0) continue;
-        final int roof = y - 1;
         // The box can cut a column off. Then its real height is not known.
-        if (floor > 0 && y < height) {
-          final int room = roof - floor + 1;
-          bool fits(CaveGrowth row) => row.headroom.allows(room);
-          final List<(int, CaveGrowth)> stand = _skinOf(floor * layer + column).stand, hang = _skinOf(roof * layer + column).hang;
-          for (int v = z * step; (stand.isNotEmpty || hang.isNotEmpty) && v < (z + 1) * step; v++) {
-            for (int u = x * step; u < (x + 1) * step; u++) {
-              if (stand.isNotEmpty) _column(stand, u, floor, v, room, 1, fits);
-              if (hang.isNotEmpty) _column(hang, u, roof, v, room, -1, fits);
-            }
-          }
-          for (int cell = floor * layer + column; cell < y * layer; cell += layer) {
-            if (_walled(cell, x, z) != 0 && _skinOf(cell).cling.isNotEmpty) {
-              walls
-                ..add(cell)
-                ..add(floor)
-                ..add(roof);
-            }
-          }
-        }
+        if (floor > 0 && y < height) gaps.add((column, floor, y - 1));
         floor = -1;
       }
     }
-    for (int i = 0; i < walls.length; i += 3) {
-      final int cell = walls[i], x = cell % width, z = cell % layer ~/ width, sides = _walled(cell, x, z);
-      final List<(int, CaveGrowth)> rows = _skinOf(cell).cling;
-      for (int v = 0; v < step; v++) {
-        for (int u = 0; u < step; u++) {
-          if (v == 0 && sides & 1 != 0 || u == step - 1 && sides & 2 != 0 || v == step - 1 && sides & 4 != 0 || u == 0 && sides & 8 != 0) {
-            _cling(rows, x * step + u, cell ~/ layer, z * step + v, walls[i + 1], walls[i + 2]);
+    // The cell, the floor and the roof of every place beside a wall.
+    final List<(int, int, int)> walls = <(int, int, int)>[];
+    List<(int, CaveGrowth)> standing((int, int, int) gap) => _skinOf(gap.$2 * layer + gap.$1).stand;
+    List<(int, CaveGrowth)> hanging((int, int, int) gap) => _skinOf(gap.$3 * layer + gap.$1).hang;
+    for (final List<(int, int, int)> part in _parts(gaps)) {
+      _expect(<(int, int, List<(int, CaveGrowth)>)>[
+        for (final (int, int, int) gap in part) ...<(int, int, List<(int, CaveGrowth)>)>[
+          (gap.$2 * layer + gap.$1, gap.$3 - gap.$2 + 1, standing(gap)),
+          (gap.$3 * layer + gap.$1, gap.$3 - gap.$2 + 1, hanging(gap)),
+        ],
+      ]);
+      for (final (int, int, int) gap in part) {
+        final (int column, int floor, int roof) = gap;
+        final int x = column % width, z = column ~/ width, room = roof - floor + 1;
+        bool fits(CaveGrowth row) => row.headroom.allows(room);
+        final List<(int, CaveGrowth)> stand = standing(gap), hang = hanging(gap);
+        for (int v = z * step; (stand.isNotEmpty || hang.isNotEmpty) && v < (z + 1) * step; v++) {
+          for (int u = x * step; u < (x + 1) * step; u++) {
+            if (stand.isNotEmpty) _column(stand, u, floor, v, room, 1, fits);
+            if (hang.isNotEmpty) _column(hang, u, roof, v, room, -1, fits);
+          }
+        }
+        for (int cell = floor * layer + column; cell <= roof * layer + column; cell += layer) {
+          if (_walled(cell, x, z) != 0 && _skinOf(cell).cling.isNotEmpty) walls.add((cell, floor, roof));
+        }
+      }
+    }
+    for (final List<(int, int, int)> part in _parts(walls)) {
+      _expect(<(int, int, List<(int, CaveGrowth)>)>[
+        for (final (int cell, int floor, int roof) in part) (cell, roof - floor + 1, _skinOf(cell).cling),
+      ]);
+      for (final (int cell, int floor, int roof) in part) {
+        final int x = cell % width, z = cell % layer ~/ width, sides = _walled(cell, x, z);
+        final List<(int, CaveGrowth)> rows = _skinOf(cell).cling;
+        for (int v = 0; v < step; v++) {
+          for (int u = 0; u < step; u++) {
+            if (v == 0 && sides & 1 != 0 || u == step - 1 && sides & 2 != 0 || v == step - 1 && sides & 4 != 0 || u == 0 && sides & 8 != 0) {
+              _cling(rows, x * step + u, cell ~/ layer, z * step + v, floor, roof);
+            }
           }
         }
       }
     }
+  }
+
+  /// As many at once as a [FieldReader] remembers.
+  static Iterable<List<T>> _parts<T>(List<T> all) sync* {
+    for (int from = 0; from < all.length; from += FieldReader.squares) {
+      yield all.sublist(from, math.min(all.length, from + FieldReader.squares));
+    }
+  }
+
+  /// Reads the patterns of all [rows] that may grow in these cells, which a process answers far quicker in one go.
+  void _expect(List<(int cell, int room, List<(int, CaveGrowth)> rows)> places) {
+    final int layer = space.width * space.depth;
+    final Map<CaveGrowth, List<int>> wanted = <CaveGrowth, List<int>>{};
+    for (final (int cell, int room, List<(int, CaveGrowth)> rows) in places) {
+      for (final (int _, CaveGrowth row) in rows) {
+        if (!row.headroom.allows(room)) continue;
+        (wanted[row] ??= <int>[])
+          ..add(space.east(cell % space.width))
+          ..add(space.y + cell ~/ layer)
+          ..add(space.south(cell % layer ~/ space.width));
+      }
+    }
+    wanted.forEach((CaveGrowth row, List<int> cells) => row.expect(Int32List.fromList(cells)));
   }
 
   /// The [_sides] of an open cell that are rock, one bit each.

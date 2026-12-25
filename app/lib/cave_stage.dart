@@ -9,6 +9,7 @@ import 'iris_engine.dart' show CaveCrevasses;
 import 'iris_values.dart' show IrisCrevasses;
 import 'smooth_noise.dart';
 import 'pack.dart';
+import 'pack_noise.dart';
 
 const int _size = CaveVolume.n;
 
@@ -19,8 +20,9 @@ const int _ground = IrisCrevasses.MAX_DEPTH + CaveCrevasses.ROCK_BELOW + 1;
 const int _shallow = 10;
 
 /// The place to see [biome] in, which is its own cavern if it cuts one.
-CaveVolume caveRoom(Pack pack, int seed, String biome) => switch (pack.cavernOf('biomes/$biome.json')) {
-      (final String path, final Json design) => _cavern(pack, seed, path, design) ?? caveStage(seed),
+Future<CaveVolume> caveRoom(Pack pack, PackNoise noise, int seed, String biome, bool Function() active) async =>
+    switch (pack.cavernOf('biomes/$biome.json')) {
+      (final String path, final Json design) => await _cavern(pack, noise, seed, path, design, active) ?? caveStage(seed),
       null => caveStage(seed),
     };
 
@@ -54,8 +56,9 @@ const (int, int) _pool = (46, 40), _crack = (18, 26);
 
 /// A piece of [cave] with its floor and its pillars in view, or null where it
 /// has none.
-CaveVolume? _cavern(Pack pack, int seed, String path, Json cave) {
-  final Json dimension = pack.read(pack.dimension), room = cave['cavern'];
+Future<CaveVolume?> _cavern(Pack pack, PackNoise noise, int seed, String path, Json cave, bool Function() active) async {
+  final Json room = cave['cavern'];
+  final WorldHeight world = WorldHeight.read(pack.read(pack.dimension), pack);
   // The room is of one biome, also where the cavern paints another.
   final Json design = <String, dynamic>{...cave}..remove('biome');
   final Json bare = <String, dynamic>{
@@ -63,13 +66,14 @@ CaveVolume? _cavern(Pack pack, int seed, String path, Json cave) {
     'allowFluid': false,
     'cavern': <String, dynamic>{...room}..remove('pillars'),
   };
-  CaveVolume cut(Json design, int x, int y, int z, {int step = 1}) =>
-      caveSketch(design, dimension, CavePosition(path, x: x, y: y, z: z), seed, pack: pack, horizontalStep: step);
-  int y = caveMiddle(design, WorldHeight.read(dimension, pack));
-  _Overview look(int y) => _Overview(cut(bare, 0, y, 0, step: _Overview.stride));
-  _Overview view = look(y);
+  Future<CaveVolume> cut(Json design, int x, int y, int z, {int step = 1}) async =>
+      await CaveVolume.carved(noise.cave(pack, path, design, seed), CavePosition(path, x: x, y: y, z: z), world, active, step: step) ??
+      (throw const FormatException('Estimate cancelled'));
+  int y = caveMiddle(design, world);
+  Future<_Overview> look(int y) async => _Overview(await cut(bare, 0, y, 0, step: _Overview.stride));
+  _Overview view = await look(y);
   while (view.sunken) {
-    final _Overview below = look(y -= _size ~/ 2);
+    final _Overview below = await look(y -= _size ~/ 2);
     if (below.cave.y == view.cave.y) break;
     view = below;
   }
@@ -80,7 +84,7 @@ CaveVolume? _cavern(Pack pack, int seed, String path, Json cave) {
     final int spare = _size - 3 - (ceiling - floor), under = spare < _shallow ? _ground : math.min(_ground, spare);
     const int half = _size ~/ 2;
     final CaveVolume next =
-        cut(design, view.cave.x + place.$1 * _Overview.stride + half, floor - under + half, view.cave.z + place.$2 * _Overview.stride + half);
+        await cut(design, view.cave.x + place.$1 * _Overview.stride + half, floor - under + half, view.cave.z + place.$2 * _Overview.stride + half);
     final int all = _pillars(next, 0), close = _pillars(next, 2 * _size - 14);
     // A pillar in the front corner stands before all the others.
     final double shown = next.counts[CaveCell.open.index] / 10 + all - close * 6;

@@ -4,18 +4,21 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
+import 'caves.dart' show flatGround;
 import 'iris_noise.dart';
+import 'iris_options.dart' show caveReads;
 import 'pack.dart';
 import 'preview_inputs.dart';
 
 /// The noise of Iris for the packs of Studio. It hands Iris each file once and keeps what is still true after an edit.
 class PackNoise {
-  static const int _mostFields = 256;
+  static const int _mostFields = 256, _mostCaves = 64;
   final IrisNoise iris;
   late final IrisPack _files = iris.pack();
   Pack? _pack;
   Map<String, Uint8List> _given = <String, Uint8List>{};
   final LinkedHashMap<String, IrisField> _fields = LinkedHashMap<String, IrisField>();
+  final LinkedHashMap<String, IrisCarving> _caves = LinkedHashMap<String, IrisCarving>();
   final Map<String, Land> _lands = <String, Land>{};
 
   /// The loot tables that Iris has. It draws no land from them, so [_follow] leaves them out.
@@ -44,7 +47,9 @@ class PackNoise {
     });
     _given = wanted;
     _pack = source;
-    if (noisy) _fields.clear();
+    if (!noisy) return;
+    _fields.clear();
+    _caves.clear();
   }
 
   /// Throws a [NoiseProblem]. [source] is a key in [pack] or the document itself.
@@ -63,13 +68,33 @@ class PackNoise {
     return _files.open(kind, source, seed);
   }
 
+  /// The cave in [design] under flat ground. Without a seed it rolls from the name of [file], and [offset] moves it to
+  /// another seed. Throws a [NoiseProblem].
+  IrisCarving cave(Pack pack, String file, Json design, int seed, {int offset = 0}) {
+    if (pack is PackTrace) pack.use(noiseFiles(pack.source, NoiseKind.style, design));
+    _follow(pack);
+    final Json dimension = pack.read(pack.dimension);
+    final int ground = flatGround(WorldHeight.read(dimension, pack));
+    final String name = file.startsWith('caves/') ? file.substring('caves/'.length, file.length - '.json'.length) : '';
+    final String key = jsonEncode(<Object?>[
+      name, design, seed, offset, ground, pack.dimension,
+      for (final String part in caveReads) dimension[part],
+    ]);
+    final IrisCarving cave = _caves.remove(key) ??
+        _files.cave(design, key: name, dimension: _dimensionOf(pack), seed: seed, offset: offset, ground: ground);
+    if (_caves.length >= _mostCaves) _caves.remove(_caves.keys.first);
+    return _caves[key] = cave;
+  }
+
+  static String _dimensionOf(Pack pack) => pack.dimension.substring('dimensions/'.length, pack.dimension.length - '.json'.length);
+
   /// The dimension of [pack], or only its [region]. Throws a [NoiseProblem].
   Land land(Pack pack, int seed, {String? region}) {
     if (pack is PackTrace) pack.useLand();
     _follow(pack);
     final String key;
     if (region == null) {
-      key = pack.dimension.substring('dimensions/'.length, pack.dimension.length - '.json'.length);
+      key = _dimensionOf(pack);
     } else {
       // Its own name keeps the world of the whole dimension open.
       key = 'studio-region';
@@ -222,7 +247,10 @@ class LandCells {
 /// Reads single places of a field that lie [step] apart. It takes them in squares, because neighbours follow.
 class FieldReader {
   // Under ground only the walls are read, and each layer has squares of its own.
-  static const int _wide = 16, _small = 4, _most = 4096;
+  static const int _wide = 16, _small = 4;
+
+  /// The most that it remembers.
+  static const int squares = 4096;
   final IrisField field;
   final double step;
   final LinkedHashMap<(int, int, double), Float32List> _squares = LinkedHashMap<(int, int, double), Float32List>();
@@ -243,6 +271,30 @@ class FieldReader {
       square = _last = _square(side, u, v, y);
     }
     return square[(j - v * side) * side + i - u * side];
+  }
+
+  /// Reads what [at] will be asked for in one go: i, j and y of one place after the other.
+  void expect(Float64List places) {
+    if (!field.volume) return;
+    final Set<(int, int, double)> wanted = <(int, int, double)>{
+      for (int at = 0; at < places.length; at += 3)
+        if (places[at + 2] != 0) ((places[at] / _small).floor(), (places[at + 1] / _small).floor(), places[at + 2]),
+    }..removeWhere(_squares.containsKey);
+    const int size = _small * _small;
+    final Float64List cells = Float64List(wanted.length * size * 3);
+    int at = 0;
+    for (final (int u, int v, double y) in wanted) {
+      for (int i = 0; i < size; i++) {
+        cells[at++] = (u * _small + i % _small) * step;
+        cells[at++] = (v * _small + i ~/ _small) * step;
+        cells[at++] = y;
+      }
+    }
+    final Float32List values = Float32List(wanted.length * size);
+    if (wanted.isNotEmpty) field.read(values, cells);
+    for (final (int i, (int, int, double) key) in wanted.indexed) {
+      _keep(key, Float32List.sublistView(values, i * size, (i + 1) * size));
+    }
   }
 
   /// The values at scattered places: i, j and y of one after the other.
@@ -270,7 +322,11 @@ class FieldReader {
     if (known != null) return _squares[key] = known;
     final Float32List square = Float32List(side * side);
     field.fill(square, NoiseArea(step: step, width: side, height: side, column: -u * side, row: -v * side), 0, side, y == 0 ? null : y);
-    if (_squares.length >= _most) _squares.remove(_squares.keys.first);
+    return _keep(key, square);
+  }
+
+  Float32List _keep((int, int, double) key, Float32List square) {
+    if (_squares.length >= squares) _squares.remove(_squares.keys.first);
     return _squares[key] = square;
   }
 }

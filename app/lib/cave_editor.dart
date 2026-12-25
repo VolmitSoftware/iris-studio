@@ -4,6 +4,12 @@ class _CaveState {
   String tab = 'Shape', channel = 'Blocks', file = '';
   final _Readout readout = _Readout();
   int x = 0, y = 0, z = 0, offset = 0, slice = 63;
+
+  /// Whether the center is chosen. A cave starts where it shows well.
+  bool placed = false;
+
+  /// The seed and the offset that the center was found for. Another one may be solid there.
+  Object? _found;
   CavePlane axis = CavePlane.cutaway;
   RegionVolume? openings;
   Object? revision, render, sampled;
@@ -36,26 +42,35 @@ class _CaveState {
       scene = null;
       home = null;
       form = -1;
-      y = CaveLook.of(pack, path)?.at?.y ?? 0;
+      x = y = z = offset = 0;
+      placed = false;
+      _found = null;
       tab = doc.containsKey('noise') ? 'Profile' : 'Shape';
       channel = 'Blocks';
       if (axis == CavePlane.cutaway) slice = CaveVolume.n - 1;
     }
-    final key = (pack, path, x, y, z, seed, offset);
+    if (_found != null && _found != (seed, offset)) placed = false;
+    Object spotNow() => (path, placed ? (x, y, z) : null, seed, offset);
+    final Object spot = spotNow(), key = (pack, spot);
     if (revision != key) {
       revision = key;
-      final Object spot = (path, x, y, z, seed, offset);
-      // A volume from Iris goes with every edit, a sketch only with its inputs.
-      final bool current = spot == _spot && design?.exact == false && (_inputs?.matches(pack) ?? false);
+      // A volume from a world goes with every edit, one alone only with its inputs.
+      final bool current = spot == _spot && design?.ground != null && (_inputs?.matches(pack) ?? false);
       if (!current || _shape.busy) {
-        final CavePosition at = CavePosition(path, x: x, y: y, z: z, offset: offset);
+        final CavePosition at = placed ? CavePosition(path, x: x, y: y, z: z, offset: offset) : CavePosition.open(path, offset: offset);
         _shape.ask(() => app.sketches.cave(pack, seed, at, doc), (CaveVolume cube) {
-          if (!app.mounted || file != path || sampled == revision) return;
+          if (!app.mounted || file != path || sampled == revision || at.open && placed) return;
           app.setState(() {
             design = cube;
             problem = '';
             found = null;
             _spot = spot;
+            if (at.open) {
+              move(x: cube.x + CaveVolume.n ~/ 2, y: cube.y + CaveVolume.n ~/ 2, z: cube.z + CaveVolume.n ~/ 2);
+              _found = (seed, offset);
+              _spot = spotNow();
+              if (revision == key) revision = (pack, _spot);
+            }
             _inputs = _shape.inputs;
           });
           app.heard('Cave $path', pack);
@@ -116,7 +131,7 @@ class _CaveState {
     _dressed = volume;
     _place = place;
     _dressedIn = pack;
-    final CaveVolume shown = volume.exact && place != null ? volume.painted(doc) : volume;
+    final CaveVolume shown = volume.ground == null && place != null ? volume.painted(doc) : volume;
     _dressing.ask(() => app.sketches.dress(pack, seed, shown, home: place), (CaveScene next) {
       if (!app.mounted || !identical(volume, this.volume)) return;
       app.setState(() {
@@ -134,6 +149,14 @@ class _CaveState {
 
   /// The highest layer the cutaway starts with. Rock over a room would hide it.
   int get _roof => channel == 'Blocks' ? scene?.roof ?? CaveVolume.n - 1 : CaveVolume.n - 1;
+
+  void move({int? x, int? y, int? z}) {
+    this.x = x ?? this.x;
+    this.y = y ?? this.y;
+    this.z = z ?? this.z;
+    placed = true;
+    _found = null;
+  }
 
   void look(String next) {
     final bool cut = axis == CavePlane.cutaway && (next == 'Blocks') != (channel == 'Blocks');
@@ -580,7 +603,7 @@ extension _CaveEditor on _Studio {
     return splitView(
       w,
       h,
-      caveScene(h, doc, tools: <Widget>[
+      caveScene(h, tools: <Widget>[
         action('Cave templates', createCave),
         if (fileType == 'caves') action('Assign cave', useCave),
       ]),

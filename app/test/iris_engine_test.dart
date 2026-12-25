@@ -15,12 +15,19 @@ void main() {
       double of(String name) => (pillar[name] as num).toDouble();
       final String shape = pillar['shape'] as String;
       shapes.add(shape);
-      final PillarStand stand = PillarStand(
+      final Map<String, dynamic> choice = pillar['choice'] as Map<String, dynamic>;
+      PillarStandSpan span(String name) {
+        final Map<String, dynamic> value = choice[name] as Map<String, dynamic>;
+        return PillarStandSpan(least: (value['least'] as num).toDouble(), most: (value['most'] as num).toDouble());
+      }
+
+      final PillarStand stand = PillarStand.grown(
         CavePillarShape.values.byName(shape),
-        PillarStandSize(
-          x: of('x'), z: of('z'), floor: of('floor'), height: of('height'), radius: of('radius'),
-          foot: of('foot'), head: of('head'), lean: of('lean'), roughness: of('roughness'),
-        ),
+        of('x'),
+        of('z'),
+        of('floor'),
+        of('height'),
+        PillarStandChoice(thickness: span('thickness'), foot: span('foot'), head: span('head'), lean: span('lean'), roughness: span('roughness')),
         Long.parse(pillar['seed'] as String),
       );
       expect(stand.reach(), closeTo(of('reach'), 1e-9));

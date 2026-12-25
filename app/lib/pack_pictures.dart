@@ -2,13 +2,13 @@ part of 'studio.dart';
 
 typedef _SmallPicture = ({Raster? image, PreviewInputs inputs});
 
-/// Small pictures of files, as long as nothing that they show changes, and of the styles of Iris.
+/// Small pictures of files in a world, as long as nothing that they show changes, and of the styles of Iris.
 class _SmallPictures {
   static const int _most = 400, _styleBytes = 16 << 20;
-  final Map<(String, Atlas), _SmallPicture> _drawn = <(String, Atlas), _SmallPicture>{};
+  final Map<(String, Atlas, int), _SmallPicture> _drawn = <(String, Atlas, int), _SmallPicture>{};
   final PictureQueue files = PictureQueue(), styles = PictureQueue(shelf: PictureShelf(_styleBytes));
 
-  _SmallPicture? ready(Pack pack, Atlas atlas, String file) => switch (_drawn[(file, atlas)]) {
+  _SmallPicture? ready(Pack pack, Atlas atlas, int seed, String file) => switch (_drawn[(file, atlas, seed)]) {
     final _SmallPicture known when known.inputs.matches(pack) => known,
     _ => null,
   };
@@ -18,9 +18,9 @@ class _SmallPictures {
     unawaited(job.result.then((Raster? image) {
       final PreviewInputs? inputs = job.inputs;
       if (inputs == null) return;
-      _drawn.remove((file, atlas));
+      _drawn.remove((file, atlas, seed));
       if (_drawn.length >= _most) _drawn.remove(_drawn.keys.first);
-      _drawn[(file, atlas)] = (image: image, inputs: inputs);
+      _drawn[(file, atlas, seed)] = (image: image, inputs: inputs);
     }, onError: (Object _) {}));
     return job;
   }
@@ -44,11 +44,11 @@ extension _PackPictures on _Studio {
     final Atlas atlas = widget.atlas;
     final Widget icon = SizedBox(width: size, height: size, child: Center(child: fileIcon(file)));
     if (!source.files.containsKey(file) || listed && index.borrowsPicture(file)) return icon;
-    final _SmallPicture? known = smallPictures.ready(source, atlas, file);
+    final _SmallPicture? known = smallPictures.ready(source, atlas, seed, file);
     if (known != null && known.image == null) return icon;
     return _Sketched(
       smallPictures.files,
-      known?.image ?? (file, source, atlas),
+      known?.image ?? (file, source, atlas, seed),
       file,
       () => smallPictures.draw(source, atlas, sketches, seed, file),
       ready: known?.image,

@@ -107,7 +107,7 @@ class ResourceRenderer {
   CaveLook? _look(String path) {
     final CaveLook? look = CaveLook.of(pack.source, path, home: home);
     // A cave can have its profile in another file.
-    look?.at == null ? pack.use(<String>[path]) : CaveLook.of(pack, path);
+    look?.cave == null ? pack.use(<String>[path]) : CaveLook.of(pack, path);
     return look;
   }
 
@@ -400,7 +400,9 @@ class ResourceRenderer {
   Future<ResourceImage> _cave(SketchSteps steps, CaveLook look, String name) async {
     final CaveScene scene = await steps(look.job(sketches, seed));
     final RegionVolume volume = scene.volume;
-    final String place = look.at == null ? 'Sketched caves' : 'Sketched caves   ·   Y ${scene.y} to ${scene.y + CaveScene.size - 1}';
+    final String place = look.cave == null
+        ? 'Sketched room'
+        : 'Iris shape, sketched blocks   ·   Y ${scene.y} to ${scene.y + CaveScene.size - 1}';
     if (alternate || !scene.open) {
       return ResourceImage(
         scene.slice(atlas, CavePlane.x, CaveScene.size ~/ 2),

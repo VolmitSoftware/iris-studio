@@ -58,6 +58,9 @@ class _Computer implements IrisNoise, IrisPack {
   IrisWorld world(String dimension, int seed) => throw UnimplementedError();
   @override
   Int32List chests(String table, int from, int to, List<int> sizes) => throw UnimplementedError();
+  @override
+  IrisCarving cave(Json document, {required String key, required String dimension, required int seed, int offset = 0, required int ground}) =>
+      throw UnimplementedError();
 
   @override
   IrisField open(NoiseKind kind, Object source, int seed) {

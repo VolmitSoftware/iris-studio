@@ -4,6 +4,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketch_thread.dart';
@@ -27,10 +28,15 @@ extension type _Files._(JSObject _) implements JSObject {
   external _Field open(JSObject noise);
   external _World world(_Dimension dimension);
   external JSInt32Array chests(_Chests chests);
+  external _Cave cave(_Design design);
 }
 
 extension type _Chests._(JSObject _) implements JSObject {
   external factory _Chests({String table, int from, int to, JSInt32Array sizes});
+}
+
+extension type _Design._(JSObject _) implements JSObject {
+  external factory _Design({JSAny? cave, String key, String dimension, String seed, String offset, int ground});
 }
 
 extension type _Dimension._(JSObject _) implements JSObject {
@@ -60,6 +66,24 @@ extension type _World._(JSObject _) implements JSObject {
   external JSArray<JSString> get biomes;
   external JSArray<JSString> get missing;
   external void fill(JSObject targets, _Grid grid, int from, int to);
+}
+
+extension type _Cave._(JSObject _) implements JSObject {
+  external String get seed;
+  external JSArray<JSString> get biomes;
+  external bool get density;
+  external _CaveView view(_Box box);
+}
+
+extension type _Box._(JSObject _) implements JSObject {
+  external factory _Box({int x, int y, int z, int width, int height, int depth, int step});
+}
+
+extension type _CaveView._(JSObject _) implements JSObject {
+  external int get pieces;
+  external void carve(int piece);
+  external void cells(JSUint8Array target);
+  external void density(JSFloat32Array target, int layer);
 }
 
 extension type _Problem(JSAny _) implements JSAny {
@@ -152,6 +176,11 @@ class _ModulePack implements IrisPack {
   @override
   Int32List chests(String table, int from, int to, List<int> sizes) =>
       _ask(() => _files.chests(_Chests(table: table, from: from, to: to, sizes: Int32List.fromList(sizes).toJS))).toDart;
+
+  @override
+  IrisCarving cave(Json document, {required String key, required String dimension, required int seed, int offset = 0, required int ground}) =>
+      _ModuleCave(_ask(() => _files.cave(
+          _Design(cave: document.jsify(), key: key, dimension: dimension, seed: '$seed', offset: '$offset', ground: ground))));
 }
 
 class _ModuleField implements IrisField {
@@ -191,5 +220,34 @@ class _ModuleWorld implements IrisWorld {
     final JSObject arrays = JSObject();
     targets.forEach((Ground ground, TypedData target) => arrays[ground.name] = target.jsify());
     _ask(() => _world.fill(arrays, _Grid.of(area), from, to));
+  }
+}
+
+class _ModuleCave implements IrisCarving {
+  final _Cave _cave;
+  @override
+  final String seed;
+  @override
+  final List<String> biomes;
+  @override
+  final bool dense;
+  _ModuleCave(this._cave)
+      : seed = _cave.seed,
+        biomes = _names(_cave.biomes),
+        dense = _cave.density;
+
+  @override
+  Future<CaveBlocks?> blocks(BlockBox box, bool Function() active, {bool density = false}) async {
+    final _CaveView view = _ask(() => _cave.view(
+        _Box(x: box.x, y: box.y, z: box.z, width: box.width, height: box.height, depth: box.depth, step: box.step)));
+    if (!await inPieces(0, view.pieces, 1, active, (int piece, int _) => _ask(() => view.carve(piece)))) return null;
+    final Uint8List cells = Uint8List(box.blocks);
+    _ask(() => view.cells(cells.toJS));
+    if (!density) return (cells: cells, density: null);
+    final int layer = box.width * box.depth;
+    final Float32List values = Float32List(box.blocks);
+    final bool done = await inPieces(0, box.height, 1, active, (int from, int to) =>
+        _ask(() => view.density(Float32List.sublistView(values, from * layer, to * layer).toJS, from)));
+    return done ? (cells: cells, density: values) : null;
   }
 }

@@ -102,9 +102,10 @@ class CaveBuild {
 
   /// Whether this is the room of [home], with one of everything it has.
   final bool _staged;
-  CaveBuild(this.pack, this.noise, this.seed, CaveVolume? cave, {this.home})
-      : _staged = cave == null,
-        cave = cave ?? caveRoom(pack, seed, home?.biome ?? '');
+  CaveBuild._(this.pack, this.noise, this.seed, this.cave, this._staged, this.home);
+
+  static Future<CaveBuild> of(Pack pack, PackNoise noise, int seed, CaveVolume? cave, bool Function() active, {CaveHome? home}) async =>
+      CaveBuild._(pack, noise, seed, cave ?? await caveRoom(pack, noise, seed, home?.biome ?? '', active), cave == null, home);
 
   late final CaveLand? _land = home == null ? CaveLand.of(noise, pack, seed, cave.x, cave.z, 1, _size) : null;
   String _biome(int x, int z) => home?.biome ?? _land?.biome(x, z) ?? '';
@@ -122,7 +123,7 @@ class CaveBuild {
   CaveScene dress() {
     final Json dimension = pack.read(pack.dimension);
     final WorldHeight world = WorldHeight.read(dimension, pack);
-    final int underground = sketchGround(world) - world.floor;
+    final int underground = flatGround(world) - world.floor;
     final CaveDressing dressed = CaveDressing(pack, dimension, CaveSpace.of(cave), seed, noise,
         share: _size / math.max(_size, underground),
         flood: _staged ? stageWater : null,
