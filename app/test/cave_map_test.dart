@@ -106,7 +106,7 @@ void main() {
       'caveBiomeStyle': <String, dynamic>{
         'style': 'CELLULAR',
         'zoom': 4,
-        'fracture': <String, dynamic>{'style': 'FRACTAL_FBM_SIMPLEX', 'zoom': 2.5, 'multiplier': 90},
+        'fracture': <String, dynamic>{'style': 'SIMPLEX', 'zoom': 2.5, 'multiplier': 90},
       },
     });
     Uint8List cells(Pack pack) => draw(pack).labels.buffer.asUint8List();

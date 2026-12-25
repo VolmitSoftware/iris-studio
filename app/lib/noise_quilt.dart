@@ -25,6 +25,7 @@ class _Quilt {
   /// Whether mixed pieces look like the tile. That holds for clouds, not for lines, cells, waves or a figure that comes again.
   late final bool seamless = () {
     _order();
+    if (_gathered) return false;
     final Float64List level = _level;
     final Float64List energy = Float64List(8), seen = Float64List(8);
     double square = 0, fourth = 0, own = 0, bent = 0, both = 0;
@@ -48,7 +49,7 @@ class _Quilt {
       }
     }
     final int count = (_size - 2 * curve) * (_size - 2 * curve);
-    if (square == 0 || flat > .1 * count || 2 * count * fourth / (square * square) > 6.2 || both < -.88 * math.sqrt(own * bent)) return false;
+    if (square == 0 || flat > .1 * count || 2 * count * fourth / (square * square) > 8 || both < -.88 * math.sqrt(own * bent)) return false;
     double low = double.infinity, high = 0;
     for (int part = 0; part < 8; part++) {
       if (seen[part] < count / 80) continue;
@@ -114,6 +115,9 @@ class _Quilt {
   /// The rank of every pixel on a bell curve, and the value of every rank.
   late final Float64List _level = Float64List(_tile.length);
   late final Uint8List _value = Uint8List(_steps + 1);
+
+  /// Whether the values gather in two heaps. A mix would fill the gap between them.
+  bool _gathered = false;
   void _order() {
     final Float64List share = Float64List(_steps + 1), rank = Float64List(256), value = Float64List(_steps + 1);
     double total = 0;
@@ -147,8 +151,11 @@ class _Quilt {
     const int middle = _steps ~/ 2, near = _steps ~/ 8;
     final double most = 1.25 * (value[middle + near] - value[middle - near]) / (2 * near);
     for (int i = 1; i <= middle; i++) {
-      value[middle + i] = math.min(value[middle + i], value[middle + i - 1] + most);
-      value[middle - i] = math.max(value[middle - i], value[middle - i + 1] - most);
+      final double above = math.min(value[middle + i], value[middle + i - 1] + most);
+      final double below = math.max(value[middle - i], value[middle - i + 1] - most);
+      if (i <= near && (value[middle + i] - above > 2 || below - value[middle - i] > 2)) _gathered = true;
+      value[middle + i] = above;
+      value[middle - i] = below;
     }
     for (int i = 0; i < _tile.length; i++) {
       _level[i] = rank[_tile[i]];

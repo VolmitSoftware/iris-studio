@@ -10,7 +10,7 @@ const noiseTemplates = {
       'seed': 411,
     },
     {
-      'style': {'style': 'PERLIN'},
+      'style': {'style': 'SIMPLEX', 'zoom': 1.67},
       'opacity': .23,
       'seed': 897,
     },
@@ -25,7 +25,7 @@ const noiseTemplates = {
   ],
   'Valleys': [
     {
-      'style': {'style': 'FRACTAL_FBM_SIMPLEX'},
+      'style': {'style': 'SIMPLEX'},
       'seed': 513,
       'negative': true,
       'exponent': 1.7,
@@ -46,8 +46,7 @@ const noiseTemplates = {
       'fracture': [
         {
           'seed': 86,
-          'style': {'style': 'PERLIN'},
-          'zoom': .6,
+          'style': {'style': 'SIMPLEX'},
         },
       ],
     },

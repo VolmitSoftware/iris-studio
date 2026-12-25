@@ -59,7 +59,7 @@ async function check() {
     await click('Undo');
     assert.equal(await field('Warp 1 multiplier').inputValue(),'52');
     await click('Add fracture');
-    await style('PERLIN');
+    await style('CLOUDS');
     await set('Layer opacity','0.65');
     await click('Select noise 0');
     await click('Set style seed');

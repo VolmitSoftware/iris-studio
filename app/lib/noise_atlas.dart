@@ -250,17 +250,19 @@ class StyleTrial {
   static const String path = 'generators/trial.json';
   final String style;
   double zoom = IrisGeneratorStyle.zoom, exponent = IrisGeneratorStyle.exponent;
-  int octaves = IrisNoiseGenerator.octaves, seed = IrisNoiseGenerator.seed;
+  int octaves = IrisGeneratorStyle.octaves, seed = IrisNoiseGenerator.seed;
   (Object, Pack)? _made;
   StyleTrial(this.style);
 
+  Json get settings => <String, dynamic>{
+    'style': style,
+    if (zoom != IrisGeneratorStyle.zoom) 'zoom': zoom,
+    if (octaves != IrisGeneratorStyle.octaves) 'octaves': octaves,
+    if (exponent != IrisGeneratorStyle.exponent) 'exponent': exponent,
+  };
+
   Json get layer => <String, dynamic>{
-    'style': <String, dynamic>{
-      'style': style,
-      if (zoom != IrisGeneratorStyle.zoom) 'zoom': zoom,
-      if (exponent != IrisGeneratorStyle.exponent) 'exponent': exponent,
-    },
-    if (octaves != IrisNoiseGenerator.octaves) 'octaves': octaves,
+    'style': settings,
     if (seed != IrisNoiseGenerator.seed) 'seed': seed,
   };
 

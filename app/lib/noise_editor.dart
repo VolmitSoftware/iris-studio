@@ -466,6 +466,14 @@ extension _NoiseEditor on _Studio {
                 decimal: true,
                 min: IrisGeneratorStyle.zoomRange.min,
               ),
+              if (style is! Json || (style['expression'] ?? style['imageMap']) == null)
+                inspectorField(
+                  'Style octaves',
+                  objectOrEmpty(style)['octaves'] ?? IrisGeneratorStyle.octaves,
+                  (v) => styleEdit((d) => d['octaves'] = v),
+                  min: IrisGeneratorStyle.octavesRange.min,
+                  max: IrisGeneratorStyle.octavesRange.max,
+                ),
               inspectorField(
                 'Style exponent',
                 objectOrEmpty(style)['exponent'] ??

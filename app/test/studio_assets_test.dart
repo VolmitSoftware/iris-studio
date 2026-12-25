@@ -75,7 +75,7 @@ void main() {
     expect(source.asked, unorderedEquals(<String>['iris/shapes', 'code', 'iris/editor']));
     expect(assets.atlas.blocks, contains('stone'));
     expect(assets.schemas.types, contains('dimensions'));
-    expect(assets.noise.names, contains('PERLIN'));
+    expect(assets.noise.names, contains('CLOUDS'));
   });
 
   test('the ids of a server last until it is gone, and only a new catalog draws again', () async {
@@ -190,17 +190,17 @@ void main() {
   test('a style first used by an edit arrives later and marks old previews', () async {
     await assets.editor();
     await assets.styles(<String>{'IRIS'});
-    assets.noise.source('PERLIN', 0);
+    assets.noise.source('CLOUDS', 0);
     expect(assets.noise.revision, 0);
     await Future<void>.delayed(const Duration(milliseconds: 60));
     expect(assets.noise.revision, 1);
     expect(changes, greaterThan(0));
-    expect(assets.noise.tiles.keys, unorderedEquals(<String>['IRIS', 'PERLIN']));
+    expect(assets.noise.tiles.keys, unorderedEquals(<String>['IRIS', 'CLOUDS']));
   });
 
   test('a tile that nothing has drawn yet does not redraw the page', () async {
     await assets.editor();
-    await assets.styles(<String>{'IRIS', 'PERLIN'});
+    await assets.styles(<String>{'IRIS', 'CLOUDS'});
     await Future<void>.delayed(const Duration(milliseconds: 60));
     expect(changes, 0);
     assets.noise.icon('STATIC');
@@ -210,25 +210,25 @@ void main() {
 
   test('a tile that does not arrive is reported once and tried again by the next view', () async {
     await assets.editor();
-    source.broken.add('noise/PERLIN');
+    source.broken.add('noise/CLOUDS');
     final List<AssetsUnavailable> errors = <AssetsUnavailable>[];
     assets.failed = errors.add;
     for (int i = 0; i < 4; i++) {
-      assets.noise.source('PERLIN', 0);
-      assets.noise.icon('PERLIN');
+      assets.noise.source('CLOUDS', 0);
+      assets.noise.icon('CLOUDS');
       await pumpEventQueue();
     }
-    expect(errors.single.name, 'noise/PERLIN');
-    expect(source.asked.where((String name) => name == 'noise/PERLIN'), hasLength(1));
+    expect(errors.single.name, 'noise/CLOUDS');
+    expect(source.asked.where((String name) => name == 'noise/CLOUDS'), hasLength(1));
     source.broken.clear();
-    await assets.styles(<String>{'PERLIN'});
+    await assets.styles(<String>{'CLOUDS'});
     expect(assets.noise.revision, 1);
   });
 
   test('a view can handle styles that do not arrive', () async {
-    source.broken.add('noise/PERLIN');
+    source.broken.add('noise/CLOUDS');
     final List<Object> errors = <Object>[];
-    await assets.styles(<String>{'PERLIN', 'IRIS'}).catchError(errors.add);
+    await assets.styles(<String>{'CLOUDS', 'IRIS'}).catchError(errors.add);
     expect(errors.single, isA<AssetsUnavailable>());
   });
 
@@ -245,14 +245,14 @@ void main() {
     source.together = true;
     await assets.editor();
     await assets.styles(<String>{'IRIS'});
-    await assets.styles(<String>{'PERLIN', 'STATIC'});
+    await assets.styles(<String>{'CLOUDS', 'STATIC'});
     expect(source.asked.where((String name) => name.startsWith('noise/')), <String>['noise/IRIS']);
   });
 
   group('estimates', () {
     final Pack pack = Pack('one', <String, Uint8List>{
       'generators/one.json': encodeDocument(<String, Object?>{
-        'composite': <Object?>[<String, Object?>{'style': <String, Object?>{'style': 'PERLIN'}}],
+        'composite': <Object?>[<String, Object?>{'style': <String, Object?>{'style': 'CLOUDS'}}],
       }),
     });
     const NoiseRequest request = NoiseRequest('generators/one.json', size: 16);
@@ -261,7 +261,7 @@ void main() {
 
     test('wait for the styles of their pack', () async {
       final NoiseGrid grid = await sketches.noise(pack, 1, request).result;
-      expect(source.asked, containsAll(<String>['code', 'noise/PERLIN']));
+      expect(source.asked, containsAll(<String>['code', 'noise/CLOUDS']));
       expect(grid.stats.max, greaterThan(grid.stats.min));
       expect(assets.noise.revision, 0);
     });
@@ -275,10 +275,10 @@ void main() {
     test('are flat and reported when a style does not arrive', () async {
       final List<AssetsUnavailable> errors = <AssetsUnavailable>[];
       assets.failed = errors.add;
-      source.broken.add('noise/PERLIN');
+      source.broken.add('noise/CLOUDS');
       final NoiseGrid grid = await sketches.noise(pack, 1, request).result;
       expect(grid.stats.max, grid.stats.min);
-      expect(errors.first.name, 'noise/PERLIN');
+      expect(errors.first.name, 'noise/CLOUDS');
       source.broken.clear();
       await sketches.noise(pack, 1, request).result;
       expect(assets.noise.revision, 1);

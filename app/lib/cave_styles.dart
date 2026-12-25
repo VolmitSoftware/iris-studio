@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'atlas.dart' show Json;
 import 'cave_dressing.dart' show CaveRolls;
 import 'expression.dart';
+import 'iris_options.dart' show rolledStyles;
 import 'iris_values.dart';
 import 'materials.dart' show resolveMaterial;
 import 'noise.dart';
@@ -73,7 +74,7 @@ class CaveStyles {
     if (style == null || atlas == null || depth > 4) return null;
     try {
       if (style['expression'] case final String name) return _formula(name, style, seed, depth);
-      if ('${style['style'] ?? IrisGeneratorStyle.style}' == 'STATIC' && style['fracture'] == null) return null;
+      if (rolledStyles.contains('${style['style'] ?? IrisGeneratorStyle.style}') && style['fracture'] == null) return null;
       final Sample flat = NoiseSketch.choice(pack, atlas, seed, style);
       // The tiles are flat. A slanted cut through them varies on every plane.
       return (double x, double y, double z) => flat(x + y * .73, z + y * .61);

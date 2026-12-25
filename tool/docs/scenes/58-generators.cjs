@@ -260,8 +260,13 @@ const grain = opacity => ({seed: 40, style: {style: 'STATIC'}, opacity});
 const shore = (more, style, extra) => amber({
   generators: {hills: generator(simplex(more, {zoom: 2, ...style}), extra)}, links: [{generator: 'hills', min: -44, max: 84}],
 });
-const styles = (s, names) => noises(s, 'style', Object.fromEntries(names.map(style =>
-  [style.toLowerCase().replaceAll('_', '-'), generator({seed: 279, style: {style}})])), {crop: square, span: 300});
+/** One [third] of the noise styles of Iris. */
+const styles = (s, third) => {
+  const names = JSON.parse(fs.readFileSync(join(__dirname, '../../../build/iris/options.json'))).noiseStyles.map(style => style.id);
+  const share = Math.ceil(names.length / 3);
+  return noises(s, 'style', Object.fromEntries(names.slice(third * share, (third + 1) * share).map(style =>
+    [style.toLowerCase().replaceAll('_', '-'), generator({seed: 279, style: {style}})])), {crop: square, span: 300});
+};
 
 module.exports = {
   'generators/shapes-a': s => noises(s, 'value', {
@@ -317,15 +322,15 @@ module.exports = {
     'cliffs-tall': cliffs(48, 48.01),
   }, {relief: true, colors: 'Terrain'}),
   'generators/templates': s => noises(s, 'template', {
-    continents: generator([{seed: 411, style: {style: 'IRIS', zoom: 5.5}}, {seed: 897, style: {style: 'PERLIN'}, opacity: .23}]),
+    continents: generator([{seed: 411, style: {style: 'IRIS', zoom: 5.5}}, {seed: 897, style: {style: 'SIMPLEX', zoom: 1.67}, opacity: .23}]),
     ridges: generator({seed: 351, style: {style: 'SIMPLEX', zoom: 2}, sinCentered: true, exponent: 3}),
-    valleys: generator({seed: 513, style: {style: 'FRACTAL_FBM_SIMPLEX'}, negative: true, exponent: 1.7}),
+    valleys: generator({seed: 513, style: {style: 'SIMPLEX'}, negative: true, exponent: 1.7}),
     dunes: generator({seed: 147, style: {style: 'SIMPLEX', zoom: .7}, bezier: true, sinCentered: true}),
-    cliffs: generator([{seed: 39, style: {style: 'CELLULAR_HEIGHT', zoom: 2}, fracture: [{seed: 86, style: {style: 'PERLIN'}, zoom: .6}]}, {seed: 202, style: {style: 'SIMPLEX'}, opacity: .17}]),
+    cliffs: generator([{seed: 39, style: {style: 'CELLULAR_HEIGHT', zoom: 2}, fracture: [{seed: 86, style: {style: 'SIMPLEX'}}]}, {seed: 202, style: {style: 'SIMPLEX'}, opacity: .17}]),
   }, {crop: square, span: 400}),
-  'generators/styles-a': s => styles(s, ['IRIS', 'IRIS_THICK', 'SIMPLEX', 'PERLIN', 'CUBIC', 'FRACTAL_FBM_SIMPLEX', 'FRACTAL_BILLOW_SIMPLEX', 'FRACTAL_RM_SIMPLEX', 'FRACTAL_SMOKE', 'FRACTAL_WATER', 'NOWHERE', 'GLOB']),
-  'generators/styles-b': s => styles(s, ['CELLULAR', 'CELLULAR_HEIGHT', 'CELLULAR_IRIS', 'VASCULAR', 'VASCULAR_THIN', 'HEXAGON', 'HEX_JAMES', 'CLOVER', 'SIERPINSKI_TRIANGLE', 'STATIC', 'FLAT']),
-  'generators/styles-c': s => styles(s, ['CRATER', 'DUNE', 'GYROID', 'VORTEX', 'TRUCHET', 'MARBLE', 'SCALES', 'STRATA']),
+  'generators/styles-a': s => styles(s, 0),
+  'generators/styles-b': s => styles(s, 1),
+  'generators/styles-c': s => styles(s, 2),
   'generators/land-a': async s => {
     const links = (min, max) => ({generators: {hills: generator(simplex({}, {zoom: 2}))}, links: [{generator: 'hills', min, max}]});
     await world(s, 'land-hills', shore());
@@ -435,8 +440,8 @@ module.exports = {
     await s.roll();
     await s.say('One layer gives wide, smooth hills. A second one can add small bumps.');
     await s.click('Add layer');
-    await s.type('Search choices', 'perlin');
-    await s.click(app => app.getByRole('option').filter({hasText: /^PERLIN/}).first());
+    await s.type('Search choices', 'clouds');
+    await s.click(app => app.getByRole('option').filter({hasText: /^CLOUDS/}).first());
     await s.quiet();
     await s.say('Style zoom 0.4 makes the pattern of the second layer small.');
     await s.type('Style zoom', '0.4', {enter: true});
@@ -540,7 +545,7 @@ module.exports = {
     await s.still('generators/expression');
   },
   'generators/noise-stills': async s => {
-    await open(s, amber({generators: {hills: generator([simplex({}, wide), {seed: 40, style: {style: 'PERLIN', zoom: .6, fracture: {style: 'NOWHERE', zoom: .3, multiplier: 18}}, opacity: .25}]), plains: generator(simplex({}, {zoom: 4}))}}));
+    await open(s, amber({generators: {hills: generator([simplex({}, wide), {seed: 40, style: {style: 'SIMPLEX', fracture: {style: 'NOWHERE', zoom: .3, multiplier: 18}}, opacity: .25}]), plains: generator(simplex({}, {zoom: 4}))}}));
     await view(s, 'Noise');
     await tap(s, 'generators/hills.json'); await s.quiet(); await s.wait(.6);
     await s.still('generators/noise', [

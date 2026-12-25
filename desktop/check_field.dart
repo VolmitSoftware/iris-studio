@@ -11,19 +11,16 @@ import 'package:iris_studio/schema.dart';
 import 'lib/engine.dart';
 
 /// Compare the long-lived field worker to a full Iris workspace after changes
-/// to the authored generator, nested snippets, expressions and image bytes.
-/// Run after tool/noise-graph.cjs and the image map fixture check.
+/// to the authored generator, nested snippets and expressions. Run after
+/// tool/noise-graph.cjs.
 Future<void> main(List<String> args) async {
   final home = File('../build/engine-path').readAsStringSync().trim();
   final full = Engine(home), field = Engine(home);
   final inspector = PackInspector(
     Schemas(repositoryBundle('..', 'iris/editor')),
   );
-  Pack load(String file) => Pack.unzip(File(file).readAsBytesSync());
   const terrain = 'generators/terrain.json';
   const expression = 'expressions/check.json';
-  const image = 'image-maps/m1-0.json';
-  const png = 'images/gray.png';
   bool equal(Uint8List a, Uint8List b) {
     if (a.length != b.length) return false;
     for (int i = 0; i < a.length; i++) {
@@ -62,7 +59,7 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    final pack = load(args.first);
+    final pack = Pack.unzip(File(args.single).readAsBytesSync());
     final initial = await compare(pack, terrain);
     final edited = pack.write(terrain, {...pack.read(terrain), 'zoom': 1.25});
     final changed = await compare(edited, terrain, previous: initial);
@@ -84,16 +81,6 @@ Future<void> main(List<String> args) async {
     });
     await compare(modified, terrain, previous: linked);
     await compare(modified, expression);
-    final maps = load(args.last);
-    final gray = await compare(maps, image);
-    await compare(
-      maps.write(png, maps.files['images/wide.png']!),
-      image,
-      previous: gray,
-    );
-    if (!equal(gray, await compare(maps, image))) {
-      throw StateError('Undo left stale image data');
-    }
     if (!equal(initial, await compare(pack, terrain))) {
       throw StateError('Reseeding changed the original field');
     }

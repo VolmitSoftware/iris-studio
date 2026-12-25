@@ -253,15 +253,15 @@ void main() {
     });
 
     test('a node is only used once it is connected', () {
-      final (Design loose, int noise) = design.addNoise('PERLIN');
+      final (Design loose, int noise) = design.addNoise('RANGES');
       expect(loose.write()['functions'], hasLength(1), reason: 'Iris never calls it');
       expect(loose.write()['expression'], design.write()['expression']);
       final Design used = loose.connect(noise, blend, 2);
       expect(used.write()['functions'], isNull);
-      expect(used.formula, 'hills * (1 - perlin) + cellular * perlin');
+      expect(used.formula, 'hills * (1 - ranges) + cellular * ranges');
       final Design again = Design.read(loose.write(), loose: loose.loose);
       int idOf(String name) => again.nodes.values.firstWhere((DesignNode node) => node.name == name || node.kind.id == name).id;
-      expect(again.connect(idOf('perlin'), idOf('blend'), 2).write()['functions'], isNull);
+      expect(again.connect(idOf('ranges'), idOf('blend'), 2).write()['functions'], isNull);
     });
 
     test('operations without a connection are kept beside the file', () {
@@ -310,7 +310,7 @@ void main() {
       expect(noise(1).formula, '(simplex * (1 - 0.5) + simplex3 * 0.5) * (1 - 0.5) + simplex2 * 0.5');
       expect(noise(blend)[(design.result as Wire).from].feeds, <Feed>[Wire(blend), const Wire(6), const Level(.5)], reason: 'the amount stays a number');
       final (Design more, int add) = design.add(kinds['add']!, feeds: const <int, Feed>{1: Wire(1)});
-      final (Design last, int id) = more.addNoise('PERLIN');
+      final (Design last, int id) = more.addNoise('RANGES');
       expect(last.mixIn(id, add)[add].feeds, <Feed>[Wire(id), const Wire(1)], reason: 'its next free port');
     });
 
@@ -378,7 +378,7 @@ void main() {
     });
 
     test('a warp of a mix warps every noise in it', () {
-      final (Design more, int shift) = design.addNoise('PERLIN', name: 'shift');
+      final (Design more, int shift) = design.addNoise('SIMPLEX', name: 'shift');
       final Design warped = more.warpInto(Design.output, 0, Wire(shift), Wire(shift), 30);
       expect(warped.nodes.values.where((DesignNode node) => node.kind.id == 'warp'), hasLength(2));
       expect(warped.write()['functions'], hasLength(2));
@@ -403,6 +403,21 @@ void main() {
       expect(design.rename(hills, 'höhe').formula, startsWith('höhe'));
       expect(styleName('CELLULAR_HEIGHT'), 'cellularHeight');
       expect(Design.empty.add(Sources.noise, name: 'sin').$1.nodes.values.single.name, 'sin2');
+    });
+
+    test('a noise keeps every setting of its style', () {
+      const Json style = <String, dynamic>{'style': 'RANGES', 'zoom': 2.5, 'octaves': 3, 'exponent': 1.4, 'seed': 6};
+      final Json doc = <String, dynamic>{
+        'expression': 'peaks * 0.5',
+        'variables': <dynamic>[<String, dynamic>{'name': 'peaks', 'styleValue': style}],
+      };
+      final Design design = Design.read(doc);
+      expect(design.write(), doc);
+      final (Design more, int copy) = design.duplicate(design.nodes.keys.first);
+      expect(more[copy].style, style);
+      expect(design.rename(design.nodes.keys.first, 'crests').write()['variables'], <Json>[
+        <String, dynamic>{'name': 'crests', 'styleValue': style},
+      ]);
     });
 
     test('new noises differ from those of the same style', () {

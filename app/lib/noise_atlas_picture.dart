@@ -61,9 +61,15 @@ extension _NoiseAtlasPicture on _Studio {
     newResource(kind: kind, initial: document, name: words(style.toLowerCase()));
   }
 
-  void _designWithStyle(String style) {
-    final (Design design, int noise) = Design.empty.addNoise(style, seed: 1);
-    _newFromStyle(PackKind.noise, style, design.connect(noise, Design.output, 0).write());
+  void _designWithStyle(StyleTrial trial) {
+    final (Design design, int noise) = Design.empty.add(
+      Sources.noise,
+      name: styleName(trial.style),
+      data: <String, dynamic>{
+        'styleValue': <String, dynamic>{...trial.settings, 'seed': 1},
+      },
+    );
+    _newFromStyle(PackKind.noise, trial.style, design.connect(noise, Design.output, 0).write());
   }
 
   Future<void> _copyName(WallPicture picture) async {
@@ -93,7 +99,10 @@ extension _NoiseAtlasPicture on _Studio {
           icon: ArcaneIcon.download,
         ),
       tool('Copy name', () => unawaited(_copyName(picture)), icon: ArcaneIcon.copy),
-      if (file) ?needsIris() else tool('New noise design', () => _designWithStyle(picture.key)),
+      if (atlasUI.trial case final StyleTrial trial?)
+        tool('New noise design', () => _designWithStyle(trial))
+      else
+        ?needsIris(),
     ]);
   }
 
@@ -147,7 +156,7 @@ extension _NoiseAtlasPicture on _Studio {
     return stack(<Widget>[
       if (trial != null) ...<Widget>[
         _trialRow('Zoom', 'zoom', trial.zoom, IrisGeneratorStyle.zoomRange, (num next) => trial.zoom = next.toDouble()),
-        _trialRow('Octaves', 'octaves', trial.octaves, IrisNoiseGenerator.octavesRange,
+        _trialRow('Octaves', 'octaves', trial.octaves, IrisGeneratorStyle.octavesRange,
             (num next) => trial.octaves = next.toInt(), whole: true),
         _trialRow('Exponent', 'exponent', trial.exponent, IrisGeneratorStyle.exponentRange,
             (num next) => trial.exponent = next.toDouble()),

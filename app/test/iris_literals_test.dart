@@ -195,6 +195,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/compare', <String>{'IOB'}, 'the kind of a file'),
   ('app/distribution', <String>{'PACK'}, 'the kind of a file'),
   ('app/preview', <String>{'IRISDUMP'}, 'the kind of a file'),
+  ('app/tile_entity', <String>{'messages', 'patterns', 'UUID'}, 'a block entity of Minecraft'),
   ('*', <String>{'IRIS_STUDIO_CHECK', 'IRIS_STUDIO_ENGINE', 'IRIS_STUDIO_TRACE', 'IRIS_STUDIO_VIEW'}, 'the environment'),
   ('desktop/engine', <String>{'STUDIO_CAPTURE', 'STUDIO_READY'}, 'a message of the engine'),
   ('desktop/iris_worlds', <String>{'STUDIO_STARTED', 'STUDIO_LOADED', 'STUDIO_PROGRESS', 'STUDIO_READY', 'STUDIO_UNCHANGED', 'STUDIO_STOPPED', 'STUDIO_FAILED'}, 'a message of the engine'),
@@ -233,7 +234,7 @@ void main() {
       ('desktop', '../desktop/lib'),
     ])
       for (final File file in Directory(folder).listSync().whereType<File>())
-        if (file.path.endsWith('.dart') && !RegExp(r'iris_(values|options|release|engine)\.dart$').hasMatch(file.path))
+        if (file.path.endsWith('.dart') && !RegExp(r'iris_(values|options|release|engine|tiles)\.dart$').hasMatch(file.path))
           '$name/${file.uri.pathSegments.last.replaceFirst('.dart', '')}': file.readAsStringSync(),
   };
   final Fallbacks fallbacks = Fallbacks();

@@ -34,7 +34,8 @@ files = {
         }},
     "options.json": {
         "enums": {"Mode": [{"id": "A", "description": "First."}]},
-        "noiseStyles": [{"id": "FLAT", "description": "None.", "family": "Static"}],
+        "noiseStyles": [{"id": "FLAT", "description": "None.", "family": "Static"},
+                        {"id": "DUST", "description": "Rolls.", "family": "Static"}],
         "interpolators": [], "exportTargets": ["26.4.1"], "exportModes": ["preset"], "componentFlags": ["OBJECT"],
         "curveShapes": [{"id": "power", "parameters": [{"name": "exponent", "default": 2.0}]}],
         "mapTileTypes": [{"id": "HEIGHT", "label": "Height", "description": "It's $high", "group": "World"},
@@ -80,6 +81,8 @@ files["tiles.json"] = {"blockEntities": {"minecraft:beehive": ["minecraft:bee_ne
                        "numbers": {"Delay": "short", "Slot": "byte"}, "dyeColors": ["white", "light_blue"]}
 files = {name: json.dumps(value).encode() for name, value in files.items()}
 files["noise/FLAT"] = bytes(4)
+files["noise/DUST"] = b"".join(hashlib.sha256(bytes([row])).digest() for row in range(64))
+files["noise/WAVE"] = bytes(abs(place % 200 - 100) for place in range(2048))
 files["golden/noise.json"] = b"[1]"
 files["engine.dart"] = b"enum Shape { ROUND }\n"
 files["tints.json"] = b'{"vine":{"0":{"":7842607}}}'
@@ -164,10 +167,12 @@ void main() {
     expect(read('options.json'), <String, Object>{
       'noiseStyles': <Object>[
         <String, Object>{'id': 'FLAT', 'description': 'None.', 'family': 'Static'},
+        <String, Object>{'id': 'DUST', 'description': 'Rolls.', 'family': 'Static'},
       ],
     });
     expect(read('registries.json'), (jsonDecode(text('build/iris/registries.json')) as Map<String, dynamic>)..remove('default_state'));
-    expect(bundle('noise'), <String, List<int>>{'FLAT': <int>[0, 0, 0, 0]});
+    expect(bundle('noise').keys, unorderedEquals(<String>['FLAT', 'DUST', 'WAVE']));
+    expect(bundle('noise')['FLAT'], <int>[0, 0, 0, 0]);
   });
 
   test('the shapes travel with their credits and their license', () {
@@ -220,6 +225,7 @@ void main() {
     expect(options, contains("  PartShape('cluster', built: false, copies: true, needsCopy: true, roles: <String>[]),"));
     expect(options, contains("  PartShape('roof', built: true, copies: false, needsCopy: false, roles: <String>['trim', 'roof']),"));
     expect(options, contains("  BuildRole('trim', next: 'wall'),\n  BuildRole('light', block: 'minecraft:lantern'),"));
+    expect(options, contains("const List<String> rolledStyles = <String>[\n  'DUST',\n];"));
     expect(options, contains("const List<String> wholeBlocks = <String>[\n  'minecraft:stone',\n];"));
     expect(options, contains("const List<String> unjoinedBlocks = <String>[\n  'minecraft:vine',\n];"));
     expect(options, contains("const List<String> postBlocks = <String>[\n  'minecraft:wall',\n];"));

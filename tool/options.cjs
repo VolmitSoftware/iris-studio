@@ -261,7 +261,7 @@ async function check(browser, name) {
       ['tags',['biomes/dunes.json','customDerivitives','#1','tags','#1'],
         ['minecraft:is_forest'],'minecraft:is_forest','mod:is_dune'],
       ['a provider without a server',['dimensions/coast.json','terrainTransform','id'],[],null,'mod:lower'],
-      ['noise styles',['dimensions/coast.json','regionStyle','style'],['STATIC','PERLIN'],'PERLIN'],
+      ['noise styles',['dimensions/coast.json','regionStyle','style'],['STATIC','PLATEAU'],'PLATEAU'],
     ];
     for (const [kind,[path,...steps],expected,pick,typed] of kinds) {
       await open(path,...steps);

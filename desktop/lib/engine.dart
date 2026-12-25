@@ -16,9 +16,10 @@ import 'package:iris_studio/zip.dart';
 import 'iris_java.dart';
 import 'iris_worlds.dart';
 import 'preview_inputs.dart';
+import 'process_noise.dart';
 
 /// Samples a pack with the real Iris. Requests about a world go to a process
-/// that views can share. Fields, models and exports get one of their own.
+/// that views can share. Models and exports get one of their own.
 class Engine implements StandaloneNoiseWorker, MapWorker {
   final IrisWorlds worlds;
   final bool _owner;
@@ -32,6 +33,9 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
   PreviewInputs get inputs => worlds.inputs;
   bool get installed => worlds.java.installed;
   late final WorldView _view = worlds.view();
+  static int _packs = 0;
+  final int _pack = _packs++;
+  late final ProcessNoise _fields = ProcessNoise(worlds.maps, _pack);
   File? textureArchive;
   _Session? _session;
   _Session? _window;
@@ -60,7 +64,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
       worlds.java,
       dir,
       pack,
-      seed,
+      seed: seed,
       window: options,
       inputs: inputs,
       textureArchive: textureArchive,
@@ -81,15 +85,12 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
   }
 
   int _generation = 0;
-  bool _running = false;
-  Timer? _idle;
 
   @override
   void cancel() {
     _view.stop();
+    _fields.cancel();
     _generation++;
-    _idle?.cancel();
-    _running = false;
     final session = _session;
     _session = null;
     session?.cancel();
@@ -102,6 +103,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
   }
 
   Future<void> close() async {
+    worlds.forget(<int>[_pack]);
     await Future.wait([closeStudio(), _closePreview()]);
     if (_owner) await release();
   }
@@ -272,19 +274,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     int seed,
     NoiseRequest grid, {
     Report? report,
-  }) => _noise(pack, seed, grid, report, standalone: false);
-
-  @override
-  Future<Float32List> sampleField(
-    Pack dependencies,
-    int seed,
-    NoiseRequest grid, {
-    Report? report,
-  }) => _noise(dependencies, seed, grid, report, standalone: true);
-
-  Future<Float32List> _noise(
-    Pack pack, int seed, NoiseRequest grid, Report? report, {required bool standalone}
-  ) {
+  }) {
     final key = base64Url.encode(utf8.encode(loadKey(grid.path)));
     final type = switch (grid.path.split('/').first) {
       'expressions' => 'expression',
@@ -293,7 +283,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     };
     final command =
         'noise ${grid.x} ${grid.z} $key ${grid.span / grid.size} ${grid.size} $type';
-    Future<Float32List> decode(String _, Uint8List bytes) async {
+    return _world(pack, seed, command, report, (String _, Uint8List bytes) async {
       final n = grid.size * grid.size;
       if (bytes.length != 4 * n) {
         throw const FormatException('Incomplete noise samples');
@@ -304,21 +294,28 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
         out[i] = data.getFloat32(i * 4);
       }
       return out;
-    }
+    });
+  }
 
-    return standalone
-        ? _request(pack, seed, command, report, decode)
-        : _world(pack, seed, command, report, decode);
+  @override
+  Future<Float32List> sampleField(
+    Pack dependencies,
+    int seed,
+    NoiseRequest grid, {
+    Report? report,
+  }) {
+    cancel();
+    return _fields.sample(dependencies, seed, grid);
   }
 
   Future<List<Model>> models(Pack pack, String key, {Report? report}) =>
-      _request(pack, null, key, report, (_, bytes) async => Model.parse(bytes));
+      _request(pack, key, report, (_, bytes) async => Model.parse(bytes));
 
   Future<ExportResult> prepareExport(
     Pack source,
     ExportRequest request, {
     Report? report,
-  }) => _request(source, null, '', report, (dir, bytes) async {
+  }) => _request(source, '', report, (dir, bytes) async {
     // Iris words its messages for a server.
     final data = jsonDecode(utf8.decode(bytes).replaceAll('on this server', 'in Studio')) as Json;
     final successful = (data['errors'] as List).isEmpty;
@@ -328,33 +325,25 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
     return ExportResult(data, product);
   }, export: request);
 
-  /// A process of its own: models and exports without a seed, fields with one.
+  /// A process of its own.
   Future<T> _request<T>(
     Pack pack,
-    int? seed,
     String command,
     Report? report,
     Future<T> Function(String, Uint8List) decode, {
     ExportRequest? export,
   }) async {
-    _view.stop();
-    _idle?.cancel();
-    if (_running || seed == null) cancel();
-    _running = true;
+    cancel();
     final operation = ++_generation;
     try {
-      var session = _session;
-      if (session == null) {
-        final dir = await Directory.systemTemp.createTemp('iris-preview-');
-        if (_generation != operation) {
-          await dir.delete();
-          throw const PreviewCancelled();
-        }
-        session = _session = _Session(worlds.java, dir, pack, seed, export: export,
-            field: seed == null ? null : FieldInputs('${dir.path}/input'));
+      final Directory dir = await Directory.systemTemp.createTemp('iris-preview-');
+      if (_generation != operation) {
+        await dir.delete();
+        throw const PreviewCancelled();
       }
+      final _Session session = _session = _Session(worlds.java, dir, pack, export: export);
       final data = await session
-          .run(seed == null ? command : '$command $seed', report, pack)
+          .run(command, report)
           .timeout(
             const Duration(minutes: 5),
             onTimeout: () => throw TimeoutException(
@@ -367,18 +356,12 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
       );
       final T result = await decode(session.dir.path, data);
       if (_generation != operation) throw const PreviewCancelled();
-      if (seed == null) {
-        await _closePreview();
-      } else {
-        _idle = Timer(const Duration(minutes: 3), cancel);
-      }
+      await _closePreview();
       return result;
     } catch (error) {
       if (_generation != operation) throw const PreviewCancelled();
       await _closePreview();
       rethrow;
-    } finally {
-      if (operation == _generation) _running = false;
     }
   }
 }
@@ -386,7 +369,7 @@ class Engine implements StandaloneNoiseWorker, MapWorker {
 class _Session {
   final IrisJava java;
   final Directory dir;
-  Pack pack;
+  final Pack pack;
   final int? seed;
   final _closed = Completer<void>();
   Future<void> get finished => _closed.future;
@@ -399,7 +382,6 @@ class _Session {
   final File? textureArchive;
   final ExportRequest? export;
   final PreviewInputs? inputs;
-  final FieldInputs? field;
   final _loaded = Completer<void>();
   void _release() {
     if (!_loaded.isCompleted) _loaded.complete();
@@ -407,11 +389,10 @@ class _Session {
   _Session(
     this.java,
     this.dir,
-    this.pack,
-    this.seed, {
+    this.pack, {
+    this.seed,
     this.window,
     this.inputs,
-    this.field,
     this.textureArchive,
     this.export,
   });
@@ -531,7 +512,7 @@ class _Session {
     }
     if (_cancelled) {
       _complete(const PreviewCancelled());
-    } else if (code != 0 || seed != null) {
+    } else if (code != 0) {
       _complete(StateError(_problems.describe() ?? 'Iris stopped with exit code $code'));
     } else {
       _complete();
@@ -545,7 +526,7 @@ class _Session {
       final root = '${dir.path}/input';
       if (inputs != null) {
         await inputs!.prepare(pack, root, _loaded.future, _check, status);
-      } else if (field == null) {
+      } else {
       var done = 0;
       final total = pack.files.length;
       // Report progress while copying. A cancellation never touches the source.
@@ -565,7 +546,7 @@ class _Session {
       }
       _check();
       status?.call(
-        seed == null && export == null
+        window == null && export == null
             ? 'Building object variants'
             : 'Starting Iris',
       );
@@ -580,14 +561,13 @@ class _Session {
           if (window.capture != null) 'check',
         ]),
         _Session(:final export?) => ('studio.StudioExport', [pack.key, ...export.arguments]),
-        _Session(seed: null) => ('studio.StudioObjects', [root, command, '${dir.path}/preview.bin']),
-        _ => ('studio.StudioNoise', const []),
+        _ => ('studio.StudioObjects', [root, command, '${dir.path}/preview.bin']),
       };
       final process = _process = await java.start(dir, main, arguments,
         headless: window == null,
         options: [
           // This run ends before the optimizing compiler pays off.
-          if (seed == null && export == null) '-XX:TieredStopAtLevel=1',
+          if (window == null && export == null) '-XX:TieredStopAtLevel=1',
           if (window != null && textureArchive != null)
             '-Diris.studio.textures=${textureArchive!.absolute.path}',
           if (window != null && Platform.isMacOS) '-Xdock:name=Iris Studio',
@@ -603,26 +583,12 @@ class _Session {
     }
   }
 
-  Future<Uint8List> run(String command, Report? report, Pack dependencies) async {
+  Future<Uint8List> run(String command, Report? report) async {
     status = report;
     _check();
-    if (field != null) {
-      _preparing = true;
-      try {
-        await field!.prepare(dependencies, report);
-        pack = dependencies;
-      } finally {
-        _preparing = false;
-        if (_cancelled) unawaited(_dispose());
-      }
-      _check();
-    }
-    if (_process == null) await _prepare(command);
+    await _prepare(command);
     _check();
-    final done = _response = Completer<void>();
-    if (seed != null) {
-      _process!.stdin.writeln(command);
-    }
+    final Completer<void> done = _response = Completer<void>();
     await done.future;
     _check();
     status = null;

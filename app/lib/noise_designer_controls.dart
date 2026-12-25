@@ -18,6 +18,7 @@ extension _NoiseDesignControls on _Studio {
     Sources.noise => <String>[
       noiseName(node.style),
       if (node.style case {'zoom': final num zoom}) 'Zoom ${_short(zoom.toDouble())}',
+      if (node.style case {'octaves': final int octaves} when octaves > 1) '$octaves octaves',
     ],
     Sources.number => <String>[_short(node.number)],
     Sources.engine => <String>['${node.data['engineValue']}'],
@@ -319,7 +320,10 @@ extension _NoiseDesignControls on _Studio {
     }
 
     final bool cells = own['cellularFrequency'] is num && own['cellularFrequency'] as num > 0;
-    final Iterable<String> settings = properties.keys.where((String key) => !_elsewhere.contains(key));
+    // Iris has no octaves for a formula or an image.
+    final Iterable<String> settings = properties.keys.where(
+      (String key) => !_elsewhere.contains(key) && (key != 'octaves' || own['expression'] == null && own['imageMap'] == null),
+    );
     void reseed() => ui.apply(edited((Json style) => style['seed'] = ui.design.freeSeed));
     final String style = '${own['style'] ?? IrisGeneratorStyle.style}';
     final String? linked = switch (own) {

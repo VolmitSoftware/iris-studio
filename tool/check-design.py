@@ -38,7 +38,7 @@ with ZipFile(Path(__file__).resolve().parent.parent / 'build/tools.zip') as arch
     assert generator['multiplicitive'] and generator['zoom'] == 1.31
     first, second = generator['composite']
     fracture, = first['fracture']
-    assert fracture['style']['style'] == 'PERLIN'
+    assert fracture['style']['style'] == 'CLOUDS'
     assert (fracture['octaves'], fracture['opacity']) == (3, 0.68)
     assert second['style']['expression'] == 'island'
     assert read('expressions/island')['variables'] == [{'name': 'radius', 'staticValue': 240}]

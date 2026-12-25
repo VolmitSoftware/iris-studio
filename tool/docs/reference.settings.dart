@@ -547,51 +547,19 @@ class SettingsReference {
         if (value case {'const': final String id, 'description': final String text}) (id, text),
     ];
     if (identical(section, _noise)) {
-      out.write(_noiseStyles());
+      out.writeln('The [Noise Atlas](/iris/45-noise-atlas) has a picture of each style, and so does the list in Studio.\n');
+      final Map<String, List<(String, String)>> families = <String, List<(String, String)>>{};
+      for (final NoiseStyle style in schemas.values.noiseStyles) {
+        (families[style.family] ??= <(String, String)>[]).add((style.id, style.description));
+      }
+      for (final MapEntry<String, List<(String, String)>> family in families.entries) {
+        out.writeln('#### ${family.key}\n');
+        table(family.value);
+      }
     } else {
       table(all);
     }
     return out.toString();
-  }
-
-  /// Most styles are another one with a start or an end on its name, so each row holds one with its variants.
-  String _noiseStyles() {
-    final Json written = pages['noise'] as Json;
-    final Json texts = written['styles'] as Json, ends = written['endings'] as Json, starts = written['starts'] as Json;
-    final Map<String, NoiseStyle> styles = <String, NoiseStyle>{for (final NoiseStyle style in schemas.values.noiseStyles) style.id: style};
-    final Map<String, List<String>> rows = <String, List<String>>{};
-    final RegExp layers = RegExp(r'^(NOWHERE|\w+OCTAVE)_(\w+)$');
-    for (final String id in styles.keys) {
-      String owner = id;
-      for (int at = id.indexOf('_'); at > 0 && owner == id; at = id.indexOf('_', at + 1)) {
-        if (styles.containsKey(id.substring(0, at)) && ends.keys.any((String end) => id.substring(at + 1).startsWith(end.replaceAll(RegExp(r'\d+$'), '')))) {
-          owner = id.substring(0, at);
-        }
-      }
-      if (layers.firstMatch(id) case final RegExpMatch found when owner == id && styles.containsKey(found[2])) owner = found[2]!;
-      (rows[owner] ??= <String>[]).add(id);
-    }
-    final StringBuffer out = StringBuffer(
-      'The [Noise Atlas](/iris/45-noise-atlas) has a picture of each style, and so does the list in Studio.\n\n'
-      '| Style | What it looks like | Variants |\n|---|---|---|\n',
-    );
-    for (final MapEntry<String, List<String>> row in rows.entries) {
-      final Object? text = texts[row.key];
-      if (text == null) _problems.add('reference.json does not say what the noise style ${row.key} looks like');
-      final Iterable<String> others = row.value.where((String id) => id != row.key).map((String id) => '`$id`');
-      out.writeln('| `${row.key}` | ${plainText('$text', values: styles.keys.toSet())} | ${others.isEmpty ? '' : others.join(', ')} |');
-    }
-    for (final String left in texts.keys.where((String id) => !rows.containsKey(id))) {
-      _problems.add('reference.json explains the noise style $left, which is not in the list of Iris');
-    }
-    out.write('\nThe start and the end of a name say how a variant differs:\n\n| Part of the name | What it does |\n|---|---|\n');
-    for (final MapEntry<String, dynamic> start in starts.entries) {
-      out.writeln('| `${start.key}_…` | ${start.value} |');
-    }
-    for (final MapEntry<String, dynamic> end in ends.entries) {
-      out.writeln('| `…_${end.key}` | ${end.value} |');
-    }
-    return '$out\n';
   }
 
   String _numbers() {

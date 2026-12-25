@@ -5,6 +5,7 @@ import 'atlas.dart';
 import 'expression.dart';
 import 'host.dart';
 import 'image_map.dart';
+import 'iris_options.dart' show rolledStyles;
 import 'iris_values.dart';
 import 'noise_graph.dart';
 import 'noise_grid.dart';
@@ -76,7 +77,7 @@ class NoiseAtlas {
   // The styles found in a document, or in all files of a pack.
   static final Expando<(Set<String>, Set<String>)> _named = Expando<(Set<String>, Set<String>)>();
 
-  /// The noise that Iris gives a layer for its thickness.
+  /// The noise that Iris uses where no style is named.
   static const String signature = 'IRIS';
 
   /// Not the hidden files: the schemas that Iris keeps in a pack list every style.
@@ -403,7 +404,28 @@ class NoiseSketch {
     };
   }
 
-  _AxisSample _source(Json style, BigInt roll, int depth) {
+  static int _octaves(int octaves) =>
+      octaves.clamp(IrisGeneratorStyle.octavesRange.min, IrisGeneratorStyle.octavesRange.max).toInt();
+
+  /// Each octave is [base] at half the size and half the strength of the one before.
+  static Sample _layered(Sample base, int octaves) {
+    if (octaves == 1) return base;
+    double whole = 0;
+    for (int i = 0; i < octaves; i++) {
+      whole += 1 / (1 << i);
+    }
+    return (double x, double z) {
+      double sum = 0;
+      for (int i = 0; i < octaves; i++) {
+        final int scale = 1 << i;
+        sum += base(x * scale, z * scale) / scale;
+      }
+      return sum / whole;
+    };
+  }
+
+  /// [octaves] multiply those of [style], not those of its fracture.
+  _AxisSample _source(Json style, BigInt roll, int depth, {int octaves = 1}) {
     if (depth > 18) {
       throw const FormatException(
         'Sample deep or recursive sources with Iris.',
@@ -434,8 +456,10 @@ class NoiseSketch {
       final name = '${style["style"] ?? IrisGeneratorStyle.style}';
       // A warp has to run on without a break, so only the choice itself comes in pieces.
       final Sample Function(String, int) draw = _whole && depth == 0 ? atlas.choice : atlas.source;
-      base = draw(name, tile);
-      other = draw(name, tile + 71);
+      final int own = _octaves(number(style, 'octaves', IrisGeneratorStyle.octaves.toDouble()).round());
+      final int layers = rolledStyles.contains(name) ? 1 : _octaves(own * octaves);
+      base = _layered(draw(name, tile), layers);
+      other = _layered(draw(name, tile + 71), layers);
     }
     final zoom = _zoom(style, IrisGeneratorStyle.zoom),
         power = number(style, 'exponent', IrisGeneratorStyle.exponent);
@@ -476,13 +500,13 @@ class NoiseSketch {
     if (!flagOr(layer['enabled'], IrisNoiseGenerator.enabled)) return (_, _, _) => oy;
     final layerSeed = BigInt.from(number(layer, 'seed', IrisNoiseGenerator.seed.toDouble()).round());
     final style = _object(layer['style'] ?? IrisNoiseGenerator.style, 'snippet/style');
-    final source = _source(style, salt + BigInt.from(33955677) - layerSeed, depth);
+    final int octaves = number(layer, 'octaves', IrisNoiseGenerator.octaves.toDouble())
+        .clamp(IrisNoiseGenerator.octavesRange.min, IrisNoiseGenerator.octavesRange.max)
+        .round();
+    final source = _source(style, salt + BigInt.from(33955677) - layerSeed, depth, octaves: octaves);
     final frequency = _zoom(layer, IrisNoiseGenerator.zoom);
     final ox = number(layer, 'offsetX', IrisNoiseGenerator.offsetX),
         oz = number(layer, 'offsetZ', IrisNoiseGenerator.offsetZ);
-    final octaves = number(layer, 'octaves', IrisNoiseGenerator.octaves.toDouble())
-        .clamp(IrisNoiseGenerator.octavesRange.min, IrisNoiseGenerator.octavesRange.max)
-        .round();
     final opacity = number(layer, 'opacity', IrisNoiseGenerator.opacity),
         exponent = number(layer, 'exponent', IrisNoiseGenerator.exponent);
     final warps = <(_AxisSample, double)>[];
@@ -513,13 +537,7 @@ class NoiseSketch {
       }
       x = (x + dx) / frequency + ox;
       z = (z + dz) / frequency + oz;
-      double y = source(x, z, second), total = 1;
-      for (int i = 1; i < octaves; i++) {
-        final scale = 1 << i;
-        y += source(x * scale, z * scale, second) / scale;
-        total += 1 / scale;
-      }
-      y *= opacity / total;
+      double y = source(x, z, second) * opacity;
       if (negative) y = opacity - y;
       if (exponent != 1) y = y.sign * math.pow(y.abs(), exponent).toDouble();
       y += oy;
@@ -571,8 +589,8 @@ class NoiseSketch {
     final shuffle = number(doc, 'cellFractureShuffle', IrisGenerator.cellFractureShuffle);
     final size = number(doc, 'cellPercentSize', IrisGenerator.cellPercentSize);
     final cells = factor != 0 ? _NoiseCells(generatorSeed + 46222) : null;
-    final warpX = cells != null && shuffle != 0 ? atlas.source('IRIS',generatorSeed + 313) : null;
-    final warpZ = cells != null && shuffle != 0 ? atlas.source('IRIS',generatorSeed + 384) : null;
+    final warpX = cells != null && shuffle != 0 ? atlas.source(NoiseAtlas.signature, generatorSeed + 313) : null;
+    final warpZ = cells != null && shuffle != 0 ? atlas.source(NoiseAtlas.signature, generatorSeed + 384) : null;
     double height(double rx, double rz) {
       final x = (rx + ox) / zoom;
       final z = (rz + oz) / zoom;

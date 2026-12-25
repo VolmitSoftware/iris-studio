@@ -116,7 +116,7 @@ node tool/noise-graph.cjs
 (cd desktop && dart run check_water.dart combined)
 node tool/hydrology.cjs
 (cd desktop && dart run check_noise_graph.dart ../build/noise-graph.zip)
-(cd desktop && dart run check_field.dart ../build/noise-graph.zip ../build/images.zip)
+(cd desktop && dart run check_field.dart ../build/noise-graph.zip)
 (cd desktop && dart run check_water_region.dart ../build/browser.zip)
 (cd desktop && dart run check_live.dart ../build/browser.zip)
 (cd desktop && dart run check_mcp.dart ../build/browser.zip uv run --with 'mcp>=1.20,<2' python ../tool/check_mcp.py)

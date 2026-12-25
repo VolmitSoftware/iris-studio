@@ -8,36 +8,6 @@ import 'package:iris_studio/pack.dart';
 
 import 'packed_files.dart';
 
-/// StudioNoise closes its IrisData before each ready message. Its next
-/// request can safely replace just the changed files in this private tree.
-/// A worker never points its lazy Java readers at a mutable author folder.
-class FieldInputs {
-  final String root;
-  Pack? _previous;
-  FieldInputs(this.root);
-
-  Future<void> prepare(Pack pack, Report? report) async {
-    if (identical(_previous, pack)) return;
-    final old = _previous?.files ?? const <String, Uint8List>{};
-    final changes = {
-      for (final e in pack.files.entries)
-        if (!identical(old[e.key], e.value)) e.key: e.value,
-    };
-    final removed = old.keys.where((k) => !pack.files.containsKey(k)).toList();
-    if (changes.isNotEmpty || removed.isNotEmpty) {
-      // Cached style data is valid only for this exact set of linked files.
-      final cache = Directory('$root/.cache');
-      if (await cache.exists()) await cache.delete(recursive: true);
-      final result = await _sync(root, PackedFiles(changes), {}, {}, removed);
-      report?.call(
-        'Wrote ${result.written} · Reused ${pack.files.length - result.written} field inputs',
-        1,
-      );
-    }
-    _previous = pack;
-  }
-}
-
 /// Java takes its own private working snapshot during openWorkspace. Keep
 /// one input tree between calls and hold the lease only until Iris has read
 /// it. Concurrent map, window and region jobs never see half an edit.

@@ -76,9 +76,9 @@ void main() {
 
     test('a search stays inside the family', () {
       final NoiseWall wall = wallOf(example());
-      final List<WallPicture> found = wall.find('fractal', family: 'Simplex');
-      expect(found, isNotEmpty);
-      expect(found.every((WallPicture p) => p.family == 'Simplex' && p.key.contains('FRACTAL')), isTrue);
+      final List<WallPicture> found = wall.find('fractal', family: 'Ridged');
+      expect(found.first.key, contains('FRACTAL'));
+      expect(<String>{for (final WallPicture p in found) p.family}, <String>{'Ridged'});
       expect(wall.find('fractal').length, greaterThan(found.length));
       expect(wall.find('no such noise'), isEmpty);
     });
@@ -90,7 +90,7 @@ void main() {
 
     test('a search shows exact names first and finds words of the description', () {
       final NoiseWall wall = wallOf(example());
-      expect(wall.find('perlin').first.key, 'PERLIN');
+      expect(wall.find('simplex').first.key, 'SIMPLEX');
       final NoiseStyle described = styles.firstWhere((NoiseStyle s) => s.description.split(' ').length > 3);
       expect(wall.find(described.description).map((WallPicture p) => p.key), contains(described.id));
     });
@@ -143,7 +143,7 @@ void main() {
     });
 
     test('relief has the shape that the wall leaves room for', () {
-      final Pixels full = styleGrid(tiles['PERLIN']!).image(relief: true);
+      final Pixels full = styleGrid(tiles['PLATEAU']!).image(relief: true);
       expect(full.height / full.width, closeTo(WallGrid.reliefShape, .001));
       final Pixels half = halfSize(full);
       expect((half.width, half.height), (full.width ~/ 2, full.height ~/ 2));
@@ -266,8 +266,7 @@ void main() {
         ..octaves = 4
         ..seed = 12;
       expect(trial.layer, <String, dynamic>{
-        'style': <String, dynamic>{'style': 'SIMPLEX', 'zoom': 2.5, 'exponent': 3.0},
-        'octaves': 4,
+        'style': <String, dynamic>{'style': 'SIMPLEX', 'zoom': 2.5, 'octaves': 4, 'exponent': 3.0},
         'seed': 12,
       });
     });
@@ -292,7 +291,7 @@ void main() {
 
     test('starts as the picture on the wall', () {
       final NoiseAtlas atlas = NoiseAtlas(tiles);
-      for (final String style in <String>['CELLULAR', 'CELLULAR_STARCAST_6', 'HEXAGON']) {
+      for (final String style in <String>['CELLULAR', 'SHARDS', 'HEXAGON']) {
         final StyleTrial trial = StyleTrial(style);
         final Uint8List tile = tiles[style]!;
         final NoiseGrid shown = NoiseSketch(trial.pack('field'), atlas, StyleTrial.middle(tile.length))

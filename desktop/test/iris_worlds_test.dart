@@ -13,6 +13,7 @@ import 'package:iris_studio/pack.dart';
 import 'package:iris_studio_desktop/iris_java.dart';
 import 'package:iris_studio_desktop/iris_worlds.dart';
 import 'package:iris_studio_desktop/preview_inputs.dart';
+import 'package:iris_studio_desktop/process_noise.dart';
 
 /// Speaks the protocol of StudioServer. A pack names its behavior in the file "mark".
 const String _iris = r'''#!/bin/sh
@@ -51,6 +52,10 @@ while read -r command name first rest; do
       esac;;
     stop) say "stop $name"; echo "STUDIO_STOPPED $name";;
     close) say "close";;
+    maps)
+      say "maps"
+      [ "$name" = AAAAAAAA ] && exit 1
+      echo "STUDIO_MAPS $name";;
   esac
 done
 say "end"
@@ -219,6 +224,24 @@ void main() {
     await frame(pack('hills'));
     expect(read, 2);
     expect(log().where((String line) => line.startsWith('run')), <String>['run v1 same ', 'run v1 same known', 'run v1 same ']);
+  });
+
+  test('noise and land need no world', () async {
+    final List<Uint8List> asked = <Uint8List>[for (final int pack in <int>[7, 8]) ProcessNoise.forget(pack)];
+    final List<String?> answers = await Future.wait(<Future<String?>>[worlds.maps(7, asked[0]), worlds.maps(8, asked[1])]);
+    expect(answers.map((String? line) => ProcessNoise.packOf(line!)), <int>[7, 8]);
+    expect(log(), <String>['start', 'maps', 'maps']);
+    expect(await ask(worlds.view(), pack('plains'), 'map'), 'plains map');
+    expect(log().where((String line) => line == 'start'), hasLength(1));
+  });
+
+  test('a pack hears once that its process is gone', () async {
+    final Uint8List crash = ascii.encode('maps AAAAAAAA\n'), usual = ProcessNoise.forget(3);
+    expect(await worlds.maps(3, crash), isNull);
+    await until(() => log().isNotEmpty);
+    expect(await worlds.maps(3, usual), isNull);
+    expect(await worlds.maps(3, usual), isNotNull);
+    expect(log().where((String line) => line == 'start'), hasLength(2));
   });
 
   test('progress reaches the view that asked', () async {

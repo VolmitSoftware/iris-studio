@@ -127,7 +127,7 @@ void main() {
       isFalse,
     );
     final inputs = NoiseInputs(inspector.index(draft), path);
-    expect(inputs.standalone!.files, hasLength(6));
+    expect(inputs.standalone, isNull, reason: 'an image needs a world');
     for (final file in [
       path,
       '$layer.json',
@@ -136,13 +136,16 @@ void main() {
       'image-maps/field.json',
       'images/input.png',
     ]) {
-      expect(inputs.standalone!.files[file], same(draft.files[file]));
       expect(
         inputs.matches(draft.write(file, {}), path),
         isFalse,
         reason: file,
       );
     }
+    final plain = draft.write('$style.json', {'style': 'SIMPLEX'});
+    final alone = NoiseInputs(inspector.index(plain), path).standalone!;
+    expect(alone.files.keys, unorderedEquals([path, '$layer.json', '$style.json', 'expressions/ridge.json']));
+    expect(alone.files[path], same(plain.files[path]));
     final unrelated = draft.write('biomes/other.json', {'name': 'Other'});
     expect(inputs.matches(unrelated, path), isTrue);
     final worker = _Worker();

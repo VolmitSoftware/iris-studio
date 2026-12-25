@@ -346,6 +346,7 @@ class _DesignCanvasState extends State<_DesignCanvas> {
     final _Studio app = widget.app;
     final DesignNode? node = design.nodes[id];
     final List<Feed> feeds = design.feedsOf(id);
+    final List<String> text = node != null && feeds.isEmpty ? app._sourceText(node) : const <String>[];
     final bool selected = ui.selected == id, solo = ui.solo == id, used = node == null || design.used.contains(id);
     final NodeHit? hot = _hot;
     final int? port = hot != null && hot.node == id && hot.socket ? hot.port ?? -1 : null;
@@ -396,16 +397,16 @@ class _DesignCanvasState extends State<_DesignCanvas> {
                       if (feed is Level) label(_short(feed.value), size: 11),
                     ]),
                   ),
-                if (node != null && feeds.isEmpty)
+                if (text.isNotEmpty)
                   Positioned(
                     left: NodeBox.pad + 2,
                     top: NodeBox.header + NodeBox.pad - 1,
                     width: _text,
                     height: NodeBox.picture,
                     child: stack(<Widget>[
-                      for (final String line in app._sourceText(node))
-                        label(line.replaceAll('_', '_\u200b'), size: 11, muted: true, wrap: true),
-                    ], gap: 3),
+                      for (final (int i, String line) in text.indexed)
+                        label(line.replaceAll('_', '_\u200b'), size: 11, muted: true, lines: i == 0 ? _lines + 1 - text.length : 1),
+                    ], gap: 2),
                   ),
                 Positioned(
                   left: NodeBox.width - NodeBox.picture - NodeBox.pad - 1,
@@ -424,6 +425,8 @@ class _DesignCanvasState extends State<_DesignCanvas> {
     });
   }
 
+  /// How many lines of text fit beside the picture.
+  static const int _lines = 4;
   static const double _text = NodeBox.width - NodeBox.picture - 3 * NodeBox.pad - 6;
 
   static Widget _socket(Spot at, bool connected, bool hot, StudioColors colors) {

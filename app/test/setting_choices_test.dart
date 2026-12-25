@@ -564,8 +564,8 @@ void main() {
     expect(choices, same(schemas.values.noise));
     expect(choices.open, isFalse);
     expect(keys(choices), schemas.values.noiseNames);
-    expect(choices.find('IRIS')!.detail, startsWith('Iris   ·   Wispy'));
-    expect(choices.match('wispy').map((Choice c) => c.key), contains('IRIS'));
+    expect(choices.find('IRIS')!.detail, startsWith('Smooth   ·   SIMPLEX'));
+    expect(choices.match('wisps').map((Choice c) => c.key), contains('IRIS'));
     expect(choices.match('vascular').map((Choice c) => c.key), contains('VASCULAR'));
     expect(choices.has('PERLN'), isFalse);
   });

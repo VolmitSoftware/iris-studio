@@ -226,9 +226,9 @@ async function check() {
     await click('Continents');
     await click('Select noise 0');
     await click('Add fracture');
-    await field('Search choices').fill('PERLIN');
+    await field('Search choices').fill('CLOUDS');
     await shot('styles');
-    await click('PERLIN');
+    await click('CLOUDS');
     await enter('Layer opacity','0.68');
     await enter('Layer octaves','3');
     await click('Solo');
@@ -258,6 +258,7 @@ async function check() {
     await shot('expression');
 
     await openDesign(page,'Terrain shapes','Flat');
+    await click('Layer');
     await click('Select noise 1');
     await click('Noise design');
     await click('Island');

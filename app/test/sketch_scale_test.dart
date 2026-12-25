@@ -37,7 +37,7 @@ void main() {
 
   test('regions and biomes have the size that Iris gives them', () {
     // Measured on maps of Iris at seed 1337 and the same four places.
-    final Pack small = sized(<String, dynamic>{'regionZoom': 1, 'continentZoom': 1, 'continentalStyle': <String, dynamic>{'style': 'CELLULAR_IRIS_DOUBLE'}});
+    final Pack small = sized(<String, dynamic>{'regionZoom': 1, 'continentZoom': 1, 'continentalStyle': <String, dynamic>{'style': 'CELLULAR_IRIS', 'zoom': .87}});
     expect(patch(small, 'REGION', styles: noise), closeTo(44, 14));
     expect(patch(standard, 'REGION', styles: noise), closeTo(293, 60));
     expect(patch(standard, 'BIOME_LAND', styles: noise), closeTo(115, 35));

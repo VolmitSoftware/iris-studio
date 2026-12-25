@@ -8,46 +8,6 @@ import 'package:iris_studio_desktop/preview_inputs.dart';
 
 void main() {
   test(
-    'a field reuses linked files and drops stale assets and cached styles',
-    () async {
-      final scratch = await Directory.systemTemp.createTemp('iris-field-test-');
-      addTearDown(() => scratch.delete(recursive: true));
-      final inputs = FieldInputs(scratch.path);
-      const path = 'image-maps/test.json';
-      final pack = Pack('field', {
-        path: encodeDocument({'source': 'first'}),
-        'images/first.png': Uint8List(20),
-      });
-      await inputs.prepare(pack, null);
-      final image = File('${scratch.path}/images/first.png');
-      final stamp = DateTime(2005);
-      await image.setLastModified(stamp);
-      final cache = File('${scratch.path}/.cache/style')
-        ..createSync(recursive: true);
-      await inputs.prepare(Pack('field', pack.files), null);
-      expect(cache.existsSync(), isTrue);
-      await inputs.prepare(
-        pack.write(path, {'source': 'first', 'inverted': true}),
-        null,
-      );
-      expect(cache.existsSync(), isFalse);
-      expect(image.lastModifiedSync(), stamp);
-      await inputs.prepare(
-        Pack('field', {
-          'expressions/next.json': encodeDocument({'expression': 'x'}),
-        }),
-        null,
-      );
-      expect(image.existsSync(), isFalse);
-      expect(File('${scratch.path}/$path').existsSync(), isFalse);
-      expect(
-        File('${scratch.path}/expressions/next.json').existsSync(),
-        isTrue,
-      );
-    },
-  );
-
-  test(
     'jobs share an input tree and never write through a source link',
     () async {
       final scratch = await Directory.systemTemp.createTemp('iris-input-test-');

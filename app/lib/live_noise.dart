@@ -57,8 +57,8 @@ class NoiseInputs {
       (_dynamic == null || _dynamic == pack) &&
       _files.entries.every((e) => identical(pack.files[e.key], e.value));
 
-  /// Reuse the immutable byte arrays, including the original PNG bytes.
-  /// Incomplete or engine-dependent inputs still use normal pack validation.
+  /// The files of a field that Iris samples without a world. Null for one that
+  /// needs a world or an image, or lacks a file.
   late final Pack? standalone =
       _dynamic != null ||
           _files.values.any((bytes) => bytes == null) ||
@@ -66,8 +66,6 @@ class NoiseInputs {
             (name) => !const {
               'generators',
               'expressions',
-              'image-maps',
-              'images',
               'snippet',
             }.contains(name.split('/').first),
           )

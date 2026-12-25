@@ -8,6 +8,7 @@ import 'package:iris_studio/pack.dart';
 
 import 'iris_java.dart';
 import 'preview_inputs.dart';
+import 'process_noise.dart';
 
 /// The worlds of one project. Views of the same pack and seed share a world,
 /// and a process stays warm when the pack or the seed changes.
@@ -19,6 +20,7 @@ class IrisWorlds {
   final Directory? cache;
   final List<_WorldProcess> _processes = <_WorldProcess>[];
   final Set<Future<void>> _ending = <Future<void>>{};
+  final Map<int, _WorldProcess> _maps = <int, _WorldProcess>{};
   Completer<void> _freed = Completer<void>();
   int _views = 0;
 
@@ -32,6 +34,23 @@ class IrisWorlds {
       _start().open(pack, seed);
     } else if (_processes.any((_WorldProcess process) => process.world != null)) {
       _open(pack, seed);
+    }
+  }
+
+  /// Asks for noise or land, which needs no open world. [request] is a line of [ProcessNoise] for [pack]. Null once the
+  /// process that knew the pack is gone.
+  Future<String?> maps(int pack, Uint8List request) {
+    final _WorldProcess? known = _maps[pack];
+    if (known == null || !known.over) return (_maps[pack] ??= _processes.firstOrNull ?? _start()).maps(pack, request);
+    _maps.remove(pack);
+    return Future<String?>.value();
+  }
+
+  /// Nobody asks for these packs any more.
+  void forget(Iterable<int> packs) {
+    for (final int pack in packs) {
+      final _WorldProcess? process = _maps.remove(pack);
+      if (process != null && !process.over) process.maps(pack, ProcessNoise.forget(pack)).ignore();
     }
   }
 
@@ -225,6 +244,7 @@ class _WorldProcess {
   final IrisWorlds worlds;
   final Map<String, _Run> runs = <String, _Run>{};
   final Map<String, _World> _loading = <String, _World>{};
+  final Map<int, Completer<String?>> _asked = <int, Completer<String?>>{};
   final Completer<void> _started = Completer<void>();
   final Completer<void> _ended = Completer<void>();
   late final Future<Process> _java = _launch();
@@ -244,6 +264,7 @@ class _WorldProcess {
   }
 
   Future<void> get ended => _ended.future;
+  bool get over => _over;
   Directory get folder => _folder!;
 
   bool holds(Pack pack, int seed) =>
@@ -272,6 +293,18 @@ class _WorldProcess {
       if (_process == null) _exit(0, error);
       rethrow;
     }
+  }
+
+  Future<String?> maps(int pack, Uint8List request) async {
+    final Completer<String?> answer = _asked[pack] = Completer<String?>();
+    final Process java;
+    try {
+      java = await _java;
+    } on PreviewCancelled {
+      return null;
+    }
+    java.stdin.add(request);
+    return answer.future;
   }
 
   void _checkAlive() {
@@ -375,6 +408,10 @@ class _WorldProcess {
 
   void _line(String line) {
     if (_over) return;
+    if (line.startsWith(ProcessNoise.reply)) {
+      _asked.remove(ProcessNoise.packOf(line))?.complete(line);
+      return;
+    }
     final List<String> words = line.split(' ');
     final String target = words.length > 1 ? words[1] : '';
     final _Run? run = runs[target];
@@ -412,6 +449,9 @@ class _WorldProcess {
     _quit();
     for (final _Run run in List<_Run>.of(runs.values)) {
       _finish(run, error: reason);
+    }
+    for (final Completer<String?> answer in _asked.values) {
+      answer.complete();
     }
   }
 

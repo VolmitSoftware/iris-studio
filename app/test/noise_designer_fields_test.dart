@@ -126,34 +126,34 @@ void main() {
   });
 
   test('an edit samples only the nodes behind it again', () {
-    Design design = Design.read(startingMixes['Ridges']!);
+    Design design = Design.read(startingMixes['Islands']!);
     int noises = 0;
-    final DesignFields fields = fieldsOf(packOf(startingMixes['Ridges']!), () => noises++)..follow(design, area, constant, 32);
+    final DesignFields fields = fieldsOf(packOf(startingMixes['Islands']!), () => noises++)..follow(design, area, constant, 32);
     finish(fields);
-    expect(noises, 3);
-    final int power = design.nodes.values.firstWhere((DesignNode node) => node.kind.id == 'power').id;
+    expect(noises, 2);
+    final int shore = design.nodes.values.firstWhere((DesignNode node) => node.kind.id == 'smooth').id;
     final Set<int> behind = <int>{
       for (final int id in design.nodes.keys)
-        if (design.behind(id).contains(power)) id,
+        if (design.behind(id).contains(shore)) id,
     };
     final Map<int, NodeField> before = <int, NodeField>{for (final int id in design.nodes.keys) id: fields[id]!};
-    design = design.set(power, 1, const Level(3));
+    design = design.set(shore, 1, const Level(.4));
     fields.follow(design, area, constant, 32);
     for (final int id in design.nodes.keys) {
       expect(fields[id], behind.contains(id) ? isNull : same(before[id]));
     }
     finish(fields);
-    expect(noises, 3);
-    fields.follow(design.set(power, 1, const Level(1.6)), area, constant, 32);
+    expect(noises, 2);
+    fields.follow(design.set(shore, 1, const Level(.45)), area, constant, 32);
     expect(fields.busy, isFalse, reason: 'undo shows the pictures from before');
     fields.follow(design, (x: 0, z: 0, span: 700), constant, 32);
-    expect(fields[power], isNull);
+    expect(fields[shore], isNull);
   });
 
   test('a coarse field is replaced by a finer one with the same samples', () {
-    final Design design = Design.read(startingMixes['Ridges']!);
+    final Design design = Design.read(startingMixes['Islands']!);
     final int root = (design.result as Wire).from;
-    final DesignFields fields = fieldsOf(packOf(startingMixes['Ridges']!))..follow(design, area, constant, 32);
+    final DesignFields fields = fieldsOf(packOf(startingMixes['Islands']!))..follow(design, area, constant, 32);
     finish(fields);
     final NoiseGrid coarse = fields[root]!.grid!;
     fields.follow(design, area, constant, 64);
@@ -174,15 +174,15 @@ void main() {
   });
 
   test('only the wanted nodes are sampled', () {
-    final Design design = Design.read(startingMixes['Ridges']!);
-    final DesignFields fields = fieldsOf(packOf(startingMixes['Ridges']!))..follow(design, area, constant, 16, only: <int>{1});
+    final Design design = Design.read(startingMixes['Islands']!);
+    final DesignFields fields = fieldsOf(packOf(startingMixes['Islands']!))..follow(design, area, constant, 16, only: <int>{1});
     finish(fields);
     expect(<int>[for (final int id in design.nodes.keys) if (fields[id] != null) id], <int>[1]);
   });
 
   test('sampling stops when its time is over', () {
-    final Design design = Design.read(startingMixes['Warped veins']!);
-    final DesignFields fields = fieldsOf(packOf(startingMixes['Warped veins']!))..follow(design, area, constant, 256);
+    final Design design = Design.read(startingMixes['Mountain ranges']!);
+    final DesignFields fields = fieldsOf(packOf(startingMixes['Mountain ranges']!))..follow(design, area, constant, 256);
     int turns = 0;
     while (fields.busy) {
       final Stopwatch clock = Stopwatch()..start();

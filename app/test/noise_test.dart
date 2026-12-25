@@ -2,14 +2,18 @@ import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:image/image.dart' as im;
+import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/expression.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_data.dart';
+import 'package:iris_studio/iris_options.dart' show rolledStyles;
+import 'package:iris_studio/iris_values.dart' show IrisGeneratorStyle;
 import 'package:iris_studio/noise.dart';
 import 'package:iris_studio/noise_graph.dart';
 import 'package:iris_studio/noise_grid.dart';
+import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
@@ -185,10 +189,79 @@ void main() {
       }
     },
   );
+  group('octaves of a style', () {
+    const Json plain = <String, dynamic>{'style': 'SIMPLEX', 'zoom': 2.5};
+    Sample styled(Json more, [Json files = const <String, dynamic>{}]) {
+      Pack source = pack;
+      for (final MapEntry<String, dynamic> file in files.entries) {
+        source = source.write(file.key, file.value as Json);
+      }
+      return NoiseSketch.style(source, atlas, 71, <String, dynamic>{...plain, ...more});
+    }
+
+    /// One layer without the lattice of the terrain between its samples.
+    Sample layered(Json layer) {
+      final Sample sample = NoiseSketch(pack, atlas, 71).sampler(path, override: <String, dynamic>{
+        'surfaceDetail': 1,
+        'composite': <dynamic>[layer],
+      });
+      return (double x, double z) => sample(x * 6, z * 6);
+    }
+
+    void same(Sample one, Sample other, {bool equal = true}) {
+      final List<double> apart = <double>[
+        for (int i = -40; i < 40; i++) (one(i * 7.0, i * -5.0) - other(i * 7.0, i * -5.0)).abs(),
+      ];
+      expect(apart.reduce(math.max), equal ? lessThan(1e-9) : greaterThan(.02));
+    }
+
+    test('add the same noise at half the size and half the strength', () {
+      final Sample one = styled(const <String, dynamic>{}), three = styled(const <String, dynamic>{'octaves': 3});
+      same(three, (double x, double z) => (one(x, z) + one(2 * x, 2 * z) / 2 + one(4 * x, 4 * z) / 4) / 1.75);
+      same(styled(const <String, dynamic>{'octaves': 3, 'exponent': 2}), (double x, double z) => three(x, z) * three(x, z));
+    });
+
+    test('are multiplied by those of the layer, up to what Iris takes', () {
+      Json layer(int own, int octaves) => <String, dynamic>{
+        'style': <String, dynamic>{...plain, 'octaves': own},
+        'octaves': octaves,
+      };
+      same(layered(layer(2, 2)), layered(layer(4, 1)));
+      same(layered(layer(1, 3)), layered(layer(3, 1)));
+      final int most = IrisGeneratorStyle.octavesRange.max.toInt();
+      same(layered(layer(most, most)), layered(layer(most, 1)));
+      same(layered(layer(1, 4)), layered(layer(1, 1)), equal: false);
+    });
+
+    test('are bent as one by a fracture, which keeps its own', () {
+      const Json bent = <String, dynamic>{
+        ...plain,
+        'fracture': <String, dynamic>{'style': 'IRIS', 'multiplier': 40},
+      };
+      final Sample straight = layered(<String, dynamic>{'style': plain, 'octaves': 3});
+      final Sample curved = layered(<String, dynamic>{'style': bent, 'octaves': 3});
+      same(curved, layered(<String, dynamic>{'style': <String, dynamic>{...bent, 'octaves': 3}}));
+      same(curved, straight, equal: false);
+    });
+
+    test('change nothing where Iris has none', () {
+      final Json files = <String, dynamic>{
+        'expressions/ramp.json': <String, dynamic>{'expression': 'x / 100'},
+      };
+      same(
+        styled(const <String, dynamic>{'expression': 'ramp', 'octaves': 4}, files),
+        styled(const <String, dynamic>{'expression': 'ramp'}, files),
+      );
+      for (final String style in rolledStyles) {
+        same(styled(<String, dynamic>{'style': style, 'octaves': 4}), styled(<String, dynamic>{'style': style}));
+      }
+    });
+  });
+
   test('a choice never shows a piece beside its mirror image', () {
     // Unturned, two pieces of key 1338 make an ink blot around X 24.
     for (final int key in <int>[0, 77, 1338]) {
-      final Sample draw = atlas.choice('CELLULAR_IRIS_DOUBLE', key);
+      final Sample draw = atlas.choice('CELLULAR_IRIS', key);
       for (int axis = -900; axis <= 900; axis += 3) {
         int same = 0, all = 0;
         for (int z = 20; z < 280; z += 13) {

@@ -209,7 +209,19 @@ def resting(blocks):
     return kinds
 
 
-def options(document, blocks):
+def rolled(files):
+    """The styles whose neighbouring samples have nothing in common."""
+    for name, tile in files.items():
+        if not name.startswith("noise/"):
+            continue
+        mean = sum(tile) / len(tile)
+        spread = sum((value - mean) ** 2 for value in tile)
+        shared = sum((value - mean) * (beside - mean) for value, beside in zip(tile, tile[1:]))
+        if spread and abs(shared) < 0.05 * spread:
+            yield name.removeprefix("noise/")
+
+
+def options(document, blocks, rolls):
     """The short lists that Studio needs before its app data and in its workers."""
     lines = [f"// {WRITTEN}", "// ignore_for_file: constant_identifier_names", "import 'iris_data.dart';",
              "", "/// The values of each choice, in the order of Iris.", "abstract final class IrisEnums {"]
@@ -240,6 +252,7 @@ def options(document, blocks):
         (palette["id"], f"{dart(palette['label'])}, {palette['minimum']!r}, {palette['maximum']!r},"
                         f" <int>[{', '.join(map(color, palette['stops']))}], {color(palette['invalid'])}")
         for palette in document["noisePalettes"]])
+    add("The noise styles in which every block has its own value.", "String", "rolledStyles", map(dart, rolls))
     add("The sides of a block.", "IrisDirection", "irisDirections", (
         f"IrisDirection({dart(side['id'])}, {side['x']}, {side['y']}, {side['z']})" for side in document["directions"]))
     add("The curves of a procedural value.", "CurveShape", "curveShapes", (
@@ -358,7 +371,7 @@ def main(source):
         "app/lib/iris_release.dart": release(manifest),
         "app/lib/iris_values.dart": values(
             parts["defaults"], parts["limits"], parts["schemas"], parts["options"]["curveShapes"]),
-        "app/lib/iris_options.dart": options(parts["options"], registries["block"])
+        "app/lib/iris_options.dart": options(parts["options"], registries["block"], rolled(files))
         + placed_blocks(json.loads(files["placed-blocks.json"])),
         "app/lib/iris_engine.dart": engine(files["engine.dart"]),
         "app/lib/iris_tiles.dart": tiles(json.loads(files["tiles.json"])),
