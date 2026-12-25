@@ -18,6 +18,7 @@ import 'surface.dart';
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/block_cut.dart';
 import 'package:iris_studio/block_file_io.dart';
+import 'package:iris_studio/code_editor.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
@@ -39,6 +40,7 @@ import 'package:path_provider/path_provider.dart';
 import 'assets.dart';
 import 'check_tour.dart';
 import 'check_walk.dart';
+import 'code_editors.dart';
 import 'direct_client.dart';
 import 'draft_folder.dart';
 import 'engine.dart';
@@ -476,6 +478,9 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
     access: Platform.isMacOS ? const MacFolderAccess() : const FreeAccess(),
     read: engine.inputs.reference,
   );
+
+  @override
+  Future<List<CodeEditor>> editors() => findCodeEditors();
 
   @override
   bool get canExportFolder => true;

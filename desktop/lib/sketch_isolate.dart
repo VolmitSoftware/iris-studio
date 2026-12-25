@@ -87,7 +87,8 @@ class _IsolatePort implements SketchPort {
         _end();
       }
     };
-    _isolate.kill(priority: Isolate.immediate);
+    // Ended at once, it could keep the lock of the mailbox, and the page would wait for that lock for ever.
+    _isolate.kill(priority: Isolate.beforeNextEvent);
   }
 }
 

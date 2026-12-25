@@ -69,13 +69,12 @@ void main() {
     expect(checks.check(schemaOf(pack.dimension), <String, dynamic>{...dimension, 'fluidHeight': 'high'}), isNotEmpty);
   });
 
-  test('ids that a pack, plugin or mod adds are fine', () async {
+  test('ids that a plugin or mod adds are fine', () async {
     final SchemaValidator checks = validator(await project(pack));
     final Json dimension = pack.read(pack.dimension);
     expect(
       checks.check(schemaOf(pack.dimension), <String, dynamic>{
         ...dimension,
-        'regions': <String>['not-there-yet'],
         'rockPalette': <String, dynamic>{
           'palette': <Json>[
             <String, dynamic>{'block': 'nexo:ruby_ore', 'data': <String, dynamic>{'custom': 3}},
@@ -86,6 +85,42 @@ void main() {
       isEmpty,
     );
     expect(checks.check(schemaOf(biome), <String, dynamic>{...pack.read(biome), 'derivative': 'mymod:bog'}), isEmpty);
+  });
+
+  test('a file that the pack does not have is a problem', () async {
+    final String region = pack.files.keys.firstWhere((String path) => path.startsWith('regions/'));
+    final Json document = pack.read(region);
+    List<String> check(Map<String, Uint8List> files, List<String> biomes) =>
+        validator(files).check(schemaOf(region), <String, dynamic>{...document, 'landBiomes': biomes});
+    final Map<String, Uint8List> files = await project(pack);
+    expect(check(files, <String>[loadKey(biome)]), isEmpty);
+    expect(check(files, <String>['']), isEmpty);
+    expect(check(files, <String>['bog']), <Matcher>[contains('The pack has no file with this key in biomes/.')]);
+    expect(check(await project(pack.write('biomes/bog.json', <String, dynamic>{'name': 'Bog'})), <String>['bog']), isEmpty);
+  });
+
+  test('an id that Minecraft does not have is a problem', () async {
+    final SchemaValidator checks = validator(await project(pack));
+    final Json document = pack.read(biome);
+    List<String> layer(String block) => checks.check(schemaOf(biome), <String, dynamic>{
+      ...document,
+      'layers': <Json>[
+        <String, dynamic>{
+          'palette': <Json>[
+            <String, dynamic>{'block': block},
+          ],
+        },
+      ],
+    });
+    for (final String fine in const <String>['minecraft:stone', 'stone', 'STONE', 'oak_log[axis=x]', 'nexo:ruby_ore']) {
+      expect(layer(fine), isEmpty, reason: fine);
+    }
+    for (final String wrong in const <String>['minecraft:stnoe', 'stnoe', 'minecraft:oak_lgo[axis=x]']) {
+      expect(layer(wrong), isNotEmpty, reason: wrong);
+    }
+    List<String> derivative(String id) => checks.check(schemaOf(biome), <String, dynamic>{...document, 'derivative': id});
+    expect(derivative('minecraft:plains'), isEmpty);
+    expect(derivative('minecraft:plians'), hasLength(1));
   });
 
   test('the states of a known block are checked', () async {
@@ -100,10 +135,17 @@ void main() {
   });
 
   test('a setting takes a snippet, and a snippet file one entry or several', () async {
-    final SchemaValidator checks = validator(await project(pack));
+    final SchemaValidator checks = validator(
+      await project(pack.write('snippet/style/soft.json', <String, dynamic>{'style': 'SIMPLEX'})),
+    );
     final Json document = pack.read(biome);
-    expect(checks.check(schemaOf(biome), <String, dynamic>{...document, 'biomeStyle': 'snippet/style/soft'}), isEmpty);
-    expect(checks.check(schemaOf(biome), <String, dynamic>{...document, 'biomeStyle': 'snipet/style/soft'}), isNotEmpty);
+    List<String> style(Object value) => checks.check(schemaOf(biome), <String, dynamic>{...document, 'biomeStyle': value});
+    expect(style('snippet/style/soft'), isEmpty);
+    expect(style('snippet/soft'), isEmpty);
+    for (final String wrong in const <String>['soft', 'snipet/style/soft', 'snippet/style/sofd']) {
+      expect(style(wrong), <Matcher>[contains('Takes an object or the key of a file in snippet/style/.')], reason: wrong);
+    }
+    expect(style(<String, dynamic>{'stile': 'SIMPLEX'}), <Matcher>[contains('stile')]);
     const String file = '.iris/schema/snippet/biome-palette-schema.json';
     final Json layer = ((document['layers'] as List<dynamic>?) ?? <Json>[<String, dynamic>{'minHeight': 1}]).first as Json;
     expect(checks.check(file, layer), isEmpty);
@@ -141,14 +183,45 @@ void main() {
     expect(crystal(<String, dynamic>{'lid': true}), isNotEmpty);
   });
 
-  test('only the lists change with the pack', () async {
+  test('an object can be one variant of a recipe', () async {
+    final Pack grown = pack.write('procedural/oak.json', <String, dynamic>{});
+    final SchemaValidator checks = validator(await project(grown));
+    List<String> place(String key) => checks.check('.iris/schema/snippet/object-placer-schema.json', <String, dynamic>{
+      'place': <String>[key],
+    });
+    expect(place('procedural/oak'), isEmpty);
+    expect(place('procedural/oak#2'), isEmpty);
+    expect(place('procedural/elm#2'), isNotEmpty);
+  });
+
+  test('a setting without a value of its own offers no empty text', () async {
+    final Map<String, Uint8List> files = await project(pack);
+    for (final String path in files.keys.where((String path) => path.endsWith('-schema.json') || path.endsWith('definitions.json'))) {
+      expect(utf8.decode(files[path]!), isNot(contains('"default":""')), reason: path);
+    }
+  });
+
+  test('the text of a setting ends with its default', () async {
+    final Json biomes = read((await project(pack))['.iris/schema/biomes-schema.json']!);
+    final Json rarity = (biomes['properties'] as Json)['rarity'] as Json;
+    expect(rarity['description'], endsWith('\nDefault: ${rarity['default']}'));
+  });
+
+  test('only the lists and their mark for Zed change with the pack', () async {
     final Map<String, Uint8List> first = await project(pack);
     final Map<String, Uint8List> next = await project(pack.write('biomes/bog.json', <String, dynamic>{'name': 'Bog'}));
+    final Map<String, Uint8List> renamed = await project(pack.write('biomes/bog.json', <String, dynamic>{'name': 'Zebra bog'}));
+    expect(renamed['.iris/schema/lists.json'], next['.iris/schema/lists.json']);
     expect(next.keys, first.keys);
     expect(<String>[
       for (final String path in next.keys)
         if (utf8.decode(next[path]!) != utf8.decode(first[path]!)) path,
-    ], <String>['.iris/schema/lists.json']);
+    ], <String>['.iris/schema/lists.json', '.zed/settings.json']);
+    String mark(Map<String, Uint8List> files) =>
+        (((read(files['.zed/settings.json']!)['lsp'] as Json)['json-language-server'] as Json)['settings'] as Json)['irisSchemas']
+            as String;
+    expect(mark(next), isNot(mark(first)));
+    expect(mark(await project(pack)), mark(first));
     expect(identical(next['.iris/schema/definitions.json'], first['.iris/schema/definitions.json']), isTrue);
   });
 

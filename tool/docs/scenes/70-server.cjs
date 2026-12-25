@@ -391,7 +391,7 @@ module.exports = {
     await desk.click('Choose folder', 'linked');
     await s.say('The empty folder now has the whole pack, and every change goes there.');
     await s.wait(1.6);
-    await s.say('One click prepares it for VSCode and Zed.');
+    await s.say('Open in VSCode or Zed starts the editor. VSCode and Zed files only prepares the folder.');
     await desk.click('VSCode and Zed files', 'files');
     await s.whole();
     await s.wait(1.6);
@@ -399,9 +399,9 @@ module.exports = {
   'server/folder-conflicts': async s => {
     const desk = await Desk.open(s, 'folder', 'conflicts');
     await s.still('server/folder-conflicts', [
-      [{x: 286, y: 232, width: 300, height: 62}, 'Files', 'right'], [{x: 1190, y: 232, width: 42, height: 62}, 'Version', 'left'],
-      [{x: 1240, y: 232, width: 22, height: 62}, 'Compare', 'above'], [{x: 286, y: 332, width: 220, height: 48}, 'Difference', 'right'], ['Keep Studio versions', 'Decide', 'right'],
-    ], {crop: {x: 270, y: 40, width: 1010, height: 400}});
+      [{x: 286, y: 273, width: 300, height: 60}, 'Files', 'right'], [{x: 1190, y: 273, width: 42, height: 60}, 'Version', 'left'],
+      [{x: 1240, y: 273, width: 22, height: 60}, 'Compare', 'above'], [{x: 286, y: 345, width: 220, height: 74}, 'Difference', 'right'], ['Keep Studio versions', 'Decide', 'right'],
+    ], {crop: {x: 270, y: 40, width: 1010, height: 440}});
   },
   'server/pregen': async s => {
     const desk = await Desk.open(s, 'pregen', 'map');

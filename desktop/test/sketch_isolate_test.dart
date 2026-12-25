@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris_studio/atlas.dart' show Json;
@@ -139,4 +140,40 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect((answers, broken), (1, 0));
   });
+
+  test('closing an isolate that waits for Iris leaves the page free', () async {
+    for (int i = 0; i < 20; i++) {
+      final _LateWorlds late = _LateWorlds();
+      int broken = 0;
+      final RemoteSketches sketches =
+          RemoteSketches(smoothSketches(), () => SketchThread(sketchIsolate(late), onRefused: () => broken++));
+      final Future<void> map = expectLater(
+          sketches.map(create(), 3, const MapRequest('HEIGHT', size: 16, scale: 8, water: false)).result,
+          throwsA(isA<SketchCancelled>()));
+      await late.asked.future;
+      sketches.stop();
+      await map;
+      late.answer.complete();
+      await late.forgotten.future;
+      expect(broken, 0);
+    }
+  });
+}
+
+/// Answers once the test allows it.
+class _LateWorlds extends SmoothWorlds {
+  final Completer<void> asked = Completer<void>(), answer = Completer<void>(), forgotten = Completer<void>();
+
+  @override
+  Future<String?> maps(int pack, Uint8List line) async {
+    if (!asked.isCompleted) asked.complete();
+    await answer.future;
+    return super.maps(pack, line);
+  }
+
+  @override
+  void forget(Iterable<int> packs) {
+    super.forget(packs);
+    forgotten.complete();
+  }
 }

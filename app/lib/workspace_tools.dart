@@ -435,6 +435,14 @@ extension _WorkspaceTools on _Studio {
       ]) {
         add(name, 'Project', () => art('file'), () => navigate(name));
       }
+      if (host.folders case final FolderLinks folders?) {
+        for (final CodeEditor editor in codeEditors) {
+          add('Open in ${editor.name}', 'Project', () => art('file'), () {
+            navigate('Linked folder');
+            openInEditor(folders, editor);
+          });
+        }
+      }
       add(
         'World settings',
         nameOf(source.dimension).title,

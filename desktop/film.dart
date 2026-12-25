@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iris_studio/code_editor.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/region.dart' show PaintHost;
 import 'package:iris_studio/studio.dart';
@@ -40,6 +41,12 @@ class _Agent extends DesktopAgentPort {
   String get command => '/Applications/Iris Studio.app/Contents/MacOS/iris-studio-mcp';
 }
 
+class _Editor extends CodeEditor {
+  const _Editor(super.name, {required super.workspace});
+  @override
+  Future<void> open(String path) async {}
+}
+
 class _Host extends Desktop {
   _Host(super.support);
   @override
@@ -53,6 +60,11 @@ class _Host extends Desktop {
   late final DesktopAgentPort _agent = _Agent(support, engine, terrainCaptures);
   @override
   PackFolders get folders => _folders;
+  @override
+  Future<List<CodeEditor>> editors() async => const <CodeEditor>[
+    _Editor('VSCode', workspace: true),
+    _Editor('Zed', workspace: false),
+  ];
   late final PackFolders _folders = PackFolders(
     Directory('${support.path}/folders'),
     choose: () async => _linked.path,
@@ -98,7 +110,7 @@ class _Film {
   }
 
   Future<void> drawn() async {
-    await until(() => !shows('Drawing '), 'the sketch', limit: 60);
+    await until(() => !shows('Drawing '), 'the sketch');
     await wait(.6);
   }
 

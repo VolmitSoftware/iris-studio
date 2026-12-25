@@ -14,6 +14,7 @@ class FakeFolder implements LinkedFolder {
 
   /// The editor settings and schemas in the folder.
   final Map<String, Uint8List> project = <String, Uint8List>{};
+  final List<Set<String>> projectWrites = <Set<String>>[];
   Map<String, Uint8List> agreed = <String, Uint8List>{};
 
   /// What [remember] kept for each draft.
@@ -58,7 +59,11 @@ class FakeFolder implements LinkedFolder {
   Future<Map<String, Uint8List>> readProject(Iterable<String> paths) async =>
       <String, Uint8List>{for (final String file in paths) file: ?project[file]};
   @override
-  Future<void> writeProject(Map<String, Uint8List> files, Map<String, Uint8List> present) async => project.addAll(files);
+  Future<void> writeProject(Map<String, Uint8List> files, Map<String, Uint8List> present) async {
+    projectWrites.add(files.keys.toSet());
+    project.addAll(files);
+  }
+
   @override
   void agree(Iterable<String> paths) {
     for (final String file in paths) {

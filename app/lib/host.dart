@@ -4,6 +4,7 @@ import 'assets_unavailable.dart';
 import 'atlas.dart';
 import 'agent_port.dart';
 import 'block_cut.dart';
+import 'code_editor.dart';
 import 'surface.dart';
 
 import 'object_import.dart' show NamedFile;
@@ -418,6 +419,9 @@ abstract class StudioHost implements RegionWorker {
 
   /// Folders that drafts are linked to. Null where a page cannot write to them.
   FolderLinks? get folders => null;
+
+  /// The text editors on this computer that the project files of a pack are for.
+  Future<List<CodeEditor>> editors() async => const <CodeEditor>[];
 
   bool get canExportFolder => false;
   Future<bool> exportFolder(Pack pack) =>

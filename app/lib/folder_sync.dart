@@ -189,7 +189,7 @@ Future<PackFiles> commonFiles(PackFiles local, PackFiles disk) async {
   final Map<String, Uint8List> common = <String, Uint8List>{};
   final Stopwatch turn = Stopwatch()..start();
   for (final MapEntry<String, Uint8List> file in local.entries) {
-    if (disk[file.key] case final Uint8List other when _equal(file.value, other)) common[file.key] = file.value;
+    if (disk[file.key] case final Uint8List other when sameBytes(other, file.value)) common[file.key] = file.value;
     if (turn.elapsedMilliseconds < 8) continue;
     await nextTurn();
     turn.reset();
@@ -197,8 +197,8 @@ Future<PackFiles> commonFiles(PackFiles local, PackFiles disk) async {
   return PackFiles(common);
 }
 
-bool _equal(Uint8List a, Uint8List b) {
-  if (a.length != b.length) return false;
+bool sameBytes(Uint8List? a, Uint8List b) {
+  if (a == null || a.length != b.length) return false;
   for (int i = 0; i < a.length; i++) {
     if (a[i] != b[i]) return false;
   }

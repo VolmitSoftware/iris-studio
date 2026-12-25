@@ -35,6 +35,7 @@ import 'drawings.dart';
 import 'direct.dart';
 import 'server_catalog.dart';
 import 'drafts.dart';
+import 'code_editor.dart';
 import 'folder_link.dart';
 import 'folder_sync.dart';
 import 'revisions.dart';
@@ -471,6 +472,7 @@ class _Studio extends State<Studio> {
   /// What kept the studio worlds of a server from reloading after the last Apply.
   (DirectSession, List<ReloadProblem>)? serverReload;
   _FolderLink? folderLink;
+  List<CodeEditor> codeEditors = const <CodeEditor>[];
 
   /// Ends when the folder of the last project has everything.
   Future<void> folderClosed = Future<void>.value();
@@ -649,6 +651,7 @@ class _Studio extends State<Studio> {
     invalid.clear();
     ignoredWarnings.clear();
     exportOptions = const ExportOptions();
+    findEditors();
     numbers.clear();
     placementQuery = '';
     newName = '';

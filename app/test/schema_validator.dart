@@ -6,10 +6,10 @@ class SchemaValidator {
   final Map<String, Json> files;
   SchemaValidator(this.files);
 
-  static const Set<String> _notes = <String>{r'$schema', 'title', 'description', 'default', 'definitions'};
+  static const Set<String> _notes = <String>{r'$schema', 'title', 'description', 'default', 'definitions', 'errorMessage', 'patternErrorMessage'};
 
   /// The problems of [value] by their place, or none.
-  List<String> check(String file, Object? value) => _check(files[file]!, file, value, '');
+  List<String> check(String file, Object? value) => _check(files[file]!, file, value, '').toSet().toList();
 
   (Json, String) _resolve(String reference, String file) {
     final [String path, String pointer] = reference.split('#');
@@ -37,6 +37,10 @@ class SchemaValidator {
     _ => throw StateError('Unknown type $type'),
   };
 
+  static final Map<String, RegExp> _patterns = <String, RegExp>{};
+  static RegExp _pattern(String text) =>
+      _patterns[text] ??= RegExp(text.replaceFirst('(?i)', ''), caseSensitive: !text.startsWith('(?i)'));
+
   List<String> _check(Json schema, String file, Object? value, String at) {
     final List<String> found = <String>[];
     void fail(String problem) => found.add('$at   $problem');
@@ -50,13 +54,15 @@ class SchemaValidator {
           found.addAll(_check(target, where, value, at));
         case 'type':
           final List<Object?> types = rule is List<dynamic> ? rule : <Object?>[rule];
-          if (!types.any((Object? type) => _is(type! as String, value))) fail('is not $rule');
+          if (!types.any((Object? type) => _is(type! as String, value))) fail('${schema['errorMessage'] ?? 'is not $rule'}');
         case 'enum':
           if (!(rule! as List<dynamic>).contains(value)) fail('$value is not listed');
         case 'const':
           if (value != rule) fail('$value is not $rule');
         case 'pattern':
-          if (value is String && !RegExp(rule! as String).hasMatch(value)) fail('$value does not match');
+          if (value is String && !_pattern(rule! as String).hasMatch(value)) {
+            fail('${schema['patternErrorMessage'] ?? '$value does not match'}');
+          }
         case 'minimum':
           if (value is num && value < (rule! as num)) fail('$value is below $rule');
         case 'maximum':
@@ -107,9 +113,8 @@ class SchemaValidator {
         case 'allOf':
           each(rule).forEach(found.addAll);
         case 'anyOf' || 'oneOf':
-          final List<List<String>> all = each(rule)
-            ..sort((List<String> a, List<String> b) => a.length.compareTo(b.length));
-          found.addAll(all.first);
+          final List<List<String>> all = each(rule);
+          found.addAll(all.firstWhere((List<String> option) => option.isEmpty, orElse: () => all.first));
         case 'if':
           if (_check(rule! as Json, file, value, at).isEmpty) {
             found.addAll(_check(schema['then'] as Json, file, value, at));

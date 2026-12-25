@@ -750,7 +750,8 @@
       "Linked folder": {
         "Choose folder": "Asks for the folder that this project saves into. It can be empty or already hold this pack.",
         "Refresh": "Reads the folder again at once.",
-        "VSCode and Zed files": "Writes the project files of both editors into the folder, so that they know the settings of the pack.",
+        "Open in …": "Opens the pack in this text editor, with files that let it suggest settings and find mistakes. Without a linked folder, it asks for one first. The button is there for every VSCode, VSCodium and Zed on your computer.",
+        "VSCode and Zed files": "Writes the project files of both editors into the folder without opening one.",
         "Unlink": "Ends the link. The files in the folder and the project in Studio both stay.",
         "Keep Studio versions": "Writes the files as they are in Studio over those in the folder.",
         "Import selected (…)": "Takes the files from the folder into the project.",

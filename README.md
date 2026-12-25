@@ -142,6 +142,13 @@ Open an authoring ZIP on desktop, choose **3D world → Share preview** and save
 
 The desktop app links a draft to a pack folder on disk. `app/lib/folder_sync.dart` compares the last common state, the draft and the folder, and `desktop/lib/pack_folder.dart` reads, watches and writes the folder. What a link has to remember is in `folders/<draft>` of the app data. On macOS that includes a security-scoped bookmark, for which both entitlement files need `com.apple.security.files.bookmarks.app-scope`. `cd desktop && flutter test test/pack_folder_test.dart` runs the file operations on temporary folders.
 
+`app/lib/schema_export.dart` writes the project files of VSCode and Zed: JSON schemas with the keys of the pack and the ids of Minecraft or a connected server. `desktop/lib/code_editors.dart` finds the editors. Both read JSON with the same language server. To check a pack with it, write the files into a copy of the pack and open every document in the server that comes with VSCode:
+
+```sh
+(cd app && dart run tool/editor_project.dart /path/to/copy)
+node tool/editors.cjs "<VSCode>/resources/app/extensions/json-language-features/server/dist/node/jsonServerMain.js" /path/to/copy
+```
+
 ## Test a local server connection
 
 Open `build/preview/index.html#connect` or use **Open Studio desktop** from the Mac browser’s connection panel. The only desktop URL is `iris-studio://connect`. Both links open an empty form. To prefill the review, open a private `.pair` file with Iris Studio in Finder. A shell launch supports `--connect` or `--pair-file <path>` for sandbox-accessible files. If macOS denies access, use **Open .pair file** inside the app. No pairing request goes out until you choose **Open server draft**. Run `node tool/check-launch.cjs` against the staged browser build to check initial launch, navigation and reload offline.

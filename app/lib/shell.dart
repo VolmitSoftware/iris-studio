@@ -602,6 +602,7 @@ extension _Shell on _Studio {
       returnToProjects();
       return;
     }
+    if (name == 'Linked folder') findEditors();
     leaveScreen();
     setState(() {
       mobileMenu = false;

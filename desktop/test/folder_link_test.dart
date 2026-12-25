@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
+import 'package:iris_studio/code_editor.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/folder_link.dart';
 import 'package:iris_studio/pack.dart';
@@ -20,7 +21,23 @@ import 'repository_assets.dart';
 class _Host extends DeskHost {
   @override
   FolderLinks? folders;
+
+  /// What was opened, with the name of the editor.
+  final List<(String, String)> opened = <(String, String)>[];
+  List<String> programs = const <String>[];
   _Host(this.folders);
+
+  @override
+  Future<List<CodeEditor>> editors() async => <CodeEditor>[
+    for (final String name in programs) _Editor(name, opened, workspace: name != 'Zed'),
+  ];
+}
+
+class _Editor extends CodeEditor {
+  final List<(String, String)> opened;
+  const _Editor(super.name, this.opened, {required super.workspace});
+  @override
+  Future<void> open(String path) async => opened.add((name, path));
 }
 
 const String _biome = 'biomes/starter.json';
@@ -286,6 +303,71 @@ void main() {
     expect(utf8.decode(app.disk.project[workspace]!), contains('/frost-work/biomes/'));
     expect(find.textContaining('settings of Zed', findRichText: true), findsWidgets);
     expect(find.textContaining('settings of VSCode', findRichText: true), findsNothing);
+    await app.close();
+  });
+
+  testWidgets('the project files keep up with the pack', (WidgetTester tester) async {
+    final _Folder app = _Folder(tester, _Folder.starter());
+    await app.open();
+    await app.link();
+    await app.allowEdits();
+    await app.edit((Pack pack) => pack.write('biomes/hard-frost.json', _named('Ice')));
+    expect(app.disk.project, isEmpty);
+
+    await app.desk.press('Linked folder');
+    await app.desk.press('VSCode and Zed files');
+    await app.until(() => app.disk.project.containsKey(editorLists));
+    bool lists(String key) => utf8.decode(app.disk.project[editorLists]!).contains('"$key"');
+    expect(lists('hard-frost'), isTrue);
+    expect(lists('deep-frost'), isFalse);
+    app.disk.projectWrites.clear();
+
+    app.disk.change(<String, Uint8List?>{'biomes/deep-frost.json': _named('Snow')});
+    await app.until(() => lists('deep-frost'));
+    expect(app.disk.projectWrites.single, <String>{editorLists, zedFile});
+
+    app.disk.projectWrites.clear();
+    await app.edit((Pack pack) => pack.write('biomes/deep-frost.json', _named('Deep snow')));
+    expect(app.disk.projectWrites, isEmpty);
+
+    app.disk.project.clear();
+    await app.edit((Pack pack) => pack.write('biomes/sand.json', _named('Sand')));
+    expect(app.disk.project, isEmpty);
+    await app.close();
+  });
+
+  testWidgets('editors open the folder with its project files', (WidgetTester tester) async {
+    final _Folder app = _Folder(tester, _Folder.starter());
+    app.host.programs = const <String>['VSCode', 'Zed'];
+    await app.open();
+    await app.link();
+    await app.desk.press('Linked folder');
+    await app.desk.press('Open in VSCode');
+    await app.until(() => app.host.opened.isNotEmpty);
+    expect(app.host.opened.single, ('VSCode', '/packs/frost/frost.code-workspace'));
+    expect(app.disk.project.keys, containsAll(<String>[editorLists, 'frost.code-workspace', zedFile]));
+    await app.desk.press('Open in Zed');
+    await app.until(() => app.host.opened.length == 2);
+    expect(app.host.opened.last, ('Zed', '/packs/frost'));
+    await app.close();
+  });
+
+  testWidgets('a project without a folder gets one on the way to an editor', (WidgetTester tester) async {
+    final Pack pack = _Folder.starter();
+    final _Folder app = _Folder(tester, pack);
+    app.host.programs = const <String>['VSCode'];
+    await app.open();
+    await app.link();
+    await app.desk.press('Linked folder');
+    await app.desk.press('Unlink');
+    await app.rest();
+    app.disk.disk.clear();
+    await app.desk.press('Open in VSCode');
+    await app.until(() => app.host.opened.isNotEmpty);
+    await app.rest();
+    expect(app.disk.disk, pack.files);
+    expect(app.disk.project.keys, contains(editorLists));
+    expect(app.desk.has('Unlink'), isTrue);
     await app.close();
   });
 

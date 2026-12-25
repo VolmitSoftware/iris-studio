@@ -4,6 +4,7 @@ import FlutterMacOS
 class MainFlutterWindow: NSWindow {
   private var pairing: FlutterMethodChannel?
   private var folders: FolderAccess?
+  private var editors: CodeEditors?
   private var panes: [Int64: NSWindow] = [:]
   private var paneObservers: [Int64: NSObjectProtocol] = [:]
   private var paneChannel: FlutterMethodChannel?
@@ -125,6 +126,7 @@ class MainFlutterWindow: NSWindow {
       result(id)
     }
     folders = FolderAccess(registrar.messenger)
+    editors = CodeEditors(registrar.messenger)
     pairing = FlutterMethodChannel(name: "iris.studio/pairing", binaryMessenger: registrar.messenger)
     pairing?.setMethodCallHandler { [weak self] call, result in
       guard let self, call.method == "ready" else {

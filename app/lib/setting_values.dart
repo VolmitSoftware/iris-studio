@@ -3,6 +3,7 @@ import 'choices.dart';
 import 'image_map.dart';
 import 'iris_data.dart';
 import 'iris_options.dart';
+import 'iris_release.dart' show minecraftVersion;
 import 'iris_values.dart';
 import 'pack.dart';
 import 'pack_kinds.dart' show keyTitle;
@@ -33,6 +34,9 @@ class SettingValues {
 
   Registries? _served;
   Registries get registries => _served ?? _own;
+
+  /// The version whose ids are listed.
+  String get minecraft => _server?.minecraft ?? minecraftVersion;
 
   /// Lists that do not name an id of a registry stay as they are.
   set server(LiveCatalog? catalog) {

@@ -49,6 +49,7 @@ extension _Loading on _Studio {
   /// Cached pictures show the old block images.
   void assetsChanged() {
     if (!mounted) return;
+    if (folderLink?._described case (_, final String? server) when server != assets.server?.digest) followFolder();
     final bool images = !identical(_drawnAtlas, widget.atlas);
     _drawnAtlas = widget.atlas;
     setState(() {
