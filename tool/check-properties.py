@@ -14,8 +14,8 @@ with ZipFile(Path(__file__).resolve().parent.parent / 'build/properties.zip') as
     assert dimension['fluidHeight'] == 77
     coast = read('regions/coast')
     assert coast['color'] == '#0D84AE'
-    assert coast['landBiomes'] == ['starter', {'biome': 'coastal/cliff', 'weight': 3}]
-    assert 'hill-country/biomes/coastal/hill.json' not in archive.namelist()
-    assert read('biomes/coastal/cliff')['layers'] == ['snippet/biome-palette/custom']
+    assert coast['landBiomes'] == ['starter', {'biome': 'cliff', 'weight': 3}]
+    assert 'hill-country/biomes/hill.json' not in archive.namelist()
+    assert read('biomes/cliff')['layers'] == ['snippet/biome-palette/custom']
     assert read('snippet/biome-palette/custom') == {'palette': [{'block': 'minecraft:grass_block'}]}
     print('Checked weighted links, nested settings, custom arrays, block selection and snippet data.')

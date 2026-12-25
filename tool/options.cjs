@@ -191,7 +191,7 @@ async function check(browser, name) {
       await key('Escape');
       await returns('Edit outOfBounds');
       await tab.setViewportSize(screens[name].viewport);
-      await tab.getByPlaceholder('Search pack').waitFor();
+      await tab.getByPlaceholder('Search image maps').waitFor();
     }
 
     // List entries and map keys use it too.

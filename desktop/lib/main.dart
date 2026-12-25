@@ -19,6 +19,7 @@ import 'package:iris_studio/block_file_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/live_water.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/view_list.dart';
 import 'package:iris_studio/zip.dart';
@@ -203,7 +204,7 @@ class _WaterWorker implements MapWorker {
 
   @override
   Future<WorldMap> map(Pack pack, int seed, MapRequest request, {Report? report}) =>
-      request.layer == 'RIVER'
+      settles(request)
           ? jobs.map(pack, seed, request, report: report)
           : engine.map(pack, seed, request, report: report);
 
@@ -370,8 +371,7 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
     MapRequest request, {
     Report? report,
   }) {
-    if (request.layer == 'RIVER' || request.layer == 'BIOME' &&
-        request.water && request.display == 'PICKS' && request.structure == null) {
+    if (settles(request)) {
       return _rivers.map(pack, seed, request, report: report);
     }
     return engine.map(pack, seed, request, report: report);

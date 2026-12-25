@@ -420,7 +420,6 @@ class _TerrainState extends State<_TerrainView> {
     return _frames[source] = _Kept(widget.atlas, area.renderer(widget.atlas));
   }
 
-  static final Expando<Map<String, TerrainLens>> _lenses = Expando<Map<String, TerrainLens>>();
   TerrainLens? _lens;
 
   _Aim _aimed(RegionOrbit scene) => (
@@ -599,12 +598,10 @@ class _TerrainState extends State<_TerrainView> {
     region = kept.region;
     _hold(region);
     final LiveRegion? live = widget.live;
-    _lens = live == null
-        ? null
-        : (_lenses[live] ??= <String, TerrainLens>{}).putIfAbsent(
-            widget.sideView ? 'side' : caves ? 'caves' : 'land',
-            TerrainLens.new,
-          );
+    _lens = live?.lenses.putIfAbsent(
+      widget.sideView ? 'side' : caves ? 'caves' : 'land',
+      TerrainLens.new,
+    );
     final next = area.limits;
     final saved =
         widget.savedCamera ??
@@ -1037,6 +1034,11 @@ class _TerrainState extends State<_TerrainView> {
 
   void _grab(double u, double v, double density) {
     final RegionOrbit scene = orbit!;
+    // The frame of a whole model only has room to turn around the middle.
+    if (scene.area.modelSpan != null && zoom <= 1) {
+      scene.anchor = null;
+      return _regrab();
+    }
     if (scene.region.shared) return unawaited(_grabShared(scene, u, v, density));
     scene.grab(u, v, density);
     _regrab();

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/live_water.dart';
 import 'package:iris_studio/pack.dart';
 
 import 'engine.dart';
@@ -74,7 +75,7 @@ class GeographyWorker implements RegionWorker, MapWorker {
     MapRequest request, {
     Report? report,
   }) {
-    if (request.layer == 'RIVER') {
+    if (settles(request)) {
       return jobs.map(pack, seed, request, report: report);
     }
     return engine.map(pack, seed, request, report: report);

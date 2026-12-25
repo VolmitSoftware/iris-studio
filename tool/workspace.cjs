@@ -93,7 +93,7 @@ async function main(){
     await go('oak_stairs');
     await go('generators/terrain');
     await click('Design');
-    await go('Highplains');
+    await go('Steppe');
     await click('Switch to Terrain shape Terrain');
     await button('Create heightmap').waitFor();
     await click('Switch to Biome Dune');
@@ -126,6 +126,7 @@ async function main(){
     await press(page,'Add item');
     await quiet(page);
     await click('Pack');
+    await click('Back to Pack');
     await click('New');
     await click('Biome');
     await page.getByLabel('Name',{exact:true}).last().fill('Glade');
@@ -136,7 +137,7 @@ async function main(){
     await views(page,click);
     await go('Glade');
     await click('Open editors');
-    await page.getByRole('option',{name:'Highplains',exact:true}).click();
+    await page.getByRole('option',{name:'Steppe',exact:true}).click();
     await shot('phone');
     await go('Caves');
     await page.getByText('Region caves',{exact:true}).last().waitFor();

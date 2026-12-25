@@ -9,6 +9,7 @@ import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview_inputs.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/sketches.dart';
+import 'package:iris_studio/surface.dart' show TerrainLens;
 import 'package:test/test.dart';
 
 import 'smooth_iris.dart';
@@ -406,6 +407,24 @@ void main() {
       live.follow(pack, 2, 32, 0);
       await pumpEventQueue();
       expect(sketches.calls, hasLength(2));
+    });
+
+    test('a region that rests keeps its cameras and their zoom', () async {
+      live.follow(pack, 1, 0, 0);
+      await pumpEventQueue();
+      await sketches.begin();
+      final SliceCamera land = SliceCamera.read(<String, Object?>{
+        'x': 0, 'z': 0, 'yaw': 1, 'pitch': .5, 'axis': 'Y', 'section': false, 'level': null,
+        'bounds': live.area!.limits.coordinates, 'limits': live.area!.limits.coordinates,
+      })!;
+      live.terrainSlice = land;
+      live.lenses['land'] = TerrainLens()..keep(800, 600, 4, -1200, -700);
+      final LiveRegion rested = live.rested();
+      live.dispose();
+      live = rested;
+      expect((live.input, live.area, live.ready), (null, null, false));
+      expect(live.terrainSlice, same(land));
+      expect((live.lenses['land']!.zoom, live.lenses['land']!.shift(800, 600)), (4, (-1200, -700)));
     });
   });
 }

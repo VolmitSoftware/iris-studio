@@ -32,6 +32,7 @@ class CheckTour {
   Future<void> _open(String view, String thing) async {
     _walk.key(viewNamed(view)!.key);
     await _walk.wait();
+    if (_walk.named('Choose from $view').isNotEmpty) await _walk.press('Choose from $view');
     await _walk.type('Search ${view.toLowerCase()}', thing);
     await _walk.press(thing);
   }
@@ -54,8 +55,10 @@ class CheckTour {
     final NoiseStyle first = _styles.first, second = _styles.firstWhere((NoiseStyle style) => style.family != first.family);
     _walk.key(viewNamed(noiseView)!.key);
     await _walk.wait();
+    // A narrow window shows the noise of the last visit instead of the atlas.
+    if (_walk.named('Back').isNotEmpty) await _walk.press('Back');
     await _walk.type('Search noise', first.id);
-    await _walk.press('All');
+    if (_walk.named('All').isNotEmpty) await _walk.press('All');
     await _walk.press(first.id);
     await _walk.look(picture);
     await _walk.press('New noise design');
@@ -78,11 +81,12 @@ class CheckTour {
       final List<dynamic> list => list.any(furnished),
       _ => false,
     };
-    final String file = _pack.files.keys.firstWhere((String file) {
+    final String? file = _pack.files.keys.where((String file) {
       if (_names.kindOf(file) != PackKind.recipes) return false;
       final Json doc = _pack.read(file);
       return furnished(doc['parts']);
-    });
+    }).firstOrNull;
+    if (file == null) return;
     await _open('Objects', _names.of(file).full);
     await _walk.look('$picture-sketch');
     await _walk.press('Generate variants');

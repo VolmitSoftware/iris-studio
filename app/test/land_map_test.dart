@@ -80,6 +80,15 @@ void main() {
     expect(land(const MapRequest('REGION', size: 64, shading: false)).passes(rough: true), <int>[0]);
   });
 
+  test('a region that is picked shows its biomes', () async {
+    final String region = land(const MapRequest('REGION', size: 64)).land.world.regions.first;
+    MapRequest request(String layer) => MapRequest(layer, x: 90, z: -40, size: 64, scale: 8, region: region);
+    final MapRows picked = (await land(request('REGION')).draw(1, 0, 64, () => true))!;
+    final MapRows biomes = (await land(request('BIOME')).draw(1, 0, 64, () => true))!;
+    expect(Uint8List.sublistView(picked.labels), Uint8List.sublistView(biomes.labels));
+    expect(land(request('REGION')).passes(rough: false), land(request('BIOME')).passes(rough: false));
+  });
+
   test('a map that nobody wants any more has no rows', () async {
     expect(await land(const MapRequest('HEIGHT', size: 64)).draw(1, 0, 64, () => false), isNull);
   });

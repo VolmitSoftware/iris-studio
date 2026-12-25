@@ -92,12 +92,18 @@ async function check(browser, density) {
   await page.waitForFunction(()=>base.style.transform.endsWith('scale(1)'));
   assert(await canvas.evaluate(c=>c===base));
   await click('Location 1');
-  await page.waitForFunction(()=>document.querySelector('canvas')?.width===640);
+  // A location has a frame of its own shape with as many pixels as 640 x 640.
+  await page.waitForFunction(()=>{
+    const c = document.querySelector('[role=img][aria-label^="Iris chunk"] canvas');
+    if (!c || Math.abs(c.width*c.height-640*640)>1000) return false;
+    window.frame = c.width+'x'+c.height;
+    return true;
+  });
   await page.mouse.move(x,box.y+box.height/2);
   await wheel(-1000);
   await page.waitForFunction(()=>{
     const c = document.querySelector('canvas');
-    return c.width===640 && c.style.imageRendering==='pixelated' && c.nextElementSibling?.width>0 && c.style.clipPath;
+    return c.width+'x'+c.height===frame && c.style.imageRendering==='pixelated' && c.nextElementSibling?.width>0 && c.style.clipPath;
   });
   assert.deepEqual(errors,[]);
   await page.close();

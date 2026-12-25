@@ -29,7 +29,7 @@ Pixels _composed(Atlas atlas, Model model,
     for (final int depth in depths) ...drawn.where((p) => p.depth == depth),
   ];
   final double scale = math.min(maxScale, pixels / math.max(width, height));
-  final int edge = math.max(1, (scale * 4.25).round());
+  final int edge = math.max(2, (scale * 4.25).round());
   final im.Image canvas =
       im.Image(width: (width * scale).ceil(), height: (height * scale).ceil(), numChannels: 4);
   final Map<String, im.Image> tiles = <String, im.Image>{};

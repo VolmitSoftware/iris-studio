@@ -4,6 +4,20 @@ const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 
+// A stone slab with a wall on one side, as an object file.
+const landmark=(()=>{
+  const number=(value,size)=>{
+    const out=Buffer.alloc(size);
+    out.writeIntBE(value,0,size);
+    return out;
+  };
+  const block=Buffer.from('minecraft:stone'), cells=[];
+  for(let x=0;x<4;x++) for(let z=0;z<4;z++) for(let y=0;y<(x ? 1 : 3);y++) {
+    cells.push(...[x-2,y-1,z-2].map(value=>number(value,2)),number(block.length,2),block);
+  }
+  return Buffer.concat([...[4,3,4,cells.length/5].map(value=>number(value,4)),...cells,number(0,4)]);
+})();
+
 async function check() {
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
   const page=await browser.newPage({viewport:{width:1440,height:940},offline:true});
@@ -31,7 +45,7 @@ async function check() {
     await field('Name').fill('Ridge');
     const chooser=page.waitForEvent('filechooser');
     await click('Import object');
-    await (await chooser).setFiles('build/landmark.iob');
+    await (await chooser).setFiles({name:'landmark.iob',mimeType:'application/octet-stream',buffer:landmark});
     await click('Place object');
     await click('Starter');
     await canvas.waitFor();

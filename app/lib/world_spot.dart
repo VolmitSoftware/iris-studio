@@ -188,10 +188,7 @@ extension _WorldSpot on _Studio {
     final LiveRegion? old = explorer;
     if (old == null || old.input == null || old.ready || old.error != null || live != null) return;
     if (windows.containsKey(_worldWindow) || windows.containsKey(_caveWindow)) return;
-    explorer = LiveRegion(host, refresh, sketches)
-      ..terrainSlice = old.terrainSlice
-      ..caveSlice = old.caveSlice
-      ..sideCamera = old.sideCamera;
+    explorer = old.rested();
     old.dispose();
   }
 }

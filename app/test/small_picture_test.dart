@@ -7,7 +7,7 @@ import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
-import 'package:iris_studio/preview.dart' show Voxel;
+import 'package:iris_studio/preview.dart' show Model, Voxel;
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/small_picture.dart';
 import 'package:test/test.dart';
@@ -63,6 +63,14 @@ Future<void> main() async {
       expect(im.decodePng(picture.png())!.any((im.Pixel pixel) => pixel.a != 0), isTrue);
     });
   }
+
+  test('a tower is still there when it is very small', () {
+    final Model tower = Model();
+    for (int y = 0; y < 220; y++) {
+      tower.voxels.add((x: 0, y: y, z: 0, block: 'minecraft:stone'));
+    }
+    expect(tower.render(atlas, pixels: smallPicture).blank, isFalse);
+  });
 
   test('an image is shown as it is, unless it is huge', () async {
     expect(await drawn('images/map.png'), isNotNull);

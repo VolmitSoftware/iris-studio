@@ -306,7 +306,8 @@ class Model {
   }) {
     final frame=project(angle,fraction:fraction);
     final scale=math.min(maxScale,pixels/math.max(frame.width,frame.height));
-    final edge = math.max(1, (scale * 4.25).round());
+    // The first texel of a sprite is clear, so one alone would show nothing.
+    final edge = math.max(2, (scale * 4.25).round());
     final Pixels canvas = Pixels((frame.width * scale).ceil(), (frame.height * scale).ceil());
     final Map<String, Pixels> tiles = <String, Pixels>{};
     final visible = frame.points;

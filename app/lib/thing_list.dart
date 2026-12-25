@@ -221,7 +221,7 @@ extension _Things on _Studio {
       rule(),
       if (!some)
         SizedBox(height: body, child: Center(child: stack(<Widget>[
-          hint('This pack has no ${view.toLowerCase()}.'),
+          Center(child: hint('This pack has no ${view.toLowerCase()}.')),
           Center(child: action('Open Pack', () {
             switchSide(Side.pack);
             openKind(PackKind.ofType(item.types.first));

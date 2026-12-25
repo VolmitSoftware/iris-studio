@@ -212,16 +212,14 @@ void main() {
     },
   );
   test(
-    'incomplete maps can retry and a deleted resource rejects late results',
+    'an unfinished map continues by itself and a deleted resource rejects late results',
     () async {
       preview.follow(pack, 7);
       await pump();
-      worker.reply(0, complete: false);
+      final WorldMap part = worker.reply(0, complete: false);
       await pump();
-      expect(preview.pending, isFalse);
-      expect(preview.retryable, isTrue);
-      preview.select(preview.layer);
-      await pump();
+      expect(preview.frame, same(part));
+      expect(preview.pending, isTrue);
       expect(worker.calls, hasLength(2));
       preview.follow(pack.remove(file), 7);
       worker.reply(1);

@@ -17,6 +17,7 @@ import 'package:iris_studio/surface.dart';
 import 'package:iris_studio_desktop/still.dart';
 import 'package:iris_studio_desktop/surface.dart';
 
+import 'desk.dart';
 import 'repository_assets.dart';
 
 class _Host extends StudioHost {
@@ -234,6 +235,41 @@ void main() {
     expect(gpu.opened, opened + 1);
     expect(_view(tester).source, same(image));
     await _close(tester);
+  });
+
+  testWidgets('a whole model turns around its middle, a close one around the block under the pointer', (WidgetTester tester) async {
+    final _Gpu gpu = _Gpu();
+    RegionHost.current = gpu;
+    addTearDown(() => RegionHost.current = null);
+    final Desk desk = Desk(tester);
+    await desk.open('procedural/sample.json', <String, dynamic>{
+      'materials': <dynamic>[<String, dynamic>{'role': 'stone', 'block': 'minecraft:stone'}],
+      'parts': <dynamic>[
+        <String, dynamic>{'role': 'stone', 'box': <String, dynamic>{'width': 9, 'depth': 9, 'height': 9}},
+      ],
+    });
+    await _shine(tester, gpu);
+    Future<RegionOrbit> turned() async {
+      final TestGesture mouse = await tester.startGesture(
+        tester.getCenter(_terrain) + const Offset(12, 9),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await mouse.moveBy(const Offset(40, 0));
+      await mouse.up();
+      await tester.pump(const Duration(milliseconds: 240));
+      return _view(tester).live!.orbit;
+    }
+
+    final double yaw = _view(tester).live!.orbit.yaw;
+    final RegionOrbit whole = await turned();
+    expect(whole.yaw, isNot(yaw));
+    expect(whole.anchor, isNull);
+    _view(tester).zoom(4);
+    expect((await turned()).anchor, isNotNull);
+    _view(tester).zoom(1);
+    expect((await turned()).anchor, isNull);
+    await desk.close();
   });
 
   testWidgets('a turn only asks the host for new pictures', (WidgetTester tester) async {

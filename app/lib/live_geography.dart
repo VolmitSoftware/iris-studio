@@ -87,7 +87,7 @@ class LiveGeography {
   }
 
   bool get in3D => layer == GeographyLayer.terrain;
-  bool get retryable => error != null || (!pending && frame?.complete == false);
+  bool get retryable => error != null || (!pending && frame?.complete == false && settles(frame!.request));
   (int, int) target(MapBounds? selection) =>
       selection == null ? (rx, rz) : frame?.regionAt(selection) ?? (rx, rz);
 
@@ -234,7 +234,7 @@ class LiveGeography {
         if (!active()) return;
         frame = value;
         pending = sampling;
-        status = value.complete
+        status = value.complete || !settles(request)
             ? value.source
             : sampling
             ? 'Partial coverage'

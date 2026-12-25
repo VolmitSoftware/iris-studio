@@ -87,7 +87,7 @@ class LandMap {
   );
 
   bool get _flooded => showsRivers(request);
-  bool get _coastal => request.layer == 'BIOME' || request.layer == 'HEIGHT' || request.layer.endsWith('_LOAD');
+  bool get _coastal => request.region != null || request.layer == 'BIOME' || request.layer == 'HEIGHT' || request.layer.endsWith('_LOAD');
 
   /// The widths of the cells in which the map gets finer. 0 has colours without heights.
   List<int> passes({required bool rough}) {
@@ -111,7 +111,8 @@ class LandMap {
       'BIOME_LAND' => Ground.land,
       'BIOME_SEA' => Ground.sea,
       'CAVE_LAND' => Ground.cave,
-      'REGION' || 'CONTINENT' || 'RIVER' => null,
+      'REGION' when request.region == null => null,
+      'CONTINENT' || 'RIVER' => null,
       _ => Ground.biome,
     };
     final Map<Ground, TypedData> flat = _flat[(from, to, own)] ??= await _fill(<Ground>[Ground.region, ?own], area, active);

@@ -15,9 +15,11 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     def write(path, **values):
         archive.writestr('coast/'+path+'.json',json.dumps(values))
     write('dimensions/coast',regions=['first'],terrainSamplingStep=3,continentZoom=12)
-    write('regions/first',landBiomes=['dunes'],name='First',rarity=1,shoreHeightMin=1,shoreHeightMax=3,shoreHeightZoom=3,
+    # Without a sea biome Iris turns the sea of a region into land.
+    write('regions/first',landBiomes=['dunes'],seaBiomes=['deep'],name='First',rarity=1,shoreHeightMin=1,shoreHeightMax=3,shoreHeightZoom=3,
         shoreMinimumWidth=0,landBiomeZoom=1,shoreBiomeZoom=1,seaBiomeZoom=1,caveMode='ADD',caveBiomeZoom=2)
     write('biomes/dunes',generators=[dict(generator='sand',min=2,max=21)])
+    write('biomes/deep',generators=[dict(generator='sand',min=-30,max=-9)])
     write('generators/sand',composite=[dict(style=dict(style='SIMPLEX',zoom=1),offsetX=4)])
 `]);
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -32,8 +34,8 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
   const slider = page.getByRole('slider',{name:'Adjust value'}).last();
   const shot = name=>page.screenshot({path:'build/guide-'+name+'.png'});
   const compare = async name=>{
-    const current = await readPicture(picture(page,'Current '+name+' sketch').last());
-    await until(picture(page,'Preview '+name+' sketch').last(),
+    const current = await readPicture(picture(page,'Current '+name).last());
+    await until(picture(page,'Preview '+name).last(),
       now=>now.pixels!==current.pixels,'The preview shows the current value');
   };
   try {
@@ -77,12 +79,12 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     assert.equal(await field('continentZoom').inputValue(),'12');
     await filter('landChance');
     await click('Archipelago');
-    await compare('Land and water');
+    await compare('land and water');
     await shot('land');
     assert.equal(await field('landChance').count(),0);
     await click('Expand comparison');
     await click('Continental');
-    await picture(page,'Preview Land and water sketch').nth(1).waitFor();
+    await picture(page,'Preview land and water').nth(1).waitFor();
     await shot('expanded');
     await click('Apply value');
     assert.equal(await field('landChance').inputValue(),'0.83');
@@ -99,7 +101,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     await click('style');
     await filter('zoom');
     await click('Double');
-    await compare('Noise');
+    await compare('noise');
     await shot('noise');
     await click('Apply value');
     await page.getByText('Composite 1 › Style › Zoom',{exact:true}).waitFor();
@@ -113,7 +115,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     await filter('zoom');
     await click('Details zoom');
     await click('Half');
-    await compare('Noise');
+    await compare('noise');
     assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await shot('mobile');
     await click('Apply value');

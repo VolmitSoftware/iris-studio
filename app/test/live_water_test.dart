@@ -10,8 +10,9 @@ void main() {
     bool wet = true,
     bool complete = false,
     String layer = 'RIVER',
+    double scale = 1,
   }) => WorldMap(
-    MapRequest(layer, size: 2),
+    MapRequest(layer, size: 2, scale: scale),
     Pixels(2, 2),
     ByteData(8)..setInt16(0, wet ? 1 : 0),
     const {1: MapSubject(1, 0x60a6d6, 'water/stream', 'Stream')},
@@ -77,6 +78,35 @@ void main() {
       expect(calls, 1);
     },
   );
+
+  test('biomes and land near the ground are followed until Iris has planned their rivers', () async {
+    for (final String layer in <String>['BIOME', 'HEIGHT', 'REGION']) {
+      final List<WorldMap> plan = <WorldMap>[frame(layer: layer), frame(layer: layer, complete: true)];
+      int calls = 0;
+      final WorldMap result = await followWater(
+        sample: () async => plan[calls++],
+        active: () => true,
+        partial: (_) {},
+        progressive: true,
+      );
+      expect(result, same(plan.last), reason: layer);
+    }
+  });
+
+  test('a wide map keeps its first answer', () async {
+    int calls = 0;
+    final WorldMap result = await followWater(
+      sample: () async {
+        calls++;
+        return frame(layer: 'BIOME', scale: 16);
+      },
+      active: () => true,
+      partial: (_) {},
+      progressive: true,
+    );
+    expect(result.complete, isFalse);
+    expect(calls, 1);
+  });
 
   test(
     'a paired map retries once and other layers pass through unchanged',

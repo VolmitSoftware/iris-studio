@@ -22,6 +22,7 @@ import 'preview_link.dart';
 import 'region.dart';
 import 'region_steps.dart';
 import 'sketches.dart';
+import 'surface.dart' show TerrainLens;
 import 'surface_layers.dart';
 import 'terrain_grid.dart';
 import 'turn.dart';
@@ -171,6 +172,9 @@ class LiveRegion {
   RegionVolume? get cavities => _bare ? null : area?.cavities;
   RegionVolume? get caveFluids => _bare ? null : area?.caveFluids;
   SliceCamera? terrainSlice, caveSlice, sideCamera;
+
+  /// The zoom of each view of the region.
+  final Map<String, TerrainLens> lenses = <String, TerrainLens>{};
   Timer? _timer;
   int _version = 0;
   bool _closed = false;
@@ -199,6 +203,13 @@ class LiveRegion {
           (input?.pack == pack || _inputs?.matches(pack) == true)
       ? _pools
       : null;
+
+  /// The same cameras without a region.
+  LiveRegion rested() => LiveRegion(host, refresh, sketches)
+    ..terrainSlice = terrainSlice
+    ..caveSlice = caveSlice
+    ..sideCamera = sideCamera
+    ..lenses.addAll(lenses);
 
   void follow(
     Pack pack,
