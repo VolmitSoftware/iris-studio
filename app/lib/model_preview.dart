@@ -4,17 +4,17 @@ part of 'studio.dart';
 /// keeps its orientation and clipping planes, including across docking.
 class _ModelPreview {
   SliceCamera? camera;
-  Pixels Function()? frame;
 
   Widget show(
     _Studio app,
     Model model,
     String name,
     double height, {
+    required String file,
     int? initial,
+    bool sketch = false,
   }) {
     if (model.voxels.isEmpty) {
-      frame = null;
       return SizedBox(
         height: height,
         child: Center(child: hint('No visible blocks in this sample.')),
@@ -32,17 +32,11 @@ class _ModelPreview {
         example: false,
         savedCamera: camera,
         saveCamera: (value) => camera = value,
-        capture: (image) => frame = image,
-        save: (bytes) => app.run(() => app.host.save('$name.png', bytes)),
+        sketch: sketch,
+        save: app.saveAs(file),
       ),
       height,
     );
-  }
-
-  Future<void> save(_Studio app, String file) async {
-    final Pixels Function()? draw = frame;
-    if (draw == null) throw const FormatException('No model to save.');
-    await app.host.save(file, draw().png());
   }
 }
 
@@ -53,12 +47,15 @@ class _ModelMonitor extends _ModelPreview {
   final String file;
   _ModelMonitor(this.file);
 
-  String name = '';
+  String name = '', kind = '';
   Model? model;
   Pack? source;
   int? seed, cut;
   Model Function(Pack, int)? resolve;
   String? error;
+
+  /// Whether Studio drew the blocks, so Iris can place others.
+  bool sketch = false;
 
   void bind(
     Pack pack,
@@ -66,9 +63,12 @@ class _ModelMonitor extends _ModelPreview {
     String title,
     Model sample,
     Model Function(Pack, int) load, {
+    required String kind,
+    required bool sketch,
     int? initial,
   }) {
-    if (model != sample) frame = null;
+    this.kind = kind;
+    this.sketch = sketch;
     source = pack;
     seed = worldSeed;
     name = title;
@@ -82,7 +82,6 @@ class _ModelMonitor extends _ModelPreview {
     if (source != app.pack || seed != app.seed) {
       source = app.pack;
       seed = app.seed;
-      frame = null;
       model = null;
       error = null;
       try {
@@ -92,6 +91,7 @@ class _ModelMonitor extends _ModelPreview {
           );
         }
         model = resolve?.call(app.pack, app.seed);
+        sketch = kind != 'piece';
       } on FormatException catch (e) {
         error = e.message;
       }
@@ -99,7 +99,7 @@ class _ModelMonitor extends _ModelPreview {
     if (model == null) {
       return Center(child: hint(error ?? 'Choose a model to preview.'));
     }
-    return show(app, model!, name, height, initial: cut);
+    return show(app, model!, name, height, initial: cut, file: '${loadKey(file).split('/').last}-$kind', sketch: sketch);
   }
 }
 
@@ -144,16 +144,6 @@ extension _ToolModels on _Studio {
                 bold: true,
                 size: 12,
               ),
-            ),
-            tool(
-              'Save preview',
-              () => run(
-                () => monitor.save(
-                  this,
-                  '${loadKey(monitor.file).split("/").last}.png',
-                ),
-              ),
-              icon: ArcaneIcon.download,
             ),
             tool('Dock Preview', () => dock(key), icon: ArcaneIcon.panelRight),
           ],

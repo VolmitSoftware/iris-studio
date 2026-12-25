@@ -60,8 +60,10 @@ node tool/properties.cjs && python3 tool/check-properties.py
 (cd app && dart run tool/images.dart ../build)
 node tool/design.cjs && python3 tool/check-design.py
 node tool/recipes.cjs && node tool/layouts.cjs
+node tool/block-export.cjs
 (cd desktop && dart run check_layouts.dart /path/to/pack)
 (cd desktop && dart run check_images.dart)
+(cd desktop && dart run check_blocks.dart /path/to/pack procedural/key 0 0 96 40 140)
 (cd app && dart run tool/check_pack.dart /path/to/pack)
 ```
 
@@ -196,6 +198,7 @@ Settings, options, registries, defaults, limits and noise tiles come from Iris. 
 - `app/lib/assets/iris/editor.gz` holds the schemas, registries and option lists. `app/lib/assets/iris/noise.gz` holds one tile per noise style. `app/lib/assets/iris/shapes.gz` holds the blockstates and models that Iris draws blocks with, the usual state and the tints of each block, and the credits and GPL license of the shapes. It contains no textures. Studio draws a block with the model of the game first and with the shape of Iris when the game has none.
 - `app/lib/iris_options.dart` holds the short lists that code needs, such as curve shapes and map tiles.
 - `app/lib/iris_values.dart` holds every scalar default and limit as a constant, grouped by Iris class. If Iris renames or removes a setting that Studio uses, Studio no longer compiles.
+- `app/lib/iris_tiles.dart` holds the block entity of each block and the number types of its tile data, for schematics.
 - `app/lib/iris_release.dart` holds the versions.
 - `build/iris/` holds the whole export. Tests compare the expressions, validation and noise of Studio with the results in `golden/`.
 

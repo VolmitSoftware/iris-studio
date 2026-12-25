@@ -1,6 +1,13 @@
 // Palettes, objects, recipes and blocks.
 const name = (s, text) => s.click(app => app.getByRole('button', {name: text, exact: true}).first());
 const canvas = app => app.locator('canvas').first();
+/** What the Download menu of a 3D view saves. */
+const download = async (s, kind) => {
+  await (await s.find('Download')).click();
+  const saved = s.page.waitForEvent('download');
+  await (await s.find(app => app.getByRole('menuitem', {name: kind, exact: true}))).click();
+  return saved;
+};
 /** Moves the 3D world to a place where the starter biome has most of the land. */
 const hills = async s => {
   await s.type(input('Region X'), '1', {enter: true});
@@ -243,8 +250,7 @@ const photograph = async (s, wanted) => {
 };
 /** Keeps the model in the preview as a picture without the space around it. */
 const portrait = async (s, id, size) => {
-  const button = await s.find('Save model image');
-  const [saved] = await Promise.all([s.page.waitForEvent('download'), button.click()]);
+  const saved = await download(s, 'Picture');
   const sharp = require('sharp'), file = join(s.out, id + '.webp');
   fs.mkdirSync(join(file, '..'), {recursive: true});
   const picture = await sharp(await saved.path()).trim({threshold: 6}).toBuffer({resolveWithObject: true});
@@ -467,7 +473,7 @@ Object.assign(module.exports, {
   },
   'blocks/objects-import': async s => {
     await objects(s, 'objects/clutter/camp1.iob');
-    const [saved] = await Promise.all([s.page.waitForEvent('download'), (await s.find('Save file')).click()]);
+    const saved = await download(s, 'Iris object');
     const folder = fs.mkdtempSync(join(tmpdir(), 'object-')), path = join(folder, 'hunter-camp.iob');
     await saved.saveAs(path);
     await s.roll();

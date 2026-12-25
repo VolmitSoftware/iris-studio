@@ -63,7 +63,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     const status=page.getByText(/512 × 512 blocks.*Approximate terrain/).first();
     await status.waitFor();
     await page.waitForTimeout(200);
-    const controls = await button('Save region PNG').boundingBox();
+    const controls = await button('Download').boundingBox();
     const info = await status.boundingBox();
     assert(info.y>=controls.y+controls.height && info.y+info.height<=1410-26);
     const axis=await ruler.boundingBox();

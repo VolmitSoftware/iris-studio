@@ -113,6 +113,10 @@ def release(manifest):
         if not re.fullmatch(r"[0-9A-Za-z.+-]+", value):
             raise SystemExit(f"Unusable {name}: {value}")
         lines.append(constant(name, value))
+    version = manifest["dataVersion"]
+    if not isinstance(version, int) or version < 1:
+        raise SystemExit(f"Unusable dataVersion: {version}")
+    lines += ["", "/// The world data version of that Minecraft.", constant("dataVersion", version)]
     return ("\n".join(lines) + "\n").encode()
 
 
@@ -286,6 +290,19 @@ def engine(source):
     return f"// {WRITTEN}\n// ignore_for_file: {ignored}\n".encode() + source
 
 
+def tiles(document):
+    """What turns the tile data of an object file into block entities."""
+    entities = sorted((block, entity) for entity, blocks in document["blockEntities"].items() for block in blocks)
+    lines = [f"// {WRITTEN}"]
+    for name, about, rows in (("tileEntities", "The block entity of every block that has one.", entities),
+                              ("tileNumbers", "The number type of the fields that have a fixed one.", document["numbers"].items())):
+        lines += ["", f"/// {about}", f"const Map<String, String> {name} = <String, String>{{"]
+        lines += [f"  {dart(key)}: {dart(value)}," for key, value in rows]
+        lines.append("};")
+    lines += ["", "/// The dye colours in the order that tile data counts them.", constant("dyeColors", document["dyeColors"])]
+    return ("\n".join(lines) + "\n").encode()
+
+
 def placed_blocks(placed):
     """What Iris does to the blocks its decorators place."""
     groups = placed["walls"]
@@ -344,6 +361,7 @@ def main(source):
         "app/lib/iris_options.dart": options(parts["options"], registries["block"])
         + placed_blocks(json.loads(files["placed-blocks.json"])),
         "app/lib/iris_engine.dart": engine(files["engine.dart"]),
+        "app/lib/iris_tiles.dart": tiles(json.loads(files["tiles.json"])),
         "app/lib/assets/iris/editor.gz": pack({
             "options.json": compact({"noiseStyles": parts["options"]["noiseStyles"]}),
             "registries.json": compact(registries),

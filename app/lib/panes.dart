@@ -278,12 +278,7 @@ extension _Panes on _Studio {
       caption: title,
       dock: dockButton,
       example: false,
-      save: (bytes) => run(() async {
-        await host.save(
-          'r.${area.regionX}.${area.regionZ}${cave ? "-caves" : ""}.png',
-          bytes,
-        );
-      }),
+      save: saveAs('r.${area.regionX}.${area.regionZ}${cave ? "-caves" : ""}'),
     );
   }
 }

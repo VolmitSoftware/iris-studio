@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'block_cut.dart';
 import 'creation.dart';
 import 'pixels.dart';
 
@@ -205,6 +206,10 @@ typedef ProjectedBlock = ({int u, int v, Voxel voxel});
 
 class Model {
   final List<Voxel> voxels = [];
+  final List<BlockTile> tiles = <BlockTile>[];
+
+  /// The object file that these are all the blocks of.
+  Uint8List? file;
   static List<Model> parse(Uint8List data) {
     final variants = <Model>[];
     for (final line in const LineSplitter().convert(utf8.decode(data))) {

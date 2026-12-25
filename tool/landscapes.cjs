@@ -4,6 +4,7 @@ const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
+const saveView = require('./save-view.cjs');
 
 async function main() {
   const browser = await chromium.launch({executablePath: process.env.BROWSER});
@@ -108,9 +109,7 @@ async function main() {
     await click('Underworld');
     await region.waitFor();
     await page.getByText(/Roof cut away/).first().waitFor();
-    const png=page.waitForEvent('download');
-    await click('Save sample PNG');
-    const saved=await (await png).path();
+    const saved=await (await saveView(page,'Picture')).path();
     assert.equal(require('node:fs').readFileSync(saved).subarray(1,4).toString(),'PNG');
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(()=>document.body.scrollWidth<=innerWidth);

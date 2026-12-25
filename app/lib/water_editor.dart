@@ -110,7 +110,6 @@ extension _WaterEditor on _Studio {
                 );
                 ui.area = (x: x * 512 + 256, z: z * 512 + 256, span: 512);
               }
-              ui.frame = null;
               ui.measuredRegion = null;
               ui.view = name;
             }),
@@ -125,10 +124,7 @@ extension _WaterEditor on _Studio {
         if (ui.underground)
           tool(
             'Fluids only',
-            () => setState(() {
-              ui.fluidsOnly = !ui.fluidsOnly;
-              ui.frame = null;
-            }),
+            () => setState(() => ui.fluidsOnly = !ui.fluidsOnly),
             icon: ArcaneIcon.waves,
             active: ui.fluidsOnly,
             tip: ui.fluidsOnly ? 'Show cave openings' : 'Hide dry openings to isolate water and lava',
@@ -146,16 +142,6 @@ extension _WaterEditor on _Studio {
               ui.area = (x: rx * 512 + 256, z: rz * 512 + 256, span: 512);
             }),
             icon: ArcaneIcon.focus,
-          )
-        else
-          tool(
-            'Save water image',
-            () => run(() async {
-              final frame = ui.frame;
-              if (frame == null) return;
-              await host.save(ui.imageName, frame().png());
-            }),
-            icon: ArcaneIcon.download,
           ),
       ], gap: 3),
       if (!flagOr(data['enabled'], IrisHydrology.enabled))

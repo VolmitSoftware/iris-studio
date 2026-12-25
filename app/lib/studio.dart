@@ -8,6 +8,7 @@ import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
 import 'agent_port.dart';
+import 'block_cut.dart';
 import 'counted.dart';
 import 'creation.dart';
 import 'landscapes.dart';
@@ -117,6 +118,7 @@ part 'region_view.dart';
 part 'gpu_view.dart';
 part 'paint_view.dart';
 part 'still_view.dart';
+part 'view_files.dart';
 part 'loading.dart';
 part 'model_preview.dart';
 part 'pictures_state.dart';

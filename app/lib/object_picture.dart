@@ -9,7 +9,7 @@ extension _ObjectPicture on _Studio {
     return splitView(
       w,
       h,
-      objectScene(h, tools: <Widget>[compareSwitch(), saveObject()]),
+      objectScene(h, tools: <Widget>[compareSwitch()]),
       stack(<Widget>[...objectFacts(), rule(), materialCounts(models.first)], gap: 7),
     );
   }
@@ -52,13 +52,6 @@ extension _ObjectPicture on _Studio {
       hint('${counted(models.first.voxels.length, 'visible block')} · ${counted(fixed.tiles, 'tile record')}'),
     ];
   }
-
-  Widget saveObject() => tool(
-    'Save file',
-    () => run(() async {
-      await host.save(path.split('/').last, pack.files[path]!);
-    }),
-  );
 
   Widget recipePicture(double w, double h) {
     if (comparison.on) return objectCompare(w, h);

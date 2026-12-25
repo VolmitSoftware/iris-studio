@@ -351,7 +351,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
       caption: 'Placement preview',
       example: false,
       minimal: true,
-      save: (bytes) => app.run(() => app.host.save('placement.png', bytes)),
+      save: app.saveAs('placement'),
     );
   }
 

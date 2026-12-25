@@ -290,6 +290,11 @@
     "Fit preview": "Moves the picture so that all of it is visible.",
     "Expand preview": "Opens the preview over the whole panel.",
     "Save preview PNG": "Saves the picture of the preview as a PNG file.",
+    "Download": "Opens the menu with the files that you can save from a 3D view.",
+    "Picture": "Saves what you see as a PNG file.",
+    "Schematic": "Saves the blocks inside your cuts as a `.schem` file for WorldEdit and Litematica.",
+    "Iris object": "Saves the blocks inside your cuts as an `.iob` file, which you can import into **Objects**.",
+    "Save picture": "Saves what you see as a PNG file. A view of openings has no blocks to save.",
     "Move … up": "Moves the entry one place up in its list.",
     "Move … down": "Moves the entry one place down in its list.",
     "Duplicate …": "Puts a copy of the entry after it.",
@@ -984,8 +989,7 @@
         "Import .iob": "Adds an object file (`.iob`) from your disk to the pack, under a key that you type.",
         "objects": "Adds a finished `.iob` file. **procedural** next to it creates a recipe instead.",
         "Create …": "Creates the recipe under the key that you typed. Shown when **procedural** is chosen.",
-        "Replace object": "Puts another `.iob` file from your disk in the place of this one. The key and all references stay.",
-        "Save file": "Saves this object as an `.iob` file on your disk."
+        "Replace object": "Puts another `.iob` file from your disk in the place of this one. The key and all references stay."
       },
       "Object designer": {
         "Place object": "Asks for a biome or region, then opens the window where you try the object out there.",
@@ -1046,14 +1050,6 @@
         "Block textures unavailable": "Opens when Studio could not load the pictures of the blocks from Mojang.",
         "Choose resource pack": "Takes the pictures from a resource pack or a Minecraft file on your computer.",
         "Retry": "Tries to load the pictures again."
-      }
-    },
-    "model_preview.dart": {
-      "Palettes": {
-        "Save preview": "Saves the model in this separate window as a PNG file."
-      },
-      "Jigsaw replay": {
-        "Save preview": "Saves the structure or piece in this separate window as a PNG file."
       }
     },
     "noise_editor.dart": {
@@ -1155,7 +1151,6 @@
         "Layer …": "Selects this layer and shows its settings.",
         "Only this layer": "Shows the selected layer alone in the preview. A second click shows all layers again.",
         "Resample": "Draws the preview again with other random numbers. The pack stays as it is.",
-        "Save palette image": "Saves the picture of the layers as a PNG file.",
         "Add layer": "Opens the block browser and adds a layer of the block that you pick, below the last one.",
         "Choose first block": "Opens the block browser and creates this material with the block that you pick.",
         "Layer settings": "Opens all settings of the selected layer in the **Settings** tab.",
@@ -1400,15 +1395,10 @@
         "All": "Removes the cuts, so that you see all caves again. In a section, it goes back to the slice that it opened with."
       },
       "Objects": {
-        "Fit object": "Puts the camera back to its first angle and makes the object fill the view.",
-        "Save model image": "Saves the object as you see it as a PNG file."
+        "Fit object": "Puts the camera back to its first angle and makes the object fill the view."
       },
       "Iris checks": {
-        "Save screenshot": "Saves the generated chunk as you see it as a PNG file.",
         "Slice at …": "The position of the cut along that axis. Type a number to move it there."
-      },
-      "Start screen": {
-        "Save sample PNG": "Saves the sample region as you see it as a PNG file."
       },
       "Hydrology": {
         "Retry region": "Makes the region again after an error."
@@ -1665,8 +1655,7 @@
     "walk_view.dart": {
       "3D world": {
         "Exit walk": "Stops walking and goes back to the view of the whole region. `Esc` does the same.",
-        "Field of view": "How wide you see while you walk, from 40 to 115 degrees.",
-        "Save walk PNG": "Saves what you see while you walk as a PNG file."
+        "Field of view": "How wide you see while you walk, from 40 to 115 degrees."
       }
     },
     "water_editor.dart": {

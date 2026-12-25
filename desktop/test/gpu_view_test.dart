@@ -295,7 +295,9 @@ void main() {
     Future<Uint8List> save(_Gpu gpu) async {
       final _Host host = await _open(tester, gpu);
       if (gpu.works) await _shine(tester, gpu);
-      await tester.tap(_named('Save sample PNG'));
+      await tester.tap(_named('Download'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Picture'));
       await tester.pump(const Duration(milliseconds: 50));
       await _close(tester);
       return host.saved.single;

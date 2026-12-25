@@ -43,6 +43,7 @@ const Map<String, (String, List<Object>)> _helpers = <String, (String, List<Obje
   'Checkbox': ('switch', <Object>['label']),
   'Slider': ('setting', <Object>['label']),
   'MenuItemAction': ('button', <Object>['label']),
+  'ArcaneDropdownMenu': ('button', <Object>['triggerLabel']),
   'enumRow': ('setting', <Object>['title', 0]),
   'inspectorField': ('setting', <Object>['title', 0]),
   'choiceRow': ('setting', <Object>['title', 0]),

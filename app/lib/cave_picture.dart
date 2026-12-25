@@ -121,16 +121,14 @@ extension _CavePicture on _Studio {
             ),
           ],
           ...tools,
-          tool(
-            'Save cave image',
-            ui.channel == 'Blocks' && ui.scene == null ? null : () => run(() async {
-              await host.save(
-                '${loadKey(path).split("/").last}-cave.png',
-                (axis == CavePlane.cutaway ? ui.frame!() : ui.image!).png(),
-              );
-            }),
-            icon: ArcaneIcon.download,
-          ),
+          if (axis != CavePlane.cutaway)
+            tool(
+              'Save cave image',
+              ui.channel == 'Blocks' && ui.scene == null ? null : () => run(() async {
+                await host.save('${loadKey(path).split("/").last}-cave.png', ui.image!.png());
+              }),
+              icon: ArcaneIcon.download,
+            ),
           if (named) ?needsIris(),
         ]),
         if (ui.combined != null)
@@ -188,8 +186,8 @@ extension _CavePicture on _Studio {
                 height: side,
                 caption: 'Cave volume',
                 example: false,
-                capture: (pixels) => ui.frame = pixels,
-                save: (_) {},
+                sketch: true,
+                save: saveAs('${loadKey(path).split("/").last}-cave'),
               );
             }
             void point(double x, double y) {

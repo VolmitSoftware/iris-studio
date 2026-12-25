@@ -36,7 +36,6 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       : frame.image;
   MapStats? selection;
   WorldMap? measuredFrame;
-  Pixels Function()? capture;
 
   @override
   void initState() {
@@ -141,7 +140,6 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
 
   void select(GeographyLayer layer) {
     if (layer == preview.layer && !preview.retryable) return;
-    capture = null;
     final box = selection?.box;
     selection = null;
     preview.select(layer, selection: box);
@@ -168,12 +166,8 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
   void save() {
     final app = widget.app;
     final frame = preview.frame;
-    final image = preview.in3D || apart
-        ? capture?.call().png()
-        : frame == null
-        ? null
-        : pixels(frame).png();
-    if (image == null) return;
+    if (frame == null) return;
+    final image = pixels(frame).png();
     final key = loadKey(widget.path).split('/').last;
     app.run(() async {
       await app.host.save('$key-${preview.layer.name}.png', image);
@@ -245,7 +239,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
         if (!small && width >= 380)
           tool('Next sample', preview.nextSeed, icon: ArcaneIcon.repeat),
         tool('Fit preview', reset, icon: ArcaneIcon.maximize, padding: 4),
-        if (!small)
+        if (!small && !preview.in3D && !apart)
           tool(
             'Save preview PNG',
             loading || preview.retryable ? null : save,
@@ -284,7 +278,6 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
         height,
         name,
         camera: cameraKey,
-        capture: (Pixels Function() frame) => capture = frame,
         key: ValueKey((cameraKey, fit)),
       );
     }
@@ -305,13 +298,8 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
         caption: name,
         example: false,
         minimal: true,
-        capture: (frame) => capture = frame,
-        save: (bytes) => app.run(
-          () => app.host.save(
-            '${loadKey(widget.path).split('/').last}-${preview.layer.name}.png',
-            bytes,
-          ),
-        ),
+        sketch: layers,
+        save: app.saveAs('${loadKey(widget.path).split('/').last}-${preview.layer.name}'),
       );
     }
     final frame = preview.frame;

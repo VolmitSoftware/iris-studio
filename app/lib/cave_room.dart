@@ -8,7 +8,6 @@ class _CaveRoom extends StatefulWidget {
   final int seed;
   final double height;
   final String name, camera;
-  final void Function(Pixels Function() frame)? capture;
   const _CaveRoom(
     this.app,
     this.source,
@@ -17,7 +16,6 @@ class _CaveRoom extends StatefulWidget {
     this.height,
     this.name, {
     required this.camera,
-    this.capture,
     super.key,
   });
 
@@ -85,8 +83,8 @@ class _CaveRoomState extends State<_CaveRoom> {
       caption: widget.name,
       example: false,
       minimal: true,
-      capture: widget.capture,
-      save: (Uint8List bytes) => app.run(() => app.host.save('${loadKey(widget.home.biome).split('/').last}-room.png', bytes)),
+      sketch: true,
+      save: app.saveAs('${loadKey(widget.home.biome).split('/').last}-room'),
     );
   }
 }

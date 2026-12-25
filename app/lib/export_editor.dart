@@ -323,12 +323,7 @@ extension _ExportEditor on _Studio {
             live: session,
             example: false,
             close: closePanel,
-            save: (bytes) => run(() async {
-              if (!session.ready || session.input != input) {
-                throw const FormatException('Wait for the current region to finish.');
-              }
-              await host.save('${input.pack.key}-${input.seed}-$region.png', bytes);
-            }),
+            save: saveAs('${input.pack.key}-${input.seed}-$region'),
           ),
       ]);
     });

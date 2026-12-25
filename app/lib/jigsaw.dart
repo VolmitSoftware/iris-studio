@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as im;
 
 import 'atlas.dart';
+import 'block_cut.dart';
 import 'counted.dart';
 import 'iob.dart';
 import 'iris_values.dart';
 import 'jigsaw_kits.dart';
+import 'materials.dart' show turnedBlock;
 import 'pack.dart';
 import 'pixels.dart';
 import 'preview.dart';
@@ -584,8 +586,11 @@ class JigReplay {
     final Model result = Model();
     // The objects of a layout stand in its ground, so the last block of a spot counts.
     final Map<GridPoint, String>? spots = planned ? <GridPoint, String>{} : null;
+    final Map<GridPoint, Uint8List> tiles = <GridPoint, Uint8List>{};
+    final Map<(String, int), String> turned = <(String, int), String>{};
     void put(GridPoint pos, String block) {
       if (roof != null && pos.y > roof) return;
+      if (tiles.isNotEmpty) tiles.remove(pos);
       if (spots != null) {
         spots[pos] = block;
       } else {
@@ -610,7 +615,11 @@ class JigReplay {
         object = cache.putIfAbsent(p.object, () => FixedObject.read(data).model);
       }
       for (final Voxel v in object.voxels) {
-        put(p.at(v), _orient(v.block, p.turn));
+        put(p.at(v), turned.putIfAbsent((v.block, p.turn), () => turnedBlock(v.block, p.turn)));
+      }
+      for (final BlockTile tile in object.tiles) {
+        final GridPoint pos = p.at((x: tile.x, y: tile.y, z: tile.z, block: ''));
+        if (roof == null || pos.y <= roof) tiles[pos] = tile.data;
       }
     }
     if (spots != null) {
@@ -619,22 +628,11 @@ class JigReplay {
           (x: spot.key.x, y: spot.key.y, z: spot.key.z, block: spot.value),
       ]);
     }
+    result.tiles.addAll(<BlockTile>[
+      for (final MapEntry<GridPoint, Uint8List> tile in tiles.entries)
+        (x: tile.key.x, y: tile.key.y, z: tile.key.z, data: tile.value),
+    ]);
     return result;
-  }
-
-  static String _orient(String id, int turn) {
-    if (turn == 0 || !id.contains('[')) return id;
-    const names = ['north', 'east', 'south', 'west'];
-    final state = id.replaceAllMapped(
-      RegExp(r'\b(north|east|south|west)\b'),
-      (m) => names[(names.indexOf(m[0]!) + turn) % 4],
-    );
-    return turn.isEven
-        ? state
-        : state.replaceAllMapped(
-            RegExp(r'axis=([xz])'),
-            (m) => m[1] == 'x' ? 'axis=z' : 'axis=x',
-          );
   }
 }
 

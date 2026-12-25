@@ -22,4 +22,5 @@ app/lib/iris_release.dart
 app/lib/iris_options.dart
 app/lib/iris_engine.dart
 app/lib/iris_values.dart
+app/lib/iris_tiles.dart
 app/lib/assets/iris/

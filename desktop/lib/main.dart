@@ -18,6 +18,8 @@ import 'package:iris_studio/surface.dart';
 import 'surface.dart';
 
 import 'package:flutter/widgets.dart';
+import 'package:iris_studio/block_cut.dart';
+import 'package:iris_studio/block_file_io.dart';
 import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/drafts.dart';
@@ -28,7 +30,7 @@ import 'package:iris_studio/zip.dart';
 import 'package:iris_studio/distribution.dart';
 import 'package:iris_studio/direct.dart' show StudioCode;
 import 'package:iris_studio/preview.dart';
-import 'package:iris_studio/region.dart' show PaintHost, RegionVolume;
+import 'package:iris_studio/region.dart' show PaintHost, RegionCut, RegionVolume, SliceBox;
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/screen_part.dart';
 import 'package:iris_studio/still.dart';
@@ -406,6 +408,11 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
 
   static Future<Uint8List> _deflate(PackedFiles files) =>
       Isolate.run(() => writeZip(files.open().cast<String, Uint8List>()));
+
+  @override
+  Future<Uint8List> writeBlocks(RegionVolume area, SliceBox box, BlockFormat format) => _pack(area.cut(box), format);
+
+  static Future<Uint8List> _pack(BlockCut cut, BlockFormat format) => Isolate.run(() => packBlocks(cut, format));
 
   @override
   Future<Chunk> generate(Pack pack, int seed, int x, int z, {Report? report}) =>

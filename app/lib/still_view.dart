@@ -98,6 +98,9 @@ class _GalleryState extends _TerrainState {
   }
 
   @override
+  void saveBlocks(BlockFormat format) => _resting ? _wake(() => saveBlocks(format)) : super.saveBlocks(format);
+
+  @override
   Widget scene(TerrainFrame Function() terrain) {
     final _StillPicture? still = widget.still ?? _last;
     if (still == null) return super.scene(terrain);

@@ -181,8 +181,7 @@ extension _Lab on _Studio {
         height: height,
         example: false,
         caption: name,
-        save: (bytes) => run(() => host.save(
-            '${loadKey(file).split("/").last}-$variant.png', bytes)),
+        save: saveAs('${loadKey(file).split("/").last}-$variant'),
       ),
       height,
     );
@@ -325,7 +324,6 @@ extension _Lab on _Studio {
         bar(<Widget>[
           tool(importName('objects'), () => newResource(type: 'objects')),
           tool('Replace object', replaceObject),
-          saveObject(),
         ]),
         objectPlacements(),
         rule(),

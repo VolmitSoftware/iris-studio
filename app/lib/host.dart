@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'agent_port.dart';
+import 'block_cut.dart';
 import 'surface.dart';
 
 import 'pack.dart';
@@ -13,7 +14,7 @@ import 'noise.dart' show NoiseAtlas;
 import 'sketches.dart';
 import 'studio_assets.dart' show StudioMedia;
 import 'caves.dart';
-import 'region.dart' show RegionVolume;
+import 'region.dart' show RegionVolume, SliceBox;
 import 'zip.dart';
 
 typedef Report = void Function(String activity, [double? fraction]);
@@ -402,6 +403,9 @@ abstract class StudioHost implements RegionWorker {
       unzip(bytes);
   Future<Uint8List> writeArchive(Map<String, Uint8List> files) async =>
       writeZip(files);
+
+  /// The file of what [area] holds inside [box], written away from the UI where that is possible.
+  Future<Uint8List> writeBlocks(RegionVolume area, SliceBox box, BlockFormat format);
 
   bool get canExportFolder => false;
   Future<bool> exportFolder(Pack pack) =>

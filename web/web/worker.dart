@@ -7,6 +7,7 @@ import 'package:iris_studio/turn.dart';
 import 'package:web/web.dart' as web;
 
 import 'archive_streams.dart';
+import 'block_streams.dart';
 import 'channel_turn.dart';
 import 'sketch_message.dart';
 
@@ -20,16 +21,18 @@ void main() {
     final SketchMessage message = SketchMessage.read(event);
     switch (message.op) {
       case 'unzip' || 'zip':
-        unawaited(_archive(message.op, message.id, message.parcel));
+        unawaited(_answer(message.id, () => runArchive(message.op, message.parcel)));
+      case 'blocks':
+        unawaited(_answer(message.id, () => runBlocks(message.parcel)));
       default:
         server.receive(message.op, message.id, message.parcel);
     }
   }).toJS;
 }
 
-Future<void> _archive(String op, int id, Parcel parcel) async {
+Future<void> _answer(int id, Future<Parcel> Function() work) async {
   try {
-    _send('done', id, await runArchive(op, parcel));
+    _send('done', id, await work());
   } catch (error) {
     _send('failed', id, Parcel.failure(error));
   }

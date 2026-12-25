@@ -4,6 +4,7 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:arcane_ui_jaspr/arcane_ui_jaspr.dart';
+import 'package:iris_studio/block_cut.dart' show BlockFormat;
 import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/direct.dart';
@@ -11,6 +12,7 @@ import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/noise_designer_sheet.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pack_files.dart';
+import 'package:iris_studio/region.dart' show RegionVolume, SliceBox;
 import 'package:iris_studio/screen_part.dart';
 import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
@@ -304,4 +306,7 @@ class Browser extends StudioHost {
   @override
   Future<Uint8List> writeArchive(Map<String, Uint8List> files) =>
       archives.writeArchive(files);
+  @override
+  Future<Uint8List> writeBlocks(RegionVolume area, SliceBox box, BlockFormat format) =>
+      archives.writeBlocks(area, box, format);
 }

@@ -165,6 +165,40 @@ web.ReadableStreamDefaultReader _feed(
   return output.getReader() as web.ReadableStreamDefaultReader;
 }
 
+/// The gzip stream of [pieces], each made when the browser is ready for it.
+Future<Uint8List> gzip(Iterable<Uint8List> pieces) async {
+  final web.CompressionStream stream = web.CompressionStream('gzip');
+  final web.WritableStreamDefaultWriter writer = stream.writable.getWriter();
+  final web.ReadableStreamDefaultReader reader = stream.readable.getReader() as web.ReadableStreamDefaultReader;
+  final BytesBuilder out = BytesBuilder(copy: false);
+  Future<void> collect() async {
+    while (true) {
+      final web.ReadableStreamReadResult part = await reader.read().toDart;
+      if (part.done) return;
+      out.add((part.value! as JSUint8Array).toDart);
+    }
+  }
+
+  final Future<void> packed = collect();
+  final Stopwatch turn = Stopwatch()..start();
+  try {
+    for (final Uint8List piece in pieces) {
+      await writer.ready.toDart;
+      writer.write(piece.toJS).toDart.ignore();
+      if (turn.elapsedMilliseconds < 8) continue;
+      await nextTurn();
+      turn.reset();
+    }
+  } catch (_) {
+    packed.ignore();
+    writer.abort().toDart.ignore();
+    rethrow;
+  }
+  writer.close().toDart.ignore();
+  await packed;
+  return out.takeBytes();
+}
+
 /// The two archive jobs as messages between the page and its worker.
 Future<Parcel> runArchive(String op, Parcel parcel) async {
   if (op == 'unzip') {

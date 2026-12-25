@@ -92,15 +92,10 @@ extension _StructurePicture on _Studio {
     );
   }
 
-  Widget jigSave(String file, Pixels? image) => tool(
+  Widget jigSave(String file, Pixels image) => tool(
     'Save structure image',
     () => run(() async {
-      final name = '${loadKey(path).split("/").last}-$file.png';
-      if (image == null) {
-        await toolModel.save(this, name);
-      } else {
-        await host.save(name, image.png());
-      }
+      await host.save('${loadKey(path).split("/").last}-$file.png', image.png());
     }),
     icon: ArcaneIcon.download,
   );
@@ -191,7 +186,7 @@ extension _StructurePicture on _Studio {
         final next = JigGraph(source).sketch(source.read(target), layoutSeed);
         final end = next.steps.length - 1;
         return next.model(source, finalStep ? end : math.min(step, end));
-      }, initial: level == null ? ui.roof ?? trace.extent.max.y : trace.cut(level));
+      }, kind: 'layout', sketch: !trace.exact, initial: level == null ? ui.roof ?? trace.extent.max.y : trace.cut(level));
     }
     void seek(int? n) {
       if (n != null) setState(() => ui.step = n.clamp(0, last));
@@ -223,8 +218,8 @@ extension _StructurePicture on _Studio {
             ),
           ],
           ...tools,
-          if (active != null && (ui.image != null || ui.volume != null))
-            jigSave('layout', ui.image),
+          if (active != null)
+            if (ui.image case final Pixels image) jigSave('layout', image),
           if (!layout || graph.layoutObjects(doc['layout'] as Json).isNotEmpty) ?needsIris(),
         ]),
         if (viewError.isNotEmpty) hint(viewError),
@@ -616,7 +611,7 @@ extension _StructurePicture on _Studio {
           throw const FormatException('Select a fixed object for this piece.');
         }
         return FixedObject.read(bytes).model;
-      });
+      }, kind: 'piece', sketch: false);
     }
     void point(double u, double v) {
       if (place?.call(u, v) ?? false) return;
@@ -638,7 +633,7 @@ extension _StructurePicture on _Studio {
           ),
           if (!ui.model && selected != null) ...planTools,
           if (pack.files.containsKey(file)) action('Open model', () => jigOpen(file)),
-          if (ui.image != null || ui.volume != null) jigSave('piece', ui.image),
+          if (ui.image case final Pixels image) jigSave('piece', image),
         ]),
         if (error.isNotEmpty) hint(error),
         if (ui.image != null || ui.volume != null) ...[

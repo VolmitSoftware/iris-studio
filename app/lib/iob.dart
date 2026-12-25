@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'block_cut.dart';
 import 'preview.dart';
 
-/// Geometry from IrisObjectIO. Tile payloads remain byte-for-byte in the pack.
+/// Geometry from IrisObjectIO. Tile payloads stay as they are in the file.
 /// Coordinates are signed, relative to the model's origin.
 class FixedObject {
   final int width, height, depth, tiles;
@@ -95,9 +96,61 @@ class FixedObject {
       throw const FormatException('Invalid tile data count');
     }
     final Model model = Model()
-      ..voxels.addAll(ranked(ranked(voxels, (Voxel v) => v.x + v.z), (Voxel v) => v.y));
+      ..voxels.addAll(ranked(ranked(voxels, (Voxel v) => v.x + v.z), (Voxel v) => v.y))
+      ..tiles.addAll(_tiles(bytes, pos, tiles))
+      ..file = bytes;
     return FixedObject._(width, height, depth, tiles, model);
   }
+}
+
+/// The width, height and depth that an object file gives itself.
+(int, int, int) objectSize(Uint8List bytes) {
+  final ByteData data = ByteData.sublistView(bytes);
+  return (data.getInt32(0), data.getInt32(4), data.getInt32(8));
+}
+
+final RegExp _key = RegExp(r'^[a-z0-9_.-]+:[a-z0-9_./-]+$');
+
+/// The tile records from [at] to the end of the file, or none where they do not add up to it.
+List<BlockTile> _tiles(Uint8List bytes, int at, int count) {
+  final ByteData data = ByteData.sublistView(bytes);
+  String text(int from) => String.fromCharCodes(bytes, from + 2, from + 2 + data.getUint16(from));
+  int after(int from, int texts) {
+    for (; texts > 0; texts--) {
+      from += 2 + data.getUint16(from);
+    }
+    return from;
+  }
+
+  // Old files number the patterns of a banner and the creature of a spawner.
+  int patterns(int from, int count) {
+    int end = from;
+    for (int i = 0; i < count; i++) {
+      if (end + 3 > bytes.length || end + 3 + data.getUint16(end + 1) > bytes.length || !_key.hasMatch(text(end + 1))) return from + 2 * count;
+      end = after(end + 1, 1);
+    }
+    return end;
+  }
+
+  int end(int from) => switch (data.getInt16(from)) {
+    0 => after(from + 2, 4) + 1,
+    1 => from + 4 + data.getUint16(from + 2) <= bytes.length && _key.hasMatch(text(from + 2)) ? after(from + 2, 1) : from + 4,
+    2 => patterns(from + 4, bytes[from + 3]),
+    3 => after(from + 2, 2) + 8,
+    // The key of a block and its settings as JSON.
+    _ => after(from, 2),
+  };
+  final List<BlockTile> tiles = <BlockTile>[];
+  try {
+    for (; count > 0; count--) {
+      final int next = end(at + 6);
+      tiles.add((x: data.getInt16(at), y: data.getInt16(at + 2), z: data.getInt16(at + 4), data: Uint8List.sublistView(bytes, at + 6, next)));
+      at = next;
+    }
+  } on ArgumentError {
+    return const <BlockTile>[];
+  }
+  return at == bytes.length ? tiles : const <BlockTile>[];
 }
 
 /// The block states of an object without its blocks. An object in the old format has none.

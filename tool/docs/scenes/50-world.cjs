@@ -292,7 +292,7 @@ module.exports = {
       [{x: 280, y: 46, width: 492, height: 30}, ''], [{x: 780, y: 44, width: 128, height: 30}, ''], ['Rivers in this region', ''], ['Refresh region', ''],
       ['Pop out 3D world', ''], ['Pair desktop preview', ''], ['Live region', ''],
       [{x: 282, y: 90, width: 31, height: 500}, ''], [{x: 1237, y: 90, width: 31, height: 500}, '', 'left'], [{x: 282, y: 591, width: 872, height: 26}, '', 'above'],
-      [await both(s, 'Walk around', 'Pick starting block'), '', 'above'], [await both(s, 'Frame selection', 'Surface'), '', 'above'], ['Fit view', '', 'right'], ['Save region PNG', '', 'below'],
+      [await both(s, 'Walk around', 'Pick starting block'), '', 'above'], [await both(s, 'Frame selection', 'Surface'), '', 'above'], ['Fit view', '', 'right'], ['Download', '', 'below'],
     ]);
     await s.roll();
     await s.say('3D world builds one region: 512 by 512 blocks.');

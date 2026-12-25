@@ -70,12 +70,7 @@ extension _LivePanel on _Studio {
                   caption: '',
                   atlas: widget.atlas,
                   example: false,
-                  save: (bytes) => run(() async {
-                    await host.save(
-                      'r.${area.regionX}.${area.regionZ}.png',
-                      bytes,
-                    );
-                  }),
+                  save: saveAs('r.${area.regionX}.${area.regionZ}'),
                 )
               else
                 _RegionLoader(

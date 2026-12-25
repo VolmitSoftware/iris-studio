@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'atlas.dart';
+import 'block_cut.dart';
 import 'materials.dart' show inlineStates;
 import 'pixels.dart';
 import 'preview.dart';
@@ -17,6 +18,7 @@ part 'region_materials.dart';
 part 'sprites.dart';
 part 'region_looks.dart';
 part 'region_difference.dart';
+part 'region_cut.dart';
 part 'slice.dart';
 part 'walk.dart';
 part 'voxel_ray.dart';
@@ -46,6 +48,9 @@ class RegionVolume {
   );
   final Uint32List? _chunkColumns;
   final List<int>? diagnosticColors;
+
+  /// The tile data of an object, at the coordinates of its blocks.
+  List<BlockTile> tiles = const <BlockTile>[];
   late final int width = modelSpan ?? chunks * 16;
   int get regionX => x ~/ chunks;
   int get regionZ => z ~/ chunks;
@@ -247,7 +252,7 @@ class RegionVolume {
           x: (minX, minX + math.max<int>(1,size.width) - 1),
           y: (floor, floor + math.max<int>(1,size.height) - 1),
           z: (minZ, minZ + math.max<int>(1,size.depth) - 1),
-        ));
+        ))..tiles = model.tiles;
   }
 
   factory RegionVolume.chunk(Chunk chunk) {

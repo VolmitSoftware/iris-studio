@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:iris_studio/block_cut.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/creation.dart';
@@ -6,6 +9,7 @@ import 'package:iris_studio/jigsaw.dart';
 import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
@@ -23,6 +27,28 @@ void main() {
   );
   final structure = built.read('structures/ruins.json');
   final graph = JigGraph(built);
+  test('a turned piece takes along its contents, its rails and its signs', () {
+    final Uint8List inside = Uint8List.fromList(<int>[1, 2]);
+    final Model piece = Model()
+      ..voxels.addAll(const <Voxel>[
+        (x: 2, y: 0, z: 0, block: 'minecraft:chest[facing=north]'),
+        (x: 0, y: 0, z: 1, block: 'minecraft:rail[shape=south_east]'),
+        (x: 0, y: 1, z: 0, block: 'minecraft:oak_sign[rotation=14]'),
+        (x: 0, y: 0, z: 3, block: 'minecraft:oak_fence[east=true,north=false]'),
+      ])
+      ..tiles.add((x: 2, y: 0, z: 0, data: inside));
+    JigStep step(int height) =>
+        JigStep('PLACE', 'piece', '', placement: JigPlacement('piece', (x: 10, y: height, z: 0), 1, model: piece));
+    final Model model = JigReplay(<JigStep>[step(0), step(9)], 'PLACED').model(pack, 1, roof: 8);
+    expect(model.voxels, const <Voxel>[
+      (x: 10, y: 0, z: 2, block: 'minecraft:chest[facing=east]'),
+      (x: 9, y: 0, z: 0, block: 'minecraft:rail[shape=south_west]'),
+      (x: 10, y: 1, z: 0, block: 'minecraft:oak_sign[rotation=2]'),
+      (x: 7, y: 0, z: 0, block: 'minecraft:oak_fence[south=true,east=false]'),
+    ]);
+    expect(model.tiles, <BlockTile>[(x: 10, y: 0, z: 2, data: inside)]);
+  });
+
   test('V2 object writes signed coordinates, explicit air, and tile count', () {
     const a = (x: -2, y: 1, z: 0, block: 'minecraft:oak_log[axis=x]');
     const b = (x: 1, y: 0, z: 0, block: 'minecraft:air');

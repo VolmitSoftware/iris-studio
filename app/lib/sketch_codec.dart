@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'atlas.dart' show Json;
+import 'block_cut.dart';
 import 'cave_scene.dart';
 import 'cave_water.dart';
 import 'caves.dart';
@@ -54,6 +55,42 @@ class Parcel {
   static Parcel archive(Uint8List bytes, bool? documents) =>
       Parcel(<String, dynamic>{'documents': documents}, <TypedData>[bytes]);
   (Uint8List bytes, bool? documents) toArchive() => (arrays.single as Uint8List, meta['documents']);
+
+  /// The blocks of a view and the file they are meant for. The arrays of [cut] go along.
+  static Parcel blocks(BlockCut cut, BlockFormat format) => Parcel(<String, dynamic>{
+    'format': format.name,
+    'box': <int>[cut.width, cut.height, cut.length, cut.x, cut.y, cut.z],
+    'palette': cut.palette,
+    'tiles': <int>[for (final BlockTile tile in cut.tiles) ...<int>[tile.x, tile.y, tile.z, tile.data.length]],
+  }, <TypedData>[
+    cut.runs,
+    cut.offsets,
+    Uint8List.fromList(<int>[for (final BlockTile tile in cut.tiles) ...tile.data]),
+  ]);
+
+  (BlockCut cut, BlockFormat format) toBlocks() {
+    final List<int> box = List<int>.from(meta['box']), tiles = List<int>.from(meta['tiles']);
+    final Uint8List data = arrays[2] as Uint8List;
+    int end = 0;
+    return (
+      BlockCut(
+        width: box[0],
+        height: box[1],
+        length: box[2],
+        x: box[3],
+        y: box[4],
+        z: box[5],
+        palette: List<String>.from(meta['palette']),
+        runs: arrays[0] as Uint32List,
+        offsets: arrays[1] as Uint32List,
+        tiles: <BlockTile>[
+          for (int i = 0; i < tiles.length; i += 4)
+            (x: tiles[i], y: tiles[i + 1], z: tiles[i + 2], data: Uint8List.sublistView(data, end, end += tiles[i + 3])),
+        ],
+      ),
+      BlockFormat.values.byName(meta['format']),
+    );
+  }
 
   /// Lists of texts, with arrays that name a text by its place.
   static Parcel lists(List<List<Object>> texts, List<TypedData> arrays) =>

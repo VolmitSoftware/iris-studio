@@ -74,7 +74,7 @@ async function check() {
     for (const [list,name] of [['Biomes','Rolling hills'],['Objects','Obelisk 1'],['Caves','Halls']]) {
       await openEntry(page,list,name);
       await click('Preview');
-      await button('Save preview PNG').waitFor();
+      await page.getByRole('button',{name:/^(Save preview PNG|Download)$/}).first().waitFor();
       const next = page.waitForEvent('popup');
       await click('Pop out Preview');
       const popup = await next;

@@ -7,7 +7,7 @@ class _WalkView extends StatefulWidget {
   final double width, height;
   final _GpuView gpu;
   final void Function() exit;
-  final void Function(Pixels) save;
+  final Widget Function(Pixels Function() frame) download;
   final Widget? dock;
   const _WalkView(
     this.player,
@@ -15,7 +15,7 @@ class _WalkView extends StatefulWidget {
     this.height,
     this.gpu,
     this.exit,
-    this.save,
+    this.download,
     this.dock,
   );
   @override
@@ -254,7 +254,7 @@ class _WalkState extends State<_WalkView> {
                 },
               ),
             ),
-            tool('Save walk PNG', () => widget.save(_render(moving: false)), icon: ArcaneIcon.download),
+            widget.download(() => _render(moving: false)),
             ?widget.dock,
           ],
         ),

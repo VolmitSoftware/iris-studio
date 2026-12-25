@@ -85,12 +85,15 @@ class _WizardState {
     terrain.release();
   }
 
+  /// Whether Studio drew the model itself, so Iris can place other blocks.
+  bool get sketch => file == 'layers' || file == 'layout';
+
   final terrainSteps = <int>{};
   String biomeLayer = 'BIOME_LAND';
   String waterLayer = 'RIVER';
   bool shade = true;
   List<String> issues = [];
-  String description = '', error = '', regionQuery = '';
+  String description = '', error = '', regionQuery = '', file = '';
   Landmark? landmark;
   bool distribution = false, allNames = false;
   void prepare(_Studio app, Creation draft, bool valid) {
@@ -141,6 +144,7 @@ class _WizardState {
       } else if (step == 6) {
         final material = PaletteSample(source, biome['layers'], d.seed, noise: app.noiseAtlas);
         model = material.model;
+        file = 'layers';
         description =
             'Surface layers   ·   ${counted(material.counts.length, 'material')}';
       } else if (step == 8 && d.caves) {
@@ -165,21 +169,25 @@ class _WizardState {
       } else if (step == 9 && d.trees) {
         final recipe = Recipe(source.read('procedural/trees/canopy.json'));
         model = Growth(source, recipe, d.seed, 0).model();
+        file = 'tree';
         description = 'Tree sketch   ·   ${counted(d.branches, 'branch', 'branches')}';
       } else if (step == 10 && landmark != null) {
         final item = landmark!;
         subject = item.id;
         model = app.objectUI.fixed(item.variants.first).model;
+        file = item.id;
         description = '${item.name}   ·   ${item.variants.length} in pool';
       } else if (step == 10 && d.kit != null) {
         subject = d.kit;
         final JigReplay trace = JigGraph(source).sketch(source.read(source.placedKit), app.seed);
         model = trace.model(source, trace.steps.length - 1);
+        file = 'layout';
         cut = d.kit == jigsawTemplates.last ? null : 1;
         description = '${d.kit}   ·   sketch of ${counted(trace.placed.length, 'piece')}';
       } else if (step == 10 && d.model != null) {
         subject = d.model;
         model = app.objectUI.fixed(d.model!).model;
+        file = 'landmark';
         description = 'Imported landmark';
       } else {
         image = diagram();
@@ -440,12 +448,13 @@ extension _WizardPreview on _Studio {
             caption: 'Underground cutaway',
             example: false,
             minimal: true,
-            save: (_) {},
+            sketch: true,
+            save: saveAs('${source?.key ?? 'review'}-caves'),
           )
         else if (ui.model case final model?)
           ui.cameras
               .putIfAbsent((step, ui.subject), _ModelPreview.new)
-              .show(this, model, ui.description, sceneHeight, initial: ui.cut)
+              .show(this, model, ui.description, sceneHeight, initial: ui.cut, file: ui.file, sketch: ui.sketch)
         else if (preview != null)
           TerrainFrame.still(
             preview,

@@ -1,12 +1,15 @@
 import 'dart:typed_data';
 
+import 'package:iris_studio/block_cut.dart' show BlockFormat;
 import 'package:iris_studio/noise.dart' show NoiseAtlas;
+import 'package:iris_studio/region.dart' show RegionVolume, SliceBox;
 import 'package:iris_studio/sketch_codec.dart';
 import 'package:iris_studio/sketch_thread.dart';
 import 'package:iris_studio/sketches.dart';
 
 import 'app_data.dart' show WorkerScript;
 import 'archive_streams.dart' as streams;
+import 'block_streams.dart' deferred as blocks;
 import 'worker_sketches.dart';
 
 // Two workers have to copy the archive twice.
@@ -47,6 +50,12 @@ Future<Uint8List> writeArchive(Map<String, Uint8List> files) async =>
           ]),
         )).arrays.single
         as Uint8List;
+
+Future<Uint8List> writeBlocks(RegionVolume area, SliceBox box, BlockFormat format) async {
+  await blocks.loadLibrary();
+  Parcel parcel() => blocks.blockParcel(area, box, format);
+  return (await _run('blocks', parcel, () => blocks.runBlocks(parcel()))).arrays.single as Uint8List;
+}
 
 /// Archives are rare and large, so each has a worker that ends with the job.
 /// The page repeats what a worker could not finish.

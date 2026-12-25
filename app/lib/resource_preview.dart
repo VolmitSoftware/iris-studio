@@ -45,7 +45,6 @@ class _ResourcePreview extends StatefulWidget {
 class _ResourcePreviewState extends State<_ResourcePreview> {
   Timer? pending;
   ResourceImage? image;
-  Pixels Function()? objectFrame;
   SketchJob<Object>? _job;
   String? problem;
   bool alternate = false;
@@ -247,19 +246,10 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                 tip:
                     'Fit preview · Scroll to zoom · Left drag or arrows to pan${current?.object != null || current?.volume != null ? " · Right drag to rotate" : ""}',
               ),
-              if (current != null && current.samples?.size != 96)
+              if (current != null && current.samples?.size != 96 && current.object == null && current.volume == null)
                 tool(
                   'Save preview PNG',
-                  () => app.run(() async {
-                    final frame = objectFrame;
-                    final interactive =
-                        current.object != null || current.volume != null;
-                    if (interactive && frame == null) return;
-                    await app.host.save(
-                      '${loadKey(widget.path).split("/").last}-preview.png',
-                      (interactive ? frame!() : current.image).png(),
-                    );
-                  }),
+                  () => app.run(() => app.host.save('${loadKey(widget.path).split("/").last}-preview.png', current.image.png())),
                   icon: ArcaneIcon.download,
                 ),
             ] else ...[
@@ -305,13 +295,8 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                 caption: name,
                 example: false,
                 minimal: true,
-                capture: (frame) => objectFrame = frame,
-                save: (bytes) => app.run(
-                  () => app.host.save(
-                    '${loadKey(widget.path).split("/").last}-preview.png',
-                    bytes,
-                  ),
-                ),
+                sketch: current.volume != null,
+                save: app.saveAs('${loadKey(widget.path).split("/").last}-preview'),
               )
             : current.field != null
             ? LayoutBuilder(

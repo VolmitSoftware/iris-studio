@@ -76,6 +76,8 @@ files = {
         "loose": ["[waterlogged=true]", "minecraft:poppy"], "flowing": ["minecraft:lava"], "seatRock": ["minecraft:tuff"],
         "seatTrunks": ["minecraft:oak_log"], "seatOthers": ["minecraft:glass"], "under": {"minecraft:podzol": "minecraft:dirt"}},
 }
+files["tiles.json"] = {"blockEntities": {"minecraft:beehive": ["minecraft:bee_nest", "minecraft:beehive"], "minecraft:sign": ["minecraft:oak_sign"]},
+                       "numbers": {"Delay": "short", "Slot": "byte"}, "dyeColors": ["white", "light_blue"]}
 files = {name: json.dumps(value).encode() for name, value in files.items()}
 files["noise/FLAT"] = bytes(4)
 files["golden/noise.json"] = b"[1]"
@@ -86,7 +88,7 @@ entries = {name: hashlib.sha256(data).hexdigest() for name, data in files.items(
 if sys.argv[2] == "damaged":
     files["golden/noise.json"] = b"[2]"
 files["manifest.json"] = json.dumps({
-    "irisVersion": "9.8.7", "minecraftVersion": "26.4.1", "irisCommit": "abcdef0123456789", "entries": entries}).encode()
+    "irisVersion": "9.8.7", "minecraftVersion": "26.4.1", "dataVersion": 0 if sys.argv[2] == "unversioned" else 5141, "irisCommit": "abcdef0123456789", "entries": entries}).encode()
 with zipfile.ZipFile(sys.argv[1], "w") as archive:
     for name, data in files.items():
         archive.writestr(name, data)
@@ -260,6 +262,22 @@ void main() {
     );
   });
 
+  test('the data version and the tile data rules become constants', () {
+    expect(run('whole').exitCode, 0);
+    expect(text('app/lib/iris_release.dart'), contains('const int dataVersion = 5141;'));
+    final String tiles = text('app/lib/iris_tiles.dart');
+    expect(tiles, contains("const Map<String, String> tileEntities = <String, String>{\n"
+        "  'minecraft:bee_nest': 'minecraft:beehive',\n  'minecraft:beehive': 'minecraft:beehive',\n  'minecraft:oak_sign': 'minecraft:sign',\n};"));
+    expect(tiles, contains("const Map<String, String> tileNumbers = <String, String>{\n  'Delay': 'short',\n  'Slot': 'byte',\n};"));
+    expect(tiles, contains("const List<String> dyeColors = <String>['white', 'light_blue'];"));
+  });
+
+  test('data without a data version is refused', () {
+    final ProcessResult result = run('unversioned');
+    expect(result.exitCode, isNot(0));
+    expect(result.stderr, contains('Unusable dataVersion: 0'));
+  });
+
   test('the blocks that hold, fall and seat become Dart sets', () {
     expect(run('whole').exitCode, 0);
     final String options = text('app/lib/iris_options.dart');
@@ -294,6 +312,7 @@ void main() {
       'lib/iris_values.dart',
       'lib/iris_options.dart',
       'lib/iris_engine.dart',
+      'lib/iris_tiles.dart',
       'lib/assets/iris/editor.gz',
       'lib/assets/iris/noise.gz',
       'lib/assets/iris/shapes.gz',

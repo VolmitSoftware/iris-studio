@@ -1194,6 +1194,7 @@ extension _LandmarkPicker on _Studio {
           model.model,
           '${current.name} preview',
           compact ? 175 : math.max(130, bodyHeight - 164),
+          file: '${current.id}-${variant + 1}',
         ),
         bar([
           for (final i in Iterable.generate(current.variants.length))

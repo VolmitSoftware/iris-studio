@@ -111,7 +111,7 @@ extension _PalettePicture on _Studio {
     monitor.bind(pack,seed,'Palette cross-section',model,(source,worldSeed) {
       final stack=layersFor(source.read(target),channel);
       return PaletteSample(source,stack,worldSeed+salt,isolate:solo,noise:noiseAtlas,channel:channel).model;
-    });
+    }, kind: 'palette', sketch: true);
     return (
       channels: channels,
       channel: channel,
@@ -189,14 +189,6 @@ extension _PalettePicture on _Studio {
               active: ui.solo,
             ),
           tool('Resample', () => setState(() => ui.salt++),icon:ArcaneIcon.repeat),
-          if (model.voxels.isNotEmpty)
-            tool(
-              'Save palette image',
-              () => run(() async {
-                await monitor.save(this,'${loadKey(path).split("/").last}-palette.png');
-              }),
-              icon:ArcaneIcon.download,
-            ),
         ]),
         hint('Sketch   ·   seed ${seed + ui.salt}'),
         if (ui.sample!.unresolved.isNotEmpty)

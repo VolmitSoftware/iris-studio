@@ -4,6 +4,7 @@ const {readFileSync} = require('node:fs');
 const {resolve} = require('node:path');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
+const saveView = require('./save-view.cjs');
 
 async function main() {
   const code = readFileSync(process.env.IRIS_PREVIEW_FILE,'utf8').trim();
@@ -82,9 +83,7 @@ async function main() {
     await click('Generate chunk');
     await wait(/Chunk -7, 12.*Seed -246/);
     await page.screenshot({path:'build/paired-chunk.png'});
-    const download = page.waitForEvent('download');
-    await click('Save screenshot');
-    assert((await download).suggestedFilename().endsWith('-7-12.png'));
+    assert((await saveView(page,'Picture')).suggestedFilename().endsWith('-7-12.png'));
     const regionButton='Generate region 32 × 32';
     const posted=key=>page.waitForRequest(r=>r.url()===url && r.method()==='POST' && key in r.postDataJSON());
     const started=posted('region');
@@ -112,9 +111,7 @@ async function main() {
     await ruler.press('ArrowUp');
     await wait(/Y 24/);
     await orbit(page.locator('[aria-label^="Iris region at Y 24"] canvas').first());
-    const regionPNG=page.waitForEvent('download');
-    await click('Save region PNG');
-    const saved=await regionPNG;
+    const saved=await saveView(page,'Picture');
     assert(saved.suggestedFilename().endsWith('r.-1.0.png'));
     assert.equal(readFileSync(await saved.path()).readUInt32BE(16),1024);
     await click('Show chunk');

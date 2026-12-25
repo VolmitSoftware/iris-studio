@@ -6,7 +6,6 @@ class _WaterState {
   final via = <String, String>{};
   Object? key, modelKey;
   Model? model;
-  Pixels Function()? frame;
   _FieldArea? area;
   (int, int)? measuredRegion;
   Pack? _source;
@@ -18,7 +17,7 @@ class _WaterState {
   String? roomBiome;
   bool get underground => view == 'Region caves';
   bool get volume => view == '3D' || underground;
-  String get imageName => '${source.key}-${underground ? "cave-fluids" : "water"}.png';
+  String get fileName => '${source.key}-${underground ? "cave-fluids" : "water"}';
   bool get room => view == 'Cave room';
   bool get material => view == 'Channel' || view == 'Pond' || room;
   PreviewLink? link;
@@ -55,7 +54,6 @@ class _WaterState {
     }
     final next = (app.pack, file, app.seed, jsonEncode(via));
     if (key == next && _source != null) return;
-    if (volume) frame = null;
     key = next;
     resolved = WaterPolicy(app.index, file, via);
     final root = resolved!.path.last;
@@ -103,7 +101,6 @@ extension _WaterPicture on _Studio {
           height,
           'Cave room of ${nameOf(ui.file).title}',
           camera: 'room/${ui.file}',
-          capture: (Pixels Function() frame) => ui.frame = frame,
           key: ValueKey<String>('room/${ui.file}'),
         ),
         height,
@@ -161,10 +158,8 @@ extension _WaterPicture on _Studio {
         caption: 'Water section',
         example: false,
         minimal: true,
-        capture: (frame) => ui.frame = frame,
-        save: (bytes) => run(() async {
-          await host.save('${pack.key}-water.png', bytes);
-        }),
+        sketch: true,
+        save: saveAs('${pack.key}-water'),
       ),
       height,
     );

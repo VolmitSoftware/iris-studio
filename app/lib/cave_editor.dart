@@ -6,7 +6,6 @@ class _CaveState {
   int x = 0, y = 0, z = 0, offset = 0, slice = 63;
   CavePlane axis = CavePlane.cutaway;
   RegionVolume? openings;
-  Pixels Function()? frame;
   Object? revision, render, sampled;
   Object? _spot;
   PreviewInputs? _inputs;
