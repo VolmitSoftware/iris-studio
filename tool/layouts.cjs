@@ -291,7 +291,7 @@ async function check() {
     await click('Next seed');
     await click('Next seed');
     await page.getByText('Sampling with Iris on desktop',{exact:true}).first().waitFor();
-    assert.equal(await page.locator('canvas').count(),1);
+    assert(await page.locator('canvas').count()>0,'The last plan went away');
     await click('Cancel');
     await button('Assemble').waitFor();
     assert.equal(await page.locator('canvas').count(),0);

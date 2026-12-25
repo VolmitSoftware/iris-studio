@@ -686,7 +686,7 @@ extension _StructurePicture on _Studio {
     final fits = graph.candidates(owner, socket).toList();
     return stack([
       group(counted(fits.where((m) => m.issue == null).length, 'physical match', 'physical matches')),
-      hint('Target “${socket.target}”   ·   Channel “${socket.channel}”'),
+      hint(['Target “${socket.target}”', if (socket.channel.isNotEmpty) 'Channel “${socket.channel}”'].join('   ·   ')),
       for (final (i, match) in fits.indexed) ...[
         if (i == 0 || fits[i - 1].pool != match.pool)
           jigLink('jigsaw-pools/${match.pool}.json', before: i == 0 ? 'Pool   ' : 'Fallback   '),

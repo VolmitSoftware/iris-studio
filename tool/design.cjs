@@ -403,7 +403,8 @@ async function check() {
     await click('No plants');
     await shot('water-policy');
     await click('Map');
-    await page.getByRole('img',{name:'Water map',exact:true}).first().click();
+    await page.getByText(/does not show an image map/).first().waitFor();
+    assert.equal(await page.getByRole('button',{name:'Retry water preview',exact:true}).count(),0);
     await shot('water-plan');
     await click('Rivers map');
     await openEntry(page,'Water');

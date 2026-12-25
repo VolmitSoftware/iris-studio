@@ -521,7 +521,8 @@ void main() {
       recipe['params'] = <Json>[<String, dynamic>{'name': 'flat', 'value': flat}];
       for (int seed = 0; seed < 6; seed++) {
         final Set<int> heights = grown(recipe, seed: seed).where((Voxel v) => v.block.endsWith('roof')).map((Voxel v) => v.y).toSet();
-        expect(heights.length == 1, level, reason: 'flat $flat, seed $seed');
+        // The deck of a flat roof is trim.
+        expect(heights.isEmpty, level, reason: 'flat $flat, seed $seed');
       }
     }
   });

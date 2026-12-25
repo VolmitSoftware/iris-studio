@@ -14,7 +14,7 @@ import 'turn.dart';
 import 'water_config.dart' show flagOr, numberOr;
 
 /// The noise of a generator, the lowest height it gives and the range above it.
-typedef _Hills = ({FieldReader noise, num low, num range});
+typedef HillNoise = ({FieldReader noise, num low, num range});
 
 /// One entry of `floatingChildBiomes` and the noise that shapes its islands.
 class IslandKind {
@@ -25,13 +25,13 @@ class IslandKind {
   final FieldReader footprint, picker, altitude, bottom;
   final FieldReader? edge, top;
   final CaveField? warp;
-  final List<_Hills> hills;
+  final List<HillNoise> hills;
   final int rarity, taper, lowest, highest, rise, shallowest, deepest, thickest;
   final int? floor, ceiling;
   final double threshold, taperPower, taperSway, riseShare, bottomPower, warpReach;
   final bool flat;
 
-  IslandKind._(this.row, this.biome, this.parent, WorldHeight bounds, List<_Hills> Function(Json biome) hillsOf, CaveStyles styles, FieldReader Function(String key, Object usual, int salt) noise)
+  IslandKind._(this.row, this.biome, this.parent, WorldHeight bounds, List<HillNoise> Function(Json biome) hillsOf, CaveStyles styles, FieldReader Function(String key, Object usual, int salt) noise)
       : footprint = noise('footprintStyle', IrisFloatingChildBiomes.footprintStyle, 0x17b),
         picker = noise('pickerStyle', IrisFloatingChildBiomes.pickerStyle, 0x2d1),
         altitude = noise('altitudeStyle', IrisFloatingChildBiomes.altitudeStyle, 0x3eb),
@@ -41,7 +41,7 @@ class IslandKind {
             : null,
         top = _shape(row) == 'NOISE' ? noise('topShapeStyle', IrisFloatingChildBiomes.topShapeStyle, 0x6ef) : null,
         warp = row['wallWarpStyle'] == null ? null : styles.pattern(row['wallWarpStyle'], seed: 0x70f),
-        hills = _shape(row) == 'BIOME' ? hillsOf(biome) : const <_Hills>[],
+        hills = _shape(row) == 'BIOME' ? hillsOf(biome) : const <HillNoise>[],
         flat = _shape(row) == 'FLAT',
         rarity = math.max(1, _number(row, 'rarity', IrisFloatingChildBiomes.rarity).round()),
         threshold = _number(row, 'footprintThreshold', IrisFloatingChildBiomes.footprintThreshold).clamp(0, 1).toDouble(),
@@ -103,7 +103,7 @@ class IslandKind {
       ? rise
       : top != null
       ? (top!.at(x, z).clamp(0, 1) * riseShare * rise).round()
-      : hills.fold(0.0, (double sum, _Hills hill) => sum + hill.low + hill.range * hill.noise.at(x, z)).round().clamp(0, rise);
+      : hills.fold(0.0, (double sum, HillNoise hill) => sum + hill.low + hill.range * hill.noise.at(x, z)).round().clamp(0, rise);
 }
 
 /// A plant of the ground, and whether it grows at a place.
@@ -213,7 +213,7 @@ class FloatingIslands {
     };
     if (rows.isEmpty) return null;
     final FloatingIslands islands = FloatingIslands();
-    List<_Hills> hills(Json biome) => _hills(pack, noise, biome, seed ^ 0x1c);
+    List<HillNoise> hills(Json biome) => _hills(pack, noise, biome, seed ^ 0x1c);
     final CaveStyles styles = CaveStyles.seeded(pack, noise, seed);
     for (final MapEntry<int, List<Json>>(key: int id, value: List<Json> entries) in rows.entries) {
       if (!surface.contains(id)) continue;
@@ -248,8 +248,8 @@ class FloatingIslands {
   }
 
   /// What the generators of [biome] add up to. Those that Iris cannot draw here are left out.
-  static List<_Hills> _hills(Pack pack, PackNoise noise, Json biome, int seed) {
-    final List<_Hills> found = <_Hills>[];
+  static List<HillNoise> _hills(Pack pack, PackNoise noise, Json biome, int seed) {
+    final List<HillNoise> found = <HillNoise>[];
     for (final Object? raw in layersFor(biome, 'generators')) {
       final Json? link = resolveMaterial(pack, raw);
       if (link == null || !pack.files.containsKey('generators/${link['generator']}.json')) continue;

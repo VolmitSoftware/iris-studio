@@ -183,14 +183,14 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
     final (rx, rz) = preview.target(selection?.box);
     final title = widget.detached
         ? selection == null
-              ? widget.path
+              ? widget.app.nameOf(widget.path).full
               : summary
         : preview.layer.title;
     return Row(
       children: [
         Expanded(
           child: Tooltip(
-            message: '${widget.path}   ·   $summary',
+            message: '${widget.app.nameOf(widget.path).full}   ·   $summary',
             child: label(title, size: 12, bold: true),
           ),
         ),

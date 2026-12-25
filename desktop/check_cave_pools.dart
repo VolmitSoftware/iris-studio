@@ -185,7 +185,15 @@ Future<void> main(List<String> args) async {
           .at(96 + (x * .625).floor(), 96 + (z * .625).floor())
           ?.path;
       if (label == 'water/cave_pool' || original == 'water/cave_pool') {
-        if (label != original) throw StateError('Pool moved on zoom at $x $z');
+        if (label != original) {
+          // The edge of surface water is finer than a block and lies over the pools.
+          final int bx = 96 + (x * .625).floor(), bz = 96 + (z * .625).floor();
+          final bool edge = original == 'water/cave_pool' &&
+              label != null &&
+              <int>[-1, 0, 1].any((int dx) => <int>[-1, 0, 1].any((int dz) => after.at(bx + dx, bz + dz)?.path == label));
+          if (!edge) throw StateError('Pool moved on zoom at $x $z');
+          continue;
+        }
         final sourceIndex =
             (96 + (z * .625).floor()) * 512 + 96 + (x * .625).floor();
         if (zoomed.waterMaterials?[i] != after.waterMaterials?[sourceIndex]) {

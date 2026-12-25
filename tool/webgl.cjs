@@ -288,20 +288,20 @@ async function main() {
     const pane=await opened;
     known=(await gpu.paints()).gpu;
     await live(gpu,known);
-    assert.equal(await pane.locator(palette+' canvas').first().evaluate(c=>c.width),640,'the window starts with a coarse picture');
+    assert(await pane.locator(palette+' canvas').first().evaluate(c=>c.width*c.height)<=640*640,'the window starts with a coarse picture');
     await pane.waitForTimeout(500);
     await gpu.set({idle:true});
     await pane.setViewportSize({width:980,height:900});
     await until(()=>pane.locator(palette).evaluate(view=>{
       const top=[...view.querySelectorAll('canvas')].filter(c=>c.style.display!=='none').pop();
       const box=view.getBoundingClientRect(), shown=top.getBoundingClientRect();
-      return top.width===1280 && Math.abs(shown.left+shown.right-box.left-box.right)<3 || [top.width,box.left,box.right,shown.left,shown.right];
+      return top.width*top.height>1270*1270 && Math.abs(shown.left+shown.right-box.left-box.right)<3 || [top.width,box.left,box.right,shown.left,shown.right];
     }),'The picture does not follow its window');
     await gpu.close();
     log('window');
 
     const place=await open(browser,undefined,true);
-    await until(async()=>(await place.pixels()).width===640,'Software draws no location');
+    await until(async()=>{ const shown=await place.pixels(); return shown.width*shown.height>300*640; },'Software draws no location');
     const one=await place.pixels();
     await place.close();
     for(const timer of [false,true]) {

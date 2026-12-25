@@ -259,7 +259,7 @@ class _DraftFieldState extends State<_DraftField> {
           SizedBox(height: widget.height, child: Center(child: inset(app.problemLine(error!, problem))))
         else
           _RegionLoader(error ?? status, widget.height, failed: error != null),
-        if (error != null) action(retry, () => setState(queue)),
+        if (error != null && problem == null) action(retry, () => setState(queue)),
       ]);
     }
     if (widget.placement case final placement?) {

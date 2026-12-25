@@ -156,8 +156,7 @@ async function check() {
     assert.deepEqual([snag.joined,snag.parts[0].joined,snag.parts[0].children[0].joined],[true,false,true]);
 
     await click('Pack');
-    await click('New');
-    await click('Recipe');
+    await click('New recipe');
     await page.getByLabel('Name',{exact:true}).last().fill('Bare');
     await click('Choose start');
     await click('Required fields only');

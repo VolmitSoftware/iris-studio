@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/view_list.dart' show viewOf;
 
 import 'desktop_widgets.dart';
 import 'editing.dart';
@@ -63,10 +64,10 @@ extension on EditingDesk {
 }
 
 void main() {
-  // The map shows geography and water.
+  // The map shows geography and water, a recipe shows its drawings.
   final List<Editing> shown = <Editing>[
     for (final Editing it in editings)
-      if (it.part.isEmpty || it.part == 'Materials') it,
+      if ((it.part.isEmpty || it.part == 'Materials') && viewOf(it.file) != null) it,
   ];
 
   testWidgets('pictures and editors work without Iris and do not ask for it', (WidgetTester tester) async {

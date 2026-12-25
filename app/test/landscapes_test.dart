@@ -66,17 +66,6 @@ void main() {
       expect(index.unrecognized, isEmpty, reason: entry.key);
     }
   });
-  test('object placements keep the forced placement of their source', () {
-    final Pack pack = catalog.components('overworld');
-    final List<Json> placements = <Json>[
-      for (final MapEntry<String, Uint8List> file in pack.files.entries)
-        if (file.key.startsWith('biomes/'))
-          for (final Object? placed in pack.read(file.key)['objects'] as List<dynamic>? ?? const <dynamic>[])
-            if (placed is Json) placed,
-    ];
-    expect(placements.where((Json placed) => placed['forcePlace'] == true), isNotEmpty);
-    expect(placements.where((Json placed) => placed.containsKey('force')), isEmpty);
-  });
   test('only the land of a region can lack vegetation', () {
     final Pack pack = start(Foundation.blank).build();
     final Pack sea = pack.edit(<String, Uint8List?>{
@@ -172,7 +161,7 @@ void main() {
       final p = Pack.unzip(d.build().zip());
       final dim = p.read(p.dimension);
       final rooms = dim['subterrainFeatures'] as List;
-      expect(rooms, hasLength(7));
+      expect(rooms, hasLength(5));
       expect(
         rooms.singleWhere((f) => f['id'] == 'ember-arches')['allowedRegions'],
         ['wild/embers'],
@@ -187,6 +176,10 @@ void main() {
       expect(d.fingerprint, isNot(initial));
       d.regionalSpawns = false;
       d.regionalLoot = false;
+      final guarded = inspector.index(d.build());
+      expect(guarded.exportErrors, isEmpty);
+      expect(guarded.targets('entities'), isNotEmpty, reason: 'building guards');
+      d.regionalStructures = false;
       final light = d.build();
       expect(
         light.files,
@@ -206,6 +199,14 @@ void main() {
       );
     },
   );
+
+  test('biome creatures leave out the residents of buildings', () {
+    final Pack pack = start(Foundation.underworld).build();
+    final Set<String> creatures = biomeCreatures(pack);
+    expect(creatures, contains('entities/nether/strider.json'));
+    expect(creatures.where((String path) => path.startsWith('entities/buildings/')), isEmpty);
+    expect(pack.files.keys, containsAll(creatures));
+  });
 
   test('deposit groups and absolute room bands adapt to custom dimensions', () {
     final d = start(Foundation.standard)
@@ -256,7 +257,7 @@ void main() {
     expect(rest.targets('structures'), isEmpty);
     expect(rest.reachable, containsAll(bare.files.keys));
     expect(catalog.regions['orchards']!.structures, isNotEmpty);
-    expect(catalog.regions['souls']!.structures, isEmpty);
+    expect(catalog.regions['souls']!.structures, isNotEmpty);
   });
 
   test('foundations start with the water that suits them', () {

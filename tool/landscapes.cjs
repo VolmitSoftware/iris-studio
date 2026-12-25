@@ -134,7 +134,7 @@ async function main() {
     await page.getByText('Underworld biome spawners',{exact:true}).first().click();
     await click('Review');
     await click('Show names');
-    assert.equal(await page.getByText('Spawns',{exact:true}).count(),0);
+    assert.equal(await page.getByText(/Strider/).count(),0);
     await page.getByText(/Global Clutter/).first().waitFor();
     await click('Hide names');
     await click('Materials');
@@ -172,7 +172,7 @@ async function main() {
     await toggle.click();
     await click('Review');
     await click('Show names');
-    await page.getByText(/· Walled town/).first().waitFor();
+    await page.getByText(/walled town/i).first().waitFor();
     await click('Structures');
     const buildings = page.getByText('Generated buildings, ruins and dungeons',{exact:true}).first();
     await buildings.click();
@@ -190,10 +190,13 @@ async function main() {
     await click('Underworld');
     await click('Biomes');
     await click('Spawns');
+    await search('Find an Iris template','lava');
     await button('Use Lava').waitFor();
     await click('Creatures');
+    await search('Find an Iris template','strider');
     await button('Use Strider').waitFor();
     await click('Loot');
+    await search('Find an Iris template','global clutter');
     await button('Use Underworld Global Clutter').waitFor();
     await click('Biomes');
     await search('Find an Iris template','emberbark woods');

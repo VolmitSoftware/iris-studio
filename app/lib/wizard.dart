@@ -632,12 +632,8 @@ extension _Wizard on _Studio {
               ),
               if (d.regionalSpawns && ui.pack != null)
                 hint(
-                  ui.pack!.files.keys
-                      .where(
-                        (p) =>
-                            p.startsWith('entities/') &&
-                            p != 'entities/stalker.json',
-                      )
+                  biomeCreatures(ui.pack!)
+                      .where((String path) => path != 'entities/stalker.json')
                       .map(keyTitle)
                       .join('  ·  '),
                 ),

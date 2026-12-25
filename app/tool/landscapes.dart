@@ -90,7 +90,7 @@ const regions = {
   'reefs': (
     'Coral keys',
     'tropical',
-    'tropical/rainforest-island tropical/island-beach tropical/plains temperate/island',
+    'tropical/rainforest-island tropical/island-beach tropical/plains tropical/rainforest-hills',
     'ocean/warm',
     'tropical/beach',
     'travertine-gardens moss',
@@ -157,7 +157,7 @@ const regions = {
     'frozen/ice-spikes frozen/plains frozen/pines frozen/pale-pines',
     'frozen/sea/ocean',
     'frozen/shore/beach',
-    'frost-vaults glacial',
+    'ice/frozen-falls ice/rime-garden',
   ),
   'warped': (
     'Warped canopy',
@@ -450,10 +450,12 @@ void main(List<String> args) {
       final pieces = <Json>[];
       final models = <String>[];
       final prefix = source == 'overworld' ? 'structures' : 'underworld';
+      // The Overworld itself no longer has these models.
+      final from = source == 'overworld' ? '$root/landmarks' : dir;
       for (final variant in variants.split(' ')) {
         final piece = '$id/${variant.split('/').last}';
         final model = 'objects/$piece.iob';
-        final original = File('$dir/objects/$prefix/$variant.iob');
+        final original = File('$from/objects/$prefix/$variant.iob');
         // Biomes may use the same source as an ordinary object. Keep their
         // copy intact when adapting the header for jigsaw assembly.
         files[model] = original.readAsBytesSync();

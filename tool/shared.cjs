@@ -86,7 +86,7 @@ async function main(){
     await submit('Biome 1 placement 1 density','3');
     await click('Place object in region');
     await choose('Northern reaches');
-    await choose('Pines');
+    await choose('Frost pines');
     await submit('Region 1 placement 1 chance','0.35');
     await page.screenshot({path:'build/mod-design.png'});
     await click('Export dimension');
@@ -100,17 +100,17 @@ async function main(){
     assert.deepEqual(read('blocks/upper'),{block:'stair',data:{half:'top'}});
     const mod=read('mods/season');
     assert.equal(mod.overrideFluidHeight,71);
-    assert.deepEqual(mod.biomeReplacers,[{find:['starter'],replace:'pines'}]);
-    assert.deepEqual(mod.biomeInjectors,[{region:'starter',inject:['amber']}]);
+    assert.deepEqual(mod.biomeReplacers,[{find:['starter'],replace:'frost-pines'}]);
+    assert.deepEqual(mod.biomeInjectors,[{region:'starter',inject:['amber-meadow']}]);
     assert.deepEqual(mod.blockReplacers,[{
       find:[{block:'minecraft:oak_log',data:{axis:'x'}}],
       replace:{palette:[{block:'minecraft:birch_log'}]},exact:true,chance:0.75,
     }]);
     assert.deepEqual(mod.biomeObjectPlacementInjectors,[
-      {biome:'pines',place:[{place:['procedural/trees/canopy'],chance:0.1,density:3}]},
+      {biome:'frost-pines',place:[{place:['procedural/trees/canopy'],chance:0.1,density:3}]},
     ]);
     assert.deepEqual(mod.regionObjectPlacementInjectors,[
-      {biome:'north',place:[{place:['procedural/biomes/pines'],chance:0.35,density:1}]},
+      {biome:'northern-reaches',place:[{place:['procedural/biomes/frost-pines'],chance:0.35,density:1}]},
     ]);
     assert.deepEqual(errors,[]);
     console.log('Verified reusable block states, backup materials, mod injections and replacement rules.');

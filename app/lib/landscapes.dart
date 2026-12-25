@@ -313,3 +313,21 @@ class Landmark {
   final List<Uint8List> variants;
   const Landmark(this.id, this.source, this.name, this.variants);
 }
+
+final Expando<Set<String>> _creatures = Expando<Set<String>>();
+
+/// The entity files that the spawners of the biomes name.
+Set<String> biomeCreatures(Pack pack) => _creatures[pack] ??= _biomeCreatures(pack);
+
+Set<String> _biomeCreatures(Pack pack) {
+  final Set<String> spawners = <String>{
+    for (final String path in pack.files.keys)
+      if (path.startsWith('biomes/'))
+        for (final Object? name in pack.read(path)['entitySpawners'] as List<Object?>? ?? const <Object?>[]) 'spawners/$name.json',
+  };
+  return <String>{
+    for (final String path in spawners)
+      for (final String list in const <String>['spawns', 'initialSpawns'])
+        for (final Object? spawn in pack.read(path)[list] as List<Object?>? ?? const <Object?>[]) 'entities/${(spawn! as Json)['entity']}.json',
+  };
+}
