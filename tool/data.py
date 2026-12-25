@@ -282,6 +282,13 @@ def options(document, blocks):
         f"ResourceType({dart(kind['folder'])}, {dart(kind['extension'])})" for kind in document["resourceTypes"]))
     add("The Minecraft versions that Iris exports for.", "String", "exportTargets", map(dart, document["exportTargets"]))
     add("What Iris exports.", "String", "exportModes", map(dart, document["exportModes"]))
+    lines += ["", "/// How Iris exports unless told otherwise.",
+              constant("defaultExportMode", document["exportMode"]),
+              constant("defaultExportNamespace", document["exportNamespace"])]
+    lines += ["", "/// The blocks that Minecraft renamed, with the name that Iris tries instead.",
+              "const Map<String, String> renamedBlocks = <String, String>{"]
+    lines += [f"  {dart(name)}: {dart(other)}," for name, other in document["renamedBlocks"].items()]
+    lines.append("};")
     return ("\n".join(lines) + "\n").encode()
 
 
@@ -300,7 +307,6 @@ def tiles(document):
         lines += ["", f"/// {about}", f"const Map<String, String> {name} = <String, String>{{"]
         lines += [f"  {dart(key)}: {dart(value)}," for key, value in rows]
         lines.append("};")
-    lines += ["", "/// The dye colours in the order that tile data counts them.", constant("dyeColors", document["dyeColors"])]
     return ("\n".join(lines) + "\n").encode()
 
 

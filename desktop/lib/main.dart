@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent;
@@ -20,6 +22,7 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_water.dart';
+import 'package:iris_studio/object_import.dart' show NamedFile;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/view_list.dart';
 import 'package:iris_studio/zip.dart';
@@ -39,13 +42,16 @@ import 'check_walk.dart';
 import 'direct_client.dart';
 import 'draft_folder.dart';
 import 'engine.dart';
+import 'folder_access.dart';
+import 'mac_folder_access.dart';
 import 'mcp_port.dart';
+import 'pack_folder.dart';
 import 'pack_reader.dart';
 import 'packed_files.dart';
 import 'paint_pool.dart';
 import 'pairing_launch.dart';
+import 'pane_window.dart';
 import 'preview_share.dart';
-import 'region_window.dart';
 import 'river_jobs.dart';
 import 'sketch_isolate.dart';
 import 'studio_slots.dart';
@@ -59,7 +65,6 @@ Future<void> main() async {
     'ui',
     'pack',
     'water',
-    'window',
     'pair',
     'gallery',
     'panes',
@@ -87,10 +92,7 @@ Future<void> main() async {
   }
   // Checks share the real texture cache so they stay offline after one fetch.
   final Directory cache = checking ? await getApplicationSupportDirectory() : host.support;
-  final DesktopAssets source = host.assets = DesktopAssets(
-    TextureSource(cache, DesktopAssets.vanilla),
-    (File archive) => host.engine.textureArchive = archive,
-  );
+  final DesktopAssets source = host.assets = DesktopAssets(TextureSource(cache, DesktopAssets.vanilla));
   final StudioAssets assets = StudioAssets(source);
   if (checking) {
     await Future.wait(<Future<void>>[assets.media(), assets.shapes(), assets.editor()]);
@@ -129,7 +131,7 @@ Future<void> main() async {
               ..trees = true)
             .build()
       : null;
-  final initial = check == 'pack' || check == 'window' || check == 'water'
+  final initial = check == 'pack' || check == 'water'
       ? Pack.unzip(
           (await stdin.fold(
             BytesBuilder(copy: false),
@@ -146,7 +148,7 @@ Future<void> main() async {
   );
   runApp(nativeMouseNavigation(
     (key) => host.onKey?.call(key, false, false),
-    visual ? CheckStage(size: stage, capture: capture, child: app) : app,
+    visual ? CheckStage(size: stage, capture: capture, child: app) : _Drops(host, app),
   ));
   if (checking) {
     await WidgetsBinding.instance.endOfFrame;
@@ -163,11 +165,6 @@ Future<void> main() async {
         );
         await host.engine.close();
         await host.support.delete(recursive: true);
-        exit(0);
-      }
-      if (check == 'window') {
-        await (host as _CheckedDesktop).window(initial!);
-        await host.engine.close();
         exit(0);
       }
       if (visual) {
@@ -215,6 +212,21 @@ class _WaterWorker implements MapWorker {
   }
 }
 
+/// Passes files that are held above the window on to [host].
+class _Drops extends StatelessWidget {
+  final Desktop host;
+  final Widget child;
+  const _Drops(this.host, this.child);
+
+  @override
+  Widget build(BuildContext context) => DropTarget(
+    onDragEntered: (_) => host._held?.call(true),
+    onDragExited: (_) => host._held?.call(false),
+    onDragDone: (DropDoneDetails details) => unawaited(host._drop(details.files)),
+    child: child,
+  );
+}
+
 class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   double get titleInset=>Platform.isMacOS ? 82 : 0;
@@ -249,8 +261,6 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   bool get canDetachRegion => Platform.isMacOS;
   @override
-  RegionWindow createRegionWindow() => MacRegionWindow();
-  @override
   Future<RegionVolume> sampleVolume(String name) => DesktopAssets.read('regions/$name', RegionVolume.read);
 
   @override
@@ -275,6 +285,13 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
       unawaited(engine.close());
       unawaited(_live.close());
     }
+    if (state == AppLifecycleState.resumed) folders.look();
+  }
+
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    await folders.beforeExit?.call().timeout(const Duration(seconds: 5), onTimeout: () {});
+    return AppExitResponse.exit;
   }
 
   @override
@@ -329,13 +346,6 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   Future<LocalPreview> sharePreview(Pack source, void Function() refresh) =>
       LocalPreview.start(engine, source, refresh);
-  @override
-  bool get hasStudioWindow => hasEngine;
-  @override
-  Future<void> openStudio(Pack pack, int seed, StudioWindow options) =>
-      engine.openStudio(pack, seed, options);
-  @override
-  void closeStudio() => unawaited(engine.closeStudio());
   @override
   Future<Json> assemble(
     Pack pack,
@@ -406,24 +416,66 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   }
 
   @override
-  Future<Pack?> open({bool folder = false, void Function(Pack documents)? early}) async {
-    if (!folder) {
-      final file = await openFile(
-        acceptedTypeGroups: [
-          const XTypeGroup(
-            label: 'Iris dimension',
-            extensions: ['zip', 'iris'],
-          ),
-        ],
-      );
-      return file == null ? null : readPack(file.path, file.name);
-    }
-    final path = await getDirectoryPath();
-    if (path == null) return null;
-    final (Pack pack, Map<Uint8List, String> places) = await readPackFolder(path);
-    places.forEach(engine.inputs.reference);
-    return pack;
+  Future<List<NamedFile>> pickAll(List<String> extensions, {bool many = true}) async {
+    final List<XTypeGroup> types = <XTypeGroup>[XTypeGroup(label: extensions.join(', '), extensions: extensions)];
+    return _named(many
+        ? await openFiles(acceptedTypeGroups: types)
+        : <XFile>[?await openFile(acceptedTypeGroups: types)]);
   }
+
+  static Future<List<NamedFile>> _named(List<XFile> files) async => <NamedFile>[
+    for (final XFile file in files) (name: file.name, bytes: await file.readAsBytes()),
+  ];
+
+  void Function(bool held)? _held;
+  void Function(List<NamedFile> files)? _dropped;
+
+  @override
+  void watchDrops({void Function(bool held)? over, void Function(List<NamedFile> files)? drop}) {
+    _held = over;
+    _dropped = drop;
+  }
+
+  Future<void> _drop(List<DropItem> items) async {
+    _held?.call(false);
+    final List<NamedFile> files = <NamedFile>[];
+    for (final DropItem item in items) {
+      if (item is DropItemDirectory) continue;
+      // The sandbox opens a dropped file for as long as it is asked to.
+      final Uint8List? mark = Platform.isMacOS ? item.extraAppleBookmark : null;
+      if (mark != null) await DesktopDrop.instance.startAccessingSecurityScopedResource(bookmark: mark);
+      try {
+        files.add((name: item.name, bytes: await item.readAsBytes()));
+      } on FileSystemException {
+        continue;
+      } finally {
+        if (mark != null) await DesktopDrop.instance.stopAccessingSecurityScopedResource(bookmark: mark);
+      }
+    }
+    _dropped?.call(files);
+  }
+
+  @override
+  Future<Pack?> open({bool folder = false, void Function(Pack documents)? early}) async {
+    // Folders are linked instead of copied.
+    final XFile? file = await openFile(
+      acceptedTypeGroups: <XTypeGroup>[
+        const XTypeGroup(
+          label: 'Iris dimension',
+          extensions: <String>['zip', 'iris'],
+        ),
+      ],
+    );
+    return file == null ? null : readPack(file.path, file.name);
+  }
+
+  @override
+  late final PackFolders folders = PackFolders(
+    Directory('${support.path}/folders'),
+    choose: getDirectoryPath,
+    access: Platform.isMacOS ? const MacFolderAccess() : const FreeAccess(),
+    read: engine.inputs.reference,
+  );
 
   @override
   bool get canExportFolder => true;
@@ -501,52 +553,6 @@ class _CheckedDesktop extends Desktop {
     if (map.request.layer != 'RIVER') return;
     final pending = regionReady.isCompleted ? waterAfterTerrain : waterReady;
     if (!pending.isCompleted) pending.complete(map);
-  }
-
-  Future<void> window(Pack project) async {
-    stdout.writeln('Frames in ${support.path}');
-    final selected = <String>{};
-    final ready = Completer<void>();
-    Uint8List? frame;
-    void check() {
-      if (!ready.isCompleted && selected.length >= 2 && frame != null) {
-        ready.complete();
-      }
-    }
-
-    final options = StudioWindow(
-      x: 256,
-      z: -288,
-      view: Platform.environment['IRIS_STUDIO_VIEW'] ?? 'Biomes',
-      dark: true,
-      edit: (name) {
-        if (!project.files.containsKey(name)) throw StateError('Missing $name');
-        stdout.writeln('Selected $name');
-        selected.add(name);
-        check();
-      },
-      review: (_) {},
-      closed: () {
-        if (!ready.isCompleted) {
-          ready.completeError(StateError('Window closed'));
-        }
-      },
-      error: (message) {
-        if (!ready.isCompleted) ready.completeError(StateError(message));
-      },
-      capture: (image) {
-        frame = image;
-        check();
-      },
-    );
-    await openStudio(project, 1337, options);
-    await ready.future.timeout(const Duration(minutes: 2));
-    await File('${support.path}/studio.png').writeAsBytes(frame!);
-    if (selected.where((s) => s.startsWith('biomes/')).isEmpty ||
-        selected.where((s) => s.startsWith('regions/')).isEmpty) {
-      throw StateError('Unexpected resource selection');
-    }
-    stdout.writeln('Iris Studio window and resource selection passed');
   }
 
   final CheckOutput output = CheckOutput();

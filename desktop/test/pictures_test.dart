@@ -173,15 +173,6 @@ void main() {
     final EditingDesk desk = EditingDesk(tester);
     await desk.openAll(editingPack(), size: const Size(1600, 1200));
 
-    await desk.view('jigsaw-pieces/room.json');
-    final Pack before = desk.pack;
-    await desk.clickPicture('Piece connections', const Offset(.2, .2));
-    expect(identical(desk.pack, before), isTrue);
-    await desk.design('jigsaw-pieces/room.json');
-    await desk.pressHere('Move on grid');
-    await desk.clickPicture('Piece connections', const Offset(.2, .2));
-    expect(identical(desk.pack, before), isFalse);
-
     await desk.view('image-maps/colors.json');
     await desk.clickPicture('Source pixels', const Offset(.9, .5));
     expect(find.textContaining('#145028', findRichText: true), findsWidgets);
@@ -196,13 +187,12 @@ void main() {
     final EditingDesk desk = EditingDesk(tester);
     await desk.openAll(editingPack(), size: const Size(1600, 1200));
     await desk.design('structures/vault.json');
-    await desk.pressHere('Themes');
-    expect(desk.has('Add theme'), isTrue);
+    expect(desk.has('Block replacements'), isTrue);
     await desk.pressHere('Show in Views');
     await desk.pressHere('Placement');
-    expect(desk.has('Add theme'), isFalse);
+    expect(desk.has('Block replacements'), isFalse);
     await desk.press('Edit in Pack');
-    expect(desk.has('Add theme'), isTrue);
+    expect(desk.has('Block replacements'), isTrue);
     await desk.pressHere('Show in Views');
     for (int i = 0; i < 400 && !desk.has('View in 3D'); i++) {
       await tester.pump(const Duration(milliseconds: 5));

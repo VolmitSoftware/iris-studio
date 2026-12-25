@@ -87,7 +87,7 @@ class CheckTour {
       return furnished(doc['parts']);
     }).firstOrNull;
     if (file == null) return;
-    await _open('Objects', _names.of(file).full);
+    await _open('Objects', '${_names.titleOf(file)} #0');
     await _walk.look('$picture-sketch');
     await _walk.press('Generate variants');
     await _walk.look(picture);

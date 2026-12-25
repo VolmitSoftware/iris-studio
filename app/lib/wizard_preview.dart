@@ -189,14 +189,17 @@ class _WizardState {
         subject = item.id;
         model = app.objectUI.fixed(item.variants.first).model;
         file = item.id;
-        description = '${item.name}   ·   ${item.variants.length} in pool';
-      } else if (step == 10 && d.kit != null) {
-        subject = d.kit;
-        final JigReplay trace = JigGraph(source).sketch(source.read(source.placedKit), app.seed);
-        model = trace.model(source, trace.steps.length - 1);
+        description = '${item.name}   ·   ${counted(item.variants.length, 'model')}';
+      } else if (step == 10 && d.template != null) {
+        subject = d.template;
+        final Json layout = source.read('structures/${d.templateKey}.json')['layout'] as Json;
+        final StructureReplay objects = LayoutObjects(source).sketch(layout, app.seed);
+        // A dungeon has rooms that it builds itself, and no objects.
+        model = objects.steps.isEmpty
+            ? layoutSketches(source, layout, app.seed).first.$2()
+            : objects.model(objects.steps.length - 1);
         file = 'layout';
-        cut = d.kit == jigsawTemplates.last ? null : 1;
-        description = '${d.kit}   ·   sketch of ${counted(trace.placed.length, 'piece')}';
+        description = '${d.template}   ·   sketch';
       } else if (step == 10 && d.model != null) {
         subject = d.model;
         model = app.objectUI.fixed(d.model!).model;
@@ -274,7 +277,7 @@ extension _WizardPreview on _Studio {
     final ui = wizardUI;
     if (ui.landmark == null &&
         d.landmarks.isNotEmpty &&
-        d.kit == null &&
+        d.template == null &&
         d.model == null) {
       ui.landmark = d.catalog!.landmarks[d.landmarks.first];
     }
@@ -301,7 +304,7 @@ extension _WizardPreview on _Studio {
         step == 11 ||
         in3D ||
         step == 9 && !(d.trees && ui.singleTree) ||
-        step == 10 && ui.landmark == null && d.kit == null && d.model == null;
+        step == 10 && ui.landmark == null && d.template == null && d.model == null;
     final live =
         ready &&
         ui.pack != null &&
@@ -330,7 +333,7 @@ extension _WizardPreview on _Studio {
         ],
       ),
       if (step == 10 && d.hasStructures)
-        jigTabs(
+        tabRow(
           ['Model', 'Distribution'],
           ui.distribution ? 'Distribution' : 'Model',
           (s) => ui.distribution = s == 'Distribution',
@@ -395,7 +398,7 @@ extension _WizardPreview on _Studio {
           ],
         ], gap: 2),
       if (step == 9 && d.trees)
-        jigTabs(
+        tabRow(
           ['Region', 'Tree'],
           ui.singleTree ? 'Tree' : 'Region',
           (s) => ui.singleTree = s == 'Tree',

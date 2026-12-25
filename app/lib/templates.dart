@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'navigation.dart' show settingTitle;
+import 'object_doors.dart';
 import 'pack.dart';
 import 'pack_keys.dart';
 import 'pack_paths.dart';
@@ -203,16 +204,22 @@ class StudioTemplate {
     };
     final result = {root: dest};
     final reserved = source.files.keys.map((p) => p.toLowerCase()).toSet();
-    for (final path in source.files.keys) {
+    // Doors keep the key of their object, whatever that becomes.
+    bool leads(String path) => path.startsWith('$doorType/') && source.files.containsKey(partnerOf(path));
+    bool taken(String path) => <String?>[path, partnerOf(path)].any((String? each) => each != null && occupied.contains(each.toLowerCase()));
+    for (final path in <String>[...source.files.keys.where((String path) => !leads(path)), ...source.files.keys.where(leads)]) {
       if (path == root) continue;
+      if (leads(path)) {
+        result[path] = partnerOf(result[partnerOf(path)]!)!;
+        continue;
+      }
       var next = path;
-      if (!project && occupied.contains(path.toLowerCase())) {
+      if (!project && taken(path)) {
         final ext = path.lastIndexOf('.');
         var count = 2;
         do {
           next = '${path.substring(0, ext)}-${count++}${path.substring(ext)}';
-        } while (reserved.contains(next.toLowerCase()) ||
-            occupied.contains(next.toLowerCase()));
+        } while (reserved.contains(next.toLowerCase()) || taken(next));
       }
       result[path] = next;
       occupied.add(next.toLowerCase());
@@ -239,7 +246,7 @@ class StudioTemplate {
       }
       for (final link in index.uses[e.key] ?? const <Link>[]) {
         final next = paths[link.to];
-        if (next != null && next != link.to) {
+        if (next != null && next != link.to && link.type != doorType) {
           link.retarget(doc ??= source.read(e.key), next);
         }
       }

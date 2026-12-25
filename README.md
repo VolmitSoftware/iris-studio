@@ -37,7 +37,7 @@ app=$(cat build/app-path)
 IRIS_STUDIO_CHECK=1 "$app/Contents/MacOS/iris_studio_desktop"
 ```
 
-The self-check launches the app, draws a frame, generates a chunk and loads an object gallery. Set `IRIS_STUDIO_CHECK=ui` for a disposable visual check, or `IRIS_STUDIO_CHECK=pack` with a pack ZIP on stdin. Both visit every view, layer, Iris page and Pack list in light and dark at two window sizes, write the pictures and downloads as a tar archive to stdout, and write the time of each picture and every problem to stderr. Use `IRIS_STUDIO_CHECK=window` with a pack ZIP on stdin to verify the original Studio window and resource selection at a nonzero position. Set `IRIS_STUDIO_VIEW` to a Studio view label for this check. The web check uses Node with Playwright and Chromium installed. Set `BROWSER` to a Chromium executable if Playwright has no matching installation. It opens the file URL offline and creates a test ZIP.
+The self-check launches the app, draws a frame, generates a chunk and loads an object gallery. Set `IRIS_STUDIO_CHECK=ui` for a disposable visual check, or `IRIS_STUDIO_CHECK=pack` with a pack ZIP on stdin. Both visit every view, layer, Iris page and Pack list in light and dark at two window sizes, write the pictures and downloads as a tar archive to stdout, and write the time of each picture and every problem to stderr. The web check uses Node with Playwright and Chromium installed. Set `BROWSER` to a Chromium executable if Playwright has no matching installation. It opens the file URL offline and creates a test ZIP.
 
 For a pack with surface water in region (0, 0) at seed 1337, run the packaged check below. It waits for the Rivers plan and all 1,024 chunks of the matching 3D region, then writes `rivers.png` and `world.png` as a tar archive to stdout.
 
@@ -59,7 +59,7 @@ node tool/defaults.cjs && node tool/webgl.cjs && node tool/spacing.cjs
 node tool/properties.cjs && python3 tool/check-properties.py
 (cd app && dart run tool/images.dart ../build)
 node tool/design.cjs && python3 tool/check-design.py
-node tool/recipes.cjs && node tool/layouts.cjs
+node tool/recipes.cjs && node tool/layouts.cjs && node tool/doors.cjs
 node tool/block-export.cjs
 (cd desktop && dart run check_layouts.dart /path/to/pack)
 (cd desktop && dart run check_images.dart)
@@ -138,11 +138,15 @@ The operator bot enters the dimension and checks the world key, horizontal oak l
 
 Open an authoring ZIP on desktop, choose **3D world → Share preview** and save the one-use code to a private file outside the project. Set `IRIS_PREVIEW_FILE` to that file and `IRIS_PREVIEW_PACK` to the identical ZIP. Run `node tool/preview-link.cjs` against the staged web build. It uses an existing share, verifies origin, revision and replay refusals, generates two chunks, cancels and regenerates a 32 × 32 region across negative coordinates, checks map picks, highlights, region isolation, water sampling and PNG downloads, then disconnects. Set `IRIS_PAIR_FROM_MAP=1` to start in **Position**. The preview listener binds only to IPv4 loopback while sharing. It has no file upload or edit route.
 
+## Linked folders
+
+The desktop app links a draft to a pack folder on disk. `app/lib/folder_sync.dart` compares the last common state, the draft and the folder, and `desktop/lib/pack_folder.dart` reads, watches and writes the folder. What a link has to remember is in `folders/<draft>` of the app data. On macOS that includes a security-scoped bookmark, for which both entitlement files need `com.apple.security.files.bookmarks.app-scope`. `cd desktop && flutter test test/pack_folder_test.dart` runs the file operations on temporary folders.
+
 ## Test a local server connection
 
 Open `build/preview/index.html#connect` or use **Open Studio desktop** from the Mac browser’s connection panel. The only desktop URL is `iris-studio://connect`. Both links open an empty form. To prefill the review, open a private `.pair` file with Iris Studio in Finder. A shell launch supports `--connect` or `--pair-file <path>` for sandbox-accessible files. If macOS denies access, use **Open .pair file** inside the app. No pairing request goes out until you choose **Open server draft**. Run `node tool/check-launch.cjs` against the staged browser build to check initial launch, navigation and reload offline.
 
-Use a disposable Bukkit instance with an installed authoring pack. Run `iris studio editor pack=standard` in the server console for the Standard Overworld fixture. Use the reported file once per check.
+Use a disposable server with Iris and an installed authoring pack. Run `iris studio editor pack=standard` in the server console for the Standard Overworld fixture. Use the reported file once per check.
 
 ```sh
 IRIS_PAIR_FILE=/path/to/one-use.pair node tool/pairing.cjs
@@ -175,7 +179,7 @@ tool/verify-export.sh
 
 The bundled `app/lib/assets/landscapes.gz` adapts public-domain resources from [IrisDimensions Overworld](https://github.com/IrisDimensions/overworld/tree/7a4c9b42dd6416191f29c4c3346673ecb1e6ad94) and [IrisDimensions Underworld](https://github.com/IrisDimensions/underworld/tree/c8aa75ee86c268ef50a156a51de05aea1d5fe03a). Both packs provide the [same public-domain dedication](IrisDimensions-license.txt). Normal builds use the checked-in archive and need neither source pack.
 
-To regenerate, put those checkouts under a common directory as `overworld` and `underworld`. The surface landmarks come from an older Overworld commit, [e7f6758c](https://github.com/IrisDimensions/overworld/tree/e7f6758c961618157935528865403151bc387820), in a third checkout named `landmarks`. The selection in `app/tool/landscapes.dart` lists the climate, surface biomes, sea, shore and cave biomes for each region. Each region also takes the generated structures its climate places in the pack. The compiler follows schema references, selects representative fixed models and includes biome spawners, linked entities and the fallback container loot table. It omits recursive biome pools, fixed structures and deposits that require the full biome catalog. The wizard scales deposit heights to the build limits and fits underground landmarks to the available space below sea level. It keeps the packs in separate namespaces. The wizard copies selected resources into a self-contained project.
+To regenerate, put those checkouts under a common directory as `overworld` and `underworld`. The surface landmarks come from an older Overworld commit, [e7f6758c](https://github.com/IrisDimensions/overworld/tree/e7f6758c961618157935528865403151bc387820), in a third checkout named `landmarks`. The selection in `app/tool/landscapes.dart` lists the climate, surface biomes, sea, shore and cave biomes for each region. Each region also takes the generated structures its climate places in the pack. The compiler follows schema references, selects representative fixed models and includes biome spawners, linked entities and the fallback container loot table. It omits recursive biome pools, fixed structures and deposits that require the full biome catalog. The wizard scales deposit heights to the build limits. It keeps the packs in separate namespaces. The wizard copies selected resources into a self-contained project.
 
 ```sh
 (cd app && dart run tool/landscapes.dart /path/to/IrisDimensions)
@@ -185,13 +189,13 @@ To regenerate, put those checkouts under a common directory as `overworld` and `
 (cd app && dart run tool/gallery.dart && dart test test/landscapes_test.dart test/region_test.dart test/gallery_test.dart)
 ```
 
-The wizard’s optional surface landmarks use separate copies of 43 models grouped into 17 editable jigsaw pools. The catalog builder expands undersized model bounds while keeping the original block and tile data. Run `cd desktop && dart run check_landmarks.dart` to compile and assemble the sets. Run `node tool/landmarks.cjs` from the repository root against a staged web build to exercise selection, rotation, mixed sources and export.
+The wizard’s optional surface landmarks use separate copies of 43 models in 17 structures, each a `site` layout. The catalog builder expands undersized model bounds while keeping the original block and tile data. Run `cd desktop && dart run check_landmarks.dart` to compile the sets and plan each one. Run `node tool/landmarks.cjs` from the repository root against a staged web build to exercise selection, rotation, mixed sources and export.
 
 The sample builder uses the bundled engine at seed 1337. `app/tool/showcase.dart` lists the chunks whose towns, rivers or sea caves belong in the pictures. Each of the 13 foundations has a 32 × 32 chunk region in `app/lib/assets/regions/`. The browser loads a region when someone presses its picture. `app/lib/assets/samples/` holds 110 individual chunk samples in one bundle per foundation. `tool/gallery.dart` draws the resting pictures and thumbnails in `app/lib/assets/stills/` with the region renderer and writes `app/lib/gallery_data.dart`. It needs `cwebp`. These previews stay outside authoring exports. Regenerate all three after changing a foundation, and the pictures after changing the region renderer or its camera. Run `cd desktop && dart run check_regions.dart standard overworld` to compare the engine’s regions with standalone chunks without replacing the bundled files.
 
 ## Updating offline data
 
-Block textures come from Mojang. The desktop app and the browser build read only the parts of the Minecraft Java Edition client download that hold block textures and models, not the whole JAR. `app/lib/assets/media.gz` lists those byte ranges with their SHA-256 for one Minecraft version. The desktop app caches the ranges in its application support directory and writes a block-only archive for the Java preview window. The browser caches them in their own IndexedDB database. Command-line tools and tests cache them in `.cache/mojang`, which is ignored by Git. Studio opens without them and draws plain colors until they arrive. If Mojang is unreachable, **Textures offline** in the footer tries again, and the desktop app also accepts a resource pack ZIP there. Never commit or bundle Mojang files. `tool/pin.sh` writes the index for a new Minecraft version with `cd app && dart run tool/mojang_index.dart`. Run `cd desktop && dart run check_textures.dart` to check cache and selection behavior offline.
+Block textures come from Mojang. The desktop app and the browser build read only the parts of the Minecraft Java Edition client download that hold block textures and models, not the whole JAR. `app/lib/assets/media.gz` lists those byte ranges with their SHA-256 for one Minecraft version. The desktop app caches the ranges in its application support directory. The browser caches them in their own IndexedDB database. Command-line tools and tests cache them in `.cache/mojang`, which is ignored by Git. Studio opens without them and draws plain colors until they arrive. If Mojang is unreachable, **Textures offline** in the footer tries again, and the desktop app also accepts a resource pack ZIP there. Never commit or bundle Mojang files. `tool/pin.sh` writes the index for a new Minecraft version with `cd app && dart run tool/mojang_index.dart`. Run `cd desktop && dart run check_textures.dart` to check cache and selection behavior offline.
 
 Settings, options, registries, defaults, limits and noise come from Iris. `tool/data.sh` runs `:probe:studioData` in the Iris checkout, checks the resulting `iris.zip` and writes files that Git ignores:
 
@@ -205,6 +209,12 @@ Settings, options, registries, defaults, limits and noise come from Iris. `tool/
 Never copy a list, a default or a limit from Iris into Dart. If something is missing, add it to the `probe` module of Iris. `cd app && dart test` fails when a text setting has neither options nor the `x-free-text` mark, and when Studio does not handle an exported value.
 
 `tool/bundles.py` packs the other app data. It reads a folder or a ZIP and writes one gzip stream. The atlas tests render the usual state of every block with the vanilla textures.
+
+`tool/assemblies.py` packs the structure templates made of saved objects (Sunken vaults, Cloister, Keep over crypts). It reads a folder with their `structures`, `objects` and `doors` and writes `app/lib/assets/assemblies.gz`:
+
+```sh
+python3 tool/assemblies.py /path/to/folder
+```
 
 The project model preserves original bytes for untouched files. Editing a JSON resource serializes that document again. The web client uses IndexedDB and browser storage limits apply. Export a ZIP for a portable copy. Local validation checks common references and height settings. Test generation with the target Iris version before using an export in a world.
 
@@ -259,7 +269,7 @@ A build of `master` always runs to the end. The next push waits for it, and a la
 
 The engine job builds the Iris of the submodule with VolmLib `master`. The other jobs use its engine and its `iris.zip`. The deployment signs in with the `FIREBASE_SERVICE_ACCOUNT` repository secret. The applications have no platform certificate, so macOS and Windows warn on first launch.
 
-Set `IRIS_MODEL` to a local `.iob` path when running the browser check to include fixed-model import and jigsaw placement. The ordinary check includes terrain, additional regions and biomes, block states, caves, trees, hydrology, entities, spawners and loot.
+Set `IRIS_MODEL` to a local `.iob` path when running the browser check to import a fixed model and place it as a structure. The ordinary check includes terrain, additional regions and biomes, block states, caves, trees, hydrology, entities, spawners and loot.
 
 ## Deploy the website by hand
 

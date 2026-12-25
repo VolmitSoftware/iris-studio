@@ -95,7 +95,7 @@ class _ModelMonitor extends _ModelPreview {
     if (source != now || seed != at || !app.mounted) return;
     model = next;
     error = problem;
-    sketch = kind != 'piece';
+    sketch = true;
     app.refresh();
   }
 
@@ -114,7 +114,7 @@ extension _ToolModels on _Studio {
     final bool shown = tab == 'Tool';
     if (!shown && pane != 'Design') return null;
     final String? kind = switch (fileType) {
-      'structures' || 'jigsaw-pieces' => 'Jigsaw',
+      'structures' => 'Structure',
       'dimensions' || 'biomes' => shown || shownPart == 'Materials' ? 'Palettes' : null,
       final String type when _paletteSnippets.contains(type) => 'Palettes',
       _ => null,

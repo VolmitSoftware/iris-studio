@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'assembly_templates.dart';
 import 'atlas.dart';
 import 'creation.dart';
 import 'drawings.dart';
@@ -10,11 +11,14 @@ import 'iob.dart';
 import 'iris_data.dart' show BuildRole, PartShape, PartlyWhole, RestingBlocks;
 import 'iris_options.dart';
 import 'iris_values.dart';
+import 'layout_objects.dart';
 import 'materials.dart';
 import 'pack.dart';
 import 'preview.dart';
+import 'resources.dart' show targetPath;
 import 'schema.dart';
 import 'setting_options.dart' show Setting;
+import 'structure_replay.dart';
 import 'water_config.dart' show flagOr;
 
 part 'basin_sketch.dart';

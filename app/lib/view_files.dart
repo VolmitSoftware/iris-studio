@@ -1,12 +1,12 @@
 part of 'studio.dart';
 
 /// Saves a file of a 3D view. The view adds the ending to the name it was given.
-typedef _SaveView = void Function(String ending, Future<Uint8List> Function(StudioHost host) file);
+typedef _SaveView = void Function(String ending, Future<Uint8List> Function(_Studio app) file);
 
 extension _ViewFiles on _Studio {
   _SaveView saveAs(String name) =>
-      (String ending, Future<Uint8List> Function(StudioHost host) file) => run(() async {
-        await host.save('$name$ending', await file(host));
+      (String ending, Future<Uint8List> Function(_Studio app) file) => run(() async {
+        await host.save('$name$ending', await file(this));
       });
 }
 
@@ -15,7 +15,7 @@ class _Download extends StatefulWidget {
   final double height, padding;
   final void Function() picture;
   final void Function(BlockFormat format) blocks;
-  final String Function(BlockFormat format) size;
+  final String Function() size;
   const _Download({
     required this.height,
     required this.padding,
@@ -69,7 +69,7 @@ class _DownloadState extends State<_Download> {
             ])
               MenuItemAction(
                 label: name,
-                description: widget.size(format),
+                description: widget.size(),
                 onSelect: () => widget.blocks(format),
               ),
           ],

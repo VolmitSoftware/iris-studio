@@ -4,12 +4,10 @@ import 'package:iris_studio/atlas.dart' show Json;
 Json crypt(List<int> floors) => <String, dynamic>{
   'replay': <String, dynamic>{
     'outcome': 'COMPLETE · 1 piece',
-    'omitted': 0,
+    'refusals': <Json>[],
     'steps': <Json>[
       <String, dynamic>{
-        'action': 'PLACE',
         'key': 'drawn:site',
-        'reason': 'Planned by the layout',
         'bounds': <String, dynamic>{'minX': -4, 'minY': floors.last, 'minZ': -4, 'maxX': 4, 'maxY': floors.first + 6, 'maxZ': 4},
       },
     ],
@@ -17,7 +15,6 @@ Json crypt(List<int> floors) => <String, dynamic>{
   'transforms': <Json>[
     <String, dynamic>{'x': 0, 'y': 0, 'z': 0, 'north': 'NORTH_NEGATIVE_Z', 'object': 'drawn:site', 'drawn': true, 'model': 0},
   ],
-  'diagnostics': <Json>[],
   'models': <Json>[
     <String, dynamic>{
       'palette': <String>['minecraft:stone'],

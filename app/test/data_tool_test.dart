@@ -35,7 +35,8 @@ files = {
     "options.json": {
         "enums": {"Mode": [{"id": "A", "description": "First."}]},
         "noiseStyles": [{"id": "FLAT", "description": "None.", "family": "Static"}],
-        "interpolators": [], "exportTargets": ["26.4.1"], "exportModes": ["preset"], "componentFlags": ["OBJECT"],
+        "interpolators": [], "exportTargets": ["26.4.1"], "exportModes": ["preset"],
+        "exportMode": "preset", "exportNamespace": "export", "componentFlags": ["OBJECT"],
         "curveShapes": [{"id": "power", "parameters": [{"name": "exponent", "default": 2.0}]}],
         "mapTileTypes": [{"id": "HEIGHT", "label": "Height", "description": "It's $high", "group": "World"},
                          {"id": "REGION_PREVIEW"}],
@@ -54,7 +55,7 @@ files = {
                          "blocks": ["minecraft:step"]}],
         "fastenedBlocks": ["minecraft:vine", "minecraft:hook"], "clingingBlocks": ["minecraft:vine"],
         "standingBlocks": ["minecraft:hook"], "postBlocks": ["minecraft:wall"], "axisBlocks": ["minecraft:log"],
-        "looseBlocks": ["minecraft:vine"],
+        "looseBlocks": ["minecraft:vine"], "renamedBlocks": {"minecraft:grass": "minecraft:short_grass"},
         "resourceTypes": [{"folder": "images", "extension": "png", "class": "IrisImage"}],
     },
     "defaults.json": {
@@ -77,7 +78,7 @@ files = {
         "seatTrunks": ["minecraft:oak_log"], "seatOthers": ["minecraft:glass"], "under": {"minecraft:podzol": "minecraft:dirt"}},
 }
 files["tiles.json"] = {"blockEntities": {"minecraft:beehive": ["minecraft:bee_nest", "minecraft:beehive"], "minecraft:sign": ["minecraft:oak_sign"]},
-                       "numbers": {"Delay": "short", "Slot": "byte"}, "dyeColors": ["white", "light_blue"]}
+                       "numbers": {"Delay": "short", "Slot": "byte"}}
 files = {name: json.dumps(value).encode() for name, value in files.items()}
 files["noise/FLAT"] = bytes(4)
 files["golden/engine.json"] = b"[1]"
@@ -222,6 +223,7 @@ void main() {
     expect(options, contains("  BuildRole('trim', next: 'wall'),\n  BuildRole('light', block: 'minecraft:lantern'),"));
     expect(options, contains("const List<String> wholeBlocks = <String>[\n  'minecraft:stone',\n];"));
     expect(options, contains("const List<String> unjoinedBlocks = <String>[\n  'minecraft:vine',\n];"));
+    expect(options, contains("const Map<String, String> renamedBlocks = <String, String>{\n  'minecraft:grass': 'minecraft:short_grass',\n};"));
     expect(options, contains("const List<String> postBlocks = <String>[\n  'minecraft:wall',\n];"));
     expect(options, contains("const List<String> axisBlocks = <String>[\n  'minecraft:log',\n];"));
     expect(
@@ -276,7 +278,6 @@ void main() {
     expect(tiles, contains("const Map<String, String> tileEntities = <String, String>{\n"
         "  'minecraft:bee_nest': 'minecraft:beehive',\n  'minecraft:beehive': 'minecraft:beehive',\n  'minecraft:oak_sign': 'minecraft:sign',\n};"));
     expect(tiles, contains("const Map<String, String> tileNumbers = <String, String>{\n  'Delay': 'short',\n  'Slot': 'byte',\n};"));
-    expect(tiles, contains("const List<String> dyeColors = <String>['white', 'light_blue'];"));
   });
 
   test('data without a data version is refused', () {

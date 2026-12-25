@@ -495,22 +495,22 @@ extension _Wizard on _Studio {
           ),
         ],
         10 => [
-          group('Structure kit'),
-          bar([
+          group('Structure template'),
+          bar(<Widget>[
             tool(
               'None',
-              () => setState(() => d.kit = null),
-              active: d.kit == null,
+              () => setState(() => d.template = null),
+              active: d.template == null,
             ),
-            for (final kit in jigsawTemplates)
+            for (final String name in layoutTemplates.keys)
               tool(
-                kit,
+                name,
                 () => setState(() {
-                  d.kit = kit;
+                  d.template = name;
                   ui.landmark = null;
                   ui.distribution = false;
                 }),
-                active: d.kit == kit,
+                active: d.template == name,
               ),
           ]),
           if (d.selectedHabitats.any((Habitat region) => region.structures.isNotEmpty)) ...[
@@ -537,41 +537,36 @@ extension _Wizard on _Studio {
                   }),
                 ),
             ]),
-            if (d.landmarks.isNotEmpty) ...[
-              hint(
-                'Iris chooses one of these sets per placement attempt. Each set has its own pool of models.',
-              ),
-              for (final id in d.landmarks)
-                Row(
-                  children: [
-                    Expanded(
-                      child: rowItem(
-                        d.catalog!.landmarks[id]!.name,
-                        () => setState(() {
-                          ui.landmark = d.catalog!.landmarks[id];
-                          ui.distribution = false;
-                        }),
-                        leading: objectThumb(
-                          d.catalog!.landmarks[id]!.variants.first,
-                          id,
-                          width: 42,
-                          height: 42,
-                        ),
-                        active: ui.landmark?.id == id,
-                        height: 48,
-                      ),
-                    ),
-                    tool(
-                      'Remove ${d.catalog!.landmarks[id]!.name}',
+            for (final id in d.landmarks)
+              Row(
+                children: [
+                  Expanded(
+                    child: rowItem(
+                      d.catalog!.landmarks[id]!.name,
                       () => setState(() {
-                        d.landmarks.remove(id);
-                        if (ui.landmark?.id == id) ui.landmark = null;
+                        ui.landmark = d.catalog!.landmarks[id];
+                        ui.distribution = false;
                       }),
-                      icon: ArcaneIcon.x,
+                      leading: objectThumb(
+                        d.catalog!.landmarks[id]!.variants.first,
+                        id,
+                        width: 42,
+                        height: 42,
+                      ),
+                      active: ui.landmark?.id == id,
+                      height: 48,
                     ),
-                  ],
-                ),
-            ],
+                  ),
+                  tool(
+                    'Remove ${d.catalog!.landmarks[id]!.name}',
+                    () => setState(() {
+                      d.landmarks.remove(id);
+                      if (ui.landmark?.id == id) ui.landmark = null;
+                    }),
+                    icon: ArcaneIcon.x,
+                  ),
+                ],
+              ),
           ],
           group('Custom model'),
           action(
@@ -579,12 +574,12 @@ extension _Wizard on _Studio {
                 ? 'Import a fixed model'
                 : 'Replace the fixed model',
             () => run(() async {
-              final bytes = await host.pick('iob');
-              if (bytes != null) {
-                objectUI.fixed(bytes);
-                d.model = bytes;
+              final ObjectBuild? build = await pickObject();
+              if (build != null) {
+                d.model = build.object;
                 ui.landmark = null;
                 ui.distribution = false;
+                tellUnknown(build);
               }
             }),
           ),
@@ -599,11 +594,11 @@ extension _Wizard on _Studio {
             ),
             action('Remove model', () => setState(() => d.model = null)),
             _switch(
-              label: 'Build a jigsaw structure',
-              value: d.jigsaw,
-              onChanged: (v) => setState(() => d.jigsaw = v),
+              label: 'Place as a structure',
+              value: d.asStructure,
+              onChanged: (v) => setState(() => d.asStructure = v),
             ),
-            if (!d.jigsaw)
+            if (!d.asStructure)
               hint('The model has a 3% placement chance per chunk.'),
           ],
           if (d.hasStructures && ui.distribution)
@@ -1208,7 +1203,7 @@ extension _LandmarkPicker on _Studio {
             }),
             primary: !selected.contains(current.id),
           ),
-          hint('${current.variants.length} in pool'),
+          hint(counted(current.variants.length, 'model')),
         ]),
       ], gap: 6);
       final list = ListView.builder(

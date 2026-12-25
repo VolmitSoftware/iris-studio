@@ -18,6 +18,7 @@ import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio_desktop/assets.dart';
 import 'package:iris_studio_desktop/main.dart' show Desktop;
 import 'package:iris_studio_desktop/mcp_port.dart';
+import 'package:iris_studio_desktop/pack_folder.dart';
 import 'package:iris_studio_desktop/paint_pool.dart';
 import 'package:iris_studio_desktop/studio_slots.dart';
 import 'package:iris_studio_desktop/surface.dart';
@@ -26,6 +27,9 @@ import 'package:iris_studio_desktop/textures.dart';
 const Size _stage = Size(1280, 728);
 final Directory _out = Directory('../build/film-desktop');
 final Directory _support = Directory('${_out.path}/support');
+
+/// The folder that a project is linked to. The page shows this path, so it has no user name in it.
+final Directory _linked = Directory('/Users/Shared/Packs/$_amber');
 
 File _packFile(String pack) => File('${_out.path}/packs/$pack.zip');
 
@@ -47,6 +51,13 @@ class _Host extends Desktop {
   @override
   DesktopAgentPort get agent => _agent;
   late final DesktopAgentPort _agent = _Agent(support, engine, terrainCaptures);
+  @override
+  PackFolders get folders => _folders;
+  late final PackFolders _folders = PackFolders(
+    Directory('${support.path}/folders'),
+    choose: () async => _linked.path,
+    read: engine.inputs.reference,
+  );
   @override
   Future<bool> save(String name, Uint8List data) async {
     File('${_out.path}/packs/$name')
@@ -96,6 +107,12 @@ class _Film {
     await wait(1);
     await until(() => !shows(RegExp('^(Cancel|Drawing |Planning water)|Refining')), 'the map');
     await wait(1);
+  }
+
+  /// Waits until Iris has planned the open structure and its picture stands still.
+  Future<void> planned() async {
+    await until(() => shows('COMPLETE'), 'the plan');
+    await wait(1.5);
   }
 
   Future<void> tap(Object target) async {
@@ -212,6 +229,7 @@ class _Film {
       await shot('turn-${'$i'.padLeft(2, '0')}');
     }
     await hand.up();
+    await hand.removePointer();
   }
 }
 
@@ -226,7 +244,6 @@ void _film(String scene, String? pack, _Play play) => testWidgets(
     final _Host host = _Host(_support);
     final DesktopAssets source = host.assets = DesktopAssets(
       TextureSource(_support, DesktopAssets.vanilla),
-      (File archive) => host.engine.textureArchive = archive,
     );
     final StudioAssets assets = StudioAssets(source);
     await Future.wait(<Future<void>>[assets.media(), assets.shapes(), assets.editor()]);
@@ -390,6 +407,62 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.shot('region');
     await f.turn(const Offset(780, 380));
   }),
+  'plan': (_amber, (_Film f) async {
+    for (final (String kind, String template, String name) in const <(String, String, String)>[
+      ('Dungeon', 'Crypt', 'Old crypt'),
+      ('Town', 'Hamlet', 'Old hamlet'),
+    ]) {
+      await f.tap('Pack');
+      if (f.named('Back to Pack').evaluate().isNotEmpty) await f.tap('Back to Pack');
+      await f.tap('New');
+      await f.tap(kind);
+      // Enter would create it before the template is chosen.
+      await f.tester.enterText(f.fields.last, name);
+      await f.wait(.4);
+      await f.tap('Choose start');
+      await f.tap(template);
+      await f.tap('Create');
+      await f.planned();
+    }
+    await f.key('J');
+    // Only the two are in the list then, whatever else the pack has.
+    await f.type(f.fields.first, 'old');
+    await f.planned();
+    await f.key('M');
+    await f.drawn();
+    await f.shot('map');
+    await f.tap('Structures');
+    await f.planned();
+    await f.shot('open');
+    await f.tap('Old hamlet');
+    await f.planned();
+    await f.shot('model');
+    await f.tap('Footprint');
+    await f.shot('footprint');
+    await f.tap('Start');
+    await f.shot('start');
+    for (int i = 1; i <= 4; i++) {
+      await f.tap(f.named('Next'));
+      await f.shot('next-$i');
+    }
+    await f.tap('Final layout');
+    await f.shot('final');
+    for (int i = 1; i <= 2; i++) {
+      await f.tap(f.named('Next seed'));
+      await f.planned();
+      await f.shot('seed-$i');
+    }
+    await f.tap('Textured model');
+    await f.wait(1.5);
+    await f.shot('blocks');
+    await f.turn(const Offset(908, 380));
+    await f.tap('Old crypt');
+    await f.planned();
+    await f.shot('crypt');
+    await f.tap('Outside');
+    await f.wait(1.5);
+    await f.shot('outside');
+  }),
   'agent': (_amber, (_Film f) async {
     await f.drawn();
     await f.shot('map');
@@ -422,10 +495,49 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.shot('compiled');
     await f.tap('Close');
     await f.tap('Minecraft datapack');
+    await f.until(() => f.shows('Objects and loot are checked during the build.'), 'the differences');
     await f.shot('datapack');
     await f.tap('Build and review');
-    await f.until(() => f.shows('exporter messages'), 'the datapack');
+    await f.until(() => f.shows('Different from Iris') && f.shows('Save amber-hills'), 'the datapack');
     await f.shot('datapacked');
+  }),
+  'folder': (_amber, (_Film f) async {
+    if (_linked.existsSync()) throw StateError('${_linked.path} exists');
+    try {
+      _linked.createSync(recursive: true);
+      await f.drawn();
+      await f.shot('map');
+      await f.tap(f.named('Linked folder'));
+      await f.shot('none');
+      await f.tap('Choose folder');
+      await f.until(() => f.shows('Saved'), 'the folder');
+      await f.wait(1);
+      await f.shot('linked');
+      await f.tap('VSCode and Zed files');
+      await f.until(() => f.shows('Wrote '), 'the files of the editors');
+      await f.shot('files');
+      await f.tap('Unlink');
+      await f.until(() => !f.shows('Unlink'), 'the end of the link');
+      // Two files that somebody changed while the folder was not linked.
+      for (final (String file, String old, String now) in const <(String, String, String)>[
+        ('biomes/temperate/meadows.json', '"Meadows"', '"Wide meadows"'),
+        ('dimensions/$_amber.json', '"Amber Hills"', '"Amber Hills north"'),
+      ]) {
+        final File target = File('${_linked.path}/$file');
+        final String text = target.readAsStringSync();
+        if (!text.contains(old)) throw StateError('$file has no $old');
+        target.writeAsStringSync(text.replaceFirst(old, now));
+      }
+      await f.tap('Choose folder');
+      await f.until(() => f.shows('Changed in Studio and in the folder'), 'the conflicts');
+      await f.wait(1);
+      await f.shot('conflicts');
+      await f.tap('Unlink');
+      await f.until(() => !f.shows('Unlink'), 'the end of the link');
+    } finally {
+      _linked.deleteSync(recursive: true);
+      if (_linked.parent.listSync().isEmpty) _linked.parent.deleteSync();
+    }
   }),
   // Lends its engine to a browser. The files are the way to the scene in that browser.
   'share': (_amber, (_Film f) async {

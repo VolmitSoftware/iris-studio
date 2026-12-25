@@ -1,6 +1,6 @@
 import 'atlas.dart';
 import 'caves.dart';
-import 'jigsaw.dart';
+import 'layout_objects.dart';
 import 'materials.dart';
 import 'pack.dart';
 import 'pixels.dart';
@@ -72,11 +72,11 @@ Raster? _cave(Pack pack, int seed, String file) {
 
 /// The largest of the first objects of a layout. All of them together are too small to see.
 Raster? _layout(Pack pack, Atlas atlas, int seed, Json layout) {
-  final JigGraph graph = JigGraph(pack);
+  final LayoutObjects objects = LayoutObjects(pack);
   Model largest = Model();
-  for (final String key in graph.layoutObjects(layout).take(4)) {
+  for (final String key in objects.keys(layout).take(4)) {
     try {
-      final Model model = graph.layoutModel(key, seed);
+      final Model model = objects.model(key, seed);
       if (model.voxels.length > largest.voxels.length) largest = model;
     } on FormatException {
       continue;

@@ -11,7 +11,6 @@ import 'package:iris_studio/distribution.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/resources.dart';
-import 'package:iris_studio/zip.dart';
 import 'iris_java.dart';
 import 'iris_worlds.dart';
 import 'preview_inputs.dart';
@@ -31,53 +30,7 @@ class Engine implements NoiseWorker, MapWorker {
   PreviewInputs get inputs => worlds.inputs;
   bool get installed => worlds.java.installed;
   late final WorldView _view = worlds.view();
-  File? textureArchive;
   _Session? _session;
-  _Session? _window;
-  int _windowId = 0;
-
-  Future<void> closeStudio() async {
-    _windowId++;
-    final session = _window;
-    _window = null;
-    if (session != null) {
-      session.cancel();
-      await session.finished;
-    }
-  }
-
-  Future<void> openStudio(Pack pack, int seed, StudioWindow options) async {
-    final last = closeStudio();
-    final id = _windowId;
-    await last;
-    final dir = await Directory.systemTemp.createTemp('iris-window-');
-    if (id != _windowId) {
-      await dir.delete();
-      throw const PreviewCancelled();
-    }
-    final window = _window = _Session(
-      worlds.java,
-      dir,
-      pack,
-      seed: seed,
-      window: options,
-      inputs: inputs,
-      textureArchive: textureArchive,
-    );
-    try {
-      await window.openWindow().timeout(const Duration(minutes: 5));
-    } catch (_) {
-      if (id == _windowId) await closeStudio();
-      rethrow;
-    }
-    unawaited(
-      window.finished.then((_) {
-        if (id != _windowId) return;
-        _window = null;
-        options.closed();
-      }),
-    );
-  }
 
   int _generation = 0;
 
@@ -97,7 +50,7 @@ class Engine implements NoiseWorker, MapWorker {
   }
 
   Future<void> close() async {
-    await Future.wait([closeStudio(), _closePreview()]);
+    await _closePreview();
     if (_owner) await release();
   }
 
@@ -301,7 +254,7 @@ class Engine implements NoiseWorker, MapWorker {
     // Iris words its messages for a server.
     final data = jsonDecode(utf8.decode(bytes).replaceAll('on this server', 'in Studio')) as Json;
     final successful = (data['errors'] as List).isEmpty;
-    final product = successful && request.kind != ExportKind.validate
+    final product = successful && request.kind.writes
         ? await File('$dir/product').readAsBytes()
         : null;
     return ExportResult(data, product);
@@ -324,9 +277,11 @@ class Engine implements NoiseWorker, MapWorker {
         throw const PreviewCancelled();
       }
       final _Session session = _session = _Session(worlds.java, dir, pack, export: export);
-      final data = await session
-          .run(command, report)
-          .timeout(
+      final Future<Uint8List> answer = session.run(command, report);
+      // The datapack of a large pack takes longer than any view.
+      final Uint8List data = export != null
+          ? await answer
+          : await answer.timeout(
             const Duration(minutes: 5),
             onTimeout: () => throw TimeoutException(
               'Iris took longer than five minutes. Try a smaller view or inspect the pack.',
@@ -352,7 +307,6 @@ class _Session {
   final IrisJava java;
   final Directory dir;
   final Pack pack;
-  final int? seed;
   final _closed = Completer<void>();
   Future<void> get finished => _closed.future;
   bool _cancelled = false, _preparing = false;
@@ -360,58 +314,24 @@ class _Session {
   Report? status;
   Process? _process;
   Completer<void>? _response;
-  final StudioWindow? window;
-  final File? textureArchive;
   final ExportRequest? export;
-  final PreviewInputs? inputs;
-  final _loaded = Completer<void>();
-  void _release() {
-    if (!_loaded.isCompleted) _loaded.complete();
-  }
   _Session(
     this.java,
     this.dir,
     this.pack, {
-    this.seed,
-    this.window,
-    this.inputs,
-    this.textureArchive,
     this.export,
   });
-
-  Future<void> openWindow() async {
-    final ready = _response = Completer<void>();
-    await _prepare('');
-    await ready.future;
-    _check();
-  }
 
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;
-    final process = _process;
-    if (window != null && process != null && !_preparing) {
-      unawaited(process.stdin.close().catchError((Object _) {}));
-      unawaited(
-        process.exitCode.timeout(
-          const Duration(seconds: 8),
-          onTimeout: () {
-            process.kill(ProcessSignal.sigkill);
-            return -1;
-          },
-        ),
-      );
-    } else {
-      process?.kill(ProcessSignal.sigkill);
-    }
+    _process?.kill(ProcessSignal.sigkill);
     if (!_preparing) unawaited(_dispose());
   }
 
   Future<void> _dispose() async {
     await _process?.exitCode;
     await removeFolder(dir);
-    // The input stays leased until nothing can read it any more.
-    _release();
     _closed.complete();
   }
 
@@ -419,51 +339,10 @@ class _Session {
     if (_cancelled) throw const PreviewCancelled();
   }
 
-  Future<void> _windowEvent(String line) async {
-    final callback = window!;
-    try {
-      if (line.startsWith('STUDIO_EDIT ')) {
-        final name = utf8.decode(base64Decode(line.substring(12)));
-        if (pack.files.containsKey(name) && !_cancelled) callback.edit(name);
-      } else if (line == 'STUDIO_CAPTURE' && callback.capture != null) {
-        final image = await File('${dir.path}/window.png').readAsBytes();
-        if (!_cancelled) callback.capture!(image);
-      } else if (RegExp(r'^STUDIO_REVIEW review-\d+\.zip$').hasMatch(line)) {
-        final file = File('${dir.path}/${line.substring(14)}');
-        final Map<String, Uint8List> files = unzip(await file.readAsBytes());
-        await file.delete();
-        for (final entry in files.entries) {
-          if (!RegExp(
-            r'^(?:(?:dimensions|image-maps|procedural)/.+\.json|images/.+\.png)$',
-          ).hasMatch(entry.key)) {
-            throw FormatException('Unsupported snapshot file ${entry.key}');
-          }
-          if (entry.key.endsWith('.json') &&
-              jsonDecode(utf8.decode(entry.value)) is! Map) {
-            throw FormatException('Invalid snapshot file ${entry.key}');
-          }
-        }
-        if (!_cancelled) callback.review(files);
-      }
-    } catch (error) {
-      if (!_cancelled) callback.error(error.toString());
-    }
-  }
-
   void _line(String line) {
     if (_cancelled) return;
-    // The window host reports this only after it copied its input.
-    if (line == 'STUDIO_PROGRESS Loading ${pack.key} and its generators') {
-      _release();
-    }
-    if (window != null &&
-        line.startsWith('STUDIO_') &&
-        line != 'STUDIO_READY') {
-      unawaited(_windowEvent(line));
-    } else if (line.startsWith('STUDIO_PROGRESS ')) {
+    if (line.startsWith('STUDIO_PROGRESS ')) {
       status?.call(line.substring(16));
-    } else if (line == 'STUDIO_READY') {
-      _complete();
     } else {
       _problems.add(line);
     }
@@ -481,17 +360,6 @@ class _Session {
 
   Future<void> _monitor(Process java) async {
     final code = await readLines(java, _line);
-    if (window != null && !_cancelled) {
-      final error = _problems.describe() ?? 'Studio closed with code $code';
-      if (_response?.isCompleted != true) {
-        _complete(StateError(error));
-      } else if (code != 0) {
-        window!.error(error);
-      }
-      _cancelled = true;
-      if (!_preparing) await _dispose();
-      return;
-    }
     if (_cancelled) {
       _complete(const PreviewCancelled());
     } else if (code != 0) {
@@ -506,9 +374,6 @@ class _Session {
     try {
       await java.check();
       final root = '${dir.path}/input';
-      if (inputs != null) {
-        await inputs!.prepare(pack, root, _loaded.future, _check, status);
-      } else {
       var done = 0;
       final total = pack.files.length;
       // Report progress while copying. A cancellation never touches the source.
@@ -525,34 +390,16 @@ class _Session {
         await file.writeAsBytes(entry.value);
         done++;
       }
-      }
       _check();
-      status?.call(
-        window == null && export == null
-            ? 'Building object variants'
-            : 'Starting Iris',
-      );
+      status?.call(export == null ? 'Building object variants' : 'Starting Iris');
       final (String main, List<String> arguments) = switch (this) {
-        _Session(:final window?) => ('StudioWindowHost', [
-          pack.key,
-          '$seed',
-          '${window.x}',
-          '${window.z}',
-          window.view,
-          '${window.dark}',
-          if (window.capture != null) 'check',
-        ]),
         _Session(:final export?) => ('studio.StudioExport', [pack.key, ...export.arguments]),
         _ => ('studio.StudioObjects', [root, command, '${dir.path}/preview.bin']),
       };
       final process = _process = await java.start(dir, main, arguments,
-        headless: window == null,
         options: [
           // This run ends before the optimizing compiler pays off.
-          if (window == null && export == null) '-XX:TieredStopAtLevel=1',
-          if (window != null && textureArchive != null)
-            '-Diris.studio.textures=${textureArchive!.absolute.path}',
-          if (window != null && Platform.isMacOS) '-Xdock:name=Iris Studio',
+          if (export == null) '-XX:TieredStopAtLevel=1',
         ],
       );
       unawaited(_monitor(process).catchError((Object e) => _complete(e)));

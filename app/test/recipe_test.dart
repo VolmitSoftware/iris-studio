@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -9,6 +8,7 @@ import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/iris_values.dart';
+import 'package:iris_studio/nbt.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/recipes.dart';
@@ -190,56 +190,24 @@ void main() {
       );
     }
   });
-  test(
-    'IOB signed coordinates, directional states, legacy and missing palettes',
-    () {
-      Uint8List model(bool v2, {int index = 0}) {
-        final out = BytesBuilder();
-        void integer(int n) =>
-            out.add((ByteData(4)..setInt32(0, n)).buffer.asUint8List());
-        void short(int n) =>
-            out.add((ByteData(2)..setInt16(0, n)).buffer.asUint8List());
-        void text(String s) {
-          short(s.length);
-          out.add(utf8.encode(s));
-        }
+  test('an object file has signed coordinates, directional states and no unknown palette entries', () {
+    Uint8List model({int index = 0}) => (NbtWriter()
+          ..number(4)
+          ..number(7)
+          ..number(4)
+          ..text('Iris V2 IOB;')
+          ..short(1)
+          ..text('minecraft:oak_log[axis=x]')
+          ..number(1)
+          ..short(-2)
+          ..short(0)
+          ..short(1)
+          ..short(index)
+          ..number(0))
+        .take();
 
-        const block = 'minecraft:oak_log[axis=x]';
-        integer(4);
-        integer(7);
-        integer(4);
-        if (v2) {
-          text('Iris V2 IOB;');
-          short(1);
-          text(block);
-        }
-        integer(1);
-        short(-2);
-        short(0);
-        short(1);
-        if (v2) {
-          short(index);
-          integer(0);
-        } else {
-          text(block);
-        }
-        return out.takeBytes();
-      }
-
-      for (final file in [model(false), model(true)]) {
-        final item = FixedObject.read(file);
-        expect(item.model.voxels.single, (
-          x: -2,
-          y: 0,
-          z: 1,
-          block: 'minecraft:oak_log[axis=x]',
-        ));
-      }
-      expect(
-        () => FixedObject.read(model(true, index: 1)),
-        throwsFormatException,
-      );
-      expect(() => FixedObject.read(Uint8List(0)), throwsFormatException);
-    },
-  );
+    expect(FixedObject.read(model()).model.voxels.single, (x: -2, y: 0, z: 1, block: 'minecraft:oak_log[axis=x]'));
+    expect(() => FixedObject.read(model(index: 1)), throwsFormatException);
+    expect(() => FixedObject.read(Uint8List(0)), throwsFormatException);
+  });
 }

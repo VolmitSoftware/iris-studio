@@ -121,6 +121,24 @@ class SettingValues {
     );
   }
 
+  /// What [source] offers every file of the pack. Names that a file defines for itself are not in it.
+  Iterable<String> offered(OptionSource source, ResourceIndex index) => switch (source) {
+    ValueSource(:final List<String> values) => values,
+    RegistrySource(:final String key, :final bool tags) => _keys(registry(key, tags: tags)),
+    ResourceSource(:final String type) => _keys(resource(type, index)),
+    BlockSource() => _keys(blocks(index)),
+    NoiseSource() => noiseNames,
+    ProviderSource(key: 'special-entity') => _server?.specialEntities ?? const <String>[],
+    ProviderSource(key: 'terrain-transform') => _server?.terrainTransforms.keys ?? const <String>[],
+    LocalSource(:final String path) when path.contains('/') => <String>{
+      for (final String file in index.targets(path.split('/').first))
+        ..._inFile(index.pack, file, path, path.split('/').last.split('.')),
+    },
+    ProviderSource() || LocalSource() || ColorSource() => const <String>[],
+  };
+
+  static Iterable<String> _keys(Choices choices) => choices.items.map((Choice choice) => choice.key);
+
   /// Whether the setting is in a list that takes files with several entries.
   bool _inEntries(SettingLocation at, Object? document) {
     if (at.trail.lastOrNull is! int) return false;

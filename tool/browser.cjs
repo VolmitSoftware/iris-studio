@@ -3,6 +3,7 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const openDesign=require('./open-design.cjs');
 const marked = require('./marked.cjs');
 const openEntry = require('./pack-list.cjs');
 const fs = require('node:fs');
@@ -71,7 +72,7 @@ async function check() {
       const chooser = page.waitForEvent('filechooser');
       await click('Import a fixed model');
       await (await chooser).setFiles(resolve(process.env.IRIS_MODEL));
-      await click('Build a jigsaw structure');
+      await click('Place as a structure');
     }
     await click('Night spawner with zombie drops');
     await click('Review');
@@ -117,9 +118,7 @@ async function check() {
     await click('History');
     await click('Overview');
     if (process.env.IRIS_FROM_BLANK) {
-      await click('Views');
-      await click('Hydrology');
-      await click('dimensions/test-valley.json');
+      await openDesign(page,'Dimension',undefined,'Water');
       await click('Ponds');
       await submit('Natural minArea','65537');
       await click('Export dimension');
@@ -147,7 +146,7 @@ async function check() {
       await page.waitForFunction(()=>document.querySelector('[aria-label^="Iris region at"] canvas')?.width===1024);
       async function saveImage(name) {
         const download=page.waitForEvent('download');
-        await click('Save region PNG');
+        await choose('Save region PNG').click();
         const png=await download;
         assert.equal(png.suggestedFilename(),'test-valley-1337-r.0.0.png');
         await png.saveAs('build/'+name+'.png');

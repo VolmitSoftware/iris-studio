@@ -40,9 +40,9 @@ extension _Things on _Studio {
         : index.names.search(query).expand((List<String> rank) => rank).where((String file) => view.types.contains(Schemas.forPath(file))));
   }
 
-  /// What a view shows before anything was chosen. The wall of noises shows them all.
+  /// What a view shows before anything was chosen. The walls of pictures show them all.
   String? _firstThing(StudioView view) {
-    if (view.name == noiseView) return null;
+    if (view.name == noiseView || view.name == objectsView) return null;
     final Map<PackKind, List<String>> found = viewThings(view);
     bool main(String file) => Schemas.forPath(file) == view.types.first;
     final Iterable<String> files = found.values.expand((List<String> list) => list);
@@ -209,7 +209,7 @@ extension _Things on _Studio {
     ]);
   }
 
-  Widget _thing(StudioView item, double w, double h, Widget? choice) {
+  Widget _thing(StudioView item, double w, double h, Widget? choice, {Widget? close}) {
     final double body = math.max(1, h - _editorRow);
     final bool some = pack.files.containsKey(path);
     return stack(<Widget>[
@@ -217,7 +217,7 @@ extension _Things on _Studio {
         ?choice,
         if (some) ...<Widget>[fileIcon(path), Expanded(child: label(nameOf(path).full, bold: true))]
         else Expanded(child: label(view, bold: true)),
-      ], window: some ? previewKey : null),
+      ], window: some ? previewKey : null, close: close),
       rule(),
       if (!some)
         SizedBox(height: body, child: Center(child: stack(<Widget>[
@@ -239,8 +239,6 @@ extension _Things on _Studio {
     try {
       return switch (fileType) {
         'structures' => structurePicture(w, h),
-        'jigsaw-pieces' => piecePicture(w, h),
-        'jigsaw-pools' => poolPicture(w, h),
         'objects' => objectPicture(w, h),
         'procedural' => recipePicture(w, h),
         'image-maps' || 'images' => imagePicture(w, h),

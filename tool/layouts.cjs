@@ -46,10 +46,10 @@ function crypt() {
   const land = [];
   for (let x=-8;x<=24;x++) for (let z=-8;z<=8;z++) land.push(x,0,z,0);
   return {
-    replay:{outcome:'COMPLETE · 1 piece',omitted:0,steps:[{action:'PLACE',key:'drawn:site',reason:'Planned by the layout',
+    replay:{outcome:'COMPLETE · 1 piece',refusals:[],steps:[{key:'drawn:site',
       bounds:{minX:-8,minY:-24,minZ:-8,maxX:24,maxY:24,maxZ:8}}]},
     transforms:[{x:0,y:0,z:0,north:'NORTH_NEGATIVE_Z',object:'drawn:site',drawn:true,model:0}],
-    diagnostics:[],floors,
+    floors,
     models:[{palette:['minecraft:stone_bricks','minecraft:gold_block'],voxels}],
     ground:{palette:[],voxels:[]},
     land:{palette:['minecraft:grass_block'],voxels:land},
@@ -214,7 +214,6 @@ async function check() {
     for (const gone of ['Footprint','Textured model','Start','Final layout','Next','Assemble','Next seed'])
       assert.equal(await page.getByRole('button',{name:gone,exact:true}).count(),0,gone+' is still there');
     assert.equal(await page.locator('input[name="Assembly seed"]').count(),0);
-    assert.equal(await button('Structure templates').count(),1);
     await shots('layout-sketch',1500);
     const sound = await drawn('House').getAttribute('src');
     await page.getByRole('slider',{name:'Decay',exact:true}).press('End');
@@ -266,8 +265,7 @@ async function check() {
     await search.fill('crypts');
     await click('Crypt');
     await search.fill('');
-    for (const gone of ['Structure templates','Compound'])
-      assert.equal(await button(gone).count(),0,gone+' is in the view');
+    assert.equal(await button('Compound').count(),0,'The view offers another layout');
     await button('New town').waitFor();
     await click('Towns');
     assert.equal(await button('New town').count(),0);

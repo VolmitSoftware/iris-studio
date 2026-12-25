@@ -11,11 +11,12 @@ const landmark=(()=>{
     out.writeIntBE(value,0,size);
     return out;
   };
-  const block=Buffer.from('minecraft:stone'), cells=[];
+  const text=value=>Buffer.concat([number(value.length,2),Buffer.from(value)]), cells=[];
   for(let x=0;x<4;x++) for(let z=0;z<4;z++) for(let y=0;y<(x ? 1 : 3);y++) {
-    cells.push(...[x-2,y-1,z-2].map(value=>number(value,2)),number(block.length,2),block);
+    cells.push(...[x-2,y-1,z-2,0].map(value=>number(value,2)));
   }
-  return Buffer.concat([...[4,3,4,cells.length/5].map(value=>number(value,4)),...cells,number(0,4)]);
+  return Buffer.concat([...[4,3,4].map(value=>number(value,4)),text('Iris V2 IOB;'),number(1,2),text('minecraft:stone'),
+    number(cells.length/4,4),...cells,number(0,4)]);
 })();
 
 async function check() {
@@ -41,11 +42,10 @@ async function check() {
     await click('Create project');
     await click('Pack');
     await click('New');
-    await click('Object');
-    await field('Name').fill('Ridge');
     const chooser=page.waitForEvent('filechooser');
-    await click('Import object');
-    await (await chooser).setFiles({name:'landmark.iob',mimeType:'application/octet-stream',buffer:landmark});
+    await click('Object');
+    await (await chooser).setFiles({name:'ridge.iob',mimeType:'application/octet-stream',buffer:landmark});
+    await click('Import 1 object');
     await click('Place object');
     await click('Starter');
     await canvas.waitFor();

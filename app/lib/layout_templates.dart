@@ -6,10 +6,15 @@ const Map<String, String> layoutTemplates = <String, String>{
   'Hamlet': 'town',
   'Border fort': 'compound',
   'Crypt': 'dungeon',
+  'Sunken vaults': 'assembly',
+  'Cloister': 'assembly',
+  'Keep over crypts': 'assembly',
 };
 
-/// The files of a new structure [key]: the structure first, then the recipes that only it uses.
-Map<String, Json> layoutTemplate(String name, String key) {
+/// The files of a new structure [key]: the structure first, then the recipes or objects that only
+/// it uses. An assembly comes from [assemblies].
+Map<String, Object> layoutTemplate(String name, String key, [AssemblyTemplates? assemblies]) {
+  if (layoutTemplates[name] == 'assembly') return assemblies!.files(name, key);
   final (Json structure, Map<String, Json> recipes) = switch (name) {
     'Stone circle' => _stoneCircle(key),
     'Hamlet' => _hamlet(key),
@@ -17,7 +22,7 @@ Map<String, Json> layoutTemplate(String name, String key) {
     'Crypt' => _crypt(key),
     _ => throw ArgumentError.value(name),
   };
-  return <String, Json>{
+  return <String, Object>{
     'structures/$key.json': structure,
     for (final MapEntry<String, Json> recipe in recipes.entries) 'procedural/$key/${recipe.key}.json': recipe.value,
   };

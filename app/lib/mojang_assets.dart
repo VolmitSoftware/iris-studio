@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-import 'bundle.dart' show Blocks;
+import 'bundle.dart' show BlockTable, Blocks;
 import 'inflate.dart';
 
 /// HTTP access to Mojang. [start] and [end] are an inclusive byte range;
@@ -97,6 +97,9 @@ class _Files<V> extends UnmodifiableMapBase<String, V> implements Blocks<V> {
       _Files<V>._(_names, _places, <Uint8List>[for (final Uint8List span in _spans) place(span)], _read);
 
   @override
+  BlockTable get table => (names: _names, places: _places, blocks: _spans);
+
+  @override
   Iterable<String> get keys => _names.keys;
   @override
   int get length => _names.length;
@@ -111,6 +114,10 @@ class _Files<V> extends UnmodifiableMapBase<String, V> implements Blocks<V> {
     return _read(_places[at + 3] == 1 ? raw : inflate(raw));
   }
 }
+
+/// The files of the client jar again from their [table].
+Map<String, V> mojangFiles<V>(BlockTable table, V Function(Uint8List bytes) read) =>
+    _Files<V>._(table.names, table.places as Int32List, table.blocks, read);
 
 /// Files are unpacked when they are read.
 class MojangMedia {

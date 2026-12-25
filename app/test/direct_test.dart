@@ -236,6 +236,7 @@ void main() {
     final next = draft.zip();
     final revision = sha256.convert(next).toString();
     var stale = false;
+    Map<String, dynamic> reload = const <String, dynamic>{};
     final session = await grant.exchange((uri, {body, bearer}) async {
       if (uri.path.endsWith('/pair')) {
         final result = await request()(uri, body: body, bearer: bearer);
@@ -256,6 +257,7 @@ void main() {
             'pack': 'demo',
             'backup': 'demo-123',
             'revision': revision,
+            ...reload,
           }),
         );
       }
@@ -269,13 +271,43 @@ void main() {
         }),
       );
     });
-    final (verified, backup) = await session.apply(original, draft, journal);
-    expect(backup, 'demo-123');
-    expect(verified.revision, revision);
+    final Applied applied = await session.apply(original, draft, journal);
+    expect(applied.backup, 'demo-123');
+    expect(applied.copy.revision, revision);
+    expect(applied.hotload, isNull);
+    for (final List<String> errors in <List<String>>[
+      <String>[],
+      <String>['Studio pack update is invalid: no biome', 'The studio world is still reloading.'],
+    ]) {
+      reload = <String, dynamic>{'hotload': errors};
+      expect((await session.apply(original, draft, journal)).hotload, errors);
+    }
+    for (final Object? unusable in <Object?>[null, 'no biome', true, <Object>[1], <Object?>['no biome', null]]) {
+      reload = <String, dynamic>{'hotload': unusable};
+      await expectLater(session.apply(original, draft, journal), throwsFormatException, reason: '$unusable');
+    }
+    reload = const <String, dynamic>{};
     stale = true;
     await expectLater(
       session.apply(original, draft, journal),
       throwsFormatException,
+    );
+  });
+  test('a refused Apply says that a world is in the way, not Studio', () async {
+    final StudioCode grant = code(<String, dynamic>{'scopes': <String>['read', 'apply']});
+    final DirectSession session = await grant.exchange((Uri uri, {String? body, String? bearer}) async {
+      if (uri.path.endsWith('/apply')) return (423, '{}');
+      final (int status, String text) = await request()(uri, body: body, bearer: bearer);
+      return (status, uri.path.endsWith('/pair') ? jsonEncode(<String, dynamic>{...jsonDecode(text) as Json, 'apply': true}) : text);
+    });
+    final ServerCopy copy = await session.fetch();
+    await expectLater(
+      session.apply(copy, copy.source.write(dimension, <String, dynamic>{'name': 'New'}), RevisionJournal()),
+      throwsA(isA<FormatException>().having(
+        (FormatException error) => error.message,
+        'message',
+        allOf(contains('running world'), isNot(contains('Studio'))),
+      )),
     );
   });
   group('the Iris version of the server', () {

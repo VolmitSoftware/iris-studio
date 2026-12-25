@@ -228,8 +228,9 @@ extension _ExportEditor on _Studio {
     });
   }
 
-  void gitExport() {
-    final source = pack;
+  void gitExport() => run(() async {
+    final Pack source = await exported();
+    if (!mounted) return;
     panel(
       'Git handoff',
       (w, h) => scroll(
@@ -267,14 +268,11 @@ extension _ExportEditor on _Studio {
         h,
       ),
     );
-  }
+  });
 
   Widget nativeExports(bool ready) => stack([
     rule(),
     heading('Build with Iris'),
-    hint(
-      'The local engine validates a temporary copy. Review diagnostics before saving the result.',
-    ),
     bar([
       action(
         'Validate with Iris',
@@ -284,11 +282,11 @@ extension _ExportEditor on _Studio {
       ),
       action(
         'Compile .iris',
-        !ready || generating ? null : () => configureBuild(false),
+        !ready || generating ? null : compilePanel,
       ),
       action(
         'Minecraft datapack',
-        !ready || generating ? null : () => configureBuild(true),
+        !ready || generating ? null : datapackPanel,
       ),
     ]),
     if (viewError.isNotEmpty) Text(viewError, color: TextColor.error),
@@ -329,117 +327,92 @@ extension _ExportEditor on _Studio {
     });
   }
 
-  void configureBuild(bool datapack) {
-    bool minify = true, objects = true;
-    String version = exportTargets.last, mode = 'overworld', namespace = 'iris_export';
-    final source = datapack ? pack : distributionFiles(index);
-    panel(datapack ? 'Minecraft datapack' : 'Compile .iris', (w, h) {
-      final valid = identifier.hasMatch(namespace);
-      return scroll(
-        stack([
-          if (datapack) ...[
-            group('Target version'),
-            bar([
-              for (final v in exportTargets.reversed)
-                tool(
-                  v,
-                  () => setState(() => version = v),
-                  active: v == version,
-                ),
-            ]),
-            group('World type'),
-            bar([
-              for (final v in exportModes)
-                tool(
-                  words(v),
-                  () => setState(() => mode = v),
-                  active: v == mode,
-                ),
-            ]),
-            hint(switch (mode) {
-              'overworld' =>
-                'Use the generated terrain in the Overworld of a new world.',
-              'dimension' => 'Add a separate dimension to a world. Use its namespace and key to reach it.',
-              _ => 'Add a selectable world preset for new worlds.',
-            }),
-            TextInput(
-              label: 'Namespace',
-              value: namespace,
-              onChanged: (s) => setState(() => namespace = s),
-            ),
-            if (!valid)
-              hint('Use lowercase letters, numbers, underscores or hyphens.'),
-            _switch(
-              label: 'Include objects',
-              value: objects,
-              onChanged: (v) => setState(() => objects = v),
-            ),
-            hint(
-              'Vanilla generation differs from Iris. The exporter reports unsupported features, including active tunnel and cavern designs.',
-            ),
-          ] else ...[
-            heading('${source.key}.iris'),
-            hint(
-              '${counted(source.files.length, 'resource file')} selected from ${pack.files.length}. Includes linked resources, snippets and libraries with indirect lookups. Keeps original object keys.',
-            ),
-            _switch(
-              label: 'Minify JSON',
-              value: minify,
-              onChanged: (v) => setState(() => minify = v),
-            ),
-            hint(
-              'Iris validates the selected source and the unpacked archive. Use Save ZIP to keep all authoring files.',
-            ),
-          ],
-          bar([
-            action(
-              'Build and review',
-              valid
-                  ? () {
-                      closePanel();
-                      buildExport(
-                        ExportRequest(
-                          datapack ? ExportKind.datapack : ExportKind.package,
-                          minify: minify,
-                          objects: objects,
-                          version: version,
-                          mode: mode,
-                          namespace: namespace,
-                        ),
-                        source: source,
-                      );
-                    }
-                  : null,
-              primary: true,
-            ),
-            action('Cancel', closePanel),
-          ]),
-        ]),
-        h,
-      );
-    });
+  /// A build panel with its [options] above the buttons that start the build.
+  void buildPanel(String name, ExportKind kind, List<Widget> Function() options, {double? height}) => panel(name, (double w, double h) {
+    final bool ready = kind == ExportKind.package || exportOptions.valid;
+    return stack(<Widget>[
+      scroll(stack(options()), math.max(1, h - 40), id: 'build-options'),
+      bar(<Widget>[
+        action('Build and review', ready ? () => buildExport(ExportRequest(kind, exportOptions)) : null, primary: true),
+        action('Cancel', closePanel),
+      ]),
+    ]);
+  }, height: height);
+
+  void compilePanel() => buildPanel('Compile .iris', ExportKind.package, height: 340, () => <Widget>[
+    _switch(
+      label: 'Minify JSON',
+      value: exportOptions.minify,
+      onChanged: (bool value) => setExport(exportOptions.copyWith(minify: value)),
+    ),
+    _switch(
+      label: 'Hide object names',
+      value: exportOptions.hideObjects,
+      onChanged: (bool value) => setExport(exportOptions.copyWith(hideObjects: value)),
+    ),
+    unusedOption(),
+  ]);
+
+  void datapackPanel() {
+    void choose(ExportOptions next) {
+      setExport(next);
+      checkLimits();
+    }
+
+    buildPanel('Minecraft datapack', ExportKind.datapack, () => <Widget>[
+      group('Target version', flush: true),
+      bar(<Widget>[
+        for (final String version in exportTargets.reversed)
+          tool(
+            version,
+            () => choose(exportOptions.copyWith(version: version)),
+            active: version == exportOptions.version,
+          ),
+      ]),
+      group('World type', flush: true),
+      bar(<Widget>[
+        for (final String mode in exportModes)
+          tool(
+            words(mode),
+            () => choose(exportOptions.copyWith(mode: mode)),
+            active: mode == exportOptions.mode,
+          ),
+      ]),
+      TextInput(
+        label: 'Namespace',
+        value: exportOptions.namespace,
+        onChanged: (String name) => setExport(exportOptions.copyWith(namespace: name)),
+      ),
+      if (!identifier.hasMatch(exportOptions.namespace))
+        label('Use lowercase letters, numbers, underscores or hyphens.', color: paint.problem, size: 12, wrap: true),
+      _switch(
+        label: 'Include objects',
+        value: exportOptions.objects,
+        onChanged: (bool value) => choose(exportOptions.copyWith(objects: value)),
+      ),
+      unusedOption(),
+      rule(),
+      limitsReport(),
+    ]);
+    checkLimits();
   }
 
-  void buildExport(ExportRequest request, {Pack? source}) {
-    final input = source ?? pack;
-    generateView((report) => host.prepareExport(input, request, report: report), (
-      result,
-    ) {
-      final product = result.product;
-      final name = request.filename(input.key);
-      final errors = result.errors;
-      final diagnostics = [
-        ...errors,
-        ...result.warnings,
-        for (final row in result.diagnostics)
-          '${row["severity"]}   ${row["limit"]}   ${row["resource"]}\n${row["message"]}',
-      ];
-      var limit = 24;
-      panel('Iris report', (w, h) {
+  void buildExport(ExportRequest request) {
+    closePanel();
+    final String key = pack.key, name = request.filename(key);
+    generateView<ExportResult>((Report report) async {
+      final Pack input = request.kind == ExportKind.validate ? pack : await exported(request.kind);
+      return host.prepareExport(input, request, report: report);
+    }, (ExportResult result) {
+      final Uint8List? product = result.product;
+      final List<String> errors = result.errors, warnings = result.warnings;
+      final List<String> messages = <String>[...errors, ...warnings];
+      int limit = _moreRows;
+      panel('Iris report', (double w, double h) {
         final double foot = w < 430 ? 62 : 28;
-        return stack([
+        return stack(<Widget>[
           scroll(
-            stack([
+            stack(<Widget>[
               heading(
                 errors.isNotEmpty
                     ? 'Build stopped'
@@ -448,13 +421,10 @@ extension _ExportEditor on _Studio {
                     : name,
               ),
               if (product != null)
-                hint(
-                  '${counted(result.report['entries'], 'archive entry', 'archive entries')}   ·   ${counted(product.length, 'byte')}',
-                ),
-              hint(
-                '${counted(errors.length, 'blocking error')}   ·   ${counted(result.warnings.length, 'validation warning')}   ·   ${counted(result.diagnostics.length, 'exporter message')}',
-              ),
-              for (final (i, line) in diagnostics.take(limit).indexed)
+                hint('${counted(result.report['entries'] as int, 'archive entry', 'archive entries')}   ·   ${fileSize(product.length)}'),
+              if (messages.isNotEmpty)
+                hint('${counted(errors.length, 'error')}   ·   ${counted(warnings.length, 'warning')}'),
+              for (final (int i, String line) in messages.take(limit).indexed)
                 label(
                   readable(line),
                   color: i < errors.length ? paint.problem : null,
@@ -462,13 +432,18 @@ extension _ExportEditor on _Studio {
                   selectable: true,
                   size: 12,
                 ),
-              if (diagnostics.length > limit)
-                action('Show more messages', () => setState(() => limit += 24)),
+              if (messages.length > limit)
+                action('Show more messages', () => setState(() => limit += _moreRows)),
+              if (result.limits.isNotEmpty) ...<Widget>[
+                rule(),
+                heading('Different from Iris'),
+                _Limits(this, result.limits),
+              ],
             ]),
             math.max(1, h - foot - 12),
             id: 'export-review',
           ),
-          bar([
+          bar(<Widget>[
             if (product != null)
               action(
                 'Save $name',
@@ -484,10 +459,7 @@ extension _ExportEditor on _Studio {
             action(
               'Save report',
               () => run(() async {
-                await host.save(
-                  '${input.key}-report.json',
-                  encodeDocument(result.report),
-                );
+                await host.save('$key-report.json', encodeDocument(result.report));
               }),
             ),
             action('Close', closePanel),

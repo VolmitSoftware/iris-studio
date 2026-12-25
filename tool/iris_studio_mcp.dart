@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import '../app/lib/iris_data.dart' show MapTile;
+import '../app/lib/iris_options.dart' show mapTiles;
 import '../app/lib/iris_release.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -153,18 +155,7 @@ final tools = [
     {
       'layer': {
         'type': 'string',
-        'enum': [
-          'BIOME',
-          'REGION',
-          'HEIGHT',
-          'RIVER',
-          'BIOME_LAND',
-          'BIOME_SEA',
-          'CAVE_LAND',
-          'OBJECT_LOAD',
-          'DECORATOR_LOAD',
-          'LAYER_LOAD',
-        ],
+        'enum': [for (final MapTile tile in mapTiles) tile.id],
       },
       'seed': integer,
       'x': integer,

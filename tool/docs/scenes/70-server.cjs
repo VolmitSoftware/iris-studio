@@ -34,6 +34,16 @@ async function part(s, from, to = from, {x = 306, width = 668} = {}) {
   const a = await s.area(from), b = await s.area(to);
   return {x, y: a.y - 6, width, height: b.y + b.height - a.y + 12};
 }
+/** From one control to another in the same row. */
+async function around(s, first, last) {
+  const a = await s.area(first), b = await s.area(last);
+  return {x: a.x, y: a.y, width: b.x + b.width - a.x, height: a.height};
+}
+/** The picture of a structure in the app, down to a control below it. A plan of one step has none. */
+async function picture(s, below) {
+  const buttons = await s.area('Footprint'), y = buttons.y + buttons.height + 5;
+  return {x: 540, y, width: 736, height: (below ? (await s.area(below)).y : 690) - y - 5};
+}
 /** Opens the settings of a biome, off camera. */
 async function hills(s) {
   await s.click('Pack');
@@ -298,14 +308,14 @@ module.exports = {
     await pair(s, 'pregen=true');
     // Land that exists goes by too fast, so every take fills another place.
     const far = 10_000 + Math.floor(Math.random() * 40) * 5000;
-    await apps.pregen(`radius=1500 world=pine_coast center=${far},0 gui=false`);
+    await apps.pregen(`radius=1500 world=pine_coast center=${far},0`);
     await s.click('Iris');
     await s.cut(async () => {
       await s.click('Monitor');
       await s.find('Pause', {limit: 30});
       await s.wait(12);
       await s.still('server/diagnostics', [
-        [await part(s, 'Not in use', 'In-game Studio closed', {x: 280, width: 230}), 'State of the pack', 'right'],
+        [await part(s, 'Not in use', 'No studio world open', {x: 280, width: 230}), 'State of the pack', 'right'],
         [await words(s, app => app.getByText(/errors?\s+·/)), 'Last check of the pack', 'right'],
         [await words(s, app => app.getByText(/%$/)), 'Progress', 'right'],
         [await words(s, app => app.getByText(/per second/)), 'Speed', 'right'],
@@ -321,8 +331,8 @@ module.exports = {
     await s.click('Monitor');
     await s.find('Pause');
     await s.zoom(page);
-    await s.say('First comes the pack. Applying needs it to be free.');
-    await s.mark(await part(s, 'Not in use', 'In-game Studio closed', {x: 280, width: 230}), '');
+    await s.say('First comes the pack. A running world that uses it blocks applying.');
+    await s.mark(await part(s, 'Not in use', 'No studio world open', {x: 280, width: 230}), '');
     await s.wait(1);
     await s.say('A running pregeneration shows its progress, speed and time left.');
     await s.wait(3.2);
@@ -370,6 +380,28 @@ module.exports = {
     await s.say('Choose Off when you are done.');
     await desk.click('Off', 'offagain');
     await s.wait(1);
+  },
+  'server/folder': async s => {
+    const desk = await Desk.open(s, 'folder', 'map');
+    await s.roll();
+    await s.say('Click Linked folder in the toolbar.');
+    await desk.click('Linked folder', 'none');
+    await s.zoom({x: 272, y: 34, width: 760, height: 400});
+    await s.say('Choose folder asks for a folder on your computer.');
+    await desk.click('Choose folder', 'linked');
+    await s.say('The empty folder now has the whole pack, and every change goes there.');
+    await s.wait(1.6);
+    await s.say('One click prepares it for VSCode and Zed.');
+    await desk.click('VSCode and Zed files', 'files');
+    await s.whole();
+    await s.wait(1.6);
+  },
+  'server/folder-conflicts': async s => {
+    const desk = await Desk.open(s, 'folder', 'conflicts');
+    await s.still('server/folder-conflicts', [
+      [{x: 286, y: 232, width: 300, height: 62}, 'Files', 'right'], [{x: 1190, y: 232, width: 42, height: 62}, 'Version', 'left'],
+      [{x: 1240, y: 232, width: 22, height: 62}, 'Compare', 'above'], [{x: 286, y: 332, width: 220, height: 48}, 'Difference', 'right'], ['Keep Studio versions', 'Decide', 'right'],
+    ], {crop: {x: 270, y: 40, width: 1010, height: 400}});
   },
   'server/pregen': async s => {
     const desk = await Desk.open(s, 'pregen', 'map');
@@ -492,12 +524,52 @@ module.exports = {
       ], {});
     });
   },
+  'server/plan': async s => {
+    const desk = await Desk.open(s, 'plan', 'map');
+    await s.roll();
+    await s.say('In the app, Iris plans every castle, town and dungeon.');
+    await desk.click('Structures', 'open');
+    await desk.click('Old hamlet', 'model');
+    await s.wait(.8);
+    await s.say('Footprint shows the plan from above.');
+    await desk.click('Footprint', 'footprint');
+    await s.wait(.6);
+    await s.say('Start goes to the first building. Next adds one more.');
+    await desk.click('Start', 'start');
+    for (let i = 1; i <= 4; i++) await desk.click('Next', 'next-' + i);
+    await desk.click('Final layout', 'final');
+    await s.wait(.6);
+    await s.say('Another seed gives another plan from the same rules.');
+    for (let i = 1; i <= 2; i++) { await desk.click('Next seed', 'seed-' + i); await s.wait(.8); }
+    await s.say('Turn the blocks with the right mouse button.');
+    await desk.click('Textured model', 'blocks');
+    await desk.drag({x: 888, y: 360, width: 40, height: 40}, 240, 60, 'turn', 30);
+    await s.say('A dungeon opens with the ground cut away above its rooms.');
+    await desk.click('Old crypt', 'crypt');
+    await s.wait(1.8);
+    await s.cut(async () => {
+      await desk.show('model');
+      await s.still('server/plan-view', [
+        ['Assemble', 'Plan it again', 'above'], ['Assembly seed', 'Which plan', 'above'], [app => app.getByText(/COMPLETE/), 'The result', 'right'],
+        ['Decay', 'How old it looks', 'left'], ['Textured model', 'Blocks or from above', 'above'], ['Cutaway', 'Look inside', 'right'],
+        ['Assembly timeline', 'The steps', 'above'], ['Start', 'First and last step', 'below'],
+      ]);
+      await s.still('server/plan-model', [], {crop: await picture(s, 'Previous'), pad: 0});
+      await desk.show('footprint');
+      await s.still('server/plan-footprint', [], {crop: await picture(s, 'Previous'), pad: 0});
+      await desk.show('crypt');
+      await s.still('server/plan-crypt', [], {crop: await picture(s), pad: 0});
+      await desk.show('outside');
+      await s.still('server/plan-crypt-outside', [], {crop: await picture(s), pad: 0});
+      await desk.show('crypt');
+    });
+  },
   'server/build': async s => {
     const desk = await Desk.open(s, 'export', 'map');
     await s.roll();
     await s.say('Open Export dimension at the bottom right.');
     await desk.click('Export dimension', 'open');
-    await s.zoom({x: 272, y: 34, width: 740, height: 370});
+    await s.zoom({x: 272, y: 34, width: 820, height: 420});
     await desk.say('Validate with Iris loads the pack without making a file.', 'validate', 3);
     await desk.click('Validate with Iris', 'validatebegin');
     await desk.play('validate', 3);
@@ -520,12 +592,15 @@ module.exports = {
     const desk = await Desk.open(s, 'export', 'closed');
     await s.still('server/build', [
       ['Export pack folder', 'Folder', 'foot'], ['Validate with Iris', 'Check', 'left'], ['Compile .iris', 'One file', 'below'], ['Minecraft datapack', 'Without Iris', 'right'],
-    ], {crop: {x: 258, y: 40, width: 754, height: 326}});
+    ], {crop: {x: 258, y: 40, width: 754, height: 400}});
     await desk.show('datapack');
+    // A switch is the two words in front of its name.
+    const option = async name => { const {x, y, width, height} = await s.area(name); return {x: 313, y: y - 6, width: x + width - 307, height: height + 12}; };
     await s.still('server/datapack', [
-      [{x: 313, y: 114, width: 104, height: 28}, 'Version', 'right'], [{x: 313, y: 194, width: 234, height: 28}, 'World type', 'right'],
-      ['Namespace', 'Prefix', 'within'], [{x: 313, y: 322, width: 204, height: 26}, 'Objects', 'right'], ['Build and review', 'Build', 'below'],
-    ], {crop: slice(34, 430)});
+      [await around(s, '26.4.1', '26.3'), 'Version', 'right'], [await around(s, 'Preset', 'Overworld'), 'World type', 'right'],
+      ['Namespace', 'Prefix', 'within'], [await option('Include objects'), 'Objects', 'right'], [await option('Remove unused files'), 'Unused', 'right'],
+      ['Different from Iris', 'Limits', 'right'], ['Build and review', 'Build', 'right'],
+    ], {crop: slice(34, 660)});
     await desk.show('datapacked');
     await s.still('server/datapack-report', [], {crop: slice(34, 660)});
   },

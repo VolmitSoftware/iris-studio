@@ -69,6 +69,14 @@ class _PackSideState {
 const double _entryRow = 44, _entryPicture = 36;
 
 extension _PackSide on _Studio {
+  static const Set<PackKind> _onWall = <PackKind>{
+    PackKind.trees,
+    PackKind.plants,
+    PackKind.objects,
+    PackKind.recipes,
+    PackKind.parts,
+  };
+
   Widget packSide(double w, double h) => part(
     (index, packUI._mounts, packUI._seeks, tab == 'Resources' ? path : '', _shownKind, narrow, w, h, widget.atlas),
     () => switch (packUI.kind) {
@@ -157,7 +165,8 @@ extension _PackSide on _Studio {
       _packHeader(<Widget>[
         tool('Back to Pack', () => setState(() => packUI.open(null)), icon: ArcaneIcon.arrowLeft, padding: 5),
         Expanded(child: label(kind.title, bold: true)),
-        if (kind != PackKind.other) tool('New ${kind.noun}', () => newThing(kind), icon: ArcaneIcon.plus, padding: 5),
+        if (_onWall.contains(kind)) tool('Object grid', editObjects, icon: ArcaneIcon.layoutGrid, padding: 5),
+        if (typesOf(kind).isNotEmpty) tool('New ${kind.noun}', () => newThing(kind), icon: ArcaneIcon.plus, padding: 5),
       ]),
       _packHeader(<Widget>[_packSearch('Search ${kind.title.toLowerCase()}')]),
       Container(

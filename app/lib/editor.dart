@@ -145,7 +145,9 @@ extension _Editor on _Studio {
         resource(w, h - _editorRow),
       ], gap: 0),
       'Resources' => resource(w, h),
+      'Objects' => objectWall(w, h),
       'History' => versions(w, h),
+      'Linked folder' when host.folders != null => folderPage(w, h),
       'Tool' => viewContent(w, h),
       'Iris' => irisContent(w, h),
       _ => overview(w, h, export: tab == 'Export'),
@@ -411,7 +413,7 @@ extension _Editor on _Studio {
   }
 
   void saveZip() => run(() async {
-    final source = pack;
+    final Pack source = await exported();
     final name = '${source.key}.zip';
     if (await saveArchive(name, source)) message = 'Exported $name';
   });
@@ -424,11 +426,8 @@ extension _Editor on _Studio {
     return scroll(
       inset(
         stack([
-          heading(export ? 'Export ${pack.key}.zip' : 'Dimension overview'),
+          heading(export ? 'Export ${pack.key}' : 'Dimension overview'),
           if (export) ...[
-            hint(
-              'The ZIP contains the complete ${pack.key}/ folder. Extract it into the Iris packs directory.',
-            ),
             bar([
               action('Save ZIP', ready ? () => saveZip() : null, primary: true),
               if (host.canExportFolder)
@@ -436,11 +435,8 @@ extension _Editor on _Studio {
                   'Export pack folder',
                   ready
                       ? () => run(() async {
-                          final source = pack;
-                          if (await host.exportFolder(source)) {
-                            message =
-                                'Exported ${source.key}/. The directory is ready for a Git handoff.';
-                          }
+                          final Pack source = await exported();
+                          if (await host.exportFolder(source)) message = 'Exported ${source.key}/';
                         })
                       : null,
                 ),
@@ -448,6 +444,7 @@ extension _Editor on _Studio {
               action('Git handoff', ready ? gitExport : null),
               action('Region screenshot', ready ? regionScreenshot : null),
             ]),
+            folderOptions(),
             if (host.hasEngine)
               nativeExports(ready)
             else
@@ -509,7 +506,7 @@ extension _Editor on _Studio {
               ]),
               leading: art('file'),
             ),
-          if (unused.isNotEmpty)
+          if (!export && unused.isNotEmpty)
             rowItem(
               'Unused (${unused.length})',
               () => pickChoice('Unused', '', fileChoices(unused, detail: (String file) => nameOf(file).what), openResource),

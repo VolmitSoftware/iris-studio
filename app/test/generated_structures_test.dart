@@ -2,7 +2,10 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
+import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/object_doors.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/sketch_codec.dart';
@@ -18,7 +21,7 @@ Json _layout(String kind, Json settings) => <String, dynamic>{
   'layout': <String, dynamic>{kind: settings},
 };
 
-/// A hold with a hall that a snippet names, a vault without objects and a village of pieces.
+/// A hold with a hall that a snippet names, a vault without objects and a village around a square.
 final Pack pack = Pack('realm', <String, Uint8List>{
   for (final MapEntry<String, Object> file in <String, Object>{
     'dimensions/realm.json': <String, dynamic>{
@@ -36,13 +39,9 @@ final Pack pack = Pack('realm', <String, Uint8List>{
       'main': <Object>[_place('procedural/houses/hall')],
     }),
     'structures/vault.json': _layout('dungeon', <String, dynamic>{}),
-    'structures/village.json': <String, dynamic>{'startPool': 'village/start'},
-    'jigsaw-pools/village/start.json': <String, dynamic>{
-      'pieces': <Object>[
-        <String, dynamic>{'piece': 'village/square'},
-      ],
-    },
-    'jigsaw-pieces/village/square.json': <String, dynamic>{'object': 'square'},
+    'structures/village.json': _layout('town', <String, dynamic>{
+      'center': <Object>[_place('square')],
+    }),
     'snippet/layout-piece/halls.json': _place('procedural/houses/hall'),
     'procedural/houses/hall.json': <String, dynamic>{
       'parts': <Object>[
@@ -63,14 +62,14 @@ void main() {
 
   group('structures with a layout', () {
     const List<String> layouts = <String>[
-      'structures/realm/hold/moor.json', 'structures/realm/hold/snow.json', 'structures/vault.json', //
+      'structures/realm/hold/moor.json', 'structures/realm/hold/snow.json', 'structures/vault.json', 'structures/village.json', //
     ];
 
-    test('are told from those made of pieces, also after an edit', () {
+    test('are told from those that have none yet, also after an edit', () {
       final PackInspector inspector = PackInspector(schemas);
       expect(inspector.index(pack).layouts, layouts);
-      final Pack pieces = pack.write('structures/vault.json', <String, dynamic>{'startPool': 'village/start'});
-      expect(inspector.index(pieces).layouts, layouts.take(2));
+      final Pack bare = pack.write('structures/village.json', <String, dynamic>{});
+      expect(inspector.index(bare).layouts, layouts.take(3));
     });
 
     test('are known when another thread has read the pack', () async {
@@ -97,7 +96,7 @@ void main() {
 
   group('a new layout', () {
     test('has the kinds Iris has', () {
-      expect(layoutKinds(schemas), unorderedEquals(<String>['site', 'town', 'compound', 'dungeon']));
+      expect(layoutKinds(schemas), unorderedEquals(<String>['site', 'town', 'compound', 'dungeon', 'assembly']));
     });
 
     test('begins with something to place where Iris needs it', () {
@@ -110,7 +109,29 @@ void main() {
         'town': <String, dynamic>{'buildings': placed},
         'compound': <String, dynamic>{'main': placed},
         'dungeon': <String, dynamic>{},
+        'assembly': <String, dynamic>{'start': placed},
       });
+    });
+
+    test('joins the first object that a door leads on from', () {
+      Pack doors(Pack to, String key, List<ObjectDoor> of) => to.edit(<String, Uint8List?>{
+        'objects/$key.iob': encodeFixedObject(5, 5, 5, <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:stone')]),
+      }).write('doors/$key.json', <String, dynamic>{'doors': <Json>[for (final ObjectDoor door in of) door.written]});
+      const ObjectDoor west = ObjectDoor(side: 'WEST', z: 1), east = ObjectDoor(side: 'EAST', x: 4, z: 1);
+      Json begin(Pack of) => startAssembly(of, of.files.keys.where((String file) => file.startsWith('doors/')));
+      expect(begin(pack), isEmpty);
+
+      Pack halls = doors(pack, 'cell', <ObjectDoor>[west]);
+      final List<Json> cell = <Json>[_place('cell')];
+      expect(begin(halls), <String, dynamic>{'start': cell, 'pieces': cell, 'count': 2, 'buried': true}, reason: 'on the surface its one door would be the way in');
+      halls = doors(halls, 'broken', <ObjectDoor>[west, east.changed(x: 9)]);
+      halls = doors(halls, 'gone', <ObjectDoor>[west, east]).remove('objects/gone.iob');
+      expect(begin(halls)['start'], cell);
+      halls = doors(halls, 'stairs', <ObjectDoor>[west, east.changed(y: 2)]);
+      expect(begin(halls)['start'], <Json>[_place('stairs')]);
+      expect(begin(halls)['buried'], isTrue);
+      final Pack hall = doors(pack, 'hall', <ObjectDoor>[west, east]);
+      expect(begin(hall).keys, <String>['start', 'pieces', 'count'], reason: 'it stands on the ground');
     });
 
     test('takes the first recipe that builds a house, past the ones that cannot be read', () {

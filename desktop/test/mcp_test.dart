@@ -38,10 +38,9 @@ class _Planner extends Engine {
     return <String, dynamic>{
       'replay': <String, dynamic>{
         'outcome': 'COMPLETE · 1 piece',
-        'omitted': 0,
+        'refusals': <dynamic>[],
         'steps': <Json>[
           <String, dynamic>{
-            'action': 'PLACE',
             'key': 'procedural/house',
             'bounds': <String, dynamic>{'minX': 0, 'minY': 0, 'minZ': 0, 'maxX': 4, 'maxY': 3, 'maxZ': 4},
           },
@@ -50,10 +49,12 @@ class _Planner extends Engine {
       'transforms': <Json>[
         <String, dynamic>{'x': 0, 'y': 0, 'z': 0, 'north': 'NORTH_NEGATIVE_Z', 'object': 'procedural/house', 'model': 0},
       ],
-      'diagnostics': <Json>[],
       'models': <Json>[
         <String, dynamic>{'palette': <String>['minecraft:stone'], 'voxels': <int>[0, 0, 0, 0]},
       ],
+      'floors': <dynamic>[],
+      'ground': <String, dynamic>{'palette': <dynamic>[], 'voxels': <dynamic>[]},
+      'land': <String, dynamic>{'palette': <dynamic>[], 'voxels': <dynamic>[]},
     };
   }
 }
@@ -198,21 +199,19 @@ void main() {
   });
 
   test('a picture of a layout can be worn', () async {
-    pack = pack
-        .write('structures/hamlet.json', <String, dynamic>{'layout': <String, dynamic>{'decay': .1}})
-        .write('structures/hall.json', <String, dynamic>{'startPool': 'hall'});
+    pack = pack.write('structures/hamlet.json', <String, dynamic>{'layout': <String, dynamic>{'decay': .1}});
     final _Planner planner = _Planner();
     final McpWorkspace workspace = McpWorkspace(grant(false), planner, () => <Never>[]);
-    Future<Json> render(String name, Object? decay) => workspace.call('iris_render', <String, dynamic>{
-      'path': 'structures/$name.json',
+    Future<Json> render(Object? decay) => workspace.call('iris_render', <String, dynamic>{
+      'path': 'structures/hamlet.json',
       'engine': true,
       'alternate': true,
       'decay': ?decay,
     });
-    expect((await render('hamlet', .6))['png'], isNotEmpty);
-    await render('hamlet', null);
-    for (final (String name, Object decay) in <(String, Object)>[('hamlet', 2), ('hamlet', 'most'), ('hall', .6)]) {
-      await expectLater(render(name, decay), throwsFormatException);
+    expect((await render(.6))['png'], isNotEmpty);
+    await render(null);
+    for (final Object decay in <Object>[2, 'most']) {
+      await expectLater(render(decay), throwsFormatException);
     }
     expect(planner.asked, <(String, double?)>[('structures/hamlet.json', .6), ('structures/hamlet.json', null)]);
   });

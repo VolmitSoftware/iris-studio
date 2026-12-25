@@ -55,18 +55,8 @@ void main() {
         'structures/$key.json',
         for (final String recipe in recipes) 'procedural/$key/$recipe.json',
       });
-      expect(desk.has('Structure templates'), isTrue, reason: '$template opens on Design');
+      expect(desk.has('Block replacements'), isTrue, reason: '$template opens on Design');
     }
-    await desk.close();
-  });
-
-  testWidgets('a structure of pieces starts from a kit', (WidgetTester tester) async {
-    final EditingDesk desk = EditingDesk(tester, engine: false);
-    await desk.openAll(editingPack());
-    final Set<String> before = desk.files;
-    await desk.make('Structure', 'Basic dungeon', 'Vault');
-    expect(desk.files.difference(before), containsAll(<String>['structures/vault-2.json', 'jigsaw-pools/vault-2/entrance.json', 'objects/vault-2/start.iob']));
-    expect(desk.has('Edit start pool'), isTrue);
     await desk.close();
   });
 

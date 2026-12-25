@@ -232,7 +232,6 @@ void main() {
     await tester.runAsync(() async {
       final DesktopAssets packed = DesktopAssets(
         TextureSource(Directory.systemTemp, (_) async => throw const SocketException('offline')),
-        (_) {},
       );
       final StudioAssets loaded = StudioAssets(packed);
       await Future.wait(<Future<void>>[

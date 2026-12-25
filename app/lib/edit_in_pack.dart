@@ -13,8 +13,12 @@ extension _EditInPack on _Studio {
   Widget editInPack(String file, {String part = ''}) =>
       _Press('Edit in Pack', () => _openInPack(file, part), outlined: true, tip: 'Edit in Pack (E)');
 
-  void _openInPack(String file, String part) =>
-      onMap && rivers && file == pack.dimension ? editWaterAt(file) : openResource(file, section: 'Design', part: part);
+  void _openInPack(String file, String part) {
+    if (onMap && rivers && file == pack.dimension) return editWaterAt(file);
+    final int variant = modelIndex;
+    openResource(file, section: 'Design', part: part);
+    if (file.startsWith('procedural/')) setState(() => showVariant(file, variant));
+  }
 
   /// The way back, for a [file] that a view can show.
   Widget? showInViews(String file, {bool compact = false}) => viewOf(file) == null
@@ -68,8 +72,12 @@ extension _EditInPack on _Studio {
   bool crossOver(String key) {
     if (key == 'E') {
       final ({String file, String part})? thing = onScreen;
-      if (thing == null) return false;
-      _openInPack(thing.file, thing.part);
+      if (thing == null && !wallShown) return false;
+      thing == null ? editObjects() : _openInPack(thing.file, thing.part);
+      return true;
+    }
+    if (key == 'V' && tab == 'Objects') {
+      showView(objectsView);
       return true;
     }
     if (key == 'V' && tab == 'Resources' && viewOf(path) != null) {

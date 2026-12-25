@@ -12,9 +12,10 @@ import 'image_map.dart';
 import 'image_preview.dart';
 import 'iob.dart';
 import 'iris_values.dart';
-import 'jigsaw.dart';
+import 'layout_objects.dart';
 import 'materials.dart';
 import 'noise_grid.dart';
+import 'object_doors.dart';
 import 'pack.dart';
 import 'preview.dart';
 import 'preview_inputs.dart';
@@ -25,6 +26,7 @@ import 'resources.dart';
 import 'rule_table.dart';
 import 'schema.dart';
 import 'sketches.dart';
+import 'structure_replay.dart';
 import 'water.dart';
 
 class ResourceImage {
@@ -184,36 +186,36 @@ class ResourceRenderer {
           throw FormatException(recipe.issues.first);
         }
         return _model(Growth(pack, recipe, seed, 0).model(), 'Growth sketch');
-      case 'jigsaw-pieces':
-        return _object('objects/${doc["object"]}.iob', 'Jigsaw piece');
-      case 'jigsaw-pools':
-      case 'structures':
-        final replay = JigGraph(pack).sketch(
-          type == 'structures' ? doc : {'startPool': key, 'maxDepth': 1},
-          seed,
+      case doorType:
+        final String object = partnerOf(path)!;
+        final Uint8List? bytes = pack.files[object];
+        if (bytes == null) throw FormatException('Missing model $object.');
+        final List<ObjectDoor> doors = <ObjectDoor>[for (final ListedDoor listed in listedDoors(pack, doc[doorType])) listed.door];
+        return _model(
+          markedDoors(FixedObject.read(bytes).model, sizeOf(pack, object)!, doors),
+          'Doors',
+          caption: counted(doors.length, 'door'),
         );
-        if (replay.placed.isEmpty) {
-          throw FormatException(
-            doc['layout'] is Json
-                ? 'Open Design to see this layout.'
-                : replay.diagnostics.firstOrNull ?? 'No pieces placed. Check the pool or try another seed.',
-          );
-        }
-        final last = replay.steps.length - 1;
+      case 'structures':
+        final Object? layout = doc['layout'];
+        if (layout is! Json) throw const FormatException('No layout');
+        final StructureReplay sketch = LayoutObjects(pack).sketch(layout, seed);
+        final int objects = sketch.steps.length;
+        if (objects == 0) throw const FormatException('Open Design to see this layout.');
         if (alternate) {
           return ResourceImage(
-            replay.draw(last),
-            'Assembly plan',
-            replay.outcome,
+            sketch.draw(objects - 1),
+            'Layout plan',
+            sketch.outcome,
             alternate: 'Model',
           );
         }
-        final count = math.min(replay.placed.length, small ? 12 : 64);
+        final int count = small ? math.min(objects, 12) : objects;
         return _model(
-          replay.model(pack, replay.placed[count - 1]),
-          replay.planned ? 'Objects of the layout' : type == 'structures' ? 'Assembly sketch' : 'Pool sample',
+          sketch.model(count - 1),
+          'Objects of the layout',
           mode: 'Plan',
-          caption: '$count of ${counted(replay.placed.length, 'piece')}',
+          caption: '$count of ${counted(objects, 'object')}',
         );
       case 'generators':
       case 'expressions':

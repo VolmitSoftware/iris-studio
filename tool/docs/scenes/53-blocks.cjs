@@ -495,6 +495,45 @@ const objects = async (s, kind, entry, template = 'Rolling hills') => {
   await s.create(template, 'Amber Hills');
   await open(s, kind, entry);
 };
+/** Opens the object grid of the pack, in one of its folders. */
+const grid = async (s, name) => {
+  await s.create('Rolling hills', 'Amber Hills');
+  await list(s, 'Objects');
+  await s.click('Object grid', {after: .3});
+  await s.quiet();
+  if (name) await s.click(name, {after: .3});
+  await settle(s, .5);
+};
+/** Two camps as schematics on the disk, together with a structure file. */
+const camps = async (s, more) => {
+  const home = fs.mkdtempSync(join(tmpdir(), 'object-')), paths = [];
+  await s.create('Rolling hills', 'Amber Hills');
+  for (const [entry, name] of [['Camp 1', 'hunter-camp'], ['Camp 3', 'old-camp']]) {
+    await open(s, 'Objects', entry);
+    paths.push(join(home, name + '.schem'));
+    await (await download(s, 'Schematic')).saveAs(paths.at(-1));
+  }
+  if (more) fs.writeFileSync(paths[paths.push(join(home, 'watch-hut.nbt')) - 1], more());
+  return {paths, remove: () => fs.rmSync(home, {recursive: true, force: true})};
+};
+/** A small hut as a structure block saves it, with a block of a mod and an armor stand. */
+const hut = () => {
+  const text = value => { const data = Buffer.from(value), size = Buffer.alloc(2); size.writeUInt16BE(data.length); return Buffer.concat([size, data]); };
+  const int = value => { const data = Buffer.alloc(4); data.writeInt32BE(value); return data; };
+  const tag = (type, name, data) => Buffer.concat([Buffer.from([type]), text(name), data]);
+  const listOf = (type, items) => Buffer.concat([Buffer.from([type]), int(items.length), ...items]), end = Buffer.from([0]);
+  const names = ['oak_planks', 'oak_log', 'spruce_slab', 'air'].map(name => 'minecraft:' + name).concat('lanterns:brass_lamp'), blocks = [];
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) for (let z = 0; z < 5; z++) {
+    const edge = (x % 4 === 0) + (z % 4 === 0), lamp = x === 2 && z === 2 && y === 3, door = z === 4 && x === 2 && y > 0 && y < 3;
+    blocks.push([x, y, z, y === 4 ? 2 : lamp ? 4 : door ? 3 : y === 0 || edge === 1 ? 0 : edge === 2 ? 1 : 3]);
+  }
+  const at = values => tag(9, 'pos', listOf(3, values.map(int)));
+  return require('node:zlib').gzipSync(Buffer.concat([Buffer.from([10, 0, 0]),
+    tag(3, 'DataVersion', int(3955)), tag(9, 'size', listOf(3, [5, 5, 5].map(int))),
+    tag(9, 'palette', listOf(10, names.map(name => Buffer.concat([tag(8, 'Name', text(name)), end])))),
+    tag(9, 'blocks', listOf(10, blocks.map(([x, y, z, state]) => Buffer.concat([at([x, y, z]), tag(3, 'state', int(state)), end])))),
+    tag(9, 'entities', listOf(10, [Buffer.concat([tag(10, 'nbt', Buffer.concat([tag(8, 'id', text('minecraft:armor_stand')), end])), end])])), end]));
+};
 /** Opens the trial of a placement in a biome. */
 const tryOut = async (s, biome) => {
   await s.click('Place object', {after: .5});
@@ -512,7 +551,7 @@ Object.assign(module.exports, {
     await objects(s, 'Objects', 'Obelisk 1', 'Standard Overworld');
     await s.still('blocks/objects', [
       [{x: 4, y: 84, width: 260, height: 616}, 'List', 'foot'], [canvas, 'Preview', 'inside'], ['Object layer', 'Slices', 'left'],
-      [await around(s, 'Frame selection', 'Download'), 'Buttons', 'below'], [await around(s, 'Import object', 'Replace object'), 'Files', 'right'], ['Place object', 'Place', 'right'],
+      [await around(s, 'Frame selection', 'Download'), 'Buttons', 'below'], [await around(s, 'Import objects', 'Replace object'), 'Files', 'right'], ['Place object', 'Place', 'right'],
       [{x: 970, y: 228, width: 300, height: 72}, 'Used by', 'end'], [{x: 970, y: 316, width: 300, height: 380}, 'Blocks', 'end'],
     ]);
   },
@@ -539,24 +578,57 @@ Object.assign(module.exports, {
     await s.click('Clear highlight');
     await s.wait(.5);
   },
+  'blocks/objects-grid': async s => {
+    await grid(s, 'objects/clutter');
+    await s.still('blocks/objects-grid', [
+      ['Search objects', 'Search'], [{x: 274, y: 82, width: 206, height: 610}, 'Folders', 'inside'], ['Select', 'Select', 'below'], [await around(s, 'Smaller pictures', 'Larger pictures'), 'Size', 'below'],
+      ['Show in Views', 'Views', 'below'], ['Import', 'Import', 'below'], ['Obelisk 1', 'Object'],
+    ]);
+  },
+  'blocks/objects-several': async s => {
+    await grid(s);
+    await s.roll();
+    await s.say('The object grid shows the pack in pictures. Choose a folder.');
+    await s.click('objects/clutter');
+    await s.quiet(); await s.wait(.6);
+    await s.say('Select marks several objects.');
+    await s.click('Select');
+    for (const name of ['Obelisk 1', 'Obelisk 2']) await s.click('Select ' + name);
+    await s.say('Place puts them into a biome together.');
+    await s.click('Place');
+    await option(s, 'Rolling hills');
+    await s.quiet(); await s.wait(.8);
+    await s.say('This is one placement. Iris picks one of the two for every copy.');
+    await s.wait(1.6);
+  },
   'blocks/objects-import': async s => {
-    await objects(s, 'Objects', 'Camp 1');
-    const saved = await download(s, 'Iris object');
-    const folder = fs.mkdtempSync(join(tmpdir(), 'object-')), path = join(folder, 'camp.iob');
-    await saved.saveAs(path);
+    const files = await camps(s);
     await open(s, 'Objects', 'Obelisk 1');
     await s.roll();
-    await s.say('The plus button adds an object from a file.');
-    await s.click('New object');
-    await s.say('Give it a name.');
-    await s.type(inDialog('Name'), 'Hunter camp');
-    await s.say('Import object asks for the file on your computer.');
-    await s.choose(app => app.getByRole('button', {name: 'Import object', exact: true}).last(), path);
-    await s.quiet();
-    await s.wait(.6);
-    await s.say('The camp is part of the pack. The next step gives it a place.');
-    await s.wait(1);
-    fs.rmSync(folder, {recursive: true, force: true});
+    await s.say('The plus button adds objects from files. Choose as many as you like.');
+    await s.choose('New object', files.paths);
+    await s.quiet(); await s.wait(.6);
+    await s.say('Every file is listed with its size. Pick a folder for them.');
+    await s.click('Choose folder'); await s.wait(.3);
+    await s.type('Search choices', 'camps'); await s.wait(.4);
+    await s.click('Use camps');
+    await s.wait(.5);
+    await s.click('Import 2 objects');
+    await s.quiet(); await s.wait(.6);
+    await s.say('Both are in the pack and still selected. Place gives them a biome.');
+    await s.wait(1.4);
+    files.remove();
+  },
+  'blocks/objects-import-panel': async s => {
+    const files = await camps(s, hut);
+    await s.choose('New object', files.paths);
+    await s.quiet(); await s.wait(.6);
+    const line = (from, ...to) => around(s, app => app.getByText(from, {exact: true}).last(), ...to);
+    await s.still('blocks/objects-import-panel', [
+      [await line('hunter-camp.schem', 'Remove watch-hut.nbt'), 'Files', 'left'], [await line('Folder', 'Choose folder'), 'Folder', 'left'], [await line('True', 'Keep air'), 'Keep air', 'left'],
+      [await line(/^Not in Minecraft/, 'lanterns:brass_lamp'), 'Unknown', 'left'], [await line('Left out', 'entity'), 'Left out', 'left'],
+    ], {crop: await line('Import objects', app => app.getByRole('button', {name: 'Close', exact: true}).last(), 'Cancel'), pad: 44});
+    files.remove();
   },
   'blocks/objects-place': async s => {
     await objects(s, 'Trees', 'Antioch 3');
@@ -814,10 +886,11 @@ Object.assign(module.exports, {
     await view(s, 'Objects');
     await s.click('Antioch 3'); await s.click('Compare'); await s.quiet(); await s.wait(.6);
     await s.click('Right model'); await option(s, 'Antioch 4'); await s.quiet(); await s.wait(.6);
+    await s.click('Toggle sidebar'); await s.quiet(); await s.wait(.6);
     await s.frame.evaluate(() => document.activeElement?.blur()); await s.move({x: 700, y: 640, width: 20, height: 20}); await s.wait(.6);
     await s.still('blocks/compare', [
-      ['Left model', 'Left'], ['Swap sides', 'Swap', 'above'], ['Right model', 'Right'], ['Open Right model', 'Open', 'above'], [{x: 536, y: 376, width: 362, height: 28}, 'Size'],
-      [{x: 536, y: 414, width: 104, height: 26}, 'Blocks'], [{x: 1064, y: 414, width: 208, height: 160}, 'Counts', 'left'],
+      ['Left model', 'Left'], ['Swap sides', 'Swap', 'above'], ['Right model', 'Right'], ['Open Right model', 'Open', 'above'], [{x: 778, y: 376, width: 250, height: 28}, 'Size'],
+      [{x: 778, y: 414, width: 104, height: 26}, 'Blocks'], [{x: 1080, y: 414, width: 196, height: 220}, 'Counts', 'left'],
     ]);
   },
   'blocks/compare-two': async s => {

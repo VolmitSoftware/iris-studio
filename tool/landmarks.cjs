@@ -93,8 +93,8 @@ async function check() {
     const group = read('dimensions/old-roads').structures[0];
     assert.deepEqual(group.structures,['wild/watchtowers','wild/soul-crystals']);
     assert.equal(group.spacing,19);
-    assert.equal(read('jigsaw-pools/wild/watchtowers').pieces.length,2);
-    assert.equal(read('jigsaw-pools/wild/soul-crystals').pieces.length,3);
+    for (const [key,models] of [['wild/watchtowers',2],['wild/soul-crystals',3],['old-mill',1]])
+      assert.equal(read('structures/'+key).layout.site.center.length,models,key);
     assert.deepEqual(read('regions/starter').structures[0].structures,['old-mill']);
     assert.deepEqual(errors,[]);
     console.log('Verified mobile selection, model variants, cross-pack placement, template reuse and export.');

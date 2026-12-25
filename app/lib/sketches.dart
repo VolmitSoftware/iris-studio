@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'atlas.dart' show Json;
+import 'atlas.dart' show Atlas, Json;
 import 'block_request.dart';
 import 'cave_scene.dart';
 import 'cave_water.dart';
@@ -15,6 +15,11 @@ import 'map_drawing.dart';
 import 'materials.dart' show PaletteSample;
 import 'noise_graph.dart';
 import 'noise_grid.dart';
+import 'object_build.dart' show ObjectBuild;
+// Workers do this, so the page only loads the code where none starts.
+import 'object_build.dart' deferred as builds show readBuild;
+import 'object_jobs.dart' deferred as schematics show objectSchematic;
+import 'object_jobs.dart' show growVariant, objectImage;
 import 'pack.dart';
 import 'pack_noise.dart';
 import 'pixels.dart';
@@ -203,6 +208,16 @@ abstract interface class Sketches {
   /// What surveyPack finds in [pack], or null where the page has to read it.
   SketchJob<Parcel?> survey(Pack pack, Schemas schemas);
 
+  /// One variant of the recipe [file] as an object file.
+  SketchJob<Uint8List> variant(Pack pack, String file, int number);
+
+  /// The picture of an object file, at most [pixels] wide and high. Null for one without blocks.
+  SketchJob<Pixels?> objectPicture(Uint8List object, Atlas atlas, int pixels);
+  SketchJob<Uint8List> schematic(Uint8List object);
+
+  /// Reads a build as [readBuild] does.
+  SketchJob<ObjectBuild> build(String name, Uint8List bytes, {required bool air, Map<String, String> renamed = const <String, String>{}});
+
   /// A terrain sketch is likely soon.
   void prepare();
 
@@ -369,6 +384,29 @@ class LocalSketches with MapDrawing implements Sketches {
   @override
   SketchJob<Parcel?> survey(Pack pack, Schemas schemas) =>
       SketchJob<Parcel?>(Future<Parcel?>.value(), () {});
+
+  @override
+  SketchJob<Uint8List> variant(Pack pack, String file, int number) {
+    final PackTrace trace = PackTrace(pack);
+    return _run((bool Function() active) => growVariant(trace, file, number, _models(trace)), trace);
+  }
+
+  @override
+  SketchJob<Pixels?> objectPicture(Uint8List object, Atlas atlas, int pixels) =>
+      _run((bool Function() active) async => objectImage(object, atlas, pixels));
+
+  @override
+  SketchJob<Uint8List> schematic(Uint8List object) => _run((bool Function() active) async {
+    await schematics.loadLibrary();
+    return schematics.objectSchematic(object);
+  });
+
+  @override
+  SketchJob<ObjectBuild> build(String name, Uint8List bytes, {required bool air, Map<String, String> renamed = const <String, String>{}}) =>
+      _run((bool Function() active) async {
+    await builds.loadLibrary();
+    return builds.readBuild(name, bytes, air: air, renamed: renamed);
+  });
 
   @override
   void prepare() {}

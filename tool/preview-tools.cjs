@@ -93,7 +93,7 @@ async function main() {
     await click('Textured model');
     await shot('assembly');
     await click('Objects');
-    await page.getByRole('button',{name:'Recipes',exact:true}).last().locator('xpath=following::button[1]').click();
+    await page.getByRole('button').filter({hasText:' × '}).filter({hasText:'#0'}).first().click();
     await enter('Preview seed','-123');
     await sample('Generate variants','models',/Iris · \d+ variants/);
     assert.equal(sent.at(-1).seed,-123);

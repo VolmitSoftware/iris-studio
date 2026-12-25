@@ -2,12 +2,13 @@ import 'package:image/image.dart' as im;
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
-import 'package:iris_studio/jigsaw_kits.dart';
+import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/materials.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pack_noise.dart';
+import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/resource_render.dart';
 import 'package:iris_studio/resources.dart';
@@ -23,8 +24,10 @@ Future<void> main() async {
   final PackNoise noise = smoothNoise();
   final schemas=Schemas(repositoryBundle('..', 'iris/editor'));
   final world=(Creation(Foundation.overworld)..name='Hills'..key='hills'
-    ..trees=true..flowers=true..spawns=true..caves=true..landShare=1).build();
-  final pack=world.insertKit('ruins',jigsawTemplates[2],parent:world.dimension)
+    ..trees=true..flowers=true..spawns=true..caves=true..landShare=1..template='Hamlet').build();
+  final pack=world
+      .write('objects/stone.iob',encodeFixedObject(1,1,1,<Voxel>[(x:0,y:0,z:0,block:'minecraft:stone')]))
+      .write('doors/stone.json',{'doors':[{'side':'SOUTH','width':1,'height':1}]})
       .write('expressions/waves.json',{'expression':'0.5+sin(x/37)*cos(y/42)*0.5'})
       .write('blocks/flower.json',{'block':'minecraft:poppy'})
       .write('markers/night.json',{'spawners':['night']})
@@ -69,8 +72,8 @@ Future<void> main() async {
     final before=(await render(pack,key)).image.png();
     final next=pack.write(key,{'layers':[{'palette':[{'block':'sand'}]}]});
     expect((await render(next,key)).image.png(),isNot(equals(before)));
-    const missing='jigsaw-pieces/missing.json';
-    await expectLater(render(pack.write(missing,{'object':'missing'}),missing),throwsFormatException);
+    const missing='structures/missing.json';
+    await expectLater(render(pack.write(missing,{'layout':{'site':{'center':[{'place':['missing']}]}}}),missing),throwsFormatException);
   });
   test('blocks without an image are drawn plain in every preview', () async {
     final Json modded = <String, dynamic>{

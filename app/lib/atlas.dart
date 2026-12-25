@@ -57,22 +57,23 @@ class Atlas {
     return Atlas(move(_iris.files), move(_images), sourceLabel: sourceLabel, modelFiles: move(_modelFiles));
   }
 
+  /// What this atlas was made from.
+  ({Map<String, Uint8List> shapes, Map<String, Uint8List> images, Map<String, String> models}) get sources =>
+      (shapes: _iris.files, images: _images, models: _modelFiles);
+
   /// Usable block images from Mojang's client or a resource pack, keyed by
-  /// their vanilla path. Old `blocks/` folders and renamed blocks are aliased.
+  /// their vanilla path. Renamed blocks are aliased.
   static Map<String, Uint8List> blockImages(Map<String, Uint8List> files) {
-    final RegExp pattern = RegExp(r'^assets/minecraft/textures/blocks?/([a-z0-9_]+)\.png$');
+    final RegExp pattern = RegExp('^$_blocks[a-z0-9_]+\\.png\$');
     final Map<String, Uint8List> images = <String, Uint8List>{};
     int remaining = 64 * 1024 * 1024;
     for (final MapEntry<String, Uint8List> file in files.entries) {
-      final RegExpMatch? match = pattern.firstMatch(file.key);
       final int size = file.value.length;
-      final entity = entityFiles.contains(file.key);
-      if ((!entity && match == null) || size < 24 || size > 4 * 1024 * 1024) continue;
+      final bool entity = entityFiles.contains(file.key);
+      if (!entity && !pattern.hasMatch(file.key) || size < 24 || size > 4 * 1024 * 1024) continue;
       remaining -= size;
       if (remaining < 0) throw const FormatException('Block images exceed 64 MiB.');
-      if (_visible(file.value, sheet: entity ? file.key : null)) {
-        images[entity ? file.key : '$_blocks${match![1]}.png'] = file.value;
-      }
+      if (_visible(file.value, sheet: entity ? file.key : null)) images[file.key] = file.value;
     }
     if (images.isEmpty) {
       throw const FormatException('No usable Minecraft block textures found.');

@@ -18,6 +18,7 @@ cd "$(dirname "$0")/.."
 echo "data ${IRIS_DATA:-} ${IRIS_HOME:-}" >> "$CALLS"
 printf "const String irisVersion = '%s';\\nconst String minecraftVersion = '%s';\\nconst String irisCommit = 'abc';\\n" \\
   "$IRIS" "$MINECRAFT" > app/lib/iris_release.dart
+echo "${MAPS:-one}" > app/lib/iris_options.dart
 mkdir -p build/iris
 echo "${REGISTRIES:-one}" > build/iris/registries.json
 """
@@ -28,7 +29,6 @@ lib=$2/probe/build/install/probe/lib
 mkdir -p "$lib"
 rm -f "$lib"/core-*.jar
 echo "$ENGINE_JAR" > "$lib/core-$ENGINE.jar"
-echo gl > "$lib/lwjgl-3.jar"
 """
 JLINK = """#!/usr/bin/env bash
 set -euo pipefail
@@ -73,6 +73,7 @@ class BuildScripts(unittest.TestCase):
         shutil.copy(tools.parent / "app/lib/assets/media.gz", self.root / "app/lib/assets/media.gz")
         self.script(self.root / "tool/data.sh", DATA)
         (self.root / "tool/package_macos.py").write_text("")
+        (self.root / "app/lib/iris_data.dart").write_text("")
         self.script(self.root / "tool/mac-libraries.sh", RECORDED)
         self.script(self.root / "iris/gradlew", GRADLE)
         (self.root / "iris/.git").write_text("")
@@ -199,11 +200,11 @@ class BuildScripts(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("The app is version 4.3.9, not 4.4.0", result.stderr)
 
-    def test_the_adapter_is_built_again_for_another_version(self):
-        for version, built in (("4.4.0", 1), ("4.4.0", 0), ("4.5.0", 1)):
-            self.run_script("data.sh", IRIS=version)
+    def test_the_adapter_is_built_again_for_another_version_or_other_maps(self):
+        for version, maps, built in (("4.4.0", "one", 1), ("4.4.0", "one", 0), ("4.4.0", "two", 1), ("4.5.0", "two", 1)):
+            self.run_script("data.sh", IRIS=version, MAPS=maps)
             self.run_script("mcp.sh")
-            self.assertEqual(len(self.calls("dart")), built, version)
+            self.assertEqual(len(self.calls("dart")), built, (version, maps))
 
     def test_an_export_is_checked_with_the_same_iris(self):
         self.run_script("engine.sh")

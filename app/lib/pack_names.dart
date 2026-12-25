@@ -8,7 +8,6 @@ const Map<String, String> nameSettings = <String, String>{
   'biomes': 'name',
   'loot': 'name',
   'mods': 'name',
-  'jigsaw-pieces': 'displayName',
 };
 
 /// The kind and the name of every file of one pack revision.

@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 /// The place of a type is its number in the format.
-enum NbtType { end, byte, short, int32, long, float, double64, bytes, text, list, compound, ints }
+enum NbtType { end, byte, short, int32, long, float, double64, bytes, text, list, compound, ints, longs }
 
 /// A value of Minecraft's binary format with its type.
 final class Nbt {
   final NbtType type;
 
-  /// An int, a BigInt for a long, a double, a String, a List of int, a List of Nbt or a Map.
+  /// An int, a BigInt for a long, a double, a String, a Uint8List, a List of int, of BigInt or of Nbt, or a Map.
   final Object value;
   const Nbt.byte(int this.value) : type = NbtType.byte;
   const Nbt.short(int this.value) : type = NbtType.short;
@@ -17,7 +17,9 @@ final class Nbt {
   const Nbt.float(double this.value) : type = NbtType.float;
   const Nbt.double64(double this.value) : type = NbtType.double64;
   const Nbt.text(String this.value) : type = NbtType.text;
+  const Nbt.bytes(Uint8List this.value) : type = NbtType.bytes;
   const Nbt.ints(List<int> this.value) : type = NbtType.ints;
+  const Nbt.longs(List<BigInt> this.value) : type = NbtType.longs;
 
   /// All of one type.
   const Nbt.list(List<Nbt> this.value) : type = NbtType.list;
@@ -50,13 +52,21 @@ final class NbtWriter {
     _out.add(data.buffer.asUint8List());
   }
 
-  void _short(int value) => _data(2, (ByteData data) => data.setInt16(0, value));
+  void _long(BigInt value) {
+    final BigInt long = value.toUnsigned(64);
+    number((long >> 32).toInt());
+    number((long & BigInt.from(0xffffffff)).toInt());
+  }
+
+  void short(int value) => _data(2, (ByteData data) => data.setInt16(0, value));
+
+  void bytes(Uint8List value) => _out.add(value);
 
   /// The length and the characters, as an object file holds them too.
   void text(String value) {
     final Uint8List bytes = javaText(value);
     if (bytes.length > 65535) throw const FormatException('A text of the tile data is too long.');
-    _short(bytes.length);
+    short(bytes.length);
     _out.add(bytes);
   }
 
@@ -66,13 +76,11 @@ final class NbtWriter {
       case NbtType.byte:
         _out.addByte((value as int) & 255);
       case NbtType.short:
-        _short(value as int);
+        short(value as int);
       case NbtType.int32:
         number(value as int);
       case NbtType.long:
-        final BigInt long = (value as BigInt).toUnsigned(64);
-        number((long >> 32).toInt());
-        number((long & BigInt.from(0xffffffff)).toInt());
+        _long(value as BigInt);
       case NbtType.float:
         _data(4, (ByteData data) => data.setFloat32(0, value as double));
       case NbtType.double64:
@@ -83,6 +91,14 @@ final class NbtWriter {
         final List<int> ints = value as List<int>;
         number(ints.length);
         ints.forEach(number);
+      case NbtType.bytes:
+        final Uint8List bytes = value as Uint8List;
+        number(bytes.length);
+        _out.add(bytes);
+      case NbtType.longs:
+        final List<BigInt> longs = value as List<BigInt>;
+        number(longs.length);
+        longs.forEach(_long);
       case NbtType.list:
         final List<Nbt> entries = value as List<Nbt>;
         _out.addByte((entries.isEmpty ? NbtType.end : entries.first.type).index);
@@ -91,7 +107,7 @@ final class NbtWriter {
       case NbtType.compound:
         (value as Map<String, Nbt>).forEach(add);
         close();
-      case NbtType.end || NbtType.bytes:
+      case NbtType.end:
         throw UnsupportedError('${tag.type}');
     }
   }

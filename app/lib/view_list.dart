@@ -26,7 +26,7 @@ class StudioView {
   bool shows(String file) => isResource(file) && types.contains(Schemas.forPath(file));
 }
 
-const String mapView = 'Map', regionView = '3D world', cavesView = 'Caves', noiseView = 'Noise atlas';
+const String mapView = 'Map', regionView = '3D world', cavesView = 'Caves', noiseView = 'Noise atlas', objectsView = 'Objects';
 
 const List<StudioView> studioViews = <StudioView>[
   StudioView('World', mapView, 'biomes', 'M'),
@@ -35,8 +35,8 @@ const List<StudioView> studioViews = <StudioView>[
   StudioView('Shapes', noiseView, 'noise', 'N', <String>['generators', 'expressions']),
   StudioView('Shapes', 'Image maps', 'image-maps', 'I', <String>['image-maps', 'images']),
   StudioView('Blocks', 'Materials', 'palettes', 'P', <String>['biomes', 'dimensions', 'snippet/biome-palette', 'snippet/palette']),
-  StudioView('Blocks', 'Objects', 'objects', 'O', <String>['objects', 'procedural']),
-  StudioView('Buildings', 'Structures', 'procedural', 'J', <String>['structures', 'jigsaw-pieces', 'jigsaw-pools']),
+  StudioView('Blocks', objectsView, 'objects', 'O', <String>['objects', 'procedural']),
+  StudioView('Buildings', 'Structures', 'procedural', 'J', <String>['structures']),
 ];
 
 StudioView? viewNamed(String name) => studioViews.where((StudioView view) => view.name == name).firstOrNull;

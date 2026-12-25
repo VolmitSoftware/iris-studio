@@ -1,6 +1,7 @@
 /// The keys behind the names. Iris finds a file by its key, and people only type a name.
 library;
 
+import 'object_doors.dart' show partnerOf;
 import 'pack.dart' show identifier;
 import 'pack_kinds.dart' show typeNoun;
 import 'pack_paths.dart';
@@ -80,11 +81,14 @@ String _free(PackPaths paths, {
   String but = '',
 }) {
   assert(identifier.hasMatch(stem), stem);
-  final Set<String> stems = <String>{
-    for (final String file in paths.byType[type] ?? const <String>[])
-      if (file != but) stemOf(file).toLowerCase(),
-  };
   final String start = folder.isEmpty ? '' : '$folder/';
+  // An object and its doors have one key, so neither takes that of another's.
+  final String? partner = partnerOf('$start$stem$ending'), butPartner = partnerOf(but);
+  final Set<String> stems = <String>{
+    for (final String each in <String>[type, if (partner != null) Schemas.forPath(partner)])
+      for (final String file in paths.byType[each] ?? const <String>[])
+        if (file != but && file != butPartner) stemOf(file).toLowerCase(),
+  };
   // Two paths that only differ in case are one file on many disks.
   final Set<String> beside = <String>{
     for (final String file in paths.files)

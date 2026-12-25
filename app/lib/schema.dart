@@ -16,7 +16,7 @@ class Schemas {
   final Map<String, Uint8List> files;
   late final Json _schemas = _file('schemas.json');
   late final Json _roots = objectOrEmpty(_schemas['types']);
-  late final Json _definitions = objectOrEmpty(_schemas['definitions']);
+  late final Json definitions = objectOrEmpty(_schemas['definitions']);
   final Expando<List<Setting>> _forms = Expando<List<Setting>>();
   late final List<String> types = _roots.keys.toList()..sort();
 
@@ -27,7 +27,7 @@ class Schemas {
 
   /// An entry of a list by the folder of its snippets: the object, or the name of a file.
   late final Map<String, Json> _entries = <String, Json>{
-    for (final Object? definition in _definitions.values)
+    for (final Object? definition in definitions.values)
       if (definition case {'anyOf': [final Json _, final Json reference]})
         if (Setting(reference).resource case final String folder) folder: definition as Json,
   };
@@ -92,7 +92,7 @@ class Schemas {
       final Json form = <String, dynamic>{...raw};
       if (form.remove(r'$ref') case final String reference) {
         final String name = reference.substring('#/definitions/'.length);
-        add(<String, dynamic>{..._definitions[name] as Json, ...form, 'x-definition': name});
+        add(<String, dynamic>{...definitions[name] as Json, ...form, 'x-definition': name});
         return;
       }
       if (form.remove('anyOf') ?? form.remove('oneOf') case final List<dynamic> options when options.isNotEmpty) {

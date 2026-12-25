@@ -96,7 +96,7 @@ extension _Edits on McpWorkspace {
           if (file == pack.dimension) {
             throw const FormatException('Keep the main dimension.');
           }
-          pack = pack.remove(file);
+          pack = without(pack, file);
         case 'create':
         case 'write':
           final value = change['value'];

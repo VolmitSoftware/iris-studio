@@ -1,7 +1,6 @@
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/components.dart';
 import 'package:iris_studio/creation.dart';
-import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/resources.dart';
@@ -72,7 +71,7 @@ void main() {
       ..assignments['highlands'] = {'starter', 'mist'}
       ..caves = true
       ..caveTemplate = 'Crystal vaults'
-      ..kit = jigsawTemplates.last
+      ..template = 'Hamlet'
       ..spacing = 48;
     final p = Pack.unzip(d.build().zip());
     expect(p.read('regions/highlands.json')['landBiomes'], ['starter', 'mist']);
@@ -83,7 +82,7 @@ void main() {
     expect(inspector.index(p).errors, isEmpty);
     d.spacing = 8;
     expect(d.build, throwsFormatException);
-    d.kit = null;
+    d.template = null;
     expect(d.errors, isEmpty);
   });
   test('both bare and namespaced air identifiers produce empty cells', () {

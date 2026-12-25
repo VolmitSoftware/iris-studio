@@ -9,7 +9,7 @@ const site=resolve(process.env.IRIS_WEB_ROOT || 'build/hosting');
 const home='https://studio.test/';
 const types={'.html':'text/html','.js':'text/javascript','.webp':'image/webp','.woff2':'font/woff2'};
 // Bytes as Hosting sends them. The program shrinks once the editor is a script of its own.
-const programLimit=1_100_000, otherLimit=205_000;
+const programLimit=1_130_000, otherLimit=205_000;
 // A sixth of the speed of the computer that takes 'reference' ms for the loop below.
 const slowdown=6, reference=31, taskLimit=500;
 

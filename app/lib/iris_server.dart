@@ -1,16 +1,20 @@
 part of 'studio.dart';
 
+/// What is chosen in a list of files that another place changed.
+abstract class _Review {
+  final Set<String> selected = <String>{};
+  String? compared;
+  int shown = 10;
+}
+
 /// The changes on both sides of one server connection, for one revision of the draft.
-class _ServerChanges {
+class _ServerChanges extends _Review {
   final DirectSession client;
   final ServerCopy base;
   final Pack draft;
   final List<String> outgoing;
   ServerCopy? latest;
   ServerReview? review;
-  final Set<String> selected = <String>{};
-  String? compared;
-  int shown = 10;
   bool applying = false, confirmed = false;
   _ServerChanges(this.client, this.base, this.draft, this.outgoing);
 }
@@ -63,11 +67,14 @@ extension _Server on _Studio {
                   ..compared = changes.outgoing.first
                   ..shown = 12)),
       ]),
+      if (serverReload case (final DirectSession last, final List<ReloadProblem> problems)
+          when last == client && problems.isNotEmpty)
+        ..._notReloaded(problems),
       if (changes.applying) ..._outgoing(changes) else if (changes.review != null) ..._incoming(changes),
     ]);
   }
 
-  Widget _changeList(List<String> files, _ServerChanges changes, String Function(String file) what, {bool choose = false}) =>
+  Widget _changeList(List<String> files, _Review changes, String Function(String file) what, {bool choose = false}) =>
       ListView.builder(
         itemCount: files.length,
         itemExtent: 32,
@@ -114,7 +121,7 @@ extension _Server on _Studio {
         hint('Fix the project errors before applying.'),
         for (final String issue in issues.take(6)) healthRow(issue),
       ] else ...<Widget>[
-        hint('Iris keeps the previous pack in packs/.backups. Running worlds stay unchanged.'),
+        hint('Iris keeps the previous pack in packs/.backups. An open studio world reloads.'),
         Checkbox(
           label: 'Replace these files on the server',
           value: changes.confirmed,
@@ -139,14 +146,39 @@ extension _Server on _Studio {
     if (serverReview != changes || pack != changes.draft || client != session || changes.base != serverCopy) {
       throw const FormatException('The draft changed. Review it again.');
     }
-    final (ServerCopy verified, String backup) = await client.apply(changes.base, changes.draft, journal);
+    final (:ServerCopy copy, :String backup, :List<String>? hotload) =
+        await client.apply(changes.base, changes.draft, journal);
     if (!mounted || session != client) return;
     setState(() {
-      serverCopy = verified;
+      serverCopy = copy;
       serverReview = null;
-      message = 'Iris verified ${verified.revision.substring(0, 12)}. Backup saved in packs/.backups/$backup.';
+      serverReload = (
+        client,
+        <ReloadProblem>[for (final String problem in hotload ?? const <String>[]) reloadProblem(problem, copy.source.files)],
+      );
+      message = <String>[
+        'Iris verified ${copy.revision.substring(0, 12)}. Backup saved in packs/.backups/$backup.',
+        if (hotload != null) hotload.isEmpty ? 'Studio world reloaded.' : 'Studio world not reloaded.',
+      ].join(' ');
     });
   });
+
+  /// Why the studio worlds on the server still have the files from before the last Apply.
+  List<Widget> _notReloaded(List<ReloadProblem> problems) => <Widget>[
+    rule(),
+    group('Studio world not reloaded   ·   ${problems.length}', flush: true),
+    for (final ReloadProblem problem in problems) ...<Widget>[
+      label(capital(readable(problem.text)), wrap: true, selectable: true),
+      for (final (:String file, :List<Object> trail) in problem.places)
+        if (pack.files.containsKey(file))
+          rowItem(
+            'Edit ${called(file)} ${settingTitle(trail)}'.trim(),
+            () => locate(file, trail),
+            text: <String>[nameOf(file).full, if (trail.isNotEmpty) settingTitle(trail)].join('   ·   '),
+            leading: fileIcon(file),
+          ),
+    ],
+  ];
 
   List<Widget> _incoming(_ServerChanges changes) {
     final ServerReview review = changes.review!;
@@ -274,8 +306,8 @@ class _ServerMonitorState extends State<_ServerMonitor> {
       heading(monitorPage),
       label('${widget.client.key}   ·   Iris ${status.version}'),
       app.group('Pack', flush: true),
-      label(status.active ? 'In use by a running engine' : 'Not in use', wrap: true),
-      label(status.studio ? 'In-game Studio open' : 'In-game Studio closed'),
+      label(status.active ? 'In use by a running world' : 'Not in use', wrap: true),
+      label(status.studio ? 'Studio world open' : 'No studio world open'),
       if (status.busy) label('Server operation in progress'),
       app.group('Last server validation', flush: true),
       label(switch (status.validated) {

@@ -99,7 +99,6 @@ sealed class PreviewTool<T> {
       case 'assembly':
         final String path = file({'structures'});
         final double? decay = share('decay');
-        if (decay != null && pack.read(path)['layout'] is! Json) throw invalid;
         tool = AssemblyTool(integer('seed'), path, integer('layout'), decay: decay);
       default:
         throw invalid;

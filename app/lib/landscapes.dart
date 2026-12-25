@@ -34,15 +34,10 @@ class LandscapeCatalog {
     }
   }
 
-  /// The resources with a template. Pools and pieces come with their structure.
+  /// The resources with a template.
   late final List<String> types = <String>[
     for (final ResourceType type in resourceTypes)
-      if (!const <String>{
-            'jigsaw-pools',
-            'jigsaw-pieces',
-          }.contains(type.folder) &&
-          _files.keys.any((String path) => path.split('/')[1] == type.folder))
-        type.folder,
+      if (_files.keys.any((String path) => path.split('/')[1] == type.folder)) type.folder,
   ];
   Json _read(String path) => jsonDecode(utf8.decode(_files[path]!));
 
@@ -78,7 +73,7 @@ class LandscapeCatalog {
     return Pack(source, files);
   }
 
-  /// Copy selected structures and their complete pool, piece and model graphs.
+  /// Copy selected structures with their models.
   void addLandmarks(Map<String, Uint8List> files, Iterable<String> ids) {
     for (final id in ids) {
       final source = landmarks[id]!.source;

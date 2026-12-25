@@ -49,6 +49,14 @@ async function fresh(s, kind) {
   await go(s, 'New', last(kind));
 }
 
+/** Makes the dungeon of lesson 18 and places it, off camera. */
+async function crypt(s) {
+  await fresh(s, 'Dungeon');
+  await (await s.find(typed('Name'))).fill('Old crypt');
+  await go(s, 'Choose start', option(/^Crypt/), last('Create'), last('Placement'), 'Add placement', option('Pine Coast'));
+  await put(s, 'Pine Coast 1 spacing', '24');
+}
+
 /** Opens something in Pack in front of the camera. */
 async function show(s, kind, name, ...tabs) {
   await s.click('Pack');
@@ -106,14 +114,15 @@ async function foxes(s) {
 }
 
 /** The file with the wooden tower of lesson 18. The scene that builds the plants saves it. */
-const lookout = join(process.env.IRIS_FILM_PACKS || join(process.env.IRIS_FILM_CACHE || '.cache/film', 'packs'), 'lookout.iob');
+const lookout = join(process.env.IRIS_FILM_PACKS || join(process.env.IRIS_FILM_CACHE || '.cache/film', 'packs'), 'lookout.schem');
 
 /** Brings the wooden tower into the pack. */
 async function importLookout(s) {
-  await fresh(s, 'Object');
-  await (await s.find('Name')).fill('Lookout');
-  await s.choose(last('Import object'), lookout);
+  await go(s, 'Pack', 'New');
+  await s.choose(last('Object'), lookout);
   await s.quiet();
+  await go(s, 'Import 1 object');
+  await s.wait(.5);
 }
 
 /** Copies a structure from the library into the pack and gives it to a biome. */
@@ -400,15 +409,15 @@ module.exports = {
   'course2/lookout-import': {after: 'course2/plants-pack', play: async s => {
     await s.load('course-7');
     await s.roll();
-    await s.say('A building of your own comes in as an .iob file.');
+    await s.say('A building of your own comes in as a schematic.');
     await s.click('Pack');
     await s.click('New');
-    await s.click(last('Object'));
-    await s.say('Give it a name first.');
-    await s.type('Name', 'Lookout');
-    await s.say('Now choose the file on your computer.');
-    await s.choose(last('Import object'), lookout);
-    await s.quiet();
+    await s.say('Choose Object, then the file on your computer.');
+    await s.choose(last('Object'), lookout);
+    await s.quiet(); await s.wait(.8);
+    await s.say('This tower is 15 blocks tall. Its name comes from the file.');
+    await s.click('Import 1 object');
+    await s.quiet(); await s.wait(.6);
     await s.say('Turn it with the right mouse button to look at every side.');
     await s.drag({x: 560, y: 180, width: 280, height: 260}, 160, 10, {button: 'right', seconds: 1.6});
     await s.wait(1);
@@ -542,30 +551,30 @@ module.exports = {
   }},
   'course2/dungeon': {after: 'course2/plants-pack', play: async s => {
     await s.load('course-7');
-    await addStructure(s, 'Northern henge', 'Meadow');
-    await entry(s, 'Structures', 'Northern henge', 'Design'); await go(s, last('Placement')); await s.wait(1); await s.quiet();
+    await go(s, 'Pack');
     await s.roll();
-    await s.say('A dungeon is built from rooms that fit together. Open Structure.');
-    await s.click(last('Structure'));
+    await s.say('New makes a dungeon from a template.');
+    await s.click('New');
+    await s.click(last('Dungeon'));
+    await s.type(typed('Name'), 'Old crypt');
+    await s.click('Choose start');
+    await s.wait(.4);
+    await s.click(option(/^Crypt/));
+    await s.click(last('Create'));
     await s.quiet();
-    await s.click('Structure templates');
+    await s.say('These are the kinds of rooms that Iris builds for a crypt.');
+    await s.wait(1.5);
+    await s.say('Place it in the whole dimension.');
+    await s.click(last('Placement'));
     await s.quiet();
-    await s.click('Basic dungeon');
-    await s.say('Place below ground puts it into the rock.');
-    await s.mark('Place below ground', 'Under the surface');
-    await s.click('Create structure');
+    await s.click('Add placement');
+    await s.wait(.4);
+    await s.click(option('Pine Coast'));
     await s.quiet();
-    await s.say('Textured model shows the blocks. Cutaway opens the roof.');
-    await s.click('Textured model');
+    await s.say('Every orange dot is a place where Iris may dig a crypt.');
+    await s.type('Pine Coast 1 spacing', '24', {enter: true});
     await s.quiet();
-    await s.wait(1);
-    await s.click('Cutaway');
-    await s.quiet();
-    await s.wait(1);
-    await s.say('Another seed joins the rooms in another way.');
-    await s.click('Next seed');
-    await s.quiet();
-    await s.wait(1);
+    await s.wait(2);
   }},
   'course2/foxes': {after: 'course2/structures-pack', play: async s => {
     await s.load('course-8');
@@ -796,8 +805,8 @@ module.exports = {
     await go(s, 'Overview', 'My templates', 'Browse Iris templates', button('Objects'));
     await (await s.find('Find an Iris template')).fill('tower'); await s.wait(.5);
     await go(s, button('Use Tower'), 'Add to project');
-    await go(s, 'Manage resource');
-    const [tower] = await Promise.all([s.page.waitForEvent('download'), go(s, 'Save file')]);
+    await go(s, 'Download');
+    const [tower] = await Promise.all([s.page.waitForEvent('download'), s.click(app => app.getByRole('menuitem', {name: 'Schematic', exact: true}))]);
     await tower.saveAs(lookout);
   },
   'course2/structures-pack': {after: 'course2/plants-pack', play: async s => {
@@ -809,7 +818,7 @@ module.exports = {
     await addStructure(s, 'Northern henge', 'Meadow');
     await entry(s, 'Structures', 'Northern henge', 'Design'); await go(s, last('Placement')); await s.wait(1);
     await put(s, 'Meadow 1 spacing', '12'); await s.wait(1);
-    await go(s, last('Structure'), 'Structure templates', 'Basic dungeon', 'Create structure'); await s.wait(1.5);
+    await crypt(s);
     await fixedLookout(s);
     await s.save('course-8');
   }},

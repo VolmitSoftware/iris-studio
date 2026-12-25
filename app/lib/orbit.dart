@@ -122,6 +122,16 @@ class RegionOrbit {
 
   OrbitLens lens([int? cut]) => OrbitLens._of(this, cut);
 
+  /// What lies under U and V, in the coordinates that the blocks have in the world or in
+  /// their object.
+  Sight sight(double u, double v) {
+    final Sight local = lens().sight(u, v);
+    return (
+      through: (x: local.through.x + area.startX, y: local.through.y + area.floor, z: local.through.z + area.startZ),
+      along: local.along,
+    );
+  }
+
   /// Only the highlighted material that was drawn last keeps a table.
   _Peaks _peaks(bool models, int material) {
     final _Overhangs? overhangs = models ? _overhangs : null;

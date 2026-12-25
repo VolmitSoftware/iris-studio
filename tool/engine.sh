@@ -49,8 +49,6 @@ if [[ ! -d $engine ]]; then
       echo "Use IRIS_JLINK with a self-contained Temurin 25 JDK." >&2
       exit 1
     fi
-    # The Iris GPU backend uses EGL/GLX. On macOS use its Java2D renderer.
-    rm -f "$stage"/lib/lwjgl*.jar
   fi
   mv "$stage" "$engine"
 fi

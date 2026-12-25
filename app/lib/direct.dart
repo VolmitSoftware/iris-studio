@@ -191,7 +191,7 @@ Future<Json> _send(
       413 => 'Too many changes for one transfer. Export a ZIP.',
       422 =>
         'Iris rejected the changes. Check the resources and validation report.',
-      423 => 'Close in-game Studio and any active engine using this pack before applying.',
+      423 => 'A running world uses this pack, or the link ended. Stop the world or connect with a new code.',
       409 when url.path.endsWith('/apply') =>
         'Apply could not be confirmed. Check for updates before retrying.',
       409 when url.path.endsWith('/pregen') =>
@@ -222,6 +222,10 @@ bool _blocks(Object? value) =>
 
 enum PregenAction { pause, resume, cancel }
 
+/// What the server did with an Apply. [hotload] is why studio worlds on the pack did not take the
+/// files over. It is empty when they did, and null when none is open.
+typedef Applied = ({ServerCopy copy, String backup, List<String>? hotload});
+
 class DirectSession {
   final Uri address;
   final String key, _token;
@@ -250,7 +254,7 @@ class DirectSession {
 
   String get access => _access(canApply, pregen);
 
-  Future<(ServerCopy, String)> apply(
+  Future<Applied> apply(
     ServerCopy base,
     Pack draft,
     RevisionJournal journal,
@@ -294,9 +298,10 @@ class DirectSession {
     if (answer['pack'] != key ||
         backup is! String ||
         !backup.startsWith('$key-') ||
-        !RegExp(r'^[a-z0-9_-]+$').hasMatch(backup)) {
+        !RegExp(r'^[a-z0-9_-]+$').hasMatch(backup) ||
+        answer.containsKey('hotload') && !_texts(answer['hotload'])) {
       throw const FormatException(
-        'No backup confirmation. Check the server before retrying.',
+        'No full confirmation. Check the server before retrying.',
       );
     }
     final verified = await fetch();
@@ -306,7 +311,7 @@ class DirectSession {
         'The server copy differs from this draft. Check for updates before retrying.',
       );
     }
-    return (verified, backup);
+    return (copy: verified, backup: backup, hotload: (answer['hotload'] as List<dynamic>?)?.cast<String>());
   }
 
   /// The ids of the server, with everything its plugins and datapacks add.

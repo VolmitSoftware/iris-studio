@@ -208,7 +208,7 @@ class Model {
   final List<Voxel> voxels = [];
   final List<BlockTile> tiles = <BlockTile>[];
 
-  /// The object file that these are all the blocks of.
+  /// The object file whose blocks these are, all of them.
   Uint8List? file;
   static List<Model> parse(Uint8List data) {
     final variants = <Model>[];
@@ -389,6 +389,8 @@ class Model {
       0xff9c43: ['magma', 'lava', 'lantern'],
       0xa7554d: ['nether', 'crimson', 'red_'],
       0x5388cf: ['water', 'blue'],
+      0xf0c83c: ['yellow'],
+      0x86c440: ['lime_'],
       0x94d6eb: ['ice', 'glass', 'diamond'],
       0xe8e4d9: ['snow', 'quartz', 'bone'],
       0xe4cc91: ['sand', 'birch'],

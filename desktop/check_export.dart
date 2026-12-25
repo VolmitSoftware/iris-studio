@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/distribution.dart';
+import 'package:iris_studio/export_files.dart';
+import 'package:iris_studio/export_limits.dart';
 import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
@@ -40,7 +42,7 @@ Future<void> main(List<String> args) async {
     );
     for (final file in args) {
       final source = Pack.unzip(File('../build/$file.zip').readAsBytesSync());
-      final selected = distributionFiles(inspector.index(source));
+      final selected = await exportFiles(inspector.index(source), const ExportOptions(removeUnused: true));
       final report = await engine.prepareExport(
         selected,
         const ExportRequest(ExportKind.package),
@@ -66,8 +68,7 @@ Future<void> main(List<String> args) async {
     ]) {
       final req = ExportRequest(
         ExportKind.datapack,
-        mode: mode,
-        version: version,
+        ExportOptions(mode: mode, version: version),
       );
       final result = await engine.prepareExport(pack, req);
       verify(result.errors.isEmpty, '$mode   ${result.errors}');
@@ -80,7 +81,7 @@ Future<void> main(List<String> args) async {
       File('../build/${req.filename(pack.key)}')
           .writeAsBytesSync(result.product!);
       stdout.writeln(
-        '$mode   $version   ${files.length} files   ${result.diagnostics.length} diagnostics',
+        '$mode   $version   ${files.length} files   ${result.limits.keys.join(', ')}',
       );
     }
     final caves =
@@ -88,17 +89,21 @@ Future<void> main(List<String> args) async {
               ..key = 'cave'
               ..name = 'Cavern')
             .build();
-    final result = await engine.prepareExport(
-      caves,
-      const ExportRequest(ExportKind.datapack),
-    );
-    verify(
-      result.errors.isNotEmpty && result.product == null,
-      'Expected cave rejection.',
-    );
-    stdout.writeln(
-      'Unsupported cave request rejected with ${result.errors.first}',
-    );
+    final before = await engine.prepareExport(caves, const ExportRequest(ExportKind.limits));
+    final after = await engine.prepareExport(caves, const ExportRequest(ExportKind.datapack));
+    verify(before.errors.isEmpty && before.product == null, 'Limits   ${before.errors}');
+    verify(after.errors.isEmpty && after.product != null, 'Caves   ${after.errors}');
+    verify(before.limits.containsKey('Caves'), 'Missing cave limits.');
+    final Set<String> known = <String>{
+      for (final List<ExportLimit> topic in after.limits.values)
+        for (final ExportLimit limit in topic) limit.text,
+    };
+    for (final List<ExportLimit> topic in before.limits.values) {
+      for (final ExportLimit limit in topic) {
+        verify(known.contains(limit.text), 'Not in the report of the build   ${limit.text}');
+      }
+    }
+    stdout.writeln('limits   ${before.limits.keys.join(', ')}');
   } finally {
     await engine.close();
   }

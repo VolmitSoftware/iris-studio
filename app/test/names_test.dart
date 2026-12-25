@@ -28,11 +28,11 @@ void main() {
     expect(
       <String>[
         for (final String folder in <String>[
-          'biomes', 'entities', 'image-maps', 'jigsaw-pools', 'loot', 'procedural', 'snippet/biome-palette', 'snippet/cave-field-module',
+          'biomes', 'entities', 'image-maps', 'loot', 'procedural', 'snippet/biome-palette', 'snippet/cave-field-module',
         ])
           typeNoun(folder),
       ],
-      <String>['biome', 'creature', 'image map', 'pool', 'loot table', 'recipe', 'shared biome palette', 'shared cave field module'],
+      <String>['biome', 'creature', 'image map', 'loot table', 'recipe', 'shared biome palette', 'shared cave field module'],
     );
   });
 

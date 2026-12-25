@@ -428,6 +428,7 @@ extension _WorkspaceTools on _Studio {
         'New resource',
         'New noise design',
         'History',
+        if (host.folders != null) 'Linked folder',
         'Export dimension',
         'Shortcuts',
         'Theme',
@@ -440,6 +441,7 @@ extension _WorkspaceTools on _Studio {
         () => art('world-3d'),
         () => openResource(source.dimension),
       );
+      add('Import objects', 'Project', () => art('objects'), importObjects);
       add(
         'My templates',
         'Project',

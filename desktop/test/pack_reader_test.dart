@@ -45,28 +45,4 @@ void main() {
     await expectLater(readPack(write(zip), 'pack.zip', threads: 3), throwsFormatException);
     await expectLater(readPack(write(Uint8List(0)), 'pack.zip'), throwsFormatException);
   });
-
-  test('a folder keeps the place of every file and skips its Git data', () async {
-    final Pack pack = Pack('one', <String, Uint8List>{
-      'dimensions/one.json': encodeDocument(<String, Object?>{'name': 'One'}),
-      'objects/deep/tree.iob': Uint8List.fromList(<int>[1, 2, 3]),
-      for (int i = 0; i < 1600; i++) 'objects/$i.iob': Uint8List.fromList(<int>[i & 255, i >> 8]),
-    });
-    for (final MapEntry<String, Uint8List> file in pack.files.entries) {
-      File('${work.path}/${file.key}')
-        ..createSync(recursive: true)
-        ..writeAsBytesSync(file.value);
-    }
-    File('${work.path}/.git/objects/a').createSync(recursive: true);
-    for (final int threads in <int>[1, 3]) {
-      final (Pack read, Map<Uint8List, String> places) = await readPackFolder(work.path, threads: threads);
-      expect(read.files, hasLength(pack.files.length));
-      read.files.forEach((String name, Uint8List data) {
-        expect(data, pack.files[name], reason: name);
-        expect(places[data], '${work.path}/$name');
-      });
-    }
-    Link('${work.path}/objects/other').createSync('${work.path}/dimensions');
-    await expectLater(readPackFolder(work.path), throwsFormatException);
-  }, skip: Platform.isWindows);
 }

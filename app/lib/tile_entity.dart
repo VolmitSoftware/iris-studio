@@ -3,19 +3,17 @@ import 'dart:typed_data';
 
 import 'iris_tiles.dart';
 import 'nbt.dart';
+import 'snbt.dart';
 
 final RegExp _numbers = RegExp(r'"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?');
-final RegExp _key = RegExp(r'^[a-z0-9_.-]+:[a-z0-9_./-]+$');
 
 /// The block entity of [block] with what [data] says about it in an object file.
-/// Nothing where the two do not fit or the file only has numbers for it.
+/// Nothing where the two do not fit.
 (String, Map<String, Nbt>)? tileEntity(String block, Uint8List data) {
   final String? entity = tileEntities[block.split('[').first];
   if (entity == null) return null;
   try {
-    final _Record record = _Record(data);
-    final int kind = ByteData.sublistView(data).getInt16(0);
-    final Map<String, Nbt>? fields = kind < 4 ? _legacy(kind, record..at = 2, entity) : _modern(record, entity);
+    final Map<String, Nbt>? fields = _fields(_Record(data), entity);
     return fields == null || fields.isEmpty ? null : (entity, fields..remove('id'));
   } on FormatException {
     return null;
@@ -34,66 +32,82 @@ class _Record {
   }
 }
 
-String _dye(int color) => color < dyeColors.length ? dyeColors[color] : dyeColors.first;
-
-/// The records of Iris before it kept block entities by their fields: signs, spawners, banners and loot.
-Map<String, Nbt>? _legacy(int kind, _Record record, String entity) {
-  switch (kind) {
-    case 0 when entity == 'minecraft:sign' || entity == 'minecraft:hanging_sign':
-      final List<Nbt> lines = <Nbt>[for (int i = 0; i < 4; i++) Nbt.text(record.text())];
-      final Nbt side = Nbt.compound(<String, Nbt>{
-        'messages': Nbt.list(lines),
-        'color': Nbt.text(_dye(record.bytes[record.at])),
-        'has_glowing_text': const Nbt.byte(0),
-      });
-      return <String, Nbt>{'front_text': side, 'back_text': side};
-    case 1 when entity == 'minecraft:mob_spawner':
-      if (record.bytes.length == 4) return null;
-      final String creature = record.text();
-      return !_key.hasMatch(creature)
-          ? null
-          : <String, Nbt>{
-              'SpawnData': Nbt.compound(<String, Nbt>{
-                'entity': Nbt.compound(<String, Nbt>{'id': Nbt.text(creature)}),
-              }),
-            };
-    case 2 when entity == 'minecraft:banner':
-      final int count = record.bytes[3];
-      if (count == 0 || record.bytes.length == 4 + 2 * count) return null;
-      record.at = 4;
-      return <String, Nbt>{
-        'patterns': Nbt.list(<Nbt>[
-          for (int i = 0; i < count; i++)
-            Nbt.compound(<String, Nbt>{
-              'color': Nbt.text(_dye(record.bytes[record.at++])),
-              'pattern': Nbt.text(record.text()),
-            }),
-        ]),
-      };
-    case 3:
-      record.text();
-      final String table = record.text();
-      BigInt seed = BigInt.zero;
-      for (int i = 0; i < 8; i++) {
-        seed = seed << 8 | BigInt.from(record.bytes[record.at + i]);
-      }
-      return table.isEmpty ? null : <String, Nbt>{'LootTable': Nbt.text(table), 'LootTableSeed': Nbt.long(seed)};
-  }
-  return null;
-}
-
 /// The fields as JSON. They become what TileEntityNbt of Iris makes of them.
-Map<String, Nbt>? _modern(_Record record, String entity) {
+Map<String, Nbt>? _fields(_Record record, String entity) {
   final String block = record.text().toLowerCase();
   if (tileEntities[block.contains(':') ? block : 'minecraft:$block'] != entity) return null;
   // JSON loses whether a number was whole, and the browser the last digits of a long one.
   final Object? fields = jsonDecode(record.text().replaceAllMapped(_numbers, (Match m) => m[0]!.startsWith('"') ? m[0]! : '{"\\u0000":"${m[0]}"}'));
   if (fields is! Map<String, dynamic>) return null;
-  const Set<String> position = <String>{'x', 'y', 'z'};
+  if (fields.remove(_whole) case final String text) {
+    try {
+      return readSnbt(text)..removeWhere((String key, _) => _position.contains(key));
+    } on FormatException {
+      // The fields beside it say the same without the types.
+    }
+  }
   return _compound(<String, dynamic>{
     for (final MapEntry<String, dynamic> field in fields.entries)
-      if (!position.contains(field.key)) field.key: field.value,
+      if (!_position.contains(field.key)) field.key: field.value,
   }, '');
+}
+
+const Set<String> _position = <String>{'x', 'y', 'z'};
+
+/// Iris on a mod loader also keeps the block entity as text here, with all types.
+const String _whole = 'nbt';
+
+/// The record of a block entity for an object file, as Iris on a mod loader writes it.
+/// Null where the block has none or [fields] say nothing.
+Uint8List? tileData(String block, Map<String, Nbt> fields) {
+  final String key = block.split('[').first;
+  final Map<String, Nbt> own = <String, Nbt>{
+    for (final MapEntry<String, Nbt> field in fields.entries)
+      if (!_position.contains(field.key) && field.key != 'id') field.key: field.value,
+  };
+  if (!tileEntities.containsKey(key) || own.isEmpty) return null;
+  Uint8List? record({required bool typed}) {
+    final StringBuffer json = StringBuffer();
+    _json(Nbt.compound(own), json, typed && !own.containsKey(_whole) ? snbt(Nbt.compound(own)) : null);
+    final Uint8List text = javaText('$json');
+    return text.length > 65535 ? null : (NbtWriter()..text(key)..text('$json')).take();
+  }
+
+  return record(typed: true) ?? record(typed: false) ?? (throw const FormatException('A text of the tile data is too long.'));
+}
+
+void _json(Nbt tag, StringBuffer out, [String? whole]) {
+  void all<T>(Iterable<T> entries, void Function(T entry) write) {
+    bool first = true;
+    for (final T entry in entries) {
+      if (!first) out.write(',');
+      first = false;
+      write(entry);
+    }
+  }
+
+  switch (tag.value) {
+    case final Map<String, Nbt> fields:
+      out.write('{');
+      all(fields.entries, (MapEntry<String, Nbt> field) {
+        out.write('${jsonEncode(field.key)}:');
+        _json(field.value, out);
+      });
+      if (whole != null) out.write('${fields.isEmpty ? '' : ','}${jsonEncode(_whole)}:${jsonEncode(whole)}');
+      out.write('}');
+    case final List<Nbt> entries:
+      out.write('[');
+      all(entries, (Nbt entry) => _json(entry, out));
+      out.write(']');
+    case final Uint8List bytes:
+      out.write('[${Int8List.sublistView(bytes).join(',')}]');
+    case final List<Object> numbers:
+      out.write('[${numbers.join(',')}]');
+    case final String text:
+      out.write(jsonEncode(text));
+    case final Object number:
+      out.write(tag.type == NbtType.float || tag.type == NbtType.double64 ? decimal(number as double) : number);
+  }
 }
 
 String? _number(Object? value) => value is Map<String, dynamic> && value.length == 1 ? value['\u0000'] as String? : null;

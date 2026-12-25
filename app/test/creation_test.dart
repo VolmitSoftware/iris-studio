@@ -1,21 +1,28 @@
-import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:iris_studio/assembly_templates.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/iris_values.dart';
-import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/preview.dart';
+import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/structure_placement.dart';
 import 'package:test/test.dart';
+
+import 'site_room.dart';
 
 void main() {
   final LandscapeCatalog catalog = LandscapeCatalog(repositoryBundle('..', 'landscapes'));
+  final AssemblyTemplates assemblies = AssemblyTemplates(repositoryBundle('..', 'assemblies'));
   final PackInspector inspector = PackInspector(Schemas(repositoryBundle('..', 'iris/editor')));
-  Creation start(Foundation kind) => Creation(kind, catalog: catalog)
+  Creation start(Foundation kind) => Creation(kind, catalog: catalog, assemblies: assemblies)
     ..key = 'example'
     ..name = 'Example';
   Json dimension(Creation design) {
@@ -56,7 +63,7 @@ void main() {
       final Creation design = Creation(Foundation.underworld, catalog: catalog)..key = 'deep';
       expect(design.sketch().dimension, 'dimensions/deep.json');
       design.name = 'Deep';
-      expect(design.sketch().zip(), design.build().zip());
+      expect(design.sketch().archive, design.build().archive);
     });
     test('has no land while its settings are wrong', () {
       final Creation design = start(Foundation.blank)..floor = 7;
@@ -166,16 +173,50 @@ void main() {
     expect(heights(blank.build(), 'starter')['max'], Foundation.overworld.high);
   });
 
-  test('the start of a kit has a name of its own', () {
-    final Pack pack = (start(Foundation.blank)..kit = 'Modular settlement').build();
-    final String structure = pack.placedKit;
-    final Json document = pack.read(structure);
-    expect(document['startPool'], endsWith('/entrance'));
-    final ResourceIndex index = inspector.index(pack);
-    expect(index.exportErrors, isEmpty);
-    final Set<String> pools = index.byType['jigsaw-pools']!.map(loadKey).toSet();
-    final Set<String> pieces = index.byType['jigsaw-pieces']!.map(loadKey).toSet();
-    expect(pools.intersection(pieces), isEmpty);
-    expect(utf8.decode(pack.files[structure] ?? Uint8List(0)), isNot(contains('/start')));
+  test('a structure template is planned by its layout and placed on the surface', () {
+    for (final MapEntry<String, String> template in layoutTemplates.entries) {
+      final Creation design = start(Foundation.overworld)
+        ..template = template.key
+        ..spacing = 19;
+      final Pack pack = Pack.unzip(design.build().zip());
+      final Json placement = pack.read(pack.dimension)['structures'].single as Json;
+      expect(placement['structures'], <String>[design.templateKey]);
+      expect(placement['spacing'], 19);
+      expect(placement['anchor'] ?? IrisStructurePlacement.anchor, 'SURFACE');
+      expect(pack.read('structures/${design.templateKey}.json')['layout'], contains(template.value));
+      expect(inspector.index(pack).exportErrors, isEmpty, reason: template.key);
+    }
+    expect((start(Foundation.blank)..template = 'Moon base').landErrors, <String>['Choose a structure template.']);
+  });
+
+  test('each placement of a structure has its own id', () {
+    final Pack pack = start(Foundation.blank).build();
+    final Pack twice = pack.placeStructure('old/well', pack.dimension).placeStructure('old/well', pack.dimension);
+    expect(<Object?>[for (final Json placed in (twice.read(pack.dimension)['structures'] as List<dynamic>).cast<Json>()) placed['placementId']], <String>['old-well', 'old-well-2']);
+    expect(pack.read(pack.dimension)['structures'], isNull);
+  });
+
+  test('an uploaded model that is placed as a structure stands in the center of a site', () {
+    for (final (int width, int depth) in <(int, int)>[(1, 1), (32, 9), (9, 33), (200, 40)]) {
+      final Uint8List model = encodeFixedObject(width, 1, depth, const <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:stone')]);
+      final Pack pack = (start(Foundation.blank)
+            ..model = model
+            ..asStructure = true
+            ..spacing = 21)
+          .build();
+      final Json structure = pack.read('structures/landmark.json');
+      expect(structure['layout'], <String, dynamic>{
+        'site': <String, dynamic>{
+          'center': <Json>[<String, dynamic>{'place': <String>['landmark'], 'sink': 1}],
+        },
+      });
+      expect(roomIn(structure), greaterThanOrEqualTo(math.max(width, depth) / 2), reason: '$width × $depth');
+      expect(pack.files['objects/landmark.iob'], model);
+      expect(pack.read(pack.dimension)['structures'], <Json>[
+        <String, dynamic>{'structures': <String>['landmark'], 'placementId': 'landmark', 'spacing': 21, 'separation': 8, 'anchor': 'SURFACE'},
+      ]);
+      expect(pack.read('biomes/starter.json'), isNot(contains('objects')));
+      expect(inspector.index(pack).exportErrors, isEmpty);
+    }
   });
 }

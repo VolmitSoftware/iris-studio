@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:iris_studio/atlas.dart' show Json;
+import 'package:iris_studio/atlas.dart' show Atlas, Json;
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/caves.dart';
@@ -13,7 +13,9 @@ import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/live_region.dart';
+import 'package:iris_studio/object_build.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/resources.dart';
@@ -289,6 +291,47 @@ void main() {
       expect((a.x, a.y, a.z, a.seed, a.exact), (b.x, b.y, b.z, b.seed, b.exact));
       expect(a.biomes, b.biomes);
     }
+    s.remote.stop();
+  });
+
+  test('object jobs answer as the page does', () async {
+    final _Sketches s = _Sketches();
+    final LocalSketches local = LocalSketches(_open);
+    final Uint8List object = encodeFixedObject(1, 2, 1, <Voxel>[
+      (x: 0, y: -1, z: 0, block: 'minecraft:stone'), (x: 0, y: 0, z: 0, block: 'minecraft:poppy'),
+    ]);
+    final Uint8List before = Uint8List.fromList(object);
+    final Atlas atlas = Atlas(repositoryBundle('..', 'iris/shapes'), const <String, Uint8List>{}, sourceLabel: ''),
+        other = atlas.withImages(const <String, Uint8List>{}, sourceLabel: 'other');
+    final Pixels page = (await local.objectPicture(object, atlas, 64).result)!;
+    for (final Atlas each in <Atlas>[atlas, atlas, other]) {
+      expect((await s.remote.objectPicture(object, each, 64).result)!.rgba, page.rgba);
+    }
+    expect(s.wire.sent.where(((String, int, Parcel) message) => message.$1 == 'atlas'), hasLength(2));
+    expect(await s.remote.objectPicture(encodeFixedObject(1, 1, 1, const <Voxel>[]), atlas, 64).result, isNull);
+
+    final Uint8List schematic = await s.remote.schematic(object).result;
+    final ObjectBuild build = await s.remote.build('a.schem', schematic, air: false).result;
+    expect(build.states, <String, int>{'minecraft:stone': 1, 'minecraft:poppy': 1});
+    expect(build.object, (await local.build('a.schem', schematic, air: false).result).object);
+    expect((await s.remote.build('a.schem', schematic, air: false, renamed: const <String, String>{'minecraft:poppy': 'minecraft:rose'}).result).states,
+        <String, int>{'minecraft:stone': 1, 'minecraft:rose': 1});
+    await expectLater(s.remote.build('a.schem', object, air: false).result, throwsFormatException);
+    expect(object, before);
+    s.remote.stop();
+  });
+
+  test('a variant asks for the objects it builds in and says what it read', () async {
+    final _Sketches s = _Sketches();
+    final Pack pack = create().write('objects/test.iob', _object('minecraft:gold_block')).write('procedural/hut.json', <String, dynamic>{
+      'materials': <dynamic>[<String, dynamic>{'role': 'wall', 'palette': <String, dynamic>{'palette': <dynamic>[<String, dynamic>{'block': 'minecraft:stone'}]}}],
+      'parts': <dynamic>[<String, dynamic>{'object': <String, dynamic>{'place': <dynamic>['test']}}],
+    });
+    final SketchJob<Uint8List> job = s.remote.variant(pack, 'procedural/hut.json', 0);
+    expect(objectBlocks(await job.result), <String>['minecraft:gold_block']);
+    expect(s.wire.asked, <List<String>>[<String>['objects/test.iob']]);
+    expect(job.inputs!.matches(pack.write('biomes/other.json', <String, dynamic>{})), isTrue);
+    expect(job.inputs!.matches(pack.write('objects/test.iob', _object('minecraft:stone'))), isFalse);
     s.remote.stop();
   });
 }

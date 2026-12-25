@@ -70,16 +70,18 @@ class WallGrid {
   /// The height of a relief by its width.
   static const double reliefShape = 432 / 704;
   final int columns;
-  final double card, height;
 
-  WallGrid._(this.columns, this.card, bool relief) : height = (card - 2 * inset) * (relief ? reliefShape : 1);
-  factory WallGrid(double width, double size, {required bool relief}) {
+  /// The text under a picture is [below] high.
+  final double card, height, below;
+
+  WallGrid._(this.columns, this.card, bool relief, this.below) : height = (card - 2 * inset) * (relief ? reliefShape : 1);
+  factory WallGrid(double width, double size, {bool relief = false, double below = caption}) {
     final int columns = math.max(1, ((width + gap) / (size + gap)).floor());
-    return WallGrid._(columns, (width - (columns - 1) * gap) / columns, relief);
+    return WallGrid._(columns, (width - (columns - 1) * gap) / columns, relief, below);
   }
 
   double get picture => card - 2 * inset;
-  double get row => height + 2 * inset + caption + gap;
+  double get row => height + 2 * inset + below + gap;
   int rows(int pictures) => (pictures / columns).ceil();
 
   double _at(int picture) => picture ~/ columns * row;

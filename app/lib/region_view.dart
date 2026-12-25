@@ -289,6 +289,9 @@ RegionOrbit _frozen(RegionOrbit scene) => RegionOrbit(scene.region)
   ..anchor = scene.anchor
   ..highlight = scene.highlight;
 
+/// Gets the line of sight of a click, and what a cut leaves of the blocks.
+typedef _Aiming = void Function(Sight sight, SliceBox? cut);
+
 class _TerrainView extends StatefulWidget {
   final _StillPicture? still;
   final Widget? dock;
@@ -316,6 +319,10 @@ class _TerrainView extends StatefulWidget {
 
   /// Gets the block under a click.
   final void Function(int x, int z)? pick;
+  final _Aiming? aim;
+
+  /// The [model] without what a tool drew into it, for downloads of a part.
+  final Model? plain;
 
   const _TerrainView({
     super.key,
@@ -339,6 +346,8 @@ class _TerrainView extends StatefulWidget {
     this.sketch = false,
     this.close,
     this.pick,
+    this.aim,
+    this.plain,
   }) : assert(model != null || (area == null) != (chunk == null));
   @override
   State<_TerrainView> createState() => still == null ? _TerrainState() : _GalleryState();
@@ -1055,6 +1064,11 @@ class _TerrainState extends State<_TerrainView> {
     }
   }
 
+  void _aimAt(double u, double v) {
+    final RegionOrbit scene = orbit!;
+    widget.aim!(scene.sight(u * scene.width, v * scene.height), clipped ? bounds : null);
+  }
+
   /// Turns wait for the block under the pointer, which they go around.
   Future<void> _grabShared(RegionOrbit scene, double u, double v, double density) async {
     final List<(double, double)> turns = _turns ??= <(double, double)>[];
@@ -1108,19 +1122,29 @@ class _TerrainState extends State<_TerrainView> {
     send(settled());
   }
 
+  /// The blocks of a download, without what a tool drew into them.
+  (RegionVolume, SliceBox) _saved() {
+    final RegionVolume shown = region!.area;
+    if (widget.plain == null || identical(widget.plain, widget.model)) return (shown, bounds);
+    final RegionVolume area = RegionVolume.model(widget.plain!);
+    return (area, bounds.adapt(limits, area.limits));
+  }
+
   /// What the cut shows, or the object file itself where nothing is cut off.
   void saveBlocks(BlockFormat format) {
-    final RegionVolume area = region!.area;
-    final SliceBox box = bounds;
-    final Uint8List? file = clipped || format != BlockFormat.object ? null : widget.model?.file;
+    final (RegionVolume area, SliceBox box) = _saved();
+    final Uint8List? file = clipped ? null : widget.model?.file;
     widget.save(
       '${widget.sketch || widget.live?.exact == false ? '-sketch' : ''}${format == BlockFormat.object ? '.iob' : '.schem'}',
-      (StudioHost host) async => file ?? await host.writeBlocks(area, box, format),
+      (_Studio app) async => switch (file) {
+        null => await app.host.writeBlocks(area, box, format),
+        final Uint8List object => format == BlockFormat.object ? object : await app.sketches.schematic(object).result,
+      },
     );
   }
 
-  String _blockSize(BlockFormat format) {
-    final Uint8List? file = clipped || format != BlockFormat.object ? null : widget.model?.file;
+  String _blockSize() {
+    final Uint8List? file = clipped ? null : widget.model?.file;
     final (int width, int height, int depth) = file == null
         ? (bounds.x.length, bounds.y.length, bounds.z.length)
         : objectSize(file);
@@ -1219,9 +1243,9 @@ class _TerrainState extends State<_TerrainView> {
       grab: section || orbit == null ? null : _grab,
       pick: placing
           ? (u, v) => enterWalk(u, v)
-          : widget.pick == null || section || orbit == null
+          : widget.pick == null && widget.aim == null || section || orbit == null
           ? null
-          : (u, v) => unawaited(_pickBlock(u, v)),
+          : widget.aim == null ? (u, v) => unawaited(_pickBlock(u, v)) : _aimAt,
       patch: patch,
       live: gpu.camera,
       lens: _lens,

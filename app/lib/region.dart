@@ -8,6 +8,7 @@ import 'materials.dart' show inlineStates;
 import 'pixels.dart';
 import 'preview.dart';
 import 'region_mesh.dart';
+import 'sight.dart';
 import 'turn.dart';
 
 part 'orbit.dart';

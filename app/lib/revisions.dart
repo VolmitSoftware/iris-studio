@@ -42,6 +42,19 @@ class RevisionJournal {
       DateTime.parse(date(version)).toLocal().toString().substring(0, 19);
   int _id(Pack version) => _ids[version] ??= _next++;
 
+  /// Gives the packs that stand for earlier versions their ids and dates. Named versions keep
+  /// their files, so they need records of their own.
+  void carry(Map<Pack, Pack> moved) {
+    moved.forEach((Pack from, Pack to) {
+      _ids[to] = _id(from);
+      _dates[to] = date(from);
+    });
+    if (moved.isEmpty) return;
+    for (final Pack version in named.keys) {
+      _ids[version] = _next++;
+    }
+  }
+
   /// The paths with different contents, in order.
   List<String> changed(Pack from, Pack to) {
     if (identical(from, to)) return const <String>[];

@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'atlas.dart' show Atlas;
 import 'land_map.dart';
+import 'object_build.dart' show readBuild;
+import 'object_jobs.dart';
 import 'pack.dart';
 import 'preview_inputs.dart';
 import 'region.dart';
@@ -35,7 +38,7 @@ class ObjectStore {
 }
 
 typedef _Revision = ({Pack pack, Map<String, int> edits});
-typedef _Work = ({String op, int id, Parcel parcel, _Revision? revision});
+typedef _Work = ({String op, int id, Parcel parcel, _Revision? revision, Atlas? atlas});
 
 /// The thread's end. Runs one job at a time. Terrain tiles are remembered per
 /// [Pack] object, so a revision keeps its snapshot until the page drops it.
@@ -50,6 +53,7 @@ class SketchServer {
   Completer<Map<String, Uint8List>>? _fetch;
   void Function()? _cancel;
   _Work? _running;
+  Atlas? _atlas;
   SketchServer(this._send, OpenNoise open) : _sketches = LocalSketches(open) {
     _sketches.models = _need;
   }
@@ -62,6 +66,8 @@ class SketchServer {
         _send('pong', id, const Parcel(<String, dynamic>{}));
       case 'pack':
         _update(id, parcel);
+      case 'atlas':
+        _atlas = parcelAtlas(parcel);
       case 'models':
         _fetch?.complete(parcel.toFiles());
         _fetch = null;
@@ -73,7 +79,7 @@ class SketchServer {
         }
       default:
         // The page may drop the revision while the job waits.
-        _queue.add((op: op, id: id, parcel: parcel, revision: _revisions[parcel.meta['pack']]));
+        _queue.add((op: op, id: id, parcel: parcel, revision: _revisions[parcel.meta['pack']], atlas: _atlas));
         if (_running == null) unawaited(_drain());
     }
   }
@@ -155,6 +161,13 @@ class SketchServer {
       'cave' => _do(_sketches.cave(pack!, seed!, parcel.toCavePosition(), parcel.meta['doc']), Parcel.cave),
       'dress' => _do(_sketches.dress(pack!, seed!, parcel.arrays.isEmpty ? null : parcel.toCave(), home: parcel.toCaveHome()), Parcel.scene),
       'survey' => _survey(pack!, parcel),
+      'variant' => _do(_sketches.variant(pack!, parcel.meta['file'], parcel.meta['number']), bytesParcel),
+      'object' => _do(_sketches.objectPicture(parcel.arrays.single as Uint8List, _running!.atlas!, parcel.meta['pixels']), imageParcel),
+      // Direct calls keep this code in the one file that a worker has.
+      'schematic' => Future<Parcel>.sync(() => bytesParcel(objectSchematic(parcel.arrays.single as Uint8List))),
+      'build' => Future<Parcel>.sync(
+        () => buildParcel(readBuild(parcel.meta['name'], parcel.arrays.single as Uint8List, 
+          air: parcel.meta['air'], renamed: Map<String, String>.from(parcel.meta['renamed'])))),
       _ => throw StateError('Unknown sketch $op'),
     };
   }

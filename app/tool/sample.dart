@@ -23,7 +23,7 @@ void main(List<String> args) {
     ..spawns = true;
   if (args.length > 1) {
     full.model = File(args[1]).readAsBytesSync();
-    full.jigsaw = true;
+    full.asStructure = true;
   }
   for (final draft in [
     Creation(Foundation.blank)

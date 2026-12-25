@@ -5,47 +5,93 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 
 import 'atlas.dart';
+import 'export_limits.dart';
 import 'iris_options.dart';
 import 'iris_release.dart';
 import 'pack.dart';
-import 'resources.dart';
 
-enum ExportKind { validate, package, datapack }
+enum ExportKind {
+  validate,
+
+  /// What a datapack will do differently, before it is built.
+  limits,
+  package,
+  datapack;
+
+  /// Whether there is a file to save at the end.
+  bool get writes => this == package || this == datapack;
+}
+
+/// What an export leaves out, adds or changes. Each option means the same in every format that offers it.
+class ExportOptions {
+  /// Leaves out what [unusedFiles] finds.
+  final bool removeUnused;
+
+  /// Adds the project files of VSCode and Zed.
+  final bool editorFiles;
+  final bool minify, objects;
+
+  /// Gives every object a random name.
+  final bool hideObjects;
+  final String version, mode, namespace;
+  const ExportOptions({
+    this.removeUnused = false,
+    this.editorFiles = false,
+    this.minify = true,
+    this.objects = true,
+    this.hideObjects = false,
+    this.version = minecraftVersion,
+    this.mode = defaultExportMode,
+    this.namespace = defaultExportNamespace,
+  });
+
+  bool get valid => exportTargets.contains(version) && exportModes.contains(mode) && identifier.hasMatch(namespace);
+
+  ExportOptions copyWith({
+    bool? removeUnused,
+    bool? editorFiles,
+    bool? minify,
+    bool? objects,
+    bool? hideObjects,
+    String? version,
+    String? mode,
+    String? namespace,
+  }) => ExportOptions(
+    removeUnused: removeUnused ?? this.removeUnused,
+    editorFiles: editorFiles ?? this.editorFiles,
+    minify: minify ?? this.minify,
+    objects: objects ?? this.objects,
+    hideObjects: hideObjects ?? this.hideObjects,
+    version: version ?? this.version,
+    mode: mode ?? this.mode,
+    namespace: namespace ?? this.namespace,
+  );
+}
 
 class ExportRequest {
   final ExportKind kind;
-  final bool minify, objects;
-  final String version, mode, namespace;
-  const ExportRequest(
-    this.kind, {
-    this.minify = true,
-    this.objects = true,
-    this.version = minecraftVersion,
-    this.mode = 'overworld',
-    this.namespace = 'iris_export',
-  });
+  final ExportOptions options;
+  const ExportRequest(this.kind, [this.options = const ExportOptions()]);
 
   List<String> get arguments {
-    if (kind == ExportKind.datapack &&
-        (!exportTargets.contains(version) ||
-            !exportModes.contains(mode) ||
-            !identifier.hasMatch(namespace))) {
+    final bool datapack = kind == ExportKind.datapack || kind == ExportKind.limits;
+    if (datapack && !options.valid) {
       throw const FormatException('Check the datapack target and namespace.');
     }
-    return [
+    return <String>[
       kind.name,
-      if (kind == ExportKind.package) '$minify',
-      if (kind == ExportKind.datapack) ...[
-        version,
-        mode,
-        namespace,
-        '$objects',
+      if (kind == ExportKind.package) '${options.minify}',
+      if (datapack) ...<String>[
+        options.version,
+        options.mode,
+        options.namespace,
+        '${options.objects}',
       ],
     ];
   }
 
   String filename(String key) =>
-      kind == ExportKind.package ? '$key.iris' : '$key-$version-$mode.zip';
+      kind == ExportKind.package ? '$key.iris' : '$key-${options.version}-${options.mode}.zip';
 }
 
 class ExportResult {
@@ -54,40 +100,7 @@ class ExportResult {
   ExportResult(this.report, this.product);
   List<String> get errors => List<String>.from(report['errors']);
   List<String> get warnings => List<String>.from(report['warnings']);
-  List<Json> get diagnostics => List<Json>.from(report['diagnostics'] ?? []);
-}
-
-/// Preserve resources with indirect lookups (including snippets and pack mods).
-/// Author notes and editor files remain available in the full ZIP and Git bundle.
-Pack distributionFiles(ResourceIndex index) {
-  final pack = index.pack;
-  final selected = index.dependencies(pack.dimension);
-  const always = {
-    'blocks',
-    'expressions',
-    'image-maps',
-    'images',
-    'mods',
-    'snippet',
-    'procedural',
-    'caves',
-  };
-  final pending = [
-    for (final path in index.files)
-      if (always.contains(path.split('/').first)) path,
-  ];
-  while (pending.isNotEmpty) {
-    final file = pending.removeLast();
-    if (selected.add(file)) {
-      for (final link in index.uses[file] ?? const <Link>[]) {
-        pending.add(link.to);
-      }
-    }
-  }
-  return Pack(pack.key, {
-    for (final e in pack.files.entries)
-      if (selected.contains(e.key)) e.key: e.value,
-  });
+  late final Map<String, List<ExportLimit>> limits = exportLimits(report['limits']);
 }
 
 class _Folder {

@@ -85,19 +85,13 @@ with ZipFile(Path(__file__).resolve().parent.parent / 'build/tools.zip') as arch
     assert policy['rainfall'] == 1.85 and policy['shoreBiomes'] == ['starter']
     assert biome['hydrologyPolicy'] == {'wetness': {'min': .45}, 'decorators': []}
     settlement = read('structures/hearth')
-    assert settlement['startPool'] == 'hearth/entrance' and settlement['maxDepth'] == 5
-    assert settlement['themeSets'] == [{'key': 'summer', 'weight': 1}]
-    assert dimension['structures'][0]['spacing'] == 42
-    paths = read('jigsaw-pools/hearth/paths')
-    assert paths['fallback'] == 'hearth/caps'
-    assert paths['pieces'][1] == {'piece': 'hearth/bend', 'weight': 7, 'chance': .67}
-    assert paths['pieces'][4] == {'empty': True, 'weight': 2, 'chance': 1}
-    corner = read('jigsaw-pieces/hearth/bend')
-    assert corner['displayName'] == 'Garden turn' and corner['rules']['maximumPlacements'] == 4
-    assert corner['connectors'][1]['selectionPriority'] == 5
-    assert corner['connectors'][1]['position'] == {'x': 6, 'y': 3, 'z': 3}
-    assert archive.read('river-fields/objects/hearth/bend.iob')[14:26] == b'Iris V2 IOB;'
-    print('Verified structure kit, theme, placement, weighted members, empty end, connectors and model.')
+    assert settlement['maxSizeChunks'] == 10
+    house = settlement['layout']['town']['buildings'][0]
+    assert house['place'][0].startswith('procedural/hearth/') and (house['weight'], house['sink']) == (7, 1)
+    placement = dimension['structures'][0]
+    assert placement['structures'] == ['hearth'] and placement['spacing'] == 42
+    assert (placement['anchor'], placement['maxHeight']) == ('HEIGHT_BAND', 24)
+    print('Verified structure template, size, weighted and sunk building and placement below ground.')
     print('Verified water features, materials, shore biomes, explicit empty plants and inherited policy.')
     print('Verified water level, variable pillars and cave assignment.')
     print('Verified PNG data, height encoding, transform and dimension bindings.')

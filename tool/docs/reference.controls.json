@@ -158,6 +158,18 @@
         "object-placement"
       ]
     },
+    "Object grid": {
+      "page": "54-objects",
+      "name": "Objects"
+    },
+    "Import and export objects": {
+      "page": "54-objects",
+      "name": "Objects"
+    },
+    "Doors": {
+      "page": "54b-doors",
+      "name": "Doors"
+    },
     "Recipe editor": {
       "page": "55-object-designer",
       "name": "Recipe editor",
@@ -248,21 +260,10 @@
       ]
     },
     "Structures": {
-      "page": "63-jigsaw",
+      "page": "63-structures",
       "name": "Structures",
       "settings": [
         "structures",
-        "structure-placement",
-        "jigsaw-pieces"
-      ]
-    },
-    "Building parts": {
-      "page": "63-jigsaw",
-      "name": "Structures",
-      "settings": [
-        "structures",
-        "jigsaw-pieces",
-        "jigsaw-pools",
         "structure-placement",
         "structure-layouts"
       ]
@@ -294,6 +295,10 @@
     "Server monitor": {
       "page": "72-server-monitor",
       "name": "Watch a server"
+    },
+    "Linked folder": {
+      "page": "73b-linked-folder",
+      "name": "Linked folder"
     },
     "Agent access": {
       "page": "74-mcp",
@@ -568,6 +573,20 @@
         "Placement": "Shows where the object is used and which blocks it needs. You can place it in a biome or region here."
       }
     },
+    "door_tool.dart": {
+      "Doors": {
+        "Doors": "Shows or hides the doors on the picture of the object.",
+        "Add door": "Waits for a click on a doorway or a wall of the model and puts a door there. **North**, **East**, **South** and **West** put it into the middle of that side.",
+        "X": "The western end of the doorway, counted from the western edge of the object.",
+        "Y": "The lowest block of the doorway, counted from the bottom of the object.",
+        "Z": "The northern end of the doorway, counted from the northern edge of the object.",
+        "Width": "Blocks from one side of the opening to the other, from 1 to 32.",
+        "Height": "Blocks from the lowest to the highest one of the opening, from 1 to 32.",
+        "Kind": "A name that you choose. Only doors of the same kind join. Without one a door has the kind `door`.",
+        "Move": "Waits for a click on another doorway or wall and moves the door there. **North**, **East**, **South** and **West** move it to the middle of that side.",
+        "Delete door": "Takes the door out of the list. The blocks of the object stay as they are."
+      }
+    },
     "draft_recovery.dart": {
       "Start screen": {
         "Saving draft": "Studio waits until your last changes are stored before it closes the project.",
@@ -670,18 +689,30 @@
         "Git handoff": "Opens the window that saves the pack as a Git repository in one file, with a single version in it.",
         "Save Git bundle": "Saves the file. The command in the window turns it into a folder.",
         "Validate with Iris": "Lets Iris check the pack in a temporary copy.",
-        "Compile .iris": "Packs the files that the dimension uses into one `.iris` file for a server.",
+        "Compile .iris": "Compiles the pack into one `.iris` file for a server.",
         "Minecraft datapack": "Turns the dimension into a datapack that works without Iris, as far as Minecraft can do the same.",
         "Namespace": "The first part of the names in the datapack, such as `iris_export`.",
         "Include objects": "Puts trees, rocks and other objects into the datapack.",
         "Minify JSON": "Leaves out spaces and line breaks, which makes the file smaller and harder to read.",
+        "Hide object names": "Gives every object in the `.iris` file a random name. The project keeps its names.",
         "Build and review": "Builds the file and shows what Iris says about it. Nothing is saved yet.",
-        "Iris report": "What Iris found: errors that stop it, warnings, and parts that it left out.",
+        "Iris report": "What Iris found: errors that stop it, warnings, and what a datapack does differently.",
         "Show more messages": "Adds the next 24 messages.",
         "Save …": "Saves the finished file and closes the window.",
         "Save report": "Saves the messages as a file.",
         "Region screenshot": "Opens a 3D picture of the present region, 512 by 512 blocks. **Save region PNG** below it saves the picture.",
         "Retry": "Makes the region again after an error."
+      }
+    },
+    "export_options.dart": {
+      "Project issues and export": {
+        "VSCode and Zed files": "Adds the project files of both editors to the ZIP, the folder or the Git bundle, so that they know the settings of the pack.",
+        "Remove unused files": "Leaves out files that the pack does not use. The project keeps them.",
+        "Unused files": "Opens the list of what **Remove unused files** leaves out. The button shows how many files that are and how large they are.",
+        "Open …": "Closes the panel and opens this file.",
+        "Show … more": "Adds more files or messages to the list.",
+        "Details of …": "Opens what Iris says about this difference, file by file. The button shows how many files that are, and how many messages if there are more of them.",
+        "Check again": "Asks Iris once more what the datapack will do differently. It appears when the check failed."
       }
     },
     "expression_editor.dart": {
@@ -713,6 +744,17 @@
         "Clear …": "Takes the setting out of the file, so that its default counts again. On a list such as shore biomes it leaves an empty list instead, which inherits nothing.",
         "Min": "The smallest value that Iris picks.",
         "Max": "The largest value that Iris picks."
+      }
+    },
+    "folder_panel.dart": {
+      "Linked folder": {
+        "Choose folder": "Asks for the folder that this project saves into. It can be empty or already hold this pack.",
+        "Refresh": "Reads the folder again at once.",
+        "VSCode and Zed files": "Writes the project files of both editors into the folder, so that they know the settings of the pack.",
+        "Unlink": "Ends the link. The files in the folder and the project in Studio both stay.",
+        "Keep Studio versions": "Writes the files as they are in Studio over those in the folder.",
+        "Import selected (…)": "Takes the files from the folder into the project.",
+        "Import …, keep …": "Takes the selected files from the folder and writes the others from Studio."
       }
     },
     "geography_design.dart": {
@@ -921,58 +963,6 @@
         "Connect preview": "Makes the link."
       }
     },
-    "jigsaw_editor.dart": {
-      "Structures": {
-        "Structure templates": "Opens a window that makes a complete structure from a template: a dungeon, tunnels or a settlement.",
-        "Place below ground": "Also places the structure underground in the dimension of the pack. When it is off, add a placement under **Placement**.",
-        "Place on the surface": "Also places the structure on the ground of the dimension of the pack. When it is off, add a placement under **Placement**.",
-        "Create structure": "Writes the structure with its pools, pieces and objects into the pack and opens it here.",
-        "Missing  …": "A pool or piece that the structure names but the pack does not have.",
-        "Radius in chunks": "How far the structure may reach from its start piece, in chunks.",
-        "Block replacements": "Opens the list of blocks that Iris swaps for others in every piece of this structure.",
-        "Loot": "Opens the loot settings of this structure.",
-        "Edit pool   …": "Opens the start pool in its own editor.",
-        "Failed branch": "What happens when no piece fits an open connector: the whole assembly fails, or only that branch ends.",
-        "Planar workcells": "Opens the settings of the workcells, one for each shape of a planar piece. Only when **Mode** is `PLANAR_JIGSAW`.",
-        "Workcell label": "The name of the workcell in Jigsaw Studio, the editor of Iris inside the game. Without one it reads `Spatial`.",
-        "Filter graph": "Lists only the pools and pieces with this text in their file name.",
-        "Theme …": "The name of that theme. Pieces refer to it under **Allowed themes**.",
-        "Add theme": "Adds a theme with weight 1. Each assembly draws one theme, and pieces can be limited to certain themes.",
-        "Add placement": "Asks for a dimension, region or biome and lets the structure generate there.",
-        "Place …": "Picks the dimension, region or biome where the structure generates.",
-        "Remove from …": "Stops the structure from generating through this placement. The structure itself stays in the pack.",
-        "Spacing in chunks": "The side of a grid cell. Each cell gets one try at most, so a larger number makes the structure rarer.",
-        "Search attempts": "How many columns of the chunk Iris searches for a cave before it gives up. Only for cave anchors.",
-        "Vertical step": "How many blocks Iris moves between two checks in a column, so 1 checks every block. Only for cave anchors.",
-        "Cave clearance": "How many blocks of open height the cave needs at the anchor. Only for cave anchors.",
-        "Allow submerged starts": "Lets the structure generate where its start is under water. Otherwise Iris skips such a place.",
-        "Allow river crossings": "Lets the structure cover rivers, ponds and lakes. Otherwise Iris skips a place with more than 10% of such water.",
-        "Name": "The name of the structure. Its pools, pieces and objects get the same name.",
-        "New pool": "Opens the window that makes a pool. A connector or another pool has to name it before the structure uses it.",
-        "New piece": "Opens the window that makes a piece. Add it to a pool before the structure can use it."
-      },
-      "Building parts": {
-        "Structure templates": "Opens a window that makes a complete structure from a template: a dungeon, tunnels or a settlement.",
-        "Missing  …": "A pool that is named here but that the pack does not have.",
-        "Add piece": "Picks a piece and adds it to the pool with weight 1 and chance 1.",
-        "Pieces": null,
-        "Empty end": "Adds an entry without a piece. When Iris draws it, the branch ends there.",
-        "Edit …": "Opens the piece of the selected entry.",
-        "Duplicate member": "Adds a copy of the selected entry at the end of the pool.",
-        "Move on grid": "Moves the selected connector to the next place you click in the picture. Its height stays.",
-        "Add connector": "Adds a connector in the middle of the first side that has none. Needs an object on the piece.",
-        "Fixed object": "The `.iob` object that the piece is made of.",
-        "Choose theme": "Opens the themes of all structures and limits the piece to the one you pick. A piece can have several.",
-        "Theme": "Picks a theme in which the piece may appear.",
-        "Piece settings": "Shows the settings of the piece, where you choose its object.",
-        "Check matches": "Shows which pieces of the pool fit this connector, and why the others do not.",
-        "Edit pool": "Opens the pool that this connector draws from.",
-        "Snap to face": "Moves the connector to the middle of the side it points to and sets its top to match.",
-        "Target": "The name that the connector of the other piece must have.",
-        "Create piece": "Opens the window for a new piece and adds it to the pool.",
-        "Import object": "Opens a window that adds an `.iob` file from your disk to the pack and uses it for this piece."
-      }
-    },
     "lab.dart": {
       "Objects": {
         "Place object": "Asks for a biome or region, then opens the window where you try the object out there.",
@@ -981,10 +971,10 @@
         "Inspect block": "Opens the highlighted block in the block browser, with its states.",
         "Clear highlight": "Shows all blocks of the model the same again.",
         "Object placement": "Sets how often and how the object appears in that biome or region, next to a preview of the land with it.",
-        "Replace object": "Puts another `.iob` file from your disk in the place of this one. The name and all links to it stay.",
+        "Replace object": "Puts another `.iob`, `.schem` or `.nbt` file from your disk in the place of this object. The name and all links to it stay.",
         "Place …": "The biome or region that gets the object.",
         "Place … #…": "The biome or region that gets this one variant.",
-        "Import object": "Opens the window that adds an object file (`.iob`) from your disk to the pack."
+        "Import objects": "Asks for files with builds and opens the window that adds them to the pack."
       },
       "Recipe editor": {
         "Place object": "Asks for a biome or region, then opens the window where you try the object out there.",
@@ -996,15 +986,10 @@
         "Place #…": "Like **Place object**, but only for the variant that the preview shows."
       }
     },
-    "layout_editor.dart": {
-      "Structures": {
-        "Start pool": "Builds the structure from jigsaw pieces that begin with a pool. This removes the layout from the structure."
-      }
-    },
     "library.dart": {
       "Start screen": {
         "Create dimension": "Opens the dimension wizard with the blank template.",
-        "Open folder": "Opens a pack from a folder on your disk.",
+        "Open folder": "Opens a pack from a folder on your disk. The desktop app also links the folder and saves into it.",
         "Open ZIP": "Opens a pack from a ZIP file or a compiled `.iris` file.",
         "Connect to server": "Opens the window where you paste the code from your server to work on its pack.",
         "My templates": "Opens the window with the templates that you saved.",
@@ -1222,6 +1207,23 @@
         "Save noise image": "Saves the picture of the noise as a PNG on your disk."
       }
     },
+    "object_export_view.dart": {
+      "Import and export objects": {
+        "Save file": "Saves the object to your computer.",
+        "Save ZIP with … objects": "Saves the objects to your computer in one ZIP, with their folders."
+      }
+    },
+    "object_import_view.dart": {
+      "Import and export objects": {
+        "Choose folder": "The folder below `objects/` that the files go to. You can pick one or type a new one.",
+        "Keep air": "Keeps the air of a build in the object. Structures clear those places, so a room stays free of rock. Placements in biomes and regions leave them as they are. `.iob` files do not change.",
+        "Keep both": "Gives an object whose name is taken a number, such as `hut-2`.",
+        "Replace": "Puts the new object in the place of the one with the same name. All links to it stay.",
+        "Import": "Waits until a file in the list can be imported.",
+        "Import …": "Adds the objects to the pack and shows them.",
+        "Add files": "Asks for more files for this list."
+      }
+    },
     "object_picture.dart": {
       "Objects": {
         "Render model": "Lets Iris itself build the model for the preview. Only in the desktop app or in a browser linked to it."
@@ -1258,6 +1260,32 @@
         "Object": "Shows the model alone."
       }
     },
+    "object_wall_view.dart": {
+      "Object grid": {
+        "Search objects": "Keeps the objects whose name contains this text.",
+        "Object folders": "The folders of the pack with the number of objects in each. Click one to see only its objects.",
+        "All folders": "Opens the list of folders. The button stands there in a narrow window, with the name of the open folder.",
+        "All": "In the list of folders it shows every object. While you select, it selects everything in the grid.",
+        "None": "Takes everything in the grid out of the selection.",
+        "Select": "Turns selecting on. A click on a picture then selects the object.",
+        "Select …": "Selects this object.",
+        "Deselect …": "Takes this object out of the selection.",
+        "Smaller pictures": "Shows more objects at once.",
+        "Larger pictures": "Shows fewer and larger pictures.",
+        "Show in Views": "Shows the same grid in **Views**, where nothing changes the pack. The key `V` does it too.",
+        "Edit in Pack": "Shows the same grid in **Pack**, where you can import, place and delete. The key `E` does it too.",
+        "Import objects": "Asks for files with builds and opens the window that adds them to the pack.",
+        "Import": "Asks for files with builds and opens the window that adds them to the pack.",
+        "Export": "Opens the window that saves the selected objects to your computer.",
+        "Place": "Adds the selected objects to a biome or a region.",
+        "Place …": "The biome or region that gets the selected objects.",
+        "Object placement": "Sets how often and how the object appears in that biome or region, next to a preview of the land with it.",
+        "Delete": "Asks before the selected objects are taken out of the pack, and lists the files that use them.",
+        "Delete objects": "Says how many links would lead nowhere, and deletes the objects or leaves them.",
+        "Done": "Ends selecting. `Escape` does it too.",
+        "Back to Objects": "Goes from the object back to the grid. The button stands there in a narrow window."
+      }
+    },
     "pack_new.dart": {
       "Files and resources": {
         "New resource": "Opens the window with all kinds of things that a pack can hold. Click one to make it.",
@@ -1269,7 +1297,7 @@
         "Start with": "What the new file contains at the beginning, for example a ready template or only what it needs.",
         "Create": "Makes the file and opens it.",
         "Import image": "Asks for a PNG on your computer and copies it into the pack.",
-        "Import object": "Asks for an object file (`.iob`) on your computer and copies it into the pack.",
+        "Import object": "Asks for an `.iob`, `.schem` or `.nbt` file on your computer and adds it to the pack as an object.",
         "Spawn templates": "Opens the window that makes a creature together with its spawner and, if you want, its loot and a marker.",
         "My templates": "Shows the parts that you have kept as templates.",
         "Rename": "Gives the file this name and changes it in every file that uses it.",
@@ -1277,7 +1305,8 @@
         "Save file": "Saves this one file to your computer.",
         "Delete": "Asks before the file is taken out of the pack, and says how many links would lead nowhere.",
         "Delete …": "Takes the file out of the pack. **Undo** brings it back.",
-        "Use for preview": "Makes this the dimension that all views show. It appears for the other dimensions of a pack."
+        "Use for preview": "Makes this the dimension that all views show. It appears for the other dimensions of a pack.",
+        "Import objects": "Asks for files with builds and opens the window that adds them to the pack."
       }
     },
     "pack_side.dart": {
@@ -1291,7 +1320,8 @@
         "By use": "Puts what the pack uses most at the top. The number says how many settings use it.",
         "Show All": "Shows files of every type. The button is there when the list has more than one type.",
         "Show …": "Shows files of one type. The button has the name of the type that you see.",
-        "Open …": "Opens the file in the editor."
+        "Open …": "Opens the file in the editor.",
+        "Object grid": "Shows all objects of the pack as pictures."
       }
     },
     "palette_picture.dart": {
@@ -1616,7 +1646,7 @@
         "Sea level": "The sea level that the mod sets for the dimension. −1 keeps the one it has.",
         "Density": "How many of the object to place in a chunk that passes the chance.",
         "Objects": "Rules that swap objects of the pack for others, or the objects that a placement adds.",
-        "Open …": "Opens the block with the same name in **Minecraft blocks**, where its tool, drops and growth are set."
+        "Open …": "Opens the pack block whose file has the same name as this block."
       }
     },
     "shell.dart": {
@@ -1639,40 +1669,41 @@
         "Unsaved": "Appears when your last changes could not be stored, and opens the window to rescue them.",
         "Agent access (MCP)": "Opens the window that lets programs on your computer read or edit the project. The desktop app has it.",
         "Export dimension": "Opens the page with all ways to save the pack.",
-        "Shortcuts": "Shows all keys. `/` opens it too."
+        "Shortcuts": "Shows all keys. `/` opens it too.",
+        "Linked folder": "Opens the page of the folder that the project saves into. The desktop app has it."
+      }
+    },
+    "structure_editor.dart": {
+      "Structures": {
+        "Radius in chunks": "How far the structure may reach from its middle, in chunks.",
+        "Block replacements": "Opens the list of blocks that Iris swaps for others in everything this structure places.",
+        "Loot": "Opens the loot settings of this structure.",
+        "Add placement": "Asks for a dimension, region or biome and lets the structure generate there.",
+        "Place …": "Picks the dimension, region or biome where the structure generates.",
+        "Remove from …": "Stops the structure from generating through this placement. The structure itself stays in the pack.",
+        "Spacing in chunks": "The side of a grid cell. Each cell gets one try at most, so a larger number makes the structure rarer.",
+        "Allow submerged starts": "Lets the structure generate where its start is under water. Otherwise Iris skips such a place.",
+        "Allow river crossings": "Lets the structure cover rivers, ponds and lakes. Otherwise its objects keep out of such water."
       }
     },
     "structure_picture.dart": {
       "Structures": {
-        "Save structure image": "Saves the picture of the structure at the current step as a PNG on your disk.",
-        "Assemble": "Builds the structure with the assembly seed. In the desktop app or in a browser linked to it, Iris does it. Otherwise Studio draws a sketch.",
-        "Assembly seed": "The number that decides which pieces the preview draws. It does not change the file.",
-        "Next seed": "Adds one to the assembly seed, which gives another layout of the same structure.",
-        "Cutaway": "Cuts the model off at half its height, so that you can look inside.",
-        "Previous": "Goes one step back in the assembly.",
-        "Assembly timeline": "Goes to any step of the assembly. The picture shows what stands at that step.",
-        "Next": "Goes one step on in the assembly.",
-        "Start": "Goes to the first step of the assembly.",
-        "Next piece": "Jumps to the next step that places a piece.",
-        "Next rejection": "Jumps to the next step where a piece did not fit. The reason is below the picture.",
+        "Assemble": "Has Iris plan the structure once more. Only in the desktop app or in a browser linked to it.",
+        "Assembly seed": "The number that decides which of the possible versions the preview shows. It does not change the file.",
+        "Next seed": "Adds one to the assembly seed, which gives another version of the same structure.",
+        "Save structure image": "Saves the footprint of the structure at the current step as a PNG on your disk.",
+        "Cutaway": "Cuts the model off at half its height, so that you can look inside. A structure with rooms under the ground has a button for each level in its place.",
+        "Previous": "Goes one object back.",
+        "Assembly timeline": "Goes to any step. The picture shows what stands at that step.",
+        "Next": "Goes one object on.",
+        "Start": "Goes to the first object.",
         "Final layout": "Goes to the last step, which shows the finished structure.",
         "Open …": "Opens that object of the layout in its own editor.",
-        "Missing  …": "A pool or piece that the structure names but the pack does not have.",
-        "Missing  …   …": "The pool or piece of this step, which the pack does not have."
+        "Missing  …": "The object of this step, which the pack does not have."
       },
-      "Building parts": {
-        "Save structure image": "Saves the picture of the piece as a PNG on your disk.",
-        "Replay …": "Goes back to the structure that you opened last.",
-        "Used by (…)": "Opens the list of pools, pieces and structures that use this file.",
-        "Used by …": "Picks a pool, piece or structure that uses this file and opens it.",
-        "Edit entry …": "Opens the entries of the pool in its settings. For an entry that this view cannot show.",
-        "End branch": "An entry without a piece, which ends the branch. Select it to change its weight and chance.",
-        "Missing piece": "An entry that names no piece yet. Select it to choose one.",
-        "Fallback   …": "The pool that Iris tries after the one above. Opens that pool.",
-        "Pool   …": "The pool that the connector draws from. Opens that pool.",
-        "Empty": "An entry without a piece, which ends the branch.",
-        "Missing  Pool   …": "The pool that the connector draws from, which the pack does not have.",
-        "Missing  Fallback   …": "The pool that Iris tries next, which the pack does not have."
+      "Recipe editor": {
+        "Used by (…)": "Opens the list of structures that use this recipe.",
+        "Used by …": "Picks one of these structures and opens it."
       }
     },
     "template_editor.dart": {
@@ -1887,14 +1918,14 @@
         "Poppies": "Scatters poppies over the starter biome and your own biomes."
       },
       "Create dimension: Structures": {
-        "None": "Builds the world without a structure kit.",
+        "None": "Builds the world without a structure template.",
         "Generated buildings, ruins and dungeons": "Keeps the structures that the ready-made regions bring with them.",
         "Browse landmarks": "Opens **Surface landmarks**, where you pick sets of ready-made models.",
         "Clear landmarks": "Takes every landmark set out of the world.",
-        "Import a fixed model": "Opens a `.iob` object from your disk and adds it to the world.",
-        "Replace the fixed model": "Opens another `.iob` object from your disk in place of the imported one.",
+        "Import a fixed model": "Opens an `.iob`, `.schem` or `.nbt` file from your disk and adds it to the world as an object.",
+        "Replace the fixed model": "Opens another `.iob`, `.schem` or `.nbt` file from your disk in place of the imported object.",
         "Remove model": "Takes your imported model out of the world.",
-        "Build a jigsaw structure": "Places your model as a structure, spaced by the number below. While this is off, each chunk has a 3% chance to get the model.",
+        "Place as a structure": "Places your model as a structure, spaced by the number below. While this is off, each chunk has a 3% chance to get the model.",
         "World seed": "The seed of the preview. Shown while the preview is on **Distribution**.",
         "Spacing in chunks": "The distance between two structures in chunks, from 9 to 4096.",
         "… container loot": "Fills containers that have no loot table of their own with the loot of the ready-made pack.",

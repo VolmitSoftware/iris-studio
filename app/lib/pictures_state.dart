@@ -10,7 +10,7 @@ class _Pictures {
   _NoiseState noise = _NoiseState();
   _ImageState images = _ImageState();
   _CaveState caves = _CaveState();
-  _JigsawState jigsaw = _JigsawState();
+  _StructureState structures = _StructureState();
   _WaterState water = _WaterState();
   _ModelMonitor? current;
   List<Model> models = <Model>[];
@@ -36,7 +36,7 @@ class _Pictures {
     noise.source = null;
     images.clearSample();
     caves.revision = null;
-    jigsaw.revision = null;
+    structures.revision = null;
     comparison.invalidate();
     designer.exact = false;
     clearModels();
@@ -44,9 +44,6 @@ class _Pictures {
 
   void useNewBlocks() {
     objects._icons.clear();
-    jigsaw
-      ..previews.clear()
-      ..templates.clear();
     designer.icons.clear();
   }
 }
@@ -63,7 +60,7 @@ extension _PicturesOf on _Studio {
   set noiseUI(_NoiseState next) => pictures.noise = next;
   _ImageState get imageUI => pictures.images;
   _CaveState get caveUI => pictures.caves;
-  _JigsawState get jigUI => pictures.jigsaw;
+  _StructureState get structureUI => pictures.structures;
   _WaterState get waterUI => pictures.water;
   set waterUI(_WaterState next) => pictures.water = next;
 

@@ -86,6 +86,7 @@ extension _Record on ResourceFacts {
     out
       ..add(passages ? 1 : 0)
       ..add(tree ? 1 : 0)
+      ..add(variants)
       ..optional(plan)
       ..optional(name);
     <Json?>[waterPolicy, _height, _water, _bindings?.dimension].forEach(document);
@@ -127,6 +128,7 @@ extension _Record on ResourceFacts {
     facts
       ..passages = input.next() == 1
       ..tree = input.next() == 1
+      ..variants = input.next()
       ..plan = input.optional()
       ..name = input.optional()
       ..waterPolicy = document()

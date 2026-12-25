@@ -405,7 +405,7 @@ class LiteralScan extends RecursiveAstVisitor<void> {
 
   /// The functions that take an object first and then the name of its setting.
   static const Set<String> functions = <String>{
-    'number', 'caveValue', 'section', 'waterRows', 'waterRow', 'jigProperty', //
+    'number', 'caveValue', 'section', 'waterRows', 'waterRow', 'openSetting', //
   };
 
   void _name(Argument? key) {

@@ -14,11 +14,10 @@ extension _PackNew on _Studio {
     PackKind.trees => const <String>['procedural', 'objects'],
     PackKind.plants => const <String>['objects'],
     PackKind.images => const <String>['image-maps', 'images'],
-    PackKind.parts => const <String>['jigsaw-pieces', 'jigsaw-pools'],
     PackKind.shared => widget.schemas.snippets.keys.toList()
       ..sort((String a, String b) => typeTitle(a).compareTo(typeTitle(b))),
     PackKind.castles || PackKind.dungeons || PackKind.towns => const <String>['structures'],
-    PackKind.water || PackKind.other => const <String>[],
+    PackKind.water || PackKind.parts || PackKind.doors || PackKind.other => const <String>[],
     _ => <String>[
       for (final String type in <String>[...widget.schemas.types, 'objects'])
         if (PackKind.ofType(type) == kind) type,
@@ -67,17 +66,21 @@ extension _PackNew on _Studio {
   }) {
     final PackKind? wanted = kind;
     if (wanted == null && type == null) return newThing();
+    if (linked == null && (type == 'objects' && !recipes || wanted != null && typesOf(wanted).join() == 'objects')) {
+      return importObjects();
+    }
     final List<String> types = wanted != null
         ? typesOf(wanted)
         : type == 'objects' && recipes ? const <String>['objects', 'procedural'] : <String>[type!];
     String folder = types.contains(type) ? type! : types.first, start = '';
+    if (types.contains('structures') && assets.assemblies == null) run(assets.assembled);
     PackKind kindNow() => wanted ?? PackKind.ofType(folder);
     panel('New ${wanted?.noun ?? typeNoun(type!)}', (double w, double h) {
-      final bool file = extensionFor(folder) != 'json';
+      final bool file = extensionFor(folder) != 'json', builds = linked == null && folder == 'objects';
       final Map<String, _Start> starts = file ? const <String, _Start>{} : _starts(kindNow(), folder, initial, every: wanted == null);
       final _Start? chosen = starts[start] ?? starts.values.firstOrNull;
       final Map<String, String> branch = initial == null && start != _required ? _missingBranch(folder) : const <String, String>{};
-      final bool ready = name.trim().isNotEmpty && !busy;
+      final bool ready = (builds || name.trim().isNotEmpty) && !busy;
 
       void add(Map<String, Object> Function(String file) make) {
         String unused(String name) => freeFile(index.paths, folder, name, tree: wanted == PackKind.trees);
@@ -96,12 +99,14 @@ extension _PackNew on _Studio {
 
       void create() {
         if (!ready) return;
+        if (builds) return importObjects(folder: wanted == PackKind.trees ? 'trees' : null);
         if (!file) return add(chosen!.files);
         run(() async {
-          final Uint8List? data = await host.pick(extensionFor(folder));
+          final ObjectBuild? build = folder == 'objects' ? await pickObject() : null;
+          final Uint8List? data = folder == 'objects' ? build?.object : await host.pick(extensionFor(folder));
           if (data == null) return;
-          if (folder == 'objects') objectUI.fixed(data);
           add((String file) => <String, Object>{file: data});
+          if (build != null) tellUnknown(build);
         });
       }
 
@@ -123,14 +128,15 @@ extension _PackNew on _Studio {
             for (final String each in types)
               tool(capital(typeNoun(each)), () => setPanel(() => folder = each), active: each == folder, tab: true),
           ], gap: 2),
-        TextInput(
-          label: 'Name',
-          value: name,
-          autofocus: true,
-          size: ComponentSize.sm,
-          onChanged: (String text) => setPanel(() => name = text),
-          onSubmitted: (_) => create(),
-        ),
+        if (!builds)
+          TextInput(
+            label: 'Name',
+            value: name,
+            autofocus: true,
+            size: ComponentSize.sm,
+            onChanged: (String text) => setPanel(() => name = text),
+            onSubmitted: (_) => create(),
+          ),
         if (starts.length > 1)
           choiceField(
             'start',
@@ -153,7 +159,7 @@ extension _PackNew on _Studio {
         for (final MapEntry<String, String> entry in branch.entries)
           hint('Also creates the ${typeNoun(entry.key)} ${words(entry.value)}'),
         bar(<Widget>[
-          action(file ? importName(folder) : 'Create', ready ? create : null, primary: true),
+          action(builds ? 'Import objects' : file ? importName(folder) : 'Create', ready ? create : null, primary: true),
           if (linked == null && folder == 'spawners') action('Spawn templates', newPopulation),
           action('My templates', () => templateLibrary(type: type, linked: linked)),
           action('Cancel', closePanel, quiet: true),
@@ -165,13 +171,15 @@ extension _PackNew on _Studio {
   /// Makes the missing [file], so that everything that refers to it works again.
   void restoreFile(String file) => run(() async {
     final String type = Schemas.forPath(file);
+    final ObjectBuild? build = type == 'objects' ? await pickObject() : null;
     final Object? data = extensionFor(type) == 'json'
         ? _starts(nameOf(file).kind, type, null, every: true).values.first.files(file)[file]
-        : await host.pick(extensionFor(type));
+        : type == 'objects' ? build?.object : await host.pick(extensionFor(type));
     if (data == null) return;
     closePanel();
     change(() => history!.edit(_withBranch(_written(pack, <String, Object>{file: data}, file, nameOf(file).title), _missingBranch(type))));
     openResource(file);
+    if (build != null) tellUnknown(build);
   });
 
   /// [into] with [files], of which [main] gets [name] where files of its type keep one.
@@ -208,17 +216,14 @@ extension _PackNew on _Studio {
           for (final String plan in layoutKinds(widget.schemas))
             if (planned(plan)) words(plan): (files: (String file) => <String, Object>{file: layoutStructure(plan)}, design: true),
           for (final MapEntry<String, String> template in layoutTemplates.entries)
-            if (planned(template.value))
-              template.key: (files: (String file) => layoutTemplate(template.key, loadKey(file)), design: true),
-          if (every || kind == PackKind.structures)
-            for (final String kit in jigsawTemplates)
-              kit: (files: (String file) => Pack(pack.key, const <String, Uint8List>{}).insertKit(loadKey(file), kit).files, design: true),
+            if (planned(template.value) && (template.value != 'assembly' || assets.assemblies != null))
+              template.key: (files: (String file) => layoutTemplate(template.key, loadKey(file), assets.assemblies), design: true),
         },
         if (type == 'procedural')
           for (final String template in <String>[...recipeTemplates, ...buildingTemplates])
             if (every || (recipeTemplate(template)['rootRole'] != null) == (kind == PackKind.trees))
               template: plain(() => recipeTemplate(template)),
-        if (type != 'procedural' && !PackKind.plans.containsValue(kind)) 'Starter settings': plain(() => starter(type)),
+        if (type != 'procedural' && type != 'structures') 'Starter settings': plain(() => starter(type)),
         if (type == 'caves')
           for (final MapEntry<String, Json> template in caveTemplates.entries)
             template.key: plain(() => Schemas.copy(template.value) as Json),
@@ -227,7 +232,7 @@ extension _PackNew on _Studio {
             template.key: plain(() => <String, dynamic>{'expression': template.value}),
       },
       // Who comes with a template has chosen already.
-      if (!PackKind.plans.containsValue(kind) && (initial == null || type.startsWith('snippet/')))
+      if (type != 'structures' && (initial == null || type.startsWith('snippet/')))
         _required: plain(() {
           final Object fields = widget.schemas.initial(widget.schemas.root(type), reference: index.firstKey)!;
           return type == 'procedural' ? <String, dynamic>{...fields as Json, 'parts': <dynamic>[]} : fields;
@@ -331,7 +336,7 @@ extension _PackNew on _Studio {
             bar(<Widget>[
               action('Rename', changed ? rename : null, primary: true),
               action('Duplicate', () => duplicateResource(source)),
-              if (widget.schemas.root(type).isNotEmpty || type == 'images' || type == 'objects')
+              if (type != doorType && (widget.schemas.root(type).isNotEmpty || type == 'images' || type == 'objects'))
                 action('Save as template', () => saveTemplate(source)),
               action('Save file', () => run(() async {
                 await host.save(source.split('/').last, pack.files[source]!);
@@ -346,11 +351,11 @@ extension _PackNew on _Studio {
             ]),
           ] else ...<Widget>[
             heading('Delete from the draft?'),
-            if (links.isNotEmpty) hint('This will leave ${counted(links.length, 'broken reference')}.'),
+            if (type != doorType && links.isNotEmpty) hint('This will leave ${counted(links.length, 'broken reference')}.'),
             bar(<Widget>[
               action('Delete ${called.kind.noun}', () {
                 closePanel();
-                change(() => history!.edit(pack.remove(source)));
+                change(() => history!.edit(without(pack, source)));
                 openResource(pack.dimension, remember: false);
               }),
               action('Cancel', () => setPanel(() => deleting = false)),

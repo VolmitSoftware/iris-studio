@@ -93,7 +93,8 @@ extension _Resume on _Studio {
     return saved;
   }
 
-  Future<void> reopenDraft(String id) async {
+  /// [folder] is where the folder of the draft is now.
+  Future<void> reopenDraft(String id, {String? folder}) async {
     sketches.prepare();
     final StoredDraft saved = await storedDraft(id);
     Json? workspace;
@@ -107,6 +108,7 @@ extension _Resume on _Studio {
     if (!mounted) return;
     load(saved.pack, id, saved);
     if (workspace != null) restoreWorkspace(workspace, saved);
+    await attachFolder(path: folder);
   }
 
   Future<void> resumeSavedView() async {
@@ -129,7 +131,7 @@ extension _Resume on _Studio {
     });
   }
 
-  static const Set<String> _packTabs = <String>{'Resources', 'Overview', 'History', 'Export'};
+  static const Set<String> _packTabs = <String>{'Resources', 'Objects', 'Overview', 'History', 'Linked folder', 'Export'};
 
   void restoreWorkspace(Json state, StoredDraft stored) {
     final Pack source = stored.pack;

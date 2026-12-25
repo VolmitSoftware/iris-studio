@@ -63,6 +63,7 @@ async function main(){
     await submit('Drop 1 maxAmount','7');
     await page.screenshot({path:'build/population-loot.png'});
     if(process.env.IRIS_MODEL){
+      await click('Back to Pack');
       await click('New');
       await click('Spawn group');
       await click('Spawn templates');

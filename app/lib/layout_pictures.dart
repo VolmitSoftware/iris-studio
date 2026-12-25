@@ -3,7 +3,7 @@ part of 'studio.dart';
 extension _LayoutPictures on _Studio {
   /// The wall, rooms and corridors a layout builds itself, or null when it has none.
   Widget? layoutPictures(Json layout) {
-    final int seed = jigUI.layoutSeed;
+    final int seed = structureUI.layoutSeed;
     final List<(String, Model Function())> parts = layoutSketches(pack, layout, seed);
     if (parts.isEmpty) return null;
     Widget picture(int i) {

@@ -495,6 +495,8 @@ async function deposits(a) {
 
 async function moreOres(a) {
   await a.open('Dimension');
+  // The lesson before leaves the first ore open.
+  if (await a.s.has('Duplicate #1')) for (const row of ['Edit #1', 'Edit deposits']) await a.click(row);
   for (const [i, kind] of ores.slice(1).entries()) {
     if (await a.s.has('Root')) await a.click('Root');
     await a.click('Edit deposits');

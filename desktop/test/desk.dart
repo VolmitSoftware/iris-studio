@@ -53,9 +53,12 @@ class DeskHost extends StudioHost {
 
   /// What Iris would answer for a structure.
   Json assembly = const <String, dynamic>{
-    'replay': <String, dynamic>{'steps': <dynamic>[], 'outcome': 'NO ROOM', 'omitted': 0},
+    'replay': <String, dynamic>{'steps': <dynamic>[], 'outcome': 'NO ROOM', 'refusals': <dynamic>[]},
     'transforms': <dynamic>[],
-    'diagnostics': <dynamic>[],
+    'models': <dynamic>[],
+    'floors': <dynamic>[],
+    'ground': <String, dynamic>{'palette': <dynamic>[], 'voxels': <dynamic>[]},
+    'land': <String, dynamic>{'palette': <dynamic>[], 'voxels': <dynamic>[]},
   };
   @override
   Future<Json> assemble(Pack pack, int seed, String path, int layoutSeed, {double? decay, Report? report}) async {

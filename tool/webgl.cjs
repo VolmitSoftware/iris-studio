@@ -105,11 +105,12 @@ function steps() {
     out.writeIntBE(value,0,size);
     return out;
   };
-  const cells=[], name=text=>Buffer.concat([number(text.length,2),Buffer.from(text)]);
+  const cells=[], text=value=>Buffer.concat([number(value.length,2),Buffer.from(value)]);
   for(let x=0;x<136;x++) for(let z=0;z<24;z++) for(let y=0;y<=x>>4;y++) {
-    cells.push(...[x-68,y-6,z-12].map(value=>number(value,2)),name('minecraft:'+(y===x>>4 ? 'grass_block' : 'stone')));
+    cells.push(...[x-68,y-6,z-12,y===x>>4 ? 1 : 0].map(value=>number(value,2)));
   }
-  return Buffer.concat([...[136,12,24,cells.length/4].map(value=>number(value,4)),...cells,number(0,4)]);
+  return Buffer.concat([...[136,12,24].map(value=>number(value,4)),text('Iris V2 IOB;'),
+    number(2,2),text('minecraft:stone'),text('minecraft:grass_block'),number(cells.length/4,4),...cells,number(0,4)]);
 }
 
 // The view of one location is quick to draw, and takes every decision a region does.
@@ -260,11 +261,10 @@ async function main() {
       await v.project('Window');
       await v.press('Pack');
       await v.press('New');
-      await v.press('Object');
-      await v.page.getByLabel('Name',{exact:true}).fill('Steps');
       const picker=v.page.waitForEvent('filechooser');
-      await v.page.getByRole('button',{name:'Import object',exact:true}).last().click();
+      await v.press('Object');
       await (await picker).setFiles({name:'steps.iob',mimeType:'application/octet-stream',buffer:steps()});
+      await v.press('Import 1 object');
       await v.page.locator('[aria-label="Object preview"] canvas').first().waitFor();
     }));
     await alike(gpu,software,'An object');

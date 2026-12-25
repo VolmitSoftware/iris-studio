@@ -7,6 +7,11 @@ const {writeFileSync} = require('node:fs');
 const {resolve,dirname} = require('node:path');
 const assert = require('node:assert/strict');
 
+// Checks that write to a pack only accept a disposable instance.
+const disposable=/\/instances\/iris-(editor|pairing)-(paper|fabric|forge|neoforge)-/;
+// The mod loaders keep packs and codes in different folders.
+const packs=file=>resolve(dirname(file),/\/config\/iris\/[^/]+$/.test(file) ? '../irisworldgen/packs' : 'packs');
+
 async function main() {
   const file = process.env.IRIS_PAIR_FILE;
   assert(file,'Set IRIS_PAIR_FILE to the single-use .pair file.');
@@ -77,6 +82,9 @@ async function main() {
       return;
     }
     await page.getByText('No job',{exact:true}).waitFor();
+    // A studio world of the pack is open on the server.
+    const studioWorld=!!process.env.IRIS_STUDIO_WORLD;
+    await page.getByText(studioWorld?'Studio world open':'No studio world open',{exact:true}).waitFor();
     await page.screenshot({path:'build/pair-diagnostics.png'});
     await click('Server changes');
     await click('Check for updates');
@@ -97,8 +105,8 @@ async function main() {
     if (writable) {
       assert.equal(key,'blank');
       const root=resolve(writable);
-      assert.equal(root,resolve(dirname(file),'packs/blank'));
-      assert(/\/instances\/iris-(editor|pairing)-paper-/.test(root));
+      assert.equal(root,resolve(packs(file),'blank'));
+      assert(disposable.test(root));
       const dimension=resolve(root,'dimensions/blank.json');
       const before=readFileSync(dimension);
       const headers={Authorization:'Bearer '+bearer,'Content-Type':'application/json'};
@@ -117,7 +125,10 @@ async function main() {
       await click('Apply to server');
       const message=page.getByText(/Iris verified .*Backup saved/).first();
       await message.waitFor();
-      const backup=(await message.innerText()).match(/blank-[a-f0-9-]{36}/)[0];
+      await page.screenshot({path:'build/apply-result.png'});
+      const result=await message.innerText();
+      assert.equal(result.endsWith('Studio world reloaded.'),studioWorld,result);
+      const backup=result.match(/blank-[a-f0-9-]{36}/)[0];
       assert.deepEqual(readFileSync(resolve(root,'../.backups',backup,'dimensions/blank.json')),before);
       assert.equal(JSON.parse(readFileSync(dimension)).name,localName);
       assert.equal((await send(snapshot.revision,invalid)).status,409);
@@ -125,7 +136,8 @@ async function main() {
       await page.getByText(/0 local changes/).first().waitFor();
       await click('Check for updates');
       await page.getByText('Your draft includes the latest server changes.').waitFor();
-      console.log('Verified stale revision, validation refusal, reviewed Apply, backup and activation.');
+      console.log('Verified stale revision, validation refusal, reviewed Apply, backup and activation'
+        +(studioWorld?' with a studio world reload.':'.'));
     } else {
       assert.equal(await button('Review Apply').count(),0);
       const response=await fetch(directUrl+'/iris/v1/apply',{method:'POST',headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json'},body:'{}'});
@@ -136,8 +148,8 @@ async function main() {
       // Only opt into writes for a disposable, explicitly selected test copy.
       assert.equal(key,'standard');
       const root=resolve(fixture);
-      assert.equal(root,resolve(dirname(file),'packs/standard'));
-      assert(/\/instances\/iris-(editor|pairing)-paper-/.test(root));
+      assert.equal(root,resolve(packs(file),'standard'));
+      assert(disposable.test(root));
       for (const type of ['dimensions/standard','regions/starter']) {
         const target=resolve(root,type+'.json');
         const bytes=readFileSync(target);

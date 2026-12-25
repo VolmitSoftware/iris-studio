@@ -1,4 +1,5 @@
 // Houses, villages and other structures that follow rules.
+const fs = require('node:fs'), {tmpdir} = require('node:os'), {join} = require('node:path'), {gunzipSync, gzipSync} = require('node:zlib');
 const name = (s, text) => s.click(app => app.getByRole('button', {name: text, exact: true}).last());
 const option = (s, text) => s.click(app => app.getByRole('option', {name: text}).first());
 const input = label => app => app.locator(`input[aria-label="${label}"]`).first();
@@ -34,6 +35,15 @@ const lift = async (s, target, y = 210) => {
     if ((await s.area(target)).y === before) break;
   }
   await s.wait(.3);
+};
+/** Opens a piece of the vaults that a template brought, off camera. */
+const piece = async (s, text) => {
+  await project(s); await make(s, 'Structure', /^Sunken vaults/, 'My vaults');
+  if (await s.has('Back to Pack')) await s.click('Back to Pack');
+  await name(s, 'Building parts');
+  await s.type(app => app.locator('input[placeholder^="Search "]').first(), text);
+  await s.click('Open ' + text); await s.click('Design');
+  await s.quiet(); await s.wait(1);
 };
 
 module.exports = {
@@ -130,12 +140,97 @@ module.exports = {
   },
   'structures/designs': async s => {
     await project(s);
-    for (const [kind, template, file] of [['Town', 'Hamlet', 'town'], ['Castle', 'Border fort', 'compound'], ['Structure', 'Stone circle', 'site'], ['Dungeon', 'Crypt', 'dungeon']]) {
+    for (const [kind, template, file] of [['Town', 'Hamlet', 'town'], ['Castle', 'Border fort', 'compound'], ['Structure', 'Stone circle', 'site'], ['Dungeon', 'Crypt', 'dungeon'], ['Structure', 'Sunken vaults', 'assembly']]) {
       await make(s, kind, new RegExp('^' + template), 'Old ' + template.toLowerCase());
       await s.page.mouse.move(700, 40); await s.wait(1); await s.quiet();
       await s.still('structures/' + file, [], {crop: {x: 270, y: 116, width: 1010, height: 584}, pad: 0});
       if (await s.has('Back to Pack')) await s.click('Back to Pack');
     }
+  },
+  'structures/doors': async s => {
+    await piece(s, 'Cross');
+    await s.click('Door 1'); await s.page.mouse.move(700, 40); await s.wait(.6);
+    const row = async (first, last) => {
+      const a = await s.area(first), b = await s.area(last);
+      return {x: a.x - 4, y: a.y - 4, width: b.x + b.width - a.x + 8, height: b.y + b.height - a.y + 8};
+    };
+    await s.still('structures/doors', [
+      ['Doors', 'Show or hide', 'below'], ['Add door', 'Add', 'below'], [{x: 720, y: 482, width: 98, height: 144}, 'A door', 'right'], [await row('Door 1', 'Door 1'), 'The list', 'left'],
+      [await row('North', 'West'), 'Its side', 'left'], [await row(input('Door 1 x'), input('Door 1 z')), 'Its place', 'left'], [await row(input('Door 1 width'), input('Door 1 kind')), 'Its size and kind', 'left'],
+    ], {crop: {x: 270, y: 76, width: 1010, height: 624}, pad: 0});
+  },
+  'structures/doors-set': async s => {
+    await piece(s, 'Hall');
+    await s.click('Door 1'); await s.click('Delete door'); await s.quiet(); await s.wait(.8);
+    await s.roll();
+    await s.say('This hall has a doorway in front, and Iris does not know it yet.');
+    await s.click('Add door');
+    await s.say('Click the opening. Studio measures it.');
+    await s.click({x: 476, y: 512, width: 20, height: 20});
+    await s.quiet(); await s.wait(.8);
+    await s.say('The glass shows the door, and the carpet the way out.');
+    await s.wait(.8);
+    await s.say('Doors of the same size and kind join.');
+    await s.mark(input('Door 2 kind'), 'Kind', {side: 'below'});
+    await s.wait(1.4);
+  },
+  'structures/pieces': async s => {
+    await project(s); await make(s, 'Structure', /^Sunken vaults/, 'My vaults');
+    if (await s.has('Back to Pack')) await s.click('Back to Pack');
+    await name(s, 'Building parts'); await s.quiet(); await s.wait(.6);
+    const home = fs.mkdtempSync(join(tmpdir(), 'pieces-')), path = join(home, 'hall.schem');
+    await s.roll();
+    await s.say('The template brought its pieces along. The object grid shows them.');
+    await s.click('Object grid');
+    await s.click('objects/my-vaults'); await s.quiet(); await s.wait(.8);
+    await s.say('Export saves a piece for WorldEdit.');
+    await s.click('Select'); await s.click('Select Hall');
+    await s.click('Export'); await s.wait(.6);
+    const saved = s.page.waitForEvent('download');
+    await s.click('Save file');
+    await (await saved).saveAs(path);
+    // What somebody does with it in the game. Both names have the same length in the file.
+    const blocks = gunzipSync(fs.readFileSync(path)).toString('latin1').replaceAll('minecraft:deepslate_bricks', 'minecraft:smooth_sandstone');
+    fs.writeFileSync(path, gzipSync(Buffer.from(blocks, 'latin1')));
+    await s.say('Change it in Minecraft, then import the file under the same name.');
+    await s.click('Done');
+    await s.choose('Import', path); await s.quiet(); await s.wait(.6);
+    await s.click('Replace'); await s.wait(.4);
+    await s.click('Import 1 object'); await s.quiet(); await s.wait(.8);
+    await s.say('The hall has other walls, and its doors still fit.');
+    await s.wait(1.4);
+    await s.click('Switch to Structure My vaults'); await s.quiet(); await s.wait(1);
+    await s.say('Every hall in the vaults follows.');
+    await s.wait(1.6);
+    fs.rmSync(home, {recursive: true, force: true});
+  },
+  'structures/view': async s => {
+    await project(s); await make(s, 'Town', /^Hamlet/, 'Old hamlet');
+    await name(s, 'Views'); await name(s, 'Structures');
+    await s.quiet();
+    const row = app => app.getByRole('button', {name: 'Old hamlet', exact: true}).first();
+    await s.type('Search structures', 'hamlet', {enter: false}); await s.wait(.6);
+    await s.click(row);
+    await s.page.mouse.move(700, 700); await s.wait(1); await s.quiet();
+    await s.still('structures/view', [
+      [row, 'The structures'], ['Placement', 'Building or map'], ['Decay', 'Show it older'],
+      [app => app.getByRole('button', {name: /^Open .*cottage/i}).first(), 'One of its buildings'], ['Edit in Pack', 'Change it'],
+    ]);
+  },
+  'structures/placement': async s => {
+    await project(s); await make(s, 'Town', /^Hamlet/, 'Old hamlet');
+    await name(s, 'Placement');
+    await s.click('Add placement'); await s.wait(.4);
+    await option(s, /starter/i);
+    await s.quiet();
+    await s.type(input('Starter 1 spacing'), '16', {enter: true});
+    await s.quiet(); await s.wait(1);
+    await s.page.mouse.move(700, 700); await s.wait(.5);
+    await s.still('structures/placement', [
+      ['World seed', 'The world'], [app => app.getByRole('img', {name: /Structure distribution/}), 'Where one may stand'],
+      ['View in 3D', 'The land there'], ['Add placement', 'One more place'],
+      [input('Starter 1 spacing'), 'How far apart'], ['Remove from Starter', 'Take it away'],
+    ]);
   },
   'structures/place': async s => {
     await project(s); await make(s, 'Town', /^Hamlet/, 'Hamlet');

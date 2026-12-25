@@ -10,6 +10,7 @@ import 'package:iris_studio/host.dart';
 import 'package:iris_studio/direct.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/noise_designer_sheet.dart';
+import 'package:iris_studio/object_import.dart' show NamedFile;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pack_files.dart';
 import 'package:iris_studio/region.dart' show RegionVolume, SliceBox;
@@ -31,7 +32,6 @@ import 'key_focus.dart';
 import 'noise_sheet.dart';
 import 'surface.dart';
 import 'region_download.dart';
-import 'region_window.dart';
 import 'screen_part.dart';
 import 'start.dart';
 import 'still.dart';
@@ -81,8 +81,6 @@ class Browser extends StudioHost {
   PaneWindow createPaneWindow() => BrowserPaneWindow();
   @override
   bool get canDetachRegion => true;
-  @override
-  RegionWindow createRegionWindow() => BrowserRegionWindow();
   @override
   RegionDownload get regionDownload => downloadRegion;
 
@@ -219,11 +217,12 @@ class Browser extends StudioHost {
     return utf8.decode(bytes.takeBytes());
   }
 
-  Future<List<web.File>> files(String extension, {bool folder = false}) {
+  Future<List<web.File>> files(String extension, {bool folder = false, bool many = false}) {
     final result = Completer<List<web.File>>();
     final input = web.HTMLInputElement()
       ..type = 'file'
       ..webkitdirectory = folder
+      ..multiple = many
       ..accept = folder ? '' : '.$extension';
     input.addEventListener(
       'cancel',
@@ -244,6 +243,48 @@ class Browser extends StudioHost {
   Future<Uint8List?> pick(String extension) async {
     final selected = await files(extension);
     return selected.isEmpty ? null : bytes(selected.single);
+  }
+
+  @override
+  Future<List<NamedFile>> pickAll(List<String> extensions, {bool many = true}) async =>
+      _named(await files(extensions.join(',.'), many: many));
+
+  Future<List<NamedFile>> _named(List<web.File> files) async => <NamedFile>[
+    for (final web.File file in files) (name: file.name, bytes: await bytes(file)),
+  ];
+
+  final Map<String, JSFunction> _dropListeners = <String, JSFunction>{};
+
+  @override
+  void watchDrops({void Function(bool held)? over, void Function(List<NamedFile> files)? drop}) {
+    _dropListeners.forEach((String type, JSFunction listener) => web.window.removeEventListener(type, listener));
+    _dropListeners.clear();
+    if (over == null || drop == null) return;
+    // Text that is dragged inside of the page has no files.
+    bool files(web.DragEvent event) => event.dataTransfer?.types.toDart.contains('Files'.toJS) ?? false;
+    void listen(String type, void Function(web.DragEvent event) act) {
+      final JSFunction listener = ((web.DragEvent event) {
+        if (files(event)) act(event);
+      }).toJS;
+      _dropListeners[type] = listener;
+      web.window.addEventListener(type, listener);
+    }
+
+    // A browser that is not stopped opens the file in place of Studio.
+    listen('dragover', (web.DragEvent event) {
+      event.preventDefault();
+      over(true);
+    });
+    listen('dragleave', (web.DragEvent event) {
+      if (event.relatedTarget == null) over(false);
+    });
+    listen('drop', (web.DragEvent event) {
+      event.preventDefault();
+      final web.FileList dropped = event.dataTransfer!.files;
+      final List<web.File> held = <web.File>[for (int i = 0; i < dropped.length; i++) dropped.item(i)!];
+      over(false);
+      _named(held).then(drop, onError: (Object _) => drop(const <NamedFile>[]));
+    });
   }
 
   @override

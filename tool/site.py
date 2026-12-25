@@ -51,7 +51,7 @@ def folder(name, entries):
         put(files[name + "/"] + key, data)
 
 
-for name in ("landscapes", "media"):
+for name in ("assemblies", "landscapes", "media"):
     single(name, receive((assets / f"{name}.gz").read_bytes()))
 if not (assets / "iris").is_dir():
     raise SystemExit("Run tool/data.sh for app/lib/assets/iris.")

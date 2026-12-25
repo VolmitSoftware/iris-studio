@@ -1,6 +1,7 @@
 part of 'recipes.dart';
 
-/// What a structure builds itself from its [layout]: its wall, and rooms and corridors by their shape.
+/// What a structure builds itself from its [layout]: its wall, rooms and corridors by their shape, and
+/// saved objects joined at their doors.
 List<(String, Model Function())> layoutSketches(Pack pack, Json layout, int seed) {
   final List<Object?> themes = <Object?>[...layout['themes'] as List<dynamic>? ?? const <dynamic>[]];
   final _LayoutSketch sketch = _LayoutSketch(pack, seed, <String, dynamic>{'materials': _cottage()['materials'], 'themes': themes});
@@ -21,6 +22,14 @@ List<(String, Model Function())> layoutSketches(Pack pack, Json layout, int seed
         found.add(('${corridor['style'] ?? IrisDungeonCorridor.style}', () => sketch.corridor(corridor)));
       }
     }
+  }
+  final LayoutObjects objects = LayoutObjects(pack);
+  if (layout['assembly'] case final Json assembly
+      when objects.keys(<String, dynamic>{'start': assembly['start']}).any((String key) => pack.files.containsKey(targetPath('objects', key)))) {
+    found.add(('assembly', () {
+      final List<StructureStep> joined = objects.joined(layout, seed);
+      return StructureReplay(joined, '').model(joined.length - 1);
+    }));
   }
   return found;
 }

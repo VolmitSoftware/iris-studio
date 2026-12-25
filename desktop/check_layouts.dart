@@ -3,9 +3,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart';
-import 'package:iris_studio/jigsaw.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/preview.dart' show Voxel;
+import 'package:iris_studio/structure_replay.dart';
 
 import 'lib/engine.dart';
 
@@ -32,21 +33,20 @@ Future<void> main(List<String> args) async {
       for (final double? decay in args.length < 2 ? <double?>[null] : <double?>[null, .9]) {
         final Stopwatch time = Stopwatch()..start();
         final Json data = await engine.assemble(pack, 1337, path, 7, decay: decay);
-        final JigReplay replay = JigReplay.read(data);
+        final StructureReplay replay = StructureReplay.read(data);
         final int last = replay.steps.length - 1;
         stdout.writeln('$path  ${decay ?? ''}  ${replay.outcome}  ${time.elapsedMilliseconds} ms  '
-            '${data['models'].length} models  ${replay.ground?.voxels.length} ground  ${replay.extent.caption}');
-        if (replay.placed.isEmpty) {
+            '${data['models'].length} models  ${replay.ground.voxels.length} ground  ${replay.extent.caption}');
+        if (replay.steps.isEmpty) {
           failed++;
           continue;
         }
-        for (final int i in replay.placed) {
-          final JigStep step = replay.steps[i];
-          for (final voxel in step.placement!.model!.voxels) {
-            final GridPoint at = (x: voxel.x, y: voxel.y, z: voxel.z).rotate(step.placement!.turn).plus(step.placement!.point);
-            final JigBox box = step.bounds!;
+        for (final StructureStep step in replay.steps) {
+          final StructureBox box = step.bounds;
+          for (final Voxel voxel in step.model.voxels) {
+            final GridPoint at = step.at(voxel.x, voxel.y, voxel.z);
             if (!box.contains(at.x, at.z) || at.y < box.min.y || at.y > box.max.y) {
-              throw StateError('$path: a block of ${step.key} at ${at.coords} is outside ${box.caption}');
+              throw StateError('$path: a block of ${step.key} at ${at.x}, ${at.y}, ${at.z} is outside ${box.caption}');
             }
           }
         }
@@ -57,7 +57,7 @@ Future<void> main(List<String> args) async {
             final String file = '../build/layout-$name${level == null ? '' : '-level-${level + 1}'}';
             File('$file-plan.png').writeAsBytesSync(replay.draw(last, level: level).png());
             File('$file.png').writeAsBytesSync(
-                replay.model(pack, last, roof: level == null ? null : replay.cut(level)).render(atlas, pixels: 900).png());
+                replay.model(last, roof: level == null ? null : replay.cut(level)).render(atlas, pixels: 900).png());
           }
         }
       }

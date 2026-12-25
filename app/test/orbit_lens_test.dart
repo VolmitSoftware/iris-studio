@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
+import 'package:iris_studio/sight.dart';
 import 'package:test/test.dart';
 
 import 'render_scene.dart';
@@ -26,6 +27,31 @@ void main() {
         final (double x, double y) = scene.lens().project(hit.x, hit.y, hit.z);
         expect(x, closeTo(u, 1e-6));
         expect(y, closeTo(scene.height * .52, 1e-6));
+      }
+    }
+    expect(hits, greaterThan(6));
+  });
+
+  test('a line of sight goes through the block under the pointer and away from there', () {
+    int hits = 0;
+    for (final (double yaw, double pitch) in const <(double, double)>[(.7, .58), (3.3, 1.2), (5.5, -.8), (2, 0)]) {
+      final RegionOrbit scene = RegionOrbit(renderer)..yaw = yaw..pitch = pitch;
+      for (double u = 60; u < scene.width; u += 37) {
+        final double v = scene.height * .52;
+        scene
+          ..anchor = null
+          ..grab(u, v, 8);
+        final OrbitAnchor? hit = scene.anchor;
+        if (hit == null) continue;
+        hits++;
+        scene.anchor = null;
+        final Sight sight = scene.lens().sight(u, v);
+        final Point at = sight.through, along = sight.along;
+        final (double x, double y, double z) = (hit.x - at.x, hit.y - at.y, hit.z - at.z);
+        final double t = x * along.x + y * along.y + z * along.z;
+        expect(math.sqrt(math.pow(x - along.x * t, 2) + math.pow(y - along.y * t, 2) + math.pow(z - along.z * t, 2)), closeTo(0, 1e-6));
+        // From below the direction goes up.
+        expect(along.y.sign, -pitch.sign);
       }
     }
     expect(hits, greaterThan(6));

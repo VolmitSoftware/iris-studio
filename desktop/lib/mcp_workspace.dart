@@ -6,7 +6,7 @@ import 'package:iris_studio/agent_port.dart';
 import 'package:iris_studio/cave_look.dart';
 import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/caves.dart';
-import 'package:iris_studio/jigsaw.dart';
+import 'package:iris_studio/structure_replay.dart';
 import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/pack_paths.dart';
@@ -18,6 +18,7 @@ import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/live_noise.dart';
 import 'package:iris_studio/live_water.dart';
 import 'package:iris_studio/water_map.dart';
+import 'package:iris_studio/object_doors.dart' show without;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pack_files.dart';
 import 'package:iris_studio/preview.dart';
@@ -394,20 +395,16 @@ class McpWorkspace {
             -9007199254740991,
             9007199254740991,
           );
-          if (decay != null && pack.read(path)['layout'] is! Json) {
-            throw const FormatException('Only a layout can decay.');
-          }
-          final replay = JigReplay.read(
+          final StructureReplay replay = StructureReplay.read(
             await engine.assemble(pack, seed, path, layout, decay: decay),
           );
           meta.addAll({
             'source': 'Iris',
             'layout': layout,
-            'placed': replay.placed.length,
-            'diagnostics': replay.diagnostics,
+            'placed': replay.steps.length,
             'outcome': replay.outcome,
           });
-          if (replay.placed.isEmpty) {
+          if (replay.steps.isEmpty) {
             throw FormatException('No placements. ${replay.outcome}');
           }
           final last = replay.steps.length - 1;
@@ -417,7 +414,7 @@ class McpWorkspace {
             return picture(replay.draw(last, level: underground ? 0 : null).png(), meta);
           }
           if (underground) roof = replay.cut(0);
-          model = replay.model(pack, last);
+          model = replay.model(last);
         } else if (exact &&
             const ['expressions', 'image-maps', 'generators'].contains(kind)) {
           final request = NoiseRequest(

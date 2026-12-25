@@ -6,7 +6,7 @@ const {picture,changed,restored,steady} = require('./pixels.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
-  const page = await browser.newPage({offline:true, viewport:{width:1540,height:950}});
+  const page = await browser.newPage({offline:true, viewport:{width:2000,height:950}});
   const errors = [];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(8000);
@@ -36,6 +36,7 @@ async function check() {
     await click('Open ZIP');
     await (await open).setFiles('build/browser.zip');
     await click('Objects');
+    await page.getByRole('button').filter({hasText:' × '}).first().click();
     await click('Compare');
     await left.waitFor();
     await right.waitFor();
@@ -58,7 +59,7 @@ async function check() {
     await page.waitForTimeout(350);
     assert((await measure()).height>530);
     await shot('large');
-    await page.setViewportSize({width:1540,height:950});
+    await page.setViewportSize({width:2000,height:950});
     await page.waitForTimeout(250);
     await drag(by('separator','Resize Comparison sides'),100,0);
     assert((await measure()).width>initial.width+85);

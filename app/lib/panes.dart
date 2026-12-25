@@ -89,8 +89,7 @@ extension _Panes on _Studio {
     if (tab != 'Tool' && pane == 'Design' && shownPart == 'Water') return waterWindow(path);
     final key=modelKey;
     if (key!=null && (modelWindows.containsKey(key) || switch (fileType) {
-      'structures' => jigTextured,
-      'jigsaw-pieces' => jigUI.model,
+      'structures' => structureTextured,
       _ => true,
     })) {
       return key;

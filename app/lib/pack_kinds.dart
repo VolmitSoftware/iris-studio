@@ -46,6 +46,7 @@ enum PackKind {
   towns('Buildings', 'Towns', 'town', 'town'),
   structures('Buildings', 'Structures', 'structure', 'structure'),
   parts('Buildings', 'Building parts', 'building part', 'part'),
+  doors('Buildings', 'Doors', 'doors', 'door'),
   creatures('Life', 'Creatures', 'creature', 'creature'),
   spawns('Life', 'Spawns', 'spawn group', 'spawn'),
   loot('Life', 'Loot', 'loot table', 'loot'),
@@ -78,8 +79,7 @@ enum PackKind {
     'objects': objects,
     'procedural': recipes,
     'structures': structures,
-    'jigsaw-pools': parts,
-    'jigsaw-pieces': parts,
+    'doors': doors,
     'entities': creatures,
     'spawners': spawns,
     'loot': loot,
@@ -96,8 +96,6 @@ enum PackKind {
 /// a kind has several types.
 String typeNoun(String type) => switch (type) {
   'images' => 'image',
-  'jigsaw-pools' => 'pool',
-  'jigsaw-pieces' => 'piece',
   _ when type.startsWith('snippet/') => 'shared ${words(type.substring(8)).toLowerCase()}',
   _ when PackKind._types.containsKey(type) => PackKind._types[type]!.noun,
   _ => 'file',
@@ -106,8 +104,6 @@ String typeNoun(String type) => switch (type) {
 /// The name of a list of files of [type], such as "Image maps".
 String typeTitle(String type) => switch (type) {
   'images' => 'Images',
-  'jigsaw-pools' => 'Pools',
-  'jigsaw-pieces' => 'Pieces',
   _ when type.startsWith('snippet/') => words(type.substring(8)),
   _ => PackKind.ofType(type).title,
 };
@@ -125,7 +121,6 @@ class PackName {
   String get what {
     final String noun = switch (kind) {
       PackKind.shared || PackKind.images => typeNoun(type),
-      PackKind.parts when type.startsWith('jigsaw-') => typeNoun(type),
       _ => kind.noun,
     };
     return capital(noun);

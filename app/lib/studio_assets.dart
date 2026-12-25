@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'assembly_templates.dart';
 import 'assets_unavailable.dart';
 import 'atlas.dart';
 import 'creation.dart' show Foundation;
@@ -59,6 +60,8 @@ class StudioAssets {
   Schemas _schemas = Schemas(const <String, Uint8List>{});
   LandscapeCatalog? get catalog => _catalog;
   LandscapeCatalog? _catalog;
+  AssemblyTemplates? get assemblies => _assemblies;
+  AssemblyTemplates? _assemblies;
 
   /// The connected server, whose ids stand in for the ones in the app data.
   LiveCatalog? get server => _server;
@@ -154,6 +157,12 @@ class StudioAssets {
 
   Future<void> landscapes() => _once('landscapes', () async {
     _catalog = LandscapeCatalog(await _source.bundle('landscapes'));
+  });
+
+  /// The structures of saved objects that a new one can start from.
+  Future<void> assembled() => _once('assemblies', () async {
+    _assemblies = AssemblyTemplates(await _source.bundle('assemblies'));
+    _notify();
   });
 
   /// Everything a project shows, except media, which follows on its own.

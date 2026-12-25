@@ -108,12 +108,12 @@ extension _DraftRecovery on _Studio {
 
   void _leaveProject() => setState(() {
     saveWorkspace();
+    _releaseFolder();
     host.agent?.stop();
     dockAll();
     stopLive();
     cancelGeneration();
     stopSharing();
-    host.closeStudio();
     host.releaseInputs();
     session = null;
     serverCopy = null;

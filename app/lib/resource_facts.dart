@@ -29,15 +29,20 @@ class ResourceFacts {
   /// Whether this is a cave with a tunnel or a cavern.
   bool passages = false;
 
-  /// What Iris plans when this is a structure that it plans, such as a town. Structures made
-  /// of jigsaw pieces have no plan.
+  /// What Iris plans when this is a structure, such as a town.
   String? plan;
+
+  /// The entries of a file with doors.
+  List<dynamic>? doors;
 
   /// The name for people. Few types have one.
   String? name;
 
   /// Whether this is a recipe that Iris treats as a tree.
   bool tree = false;
+
+  /// How many objects this makes when it is a recipe.
+  int variants = 0;
 
   /// The objects and recipes that this places as trees.
   final Set<String> grown = <String>{};
@@ -108,8 +113,7 @@ List<dynamic> _written(Json document, List<dynamic> trail) {
 // A file in one of these folders has to be readable.
 const Set<String> _required = <String>{
   'dimensions', 'regions', 'biomes', 'generators', 'spawners', 'entities',
-  'caves', 'structures', 'jigsaw-pools', 'jigsaw-pieces', 'objects', 'loot',
-  'procedural', //
+  'caves', 'structures', 'objects', 'doors', 'loot', 'procedural', //
 };
 
 extension on PackInspector {
@@ -168,6 +172,11 @@ extension on PackInspector {
             }
           }
         }
+      case 'doors':
+        facts.doors = switch (doc[doorType]) {
+          final List<dynamic> list => list,
+          _ => const <dynamic>[],
+        };
       case 'regions':
         if (empty('landBiomes')) facts.setup.add('$path needs land biomes');
       case 'biomes':
@@ -254,7 +263,11 @@ extension on PackInspector {
       if (doc case {'layout': final Json layout} when type == 'structures') {
         facts.plan = layout.keys.where(PackKind.plans.containsKey).firstOrNull ?? '';
       }
-      if (doc case {'rootRole': final String _} when type == 'procedural') facts.tree = true;
+      if (doc is Json && type == 'procedural') {
+        facts
+          ..tree = doc['rootRole'] is String
+          ..variants = Recipe.variantsOf(doc);
+      }
       if (doc is Json) {
         if (doc[nameSettings[type]] case final String name when name.trim().isNotEmpty) facts.name = name.trim();
       }

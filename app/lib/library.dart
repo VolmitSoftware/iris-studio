@@ -16,7 +16,15 @@ class _BlockFace {
 }
 
 extension _Library on _Studio {
-  void openProject(bool folder) => run(() async {
+  void openProject(bool folder) {
+    if (host.folders case final FolderLinks folders? when folder) {
+      openFolder(folders);
+    } else {
+      _openCopy(folder);
+    }
+  }
+
+  void _openCopy(bool folder) => run(() async {
     sketches.prepare();
     SketchJob<Parcel?>? survey;
     // A browser shows its file picker only while the click is handled.

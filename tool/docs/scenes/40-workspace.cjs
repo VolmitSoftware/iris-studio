@@ -811,7 +811,7 @@ module.exports = {
     await picture(s, 'export-page', [
       [await around(s, 'Save ZIP', 'Region screenshot'), 'right'], [await words(s, 'Local reference checks passed.'), 'right'],
       [{...await s.area(app => app.getByRole('button', {name: /^Design observations/})), width: 200}, 'right'],
-    ], {crop: {x: 250, y: 36, width: 760, height: 254}, zoom: 1.6});
+    ], {crop: {x: 250, y: 36, width: 760, height: 326}, zoom: 1.6});
     await tap(s, 'Git handoff');
     await s.wait(.8);
     await picture(s, 'export-git', [], {crop: {...dialog, height: 205}});

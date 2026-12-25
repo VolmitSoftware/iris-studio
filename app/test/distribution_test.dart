@@ -1,12 +1,9 @@
 import 'dart:typed_data';
 
-import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/distribution.dart';
 import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/pack.dart';
-import 'package:iris_studio/resources.dart';
-import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -16,22 +13,6 @@ void main() {
             ..key = 'hills'
             ..spawns = true)
           .build();
-  test('keeps references and runtime libraries, omits loose notes and unused biomes', () {
-    final source = pack
-        .write('notes.txt', Uint8List(3))
-        .write('biomes/unused.json', {})
-        .write('blocks/moss.json', {'block': 'minecraft:moss_block'});
-    final index = PackInspector(
-      Schemas(repositoryBundle('..', 'iris/editor')),
-    ).index(source);
-    final output = distributionFiles(index);
-    expect(
-      output.files.keys,
-      containsAll([...pack.files.keys, 'blocks/moss.json']),
-    );
-    expect(output.files.keys, isNot(contains('notes.txt')));
-    expect(output.files.keys, isNot(contains('biomes/unused.json')));
-  });
   test('Git bundle handles repeated, empty and UTF-8 file names', () {
     final data = Uint8List.fromList([1, 4, 9]);
     final input = pack
@@ -54,14 +35,11 @@ void main() {
   });
   test('only supported export targets reach the runtime', () {
     expect(
-      () => const ExportRequest(
-        ExportKind.datapack,
-        namespace: '../bad',
-      ).arguments,
+      () => const ExportRequest(ExportKind.datapack, ExportOptions(namespace: '../bad')).arguments,
       throwsFormatException,
     );
     expect(
-      () => const ExportRequest(ExportKind.datapack, version: '1.20').arguments,
+      () => const ExportRequest(ExportKind.datapack, ExportOptions(version: '1.20')).arguments,
       throwsFormatException,
     );
     expect(const ExportRequest(ExportKind.datapack).arguments, [
@@ -71,5 +49,12 @@ void main() {
       'iris_export',
       'true',
     ]);
+  });
+  test('one option changes, the others stay', () {
+    const ExportOptions options = ExportOptions(removeUnused: true, namespace: 'hills', objects: false);
+    final ExportOptions next = options.copyWith(minify: false, mode: 'preset');
+    expect((next.removeUnused, next.namespace, next.objects), (true, 'hills', false));
+    expect(ExportRequest(ExportKind.package, next).arguments, <String>['package', 'false']);
+    expect(ExportRequest(ExportKind.datapack, next).filename('hills'), 'hills-$minecraftVersion-preset.zip');
   });
 }

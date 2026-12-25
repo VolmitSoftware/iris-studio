@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart';
@@ -10,12 +11,14 @@ import 'package:iris_studio/templates.dart';
 import 'package:iris_studio/geography.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/iris_values.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/samples.dart';
 import 'package:test/test.dart';
 
+import 'site_room.dart';
 import 'smooth_iris.dart';
 
 void main() {
@@ -276,7 +279,7 @@ void main() {
     expect(d.waterStyles, <String>{'Oases'});
   });
 
-  test('editable landmark pools include only the selected builds', () {
+  test('editable landmarks include only the selected builds', () {
     final d = start(Foundation.blank);
     final initial = d.fingerprint;
     d.landmarks.addAll(['wild/watchtowers', 'wild/soul-crystals']);
@@ -291,20 +294,18 @@ void main() {
     expect(placement['spacing'], 19);
     expect(index.targets('objects'), hasLength(5));
     expect(index.targets('structures'), hasLength(2));
-    expect(index.targets('jigsaw-pools'), hasLength(2));
-    expect(index.targets('jigsaw-pieces'), hasLength(5));
     d.landmarks.clear();
     expect(d.build().files, hasLength(4));
     d.landmarks.add('wild/unknown');
     expect(d.build, throwsFormatException);
   });
 
-  test('catalog pieces fit their bounds and coexist with every starter', () {
+  test('landmarks fit their sites and coexist with every starter', () {
     final draft = start(Foundation.underworld);
     draft.landmarks.addAll(catalog.landmarks.keys);
-    draft.kit = 'Basic dungeon';
+    draft.template = 'Crypt';
     draft.model = catalog.landmarks.values.first.variants.first;
-    draft.jigsaw = true;
+    draft.asStructure = true;
     final pack = draft.build();
     final index = inspector.index(pack);
     expect(index.exportErrors, isEmpty);
@@ -312,10 +313,23 @@ void main() {
     expect(pack.read(pack.dimension)['structures'], hasLength(3));
     expect(catalog.landmarks, hasLength(17));
     for (final item in catalog.landmarks.values) {
-      final pieces = pack.read('jigsaw-pools/${item.id}.json')['pieces'];
-      expect(pieces, hasLength(item.variants.length));
+      final Json structure = pack.read('structures/${item.id}.json');
+      final Json site = structure['layout']['site'] as Json;
+      expect(structure['layout'], hasLength(1));
+      expect(site, hasLength(1));
+      expect(
+        <Uint8List?>[
+          for (final Json entry in (site['center'] as List<dynamic>).cast<Json>())
+            pack.files['objects/${(entry['place'] as List<dynamic>).single}.iob'],
+        ],
+        item.variants,
+      );
+      for (final Json entry in (site['center'] as List<dynamic>).cast<Json>()) {
+        expect((entry['weight'] ?? IrisLayoutPiece.weight, entry['sink']), (1, 1), reason: item.name);
+      }
       for (final bytes in item.variants) {
         final model = FixedObject.read(bytes);
+        expect(roomIn(structure), greaterThanOrEqualTo(math.max(model.width, model.depth) / 2), reason: item.name);
         final (w, h, d) = (model.width, model.height, model.depth);
         bool inside(int x, int size) =>
             x >= -(size ~/ 2) && x < size - size ~/ 2;

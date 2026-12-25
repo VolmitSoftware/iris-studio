@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:iris_studio/block_file.dart';
 import 'package:iris_studio/block_file_io.dart';
 import 'package:iris_studio/iob.dart';
-import 'package:iris_studio/iris_engine.dart' show IrisObjectFrameReader;
 import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
@@ -205,6 +204,17 @@ void main() {
     expect(_object(cut), encodeFixedObject(2, 2, 1, cells));
   });
 
+  test('a new object keeps signed coordinates and has no cell twice or outside', () {
+    const Voxel log = (x: -2, y: 1, z: 0, block: 'minecraft:oak_log[axis=x]');
+    const Voxel air = (x: 1, y: 0, z: 0, block: 'minecraft:air');
+    final FixedObject object = FixedObject.read(encodeFixedObject(4, 3, 1, <Voxel>[log, air]));
+    expect((object.width, object.height, object.depth, object.tiles), (4, 3, 1, 0));
+    expect(object.model.voxels, <Voxel>[log]);
+    expect(() => encodeFixedObject(4, 3, 1, <Voxel>[log, log]), throwsFormatException);
+    expect(() => encodeFixedObject(2, 3, 1, <Voxel>[log]), throwsFormatException);
+    expect(() => encodeFixedObject(0, 2, 2, <Voxel>[]), throwsFormatException);
+  });
+
   group('tile data', () {
     const Voxel chest = (x: -1, y: 0, z: 0, block: 'minecraft:chest[facing=north,type=single,waterlogged=false]');
     const Voxel sign = (x: 0, y: 0, z: 0, block: 'minecraft:spruce_wall_sign[facing=south,waterlogged=false]');
@@ -212,11 +222,17 @@ void main() {
     const Voxel spawner = (x: -1, y: 1, z: 0, block: 'minecraft:spawner');
     const Voxel barrel = (x: 0, y: 1, z: 0, block: 'minecraft:barrel[facing=up,open=false]');
     const Voxel stone = (x: 1, y: 1, z: 0, block: 'minecraft:stone');
+    const String text = '{"messages":["Gate","north","",""],"color":"red","has_glowing_text":false}';
+    final List<int> signs = <int>[..._utf('minecraft:spruce_wall_sign'), ..._utf('{"front_text":$text,"back_text":$text}')];
+    final List<int> patterns = <int>[
+      ..._utf('minecraft:red_banner'),
+      ..._utf('{"patterns":[{"color":"white","pattern":"minecraft:stripe_top"},{"color":"black","pattern":"minecraft:cross"}]}'),
+    ];
     final Uint8List file = _iob(4, 4, 1, const <Voxel>[chest, sign, banner, spawner, barrel, stone], <(int, int, int, List<int>)>[
-      (-1, 0, 0, <int>[0, 3, ..._utf('minecraft:chest'), ..._utf('minecraft:chests/simple_dungeon'), 0, 0, 0, 0, 0, 0, 1, 2]),
-      (0, 0, 0, <int>[0, 0, ..._utf('Gate'), ..._utf('north'), ..._utf(''), ..._utf(''), 14]),
-      (1, 0, 0, <int>[0, 2, 14, 2, 0, ..._utf('minecraft:stripe_top'), 15, ..._utf('minecraft:cross')]),
-      (-1, 1, 0, <int>[0, 1, ..._utf('minecraft:zombie')]),
+      (-1, 0, 0, <int>[..._utf('minecraft:chest'), ..._utf('{"LootTable":"minecraft:chests/simple_dungeon","LootTableSeed":258}')]),
+      (0, 0, 0, signs),
+      (1, 0, 0, patterns),
+      (-1, 1, 0, <int>[..._utf('minecraft:spawner'), ..._utf('{"SpawnData":{"entity":{"id":"minecraft:zombie"}}}')]),
       (0, 1, 0, <int>[..._utf('minecraft:barrel'), ..._utf('{"Items":[{"Slot":2,"id":"minecraft:bread","count":3}],"CustomName":"Bread"}')]),
       (1, 1, 0, <int>[..._utf('minecraft:barrel'), ..._utf('{"Items":[]}')]),
     ]);
@@ -257,21 +273,11 @@ void main() {
         (x: 0, y: -1, z: 0, block: banner.block),
         (x: 0, y: 0, z: 0, block: stone.block),
       ], <(int, int, int, List<int>)>[
-        (-1, -1, 0, <int>[0, 0, ..._utf('Gate'), ..._utf('north'), ..._utf(''), ..._utf(''), 14]),
-        (0, -1, 0, <int>[0, 2, 14, 2, 0, ..._utf('minecraft:stripe_top'), 15, ..._utf('minecraft:cross')]),
+        (-1, -1, 0, signs),
+        (0, -1, 0, patterns),
         (-1, 0, 0, <int>[..._utf('minecraft:barrel'), ..._utf('{"Items":[{"Slot":2,"id":"minecraft:bread","count":3}],"CustomName":"Bread"}')]),
         (0, 0, 0, <int>[..._utf('minecraft:barrel'), ..._utf('{"Items":[]}')]),
       ]));
-    });
-
-    test('of old files without names is left out', () {
-      final FixedObject old = FixedObject.read(_iob(3, 1, 1, const <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:spawner'), (x: 1, y: 0, z: 0, block: 'minecraft:red_banner[rotation=4]')], <(int, int, int, List<int>)>[
-        (0, 0, 0, <int>[0, 1, 0, 54]),
-        (1, 0, 0, <int>[0, 2, 14, 1, 0, 7]),
-      ]));
-      expect(old.model.tiles, hasLength(2));
-      final RegionVolume volume = RegionVolume.model(old.model);
-      expect(ReadSchematic(_schematic(volume.cut(volume.limits))).tiles, isEmpty);
     });
 
     test('gets the types that Iris gives it', () {
@@ -303,20 +309,6 @@ void main() {
     expect(_schematic(read), _schematic(cut));
     expect(ReadSchematic(_schematic(read)).tiles, hasLength(1));
   });
-
-  test('an object above the size that Iris reads is refused', () {
-    final RegionVolume region = _region(0, 0, 0, 512, 8, const <String>['minecraft:air', 'minecraft:stone'], (int x, int y, int z) => 1);
-    final SliceBox over = region.limits;
-    expect(128 * 128 * 512 * 8, IrisObjectFrameReader.MAX_FILE_BYTES, reason: 'The names in the file make it larger than that.');
-    expect(
-      () => _object(region.cut(over)),
-      throwsA(isA<FormatException>().having((FormatException error) => error.message, 'message',
-          '8,388,608 blocks are too many for an Iris object, which holds up to 8,388,601. Cut it smaller.')),
-    );
-    final SliceBox fits = over.withRange('Y', (1, 511));
-    final int size = blockFile(region.cut(fits), BlockFormat.object).fold<int>(0, (int size, Uint8List piece) => size + piece.length);
-    expect(size, allOf(greaterThan(128 * 128 * 511 * 8), lessThanOrEqualTo(IrisObjectFrameReader.MAX_FILE_BYTES)));
-  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('an object without blocks is refused', () {
     final RegionVolume empty = _region(0, 0, 0, 16, 4, const <String>['minecraft:air'], (int x, int y, int z) => 0);

@@ -23,7 +23,7 @@ const hut=(()=>{
   blocks.push([0,-1,0,2]);
   return Buffer.from([...int(7),...int(5),...int(5),...text('Iris V2 IOB;'),...short(palette.length),...palette.flatMap(text),
     ...int(blocks.length),...blocks.flat().flatMap(short),
-    ...int(1),...[0,-1,0].flatMap(short),...short(3),...text('minecraft:chest'),...text('minecraft:chests/village/village_plains_house'),...int(0),...int(0)]);
+    ...int(1),...[0,-1,0].flatMap(short),...text('minecraft:chest'),...text('{"LootTable":"minecraft:chests/village/village_plains_house"}')]);
 })();
 const zip=execFileSync('python3',['-c',`
 import json,sys,zipfile
@@ -32,9 +32,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as pack:
     write('dimensions/hamlet',dict(name='Hamlet',regions=['plains']))
     write('regions/plains',dict(name='Plains',landBiomes=['meadow']))
     write('biomes/meadow',dict(name='Meadow',derivative='minecraft:plains'))
-    write('structures/yard',dict(name='Yard',startPool='huts',maxDepth=1))
-    write('jigsaw-pools/huts',dict(pieces=[dict(piece='hut')]))
-    write('jigsaw-pieces/hut',dict(object='hut'))
+    write('structures/yard',dict(layout=dict(site=dict(center=[dict(place=['hut'])]))))
     pack.writestr('hamlet/objects/hut.iob',sys.stdin.buffer.read())
 `],{input:hut});
 
@@ -115,6 +113,7 @@ async function check(browser,width,workers) {
     await (await picker).setFiles({name:'hamlet.zip',mimeType:'application/zip',buffer:zip});
 
     await views('Objects');
+    await click('Hut');
     assert.deepEqual(await sizes('object'),[7,5,5]);
     assert.equal((await save('Picture','hut-0.png')).subarray(1,4).toString(),'PNG');
     assert((await save('Iris object','hut-0.iob')).equals(hut),'The object file is not the one of the pack');
@@ -136,14 +135,15 @@ async function check(browser,width,workers) {
     assert(!cut.blocks.some(block=>block.includes('stairs')));
 
     await views('Structures');
-    if(await button('Textured model').count()) await click('Textured model');
+    await click('Edit in Pack');
+    await click('Preview');
     const yard=await sizes('structure');
-    const structure=schematic(await save('Schematic','yard-layout-sketch.schem'));
+    const structure=schematic(await save('Schematic','yard-preview.schem'));
     assert.deepEqual(structure.size,yard);
     assert(structure.root.BlockEntities.length>0,'The chest of the structure has no loot');
 
     if(width>1000) {
-      await openDesign(page,'Building parts','Hut · Object');
+      await openDesign(page,'Building parts','Hut');
       assert.deepEqual(await sizes('design'),[7,5,5]);
       assert((await save('Iris object','hut-0.iob')).equals(hut));
       await click('Views');

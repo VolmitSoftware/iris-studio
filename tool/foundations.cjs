@@ -49,22 +49,22 @@ async function check(){
     await p.getByText('Procedural trees',{exact:true}).first().click();
     await shot('trees');
     await click('Structures');
-    await click('Modular settlement');
+    await click('Hamlet');
     await click('Distribution');
     await fill('Spacing in chunks','2');
     await click('None');
     await click('Review');
     assert(await p.getByRole('button',{name:'Create project',exact:true}).last().isEnabled());
     await click('Structures');
-    await click('Modular settlement');
+    await click('Hamlet');
     await fill('Spacing in chunks','40');
     await click('Distribution');
     await shot('starts');
     await click('Model');
-    await shot('kit');
+    await shot('template');
     await click('Review');
     await click('Show names');
-    await p.getByText(/Settlement/).first().waitFor();
+    await p.getByText(/Hamlet/).first().waitFor();
     await shot('review');
     await p.setViewportSize({width:390,height:844});
     // Wait for Arcane's responsive layout to replace the desktop sidebar.

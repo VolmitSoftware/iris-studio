@@ -165,6 +165,7 @@ extension _Views on _Studio {
     if (view == mapView) return worldMap(w, h);
     if (view == regionView) return worldRegion(w, h);
     if (view == noiseView) return noiseDesk(w, h);
+    if (view == objectsView) return objectWall(w, h);
     return thingView(w, h);
   }
 

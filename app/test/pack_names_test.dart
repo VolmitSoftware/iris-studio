@@ -116,9 +116,7 @@ void main() {
       'structures/y.json': <String, Object>{'layout': <String, Object>{'dungeon': _empty}},
       'structures/z.json': <String, Object>{'layout': <String, Object>{'town': _empty}},
       'structures/circle.json': <String, Object>{'layout': <String, Object>{'site': _empty}},
-      'structures/old.json': <String, Object>{'startPool': 'start'},
-      'jigsaw-pools/start.json': <String, Object>{'pieces': <Object>[<String, Object>{'piece': 'hall'}]},
-      'jigsaw-pieces/hall.json': <String, Object>{'object': 'things/wall'},
+      'structures/wall.json': <String, Object>{'layout': <String, Object>{'site': <String, Object>{'center': <Object>[<String, Object>{'place': <Object>['things/wall']}]}}},
       'snippet/block-data/moss.json': _empty,
       'notes/readme.txt': _object('minecraft:stone'),
     };
@@ -137,9 +135,7 @@ void main() {
       'structures/y.json': PackKind.dungeons,
       'structures/z.json': PackKind.towns,
       'structures/circle.json': PackKind.structures,
-      'structures/old.json': PackKind.structures,
-      'jigsaw-pools/start.json': PackKind.parts,
-      'jigsaw-pieces/hall.json': PackKind.parts,
+      'structures/wall.json': PackKind.structures,
       'snippet/block-data/moss.json': PackKind.shared,
       'notes/readme.txt': PackKind.other,
     });
@@ -154,7 +150,7 @@ void main() {
     final List<String> nouns = <String>[
       for (final PackKind kind in PackKind.values)
         if (!const <PackKind>{PackKind.shared, PackKind.images, PackKind.water}.contains(kind)) kind.noun,
-      for (final String type in <String>['images', 'image-maps', 'jigsaw-pools', 'jigsaw-pieces', ...schemas.snippets.keys]) typeNoun(type),
+      for (final String type in <String>['images', 'image-maps', ...schemas.snippets.keys]) typeNoun(type),
     ];
     expect(nouns.toSet(), hasLength(nouns.length), reason: '$nouns');
   });
@@ -202,7 +198,7 @@ void main() {
     T any<T>(List<T> list) => list[random.nextInt(list.length)];
     const List<String> texts = <String>['beach', 'Beach', 'ice_edge', 'IceEdge', 'oak1', 'a', 'b', 'trees', 'old'];
     const Map<String, String?> types = <String, String?>{
-      'biomes': 'objects', 'regions': 'biomes', 'structures': null, 'procedural': null, 'objects': null, 'caves': null, 'loot': null, 'jigsaw-pieces': 'objects',
+      'biomes': 'objects', 'regions': 'biomes', 'structures': 'objects', 'procedural': null, 'objects': null, 'caves': null, 'loot': null,
     };
     for (int round = 0; round < 60; round++) {
       final Map<String, Object> files = <String, Object>{};
@@ -227,7 +223,9 @@ void main() {
           return <String, dynamic>{...value, 'objects': <Object>[<String, Object>{'place': <Object>[any(objects), any(objects)]}]};
         }
         if (file.startsWith('regions/') && biomes.isNotEmpty) return <String, dynamic>{...value, 'landBiomes': <Object>[any(biomes)]};
-        if (file.startsWith('jigsaw-pieces/') && objects.isNotEmpty) return <String, dynamic>{...value, 'object': any(objects)};
+        if (file.startsWith('structures/') && objects.isNotEmpty) {
+          return <String, dynamic>{...value, 'layout': <String, Object>{'site': <String, Object>{'center': <Object>[<String, Object>{'place': <Object>[any(objects)]}]}}};
+        }
         return value;
       });
       Pack pack = _pack(files);

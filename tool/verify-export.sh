@@ -34,14 +34,13 @@ if dimension.get("continentZoom") == 1.25:
     assert read("biomes/starter")["generators"][0]["min"] == -5
     assert read("biomes/starter")["generators"][0]["max"] == 48
     assert read("biomes/starter")["name"] == "Starter Plains"
-    assert read("structures/landmark")["startPool"] == "landmark"
+    assert "site" in read("structures/landmark")["layout"]
 assert "uplands" in dimension["regions"] and "halls" in dimension["caves"]
 assert read("generators/terrain/dune")["seed"] != read("generators/terrain")["seed"]
 assert read("spawners/night")["spawns"][0]["entity"] == "stalker"
 assert read("entities/stalker")["loot"]["tables"] == ["drops"]
 if (root/"objects/landmark.iob").exists():
-    assert read("structures/landmark")["startPool"] == "landmark"
-    assert read("jigsaw-pieces/landmark")["object"] == "landmark"
+    assert read("structures/landmark")["layout"]["site"]["center"] == [{"place": ["landmark"], "sink": 1}]
 assert read("biomes/starter")["layers"][0]["palette"][0]["data"]["axis"] == "x"
 assert "dune" in read("regions/starter")["landBiomes"]
 assert read("biomes/dune")["objects"][0]["place"] == ["procedural/trees/ridge"]

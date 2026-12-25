@@ -39,11 +39,21 @@ Map<String, Uint8List> bundled(Map<String, Uint8List> files) {
   return _Bundle(names, ends, raw.takeBytes());
 }
 
+/// Where the files of some [Blocks] lie. Only they know what the [places] mean.
+typedef BlockTable = ({Map<String, int> names, TypedData places, List<Uint8List> blocks});
+
 /// Files that lie together in a few blocks of bytes.
 abstract interface class Blocks<V> {
   /// The same files with each block where [place] says.
   Map<String, V> placed(Uint8List Function(Uint8List block) place);
+
+  /// What another thread needs for the same files.
+  BlockTable get table;
 }
+
+/// The files of a bundle again from its [table].
+Map<String, Uint8List> bundleOf(BlockTable table) =>
+    _Bundle(table.names, table.places as Uint32List, table.blocks.single);
 
 /// No object for each file, because bundles are also sent to other threads.
 class _Bundle extends UnmodifiableMapBase<String, Uint8List> implements Blocks<Uint8List> {
@@ -56,6 +66,9 @@ class _Bundle extends UnmodifiableMapBase<String, Uint8List> implements Blocks<U
 
   @override
   Map<String, Uint8List> placed(Uint8List Function(Uint8List block) place) => _Bundle(_names, _ends, place(_raw));
+
+  @override
+  BlockTable get table => (names: _names, places: _ends, blocks: <Uint8List>[_raw]);
 
   @override
   Iterable<String> get keys => _names.keys;

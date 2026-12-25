@@ -25,6 +25,7 @@ import 'components.dart';
 import 'host.dart';
 import 'opening.dart';
 import 'pack.dart';
+import 'pack_files.dart';
 import 'pack_keys.dart';
 import 'pack_kinds.dart';
 import 'pack_paths.dart';
@@ -34,6 +35,8 @@ import 'drawings.dart';
 import 'direct.dart';
 import 'server_catalog.dart';
 import 'drafts.dart';
+import 'folder_link.dart';
+import 'folder_sync.dart';
 import 'revisions.dart';
 import 'templates.dart';
 import 'population.dart';
@@ -43,9 +46,8 @@ import 'navigation.dart';
 import 'project_search.dart';
 import 'materials.dart';
 import 'iob.dart';
+import 'object_doors.dart';
 import 'issue_text.dart';
-import 'jigsaw.dart';
-import 'jigsaw_kits.dart';
 import 'kept_sketches.dart';
 import 'recipes.dart';
 import 'preview.dart';
@@ -53,9 +55,15 @@ import 'preview_inputs.dart';
 import 'preview_link.dart';
 import 'preview_tools.dart';
 import 'screen_part.dart';
+import 'sight.dart';
 import 'noise_graph.dart';
 import 'noise_grid.dart';
 import 'noise_atlas.dart';
+import 'object_build.dart';
+import 'object_export.dart';
+import 'object_import.dart';
+import 'object_pictures.dart';
+import 'object_wall.dart';
 import 'noise_desk.dart' deferred as noise_desk;
 import 'noise_designer.dart';
 import 'noise_designer_fields.dart';
@@ -75,7 +83,10 @@ import 'water.dart';
 import 'water_map.dart';
 import 'image_preview.dart';
 import 'expression.dart';
+import 'export_files.dart';
+import 'export_limits.dart';
 import 'schema.dart';
+import 'schema_export.dart';
 import 'setting_options.dart';
 import 'setting_guide.dart';
 import 'resources.dart';
@@ -83,6 +94,9 @@ import 'rule_table.dart';
 import 'ruler.dart';
 import 'resource_render.dart';
 import 'structure_layouts.dart';
+import 'structure_placement.dart';
+import 'structure_replay.dart';
+import 'layout_objects.dart';
 import 'studio_icons.dart';
 import 'studio_theme.dart';
 import 'surface.dart';
@@ -95,9 +109,11 @@ import 'iris_values.dart';
 import 'small_picture.dart';
 import 'still.dart';
 import 'studio_assets.dart';
+import 'studio_reload.dart';
 import 'sketch_codec.dart' show Parcel;
 import 'sketches.dart';
 import 'turn.dart';
+import 'unused_files.dart';
 import 'view_list.dart';
 import 'placement.dart';
 import 'object_placement.dart';
@@ -106,6 +122,7 @@ part 'chrome.dart';
 part 'agent_panel.dart';
 part 'resume.dart';
 part 'draft_recovery.dart';
+part 'folder_panel.dart';
 part 'history_editor.dart';
 part 'connection.dart';
 part 'shell.dart';
@@ -146,6 +163,7 @@ part 'wizard_preview.dart';
 part 'lab.dart';
 part 'object_trial.dart';
 part 'compare.dart';
+part 'export_options.dart';
 part 'noise_state.dart';
 part 'noise_picture.dart';
 part 'noise_loading.dart';
@@ -171,8 +189,8 @@ part 'placement_editor.dart';
 part 'water_editor.dart';
 part 'water_view.dart';
 part 'placement_view.dart';
-part 'jigsaw_editor.dart';
 part 'structure_picture.dart';
+part 'structure_refused.dart';
 part 'geography_design.dart';
 part 'water_picture.dart';
 part 'water_settings.dart';
@@ -180,8 +198,13 @@ part 'image_picture.dart';
 part 'palette_picture.dart';
 part 'cave_picture.dart';
 part 'object_picture.dart';
+part 'door_tool.dart';
+part 'object_wall_view.dart';
+part 'object_import_view.dart';
+part 'object_export_view.dart';
 part 'pack_design.dart';
 part 'layout_editor.dart';
+part 'structure_editor.dart';
 part 'layout_pictures.dart';
 part 'curves.dart';
 part 'setting_form.dart';
@@ -353,6 +376,12 @@ class _Studio extends State<Studio> {
   int _writeRevision = 0;
   _PackSideState packUI = _PackSideState();
   _SmallPictures smallPictures = _SmallPictures();
+  _DoorState doorUI = _DoorState();
+  _WallState wallUI = _WallState();
+
+  /// The builds that are being brought in, and whether files are held above Studio.
+  _ImportState? importing;
+  bool dropping = false;
   late final visits = _Visits();
   final editors = <String, _Location>{};
   // Keep activation order separate so a click never reorders the strip.
@@ -404,6 +433,7 @@ class _Studio extends State<Studio> {
 
   @override
   void dispose() {
+    _releaseFolder();
     _prefetch?.cancel();
     packPictures.close();
     session = null;
@@ -418,11 +448,11 @@ class _Studio extends State<Studio> {
     wheelTimer?.cancel();
     tick?.cancel();
     host.watchPairing(null);
+    host.watchDrops();
     host.onCheckpoint = null;
     host.onKey = host.fieldSteps = null;
     host.onAppearance = null;
     host.cancelPreview();
-    host.closeStudio();
     sketches.stop();
     super.dispose();
   }
@@ -437,6 +467,13 @@ class _Studio extends State<Studio> {
 
   ServerCopy? serverCopy;
   _ServerChanges? serverReview;
+
+  /// What kept the studio worlds of a server from reloading after the last Apply.
+  (DirectSession, List<ReloadProblem>)? serverReload;
+  _FolderLink? folderLink;
+
+  /// Ends when the folder of the last project has everything.
+  Future<void> folderClosed = Future<void>.value();
   Pack get pack => history!.current;
   _Document? _document;
   void Function(String)? choose;
@@ -444,6 +481,10 @@ class _Studio extends State<Studio> {
   String? draftFailure;
   final invalid = <String>{};
   late final ignoredWarnings = <String>{};
+  ExportOptions exportOptions = const ExportOptions();
+
+  /// What Iris said about the datapack of a pack, by the options that matter for it.
+  final Expando<Map<Object, ExportResult>> limitChecks = Expando<Map<Object, ExportResult>>();
   final numbers = <String, String>{};
 
   @override
@@ -458,6 +499,7 @@ class _Studio extends State<Studio> {
     host.fieldSteps = () => dialog != null && moveSearch != null;
     host.onCheckpoint = checkpoint;
     host.onAppearance = refresh;
+    host.watchDrops(over: holdFiles, drop: dropFiles);
     if (widget.initialPack case final Pack pack?) {
       unawaited(run(() async {
         await assets.project();
@@ -561,6 +603,7 @@ class _Studio extends State<Studio> {
                 if (warning.isNotEmpty) message = warning;
               }
             });
+            followFolder();
           }
         })
         .catchError((Object e) {
@@ -579,6 +622,8 @@ class _Studio extends State<Studio> {
     packPictures = _Pictures();
     viewPictures = _Pictures();
     smallPictures = _SmallPictures();
+    doorUI = _DoorState();
+    wallUI = _WallState();
     _document = null;
     _mapJob?.cancel();
     _firstMapJob?.cancel();
@@ -589,6 +634,7 @@ class _Studio extends State<Studio> {
   }
 
   void load(Pack input, [String? id, StoredDraft? saved]) {
+    _releaseFolder();
     wizardUI.release();
     host.agent?.stop();
     dockAll();
@@ -602,11 +648,11 @@ class _Studio extends State<Studio> {
     serverReview = null;
     invalid.clear();
     ignoredWarnings.clear();
+    exportOptions = const ExportOptions();
     numbers.clear();
     placementQuery = '';
     newName = '';
     draft = null;
-    host.closeStudio();
     _forgetPack();
     journal = RevisionJournal();
     historyWarning = '';
@@ -733,14 +779,14 @@ class _Studio extends State<Studio> {
 
   void start(Foundation template) => run(() async {
     sketches.prepare();
-    await assets.landscapes();
+    await Future.wait(<Future<void>>[assets.landscapes(), assets.assembled()]);
     await assets.project();
     if (!mounted) return;
     setState(() {
       selectTemplate(template);
       wizardUI.release();
       wizardUI = _WizardState();
-      draft = Creation(template, catalog: widget.catalog);
+      draft = Creation(template, catalog: widget.catalog, assemblies: assets.assemblies);
       step = 0;
       invalid.clear();
       numbers.clear();

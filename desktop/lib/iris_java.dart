@@ -36,15 +36,13 @@ class IrisJava {
     String main,
     List<String> arguments, {
     List<String> options = const <String>[],
-    bool headless = true,
   }) => Process.start(_program, <String>[
     '--add-modules',
     'jdk.incubator.vector',
     '--enable-native-access=ALL-UNNAMED',
-    '-Djava.awt.headless=$headless',
+    '-Djava.awt.headless=true',
     if (Platform.isMacOS && Directory('$home/native').existsSync()) ...<String>[
       '-Djava.library.path=$home/native',
-      '-Dflatlaf.nativeLibraryPath=$home/native',
       '-Dvolmlib.native.library=$home/native/libvolmlib_noise.dylib',
     ],
     '-Duser.home=${folder.path}',

@@ -6,6 +6,7 @@ import 'iris_data.dart';
 import 'iris_options.dart';
 import 'materials.dart' show resolveMaterial;
 import 'pack.dart';
+import 'pack_kinds.dart' show capital;
 import 'resources.dart' show loadKey;
 
 /// The water on an estimated map, by its code. Dams follow from the flow that only Iris computes.
@@ -25,7 +26,12 @@ final Map<int, MapSubject> waterFeatures = <int, MapSubject>{
       HydrologyFeatures.grotto,
       HydrologyFeatures.sinkingRiver,
     }.contains(feature))
-      feature.code: feature.subject,
+      feature.code: MapSubject(
+        feature.code,
+        feature.color,
+        'water/${feature.id}',
+        capital(feature.id.replaceAll('_', ' ')),
+      ),
 };
 
 Json readOrEmpty(Pack pack, String path) {

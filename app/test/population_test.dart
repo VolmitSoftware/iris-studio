@@ -1,8 +1,8 @@
-import 'dart:typed_data';
-
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/population.dart';
+import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
@@ -15,7 +15,7 @@ void main() {
       (Creation(Foundation.blank)
             ..name = 'Valley'
             ..key = 'valley'
-            ..model = Uint8List(1))
+            ..model = encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:stone')]))
           .build();
   test(
     'each preset adds a complete graph without losing the host settings',

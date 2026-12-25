@@ -144,6 +144,47 @@ class History {
     _trim();
   }
 
+  /// The steps after another program changed [files], with what stands for each earlier version.
+  /// Files that no step touched change in all of them, so that an undo leaves them alone. The
+  /// others get a step of their own.
+  (History, Map<Pack, Pack>) adopt(Map<String, Uint8List?> files) {
+    final Set<String> touched = <String>{
+      for (int i = 1; i < versions.length; i++)
+        for (final String path in versions[i].files.difference(versions[i - 1].files)) path.toLowerCase(),
+    };
+    final Map<String, Uint8List?> step = <String, Uint8List?>{}, everywhere = <String, Uint8List?>{};
+    files.forEach((String path, Uint8List? bytes) {
+      (touched.contains(path.toLowerCase()) ? step : everywhere)[path] = bytes;
+    });
+    final History next = copy();
+    final Map<Pack, Pack> moved = Map<Pack, Pack>.identity();
+    if (everywhere.isNotEmpty) {
+      Pack older = versions.first;
+      next.versions.first = moved[older] = older.edit(everywhere);
+      for (int i = 1; i < versions.length; i++) {
+        final Pack version = versions[i];
+        next.versions[i] = moved[version] = next.versions[i - 1].edit(<String, Uint8List?>{
+          for (final String path in version.files.difference(older.files)) path: version.files[path],
+        }, key: version.key);
+        older = version;
+      }
+    }
+    if (step.isNotEmpty) next.edit(next.current.edit(step));
+    return (next, moved);
+  }
+
+  /// Continues with the steps of [next].
+  void follow(History next) {
+    versions
+      ..clear()
+      ..addAll(next.versions);
+    _replaced
+      ..clear()
+      ..addAll(next._replaced);
+    index = next.index;
+    dropped = next.dropped;
+  }
+
   // The bytes that only the older of two neighbours holds.
   static int _cost(Pack older, Pack newer) {
     int total = 0;

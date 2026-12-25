@@ -238,7 +238,7 @@ extension _Lab on _Studio {
   }
 
   Widget objectViewport(Model model, double height, String name, String file,
-      {int variant = 0, String? highlight}) {
+      {int variant = 0, String? highlight, Model? plain, _Aiming? aim}) {
     if (model.voxels.isEmpty) {
       return SizedBox(height: height, child: Center(child: hint('No visible blocks in this model.')));
     }
@@ -251,6 +251,8 @@ extension _Lab on _Studio {
         height: height,
         example: false,
         caption: name,
+        plain: plain,
+        aim: aim,
         save: saveAs('${loadKey(file).split("/").last}-$variant'),
       ),
       height,
@@ -389,13 +391,14 @@ extension _Lab on _Studio {
     return splitView(
       w,
       h,
-      objectScene(h),
+      objectScene(h, tools: doorTools(path)),
       stack(<Widget>[
         ...objectFacts(),
         bar(<Widget>[
-          tool(importName('objects'), () => newResource(type: 'objects')),
+          tool('Import objects', importObjects),
           tool('Replace object', replaceObject),
         ]),
+        doorEditor(path),
         objectPlacements(),
         rule(),
         materialCounts(models.first),
@@ -405,9 +408,9 @@ extension _Lab on _Studio {
 
   void replaceObject() => run(() async {
     final file = path;
-    final next = await host.pick('iob');
+    final ObjectBuild? next = await pickObject();
     if (next == null || file != path) return;
-    objectUI.fixed(next);
-    change(() => history!.edit(pack.write(file, next)));
+    change(() => history!.edit(pack.write(file, next.object)));
+    tellUnknown(next);
   });
 }

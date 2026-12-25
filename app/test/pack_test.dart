@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/pack.dart';
@@ -56,8 +57,8 @@ void main() {
         ..caves = true
         ..trees = true
         ..spawns = true
-        ..model = Uint8List(4)
-        ..jigsaw = true;
+        ..model = encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:stone')])
+        ..asStructure = true;
       final pack = Pack.unzip(draft.build().zip());
       expect(pack.read(pack.dimension)['mode'], {'type': 'OVERWORLD'});
       expect(
@@ -71,7 +72,6 @@ void main() {
         'objects/landmark.iob',
         'loot/drops.json',
         'caves/halls.json',
-        'jigsaw-pieces/landmark.json',
       ]) {
         expect(
           inspector.index(pack.remove(path)).exportErrors.join(),

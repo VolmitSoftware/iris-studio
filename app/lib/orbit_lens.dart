@@ -51,6 +51,19 @@ class OrbitLens {
     );
   }
 
+  /// What lies under U and V, in the coordinates of the blocks of the area.
+  Sight sight(double u, double v) {
+    final double across = (u - width / 2 + shiftU) / unit, down = (v - height / 2 + shiftV) / unit;
+    return (
+      through: (
+        x: centerX + across * sz + down * sx * tilt,
+        y: centerY - down * up,
+        z: centerZ - across * sx + down * sz * tilt,
+      ),
+      along: (x: -sx * up, y: -tilt, z: -sz * up),
+    );
+  }
+
   /// Column-major view matrix for a canvas of [w] x [h] pixels that shows
   /// U, V at (dx + U * scale, dy + V * scale). Depth covers the cut box.
   Float32List matrix(double scale, double dx, double dy, int w, int h) {

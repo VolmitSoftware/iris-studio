@@ -118,9 +118,6 @@ class SettingScale {
         low = 1;
         high = 16;
         examples.addAll({'1': 1, '6': 6, '12': 12, '16': 16});
-      } else if (type == 'structures' && root && key == 'maxDepth') {
-        low = 1;
-        high = 8;
       } else if (trail.length == 1 &&
           trail.first == 'hydrologyPolicy' &&
           ['rainfall', 'pondDensity'].contains(key)) {

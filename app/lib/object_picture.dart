@@ -9,22 +9,23 @@ extension _ObjectPicture on _Studio {
     return splitView(
       w,
       h,
-      objectScene(h, tools: <Widget>[compareSwitch()]),
-      stack(<Widget>[...objectFacts(), rule(), materialCounts(models.first)], gap: 7),
+      objectScene(h, tools: <Widget>[compareSwitch(), ...doorTools(path)]),
+      stack(<Widget>[...objectFacts(), doorList(path), rule(), materialCounts(models.first)], gap: 7),
     );
   }
 
   /// Takes the open object as the model. Returns what keeps it from being drawn.
-  String? readObject() {
+  String? readObject([String? file]) {
     try {
-      showFixedModel(path);
+      showFixedModel(file ?? path);
       return null;
     } on FormatException catch (error) {
       return error.message;
     }
   }
 
-  Widget objectScene(double h, {List<Widget> tools = const <Widget>[]}) {
+  Widget objectScene(double h, {List<Widget> tools = const <Widget>[], String? object}) {
+    final String file = object ?? path;
     final List<Widget> controls = <Widget>[
       if (canSampleTools) action('Render model', generating ? null : generateModels, primary: true),
       ...tools,
@@ -33,11 +34,13 @@ extension _ObjectPicture on _Studio {
       stack(<Widget>[
         if (controls.isNotEmpty) previewToolbar(controls),
         objectViewport(
-          models.first,
+          doorUI.marked(this, file, models.first),
           math.max(174, h - (controls.isEmpty ? 24 : 66)),
           'Object preview',
-          path,
+          file,
           highlight: objectUI.material.isEmpty ? null : objectUI.material,
+          plain: models.first,
+          aim: doorAim(file),
         ),
         if (viewError.isNotEmpty) hint(viewError),
       ], gap: 6),

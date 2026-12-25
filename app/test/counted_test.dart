@@ -3,10 +3,9 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as im;
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/counted.dart';
-import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/iob.dart';
-import 'package:iris_studio/jigsaw.dart';
+import 'package:iris_studio/layout_objects.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:test/test.dart';
@@ -17,21 +16,22 @@ void main() {
     expect(<String>[for (final int n in <int>[0, 1, 2]) counted(n, 'match', 'matches')], <String>['0 matches', '1 match', '2 matches']);
   });
 
-  test('a structure of one piece says so', () {
-    final Pack pack = (Creation(Foundation.blank)
-          ..name = 'Hut'
-          ..key = 'hut')
-        .build()
-        .edit(<String, Uint8List?>{
+  test('a file size has a unit that fits', () {
+    expect(<String>[
+      for (final int bytes in <int>[0, 1, 999, 1500, 183746, 999499, 999500, 1660000, 25400000]) fileSize(bytes),
+    ], <String>['0 bytes', '1 byte', '999 bytes', '1.5 KB', '184 KB', '999 KB', '1.0 MB', '1.7 MB', '25 MB']);
+  });
+
+  test('a layout of one object says so', () {
+    final Pack pack = Pack('hut', <String, Uint8List>{
       'objects/hut.iob': encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:stone')]),
-      'jigsaw-pieces/hut.json': encodeDocument(<String, dynamic>{'object': 'hut'}),
-      'jigsaw-pools/hut.json': encodeDocument(<String, dynamic>{
-        'pieces': <Json>[
-          <String, dynamic>{'piece': 'hut'},
-        ],
-      }),
     });
-    expect(JigGraph(pack).sketch(<String, dynamic>{'startPool': 'hut'}, 1).outcome, 'Sketch · 1 piece');
+    final Json layout = <String, dynamic>{
+      'center': <Json>[
+        <String, dynamic>{'place': <String>['hut']},
+      ],
+    };
+    expect(LayoutObjects(pack).sketch(layout, 1).outcome, 'Sketch · 1 object');
   });
 
   test('the problems of an image agree with the number of pixels', () {

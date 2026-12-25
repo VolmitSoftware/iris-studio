@@ -36,6 +36,10 @@ extension _PackPictures on _Studio {
   /// A small picture of [file], or the icon of its kind. It is drawn after the page around it
   /// is shown.
   Widget filePicture(String file, double size) {
+    // Doors look like their object.
+    if (file.startsWith('$doorType/') && history != null) {
+      if (index.partnerIn(file) case final String object) return filePicture(object, size);
+    }
     final Pack source = pack;
     final Atlas atlas = widget.atlas;
     final Widget icon = SizedBox(width: size, height: size, child: Center(child: fileIcon(file)));

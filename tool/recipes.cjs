@@ -29,7 +29,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     write('procedural/hut',dict(
         materials=[dict(role='wall',block='minecraft:white_terracotta'),dict(role='roof',block='minecraft:spruce_planks')],
         parts=[dict(drawing='snippet/procedural-drawing/hut')]))
-    write('structures/hamlet',dict(startPool='none'))
+    write('structures/hamlet',dict())
 `]);
 
 async function check() {
@@ -208,7 +208,6 @@ async function check() {
       await click(kind);
       const structure = await source();
       assert.deepEqual(Object.keys(structure.layout),[kind.toLowerCase()]);
-      assert(!('startPool' in structure));
       await click('Structure');
     }
     await shots('structure-town',3000);

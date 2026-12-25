@@ -1,4 +1,5 @@
 import 'atlas.dart';
+import 'object_doors.dart';
 import 'pack.dart';
 import 'recipes.dart';
 import 'resources.dart';
@@ -26,6 +27,34 @@ Json startLayout(Schemas schemas, String kind, String? Function(String folder) r
   // The schema cannot say that a site needs an object or a center.
   if (kind == 'site') layout['center'] = <dynamic>[start(const <dynamic>['center', 0])];
   return layout;
+}
+
+/// What a new assembly begins with: the first object of the [doors] files that goes on by another
+/// door, or the first with any. Without one it is empty.
+Json startAssembly(Pack pack, Iterable<String> doors) {
+  final List<(String, List<ObjectDoor>)> found = <(String, List<ObjectDoor>)>[
+    for (final String file in doors)
+      if (sizeOf(pack, partnerOf(file)) case final ObjectSize size)
+        if (_doorsOf(pack, file) case final List<ObjectDoor> doors when doors.isNotEmpty && doorProblems(doors, size).isEmpty)
+          (referenceKey('objects', partnerOf(file)!), doors),
+  ];
+  if (found.isEmpty) return const <String, dynamic>{};
+  final (String key, List<ObjectDoor> own) =
+      found.where(((String, List<ObjectDoor>) each) => each.$2.length > 1).firstOrNull ?? found.first;
+  final List<Json> place = <Json>[
+    <String, dynamic>{'place': <String>[key]},
+  ];
+  // On the surface one door is the way in, and a door on another floor has no ground to lead to.
+  final bool level = own.length > 1 && own.every((ObjectDoor door) => door.y == own.first.y);
+  return <String, dynamic>{'start': place, 'pieces': place, 'count': level ? <int>[2, 4] : 2, if (!level) 'buried': true};
+}
+
+List<ObjectDoor> _doorsOf(Pack pack, String file) {
+  try {
+    return <ObjectDoor>[for (final ListedDoor listed in listedDoors(pack, pack.read(file)[doorType])) listed.door];
+  } on FormatException {
+    return const <ObjectDoor>[];
+  }
 }
 
 /// The key of the first of the [files] that builds a house.

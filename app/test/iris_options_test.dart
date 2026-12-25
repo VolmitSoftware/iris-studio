@@ -10,7 +10,6 @@ import 'package:iris_studio/host.dart' show MapSubject;
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart';
-import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/map_colours.dart';
 import 'package:iris_studio/noise_grid.dart';
@@ -477,15 +476,11 @@ void main() {
     expect(major.color, HydrologyFeatures.majorRiver.color);
   });
 
-  test('pictures, sides and expressions', () {
+  test('pictures and expressions', () {
     expect(NoiseColours.values.map((NoiseColours c) => c.palette), NoisePalettes.values);
     expect(
       mapLayers,
       <String, String>{for (final MapTile tile in mapTiles) tile.label: tile.id},
-    );
-    expect(
-      directions.toSet(),
-      <String>{for (final IrisDirection side in irisDirections) side.id},
     );
     for (final Json function in (options['expressionFunctions'] as List<Object?>).cast<Json>()) {
       final String arguments = List<String>.filled(function['arguments'] as int, 'x').join(', ');

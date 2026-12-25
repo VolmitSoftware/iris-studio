@@ -8,6 +8,7 @@ import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_data.dart' show NoiseStyle;
 import 'package:iris_studio/noise_grid.dart';
+import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/resources.dart';
@@ -124,6 +125,14 @@ class _ViewDesk extends EditingDesk {
       final String card = pack.files.containsKey(file) ? names.of(file).full : file;
       await showWall(card);
       await use(uses[card]!);
+      return;
+    }
+    if (view.name == objectsView) {
+      final WallObject object = ObjectWall(host.agent.draft!.index()).objects.firstWhere((WallObject each) => each.path == file);
+      if (uses['Done'] case final Element done?) await use(done);
+      await use(uses['All']!);
+      await _search('Search objects', object.name);
+      await use(uses[object.name]!);
       return;
     }
     final String row = names.of(file).full;

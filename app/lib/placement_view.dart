@@ -152,7 +152,7 @@ extension _PlacementView on _DraftFieldState {
           action(wizard ? 'Review region' : 'View in 3D', openRegion),
       ]),
       hint(
-        'Pick a start or drag to count. Terrain, water and assembly checks can reject candidates.',
+        'Pick a start or drag to count. Terrain, water and layout checks can reject candidates.',
       ),
     ], gap: 4);
   }

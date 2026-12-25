@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'block_cut.dart';
-import 'iris_engine.dart' show IrisObjectFrameReader, IrisObjectIO;
+import 'iris_engine.dart' show IrisObjectIO;
 import 'iris_release.dart';
 import 'nbt.dart';
 import 'preview.dart' show isAir;
@@ -75,12 +75,9 @@ Iterable<Uint8List> _schematic(BlockCut cut) sync* {
 Iterable<Uint8List> _object(BlockCut cut) sync* {
   final _States states = _States(cut);
   states.names.removeWhere(isAir);
-  int blocks = 0, tiles = 0;
+  int blocks = 0;
   for (final String name in states.names) {
     blocks += states.counts[name]!;
-  }
-  for (final BlockTile tile in cut.tiles) {
-    tiles += 6 + tile.data.length;
   }
   if (blocks == 0) throw const FormatException('There are no blocks in this cut.');
   final NbtWriter names = NbtWriter();
@@ -95,13 +92,10 @@ Iterable<Uint8List> _object(BlockCut cut) sync* {
   for (int i = 0; i < _header.length; i++) {
     head.setUint8(14 + i, _header.codeUnitAt(i));
   }
-  final int room = (IrisObjectFrameReader.MAX_FILE_BYTES - head.lengthInBytes - palette.length - tiles) ~/ 8 - 1;
-  for (final (int found, int most, String what) in <(int, int, String)>[
-    (blocks, room, 'blocks'),
-    (states.names.length, IrisObjectIO.MAX_PALETTE_ENTRIES, 'block states'),
-    (cut.tiles.length, IrisObjectFrameReader.MAX_TILE_COUNT, 'blocks with contents'),
-  ]) {
-    if (found > most) throw FormatException('${_grouped(found)} $what are too many for an Iris object, which holds up to ${_grouped(most)}. Cut it smaller.');
+  if (states.names.length > IrisObjectIO.MAX_PALETTE_ENTRIES) {
+    throw FormatException(
+      '${_grouped(states.names.length)} block states are too many for an Iris object, which holds up to ${_grouped(IrisObjectIO.MAX_PALETTE_ENTRIES)}. Cut it smaller.',
+    );
   }
   yield head.buffer.asUint8List();
   yield palette;
@@ -132,13 +126,14 @@ extension on BlockCut {
     while (end(run, column) <= y) {
       run++;
     }
-    return _fullName(palette[runs[run] >>> 16]);
+    return fullBlock(palette[runs[run] >>> 16]);
   }
 }
 
 String _grouped(int number) => '$number'.replaceAll(RegExp(r'\B(?=(\d{3})+$)'), ',');
 
-String _fullName(String block) {
+/// [block] with the namespace that it can leave out.
+String fullBlock(String block) {
   final int colon = block.indexOf(':'), states = block.indexOf('[');
   return colon < 0 || states >= 0 && states < colon ? 'minecraft:$block' : block;
 }
@@ -163,7 +158,7 @@ class _States {
       }
     }
     for (final int id in order) {
-      final String name = _fullName(cut.palette[id]);
+      final String name = fullBlock(cut.palette[id]);
       found.putIfAbsent(name, () => found.length);
       counts[name] = (counts[name] ?? 0) + blocks[id];
     }
@@ -173,7 +168,7 @@ class _States {
   /// The place in [names] by the place in the palette of the cut, or 65535 for a block that is left out.
   Uint16List get ids {
     final Map<String, int> places = <String, int>{for (final (int id, String name) in names.indexed) name: id};
-    return Uint16List.fromList(<int>[for (final String block in cut.palette) places[_fullName(block)] ?? 65535]);
+    return Uint16List.fromList(<int>[for (final String block in cut.palette) places[fullBlock(block)] ?? 65535]);
   }
 }
 

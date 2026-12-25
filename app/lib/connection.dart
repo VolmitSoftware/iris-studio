@@ -38,7 +38,7 @@ extension _Connection on _Studio {
         stack([
           group('Direct connection', flush: true),
           hint(
-            'Run this command on a Bukkit server with the folder name of your pack.',
+            'Run this command on the server with the folder name of your pack.',
           ),
           label(
             '/iris studio editor pack=overworld',

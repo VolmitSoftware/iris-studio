@@ -13,7 +13,7 @@ void check(bool ok, String condition) {
   if (!ok) throw StateError(condition);
 }
 
-Future<void> reject(Future<DesktopTextures> attempt) async {
+Future<void> reject(Future<StudioMedia> attempt) async {
   try {
     await attempt;
   } on MediaProblem {
@@ -49,32 +49,16 @@ Future<void> main() async {
         return client(fixture(42));
       },
     );
-    final DesktopTextures first = await source.automatic();
-    check(first.media.textures.length == 3, 'Unexpected paths or missing alias');
-    check(first.file.path == source.blocks.path && await source.blocks.exists(), 'Preview archive missing');
-    final Map<String, Uint8List> preview = unzip(await source.blocks.readAsBytes());
-    check(preview.length == 3, 'Preview archive contents');
-    final Atlas atlas = Atlas(shapes, first.media.textures, sourceLabel: first.media.label);
+    final StudioMedia first = await source.automatic();
+    check(first.textures.length == 3, 'Unexpected paths or missing alias');
+    final Atlas atlas = Atlas(shapes, first.textures, sourceLabel: first.label);
     check(atlas.texture('minecraft:block/stone').rgba[0] & 255 == 42, 'Vanilla stone');
     check(calls == 1, 'Unexpected fetch count');
-
-    const statue = 'assets/minecraft/textures/entity/copper_golem/copper_golem.png';
-    final updated = TextureSource(support, (_) => client({
-      ...fixture(42), statue:fixture(55).values.first,
-    }));
-    final current = await updated.automatic();
-    final Map<String, Uint8List> repaired = unzip(await current.file.readAsBytes());
-    check(repaired.containsKey(statue), 'Missing newly supported statue sheet');
-    final existing = DateTime.utc(2024,1,2);
-    await current.file.setLastModified(existing);
-    await updated.automatic();
-    check(await current.file.lastModified() == existing.toLocal(), 'Unchanged preview archive rewritten');
 
     final TextureSource offline = TextureSource(
       support,
       (_) => throw const SocketException('Offline'),
     );
-    await source.blocks.delete();
     try {
       await offline.automatic();
       throw StateError('Offline failure was hidden');
@@ -88,8 +72,8 @@ Future<void> main() async {
     await pack.writeAsBytes(writeZip(fixture(130)));
     await offline.choose(pack);
     await pack.delete();
-    final DesktopTextures cached = await offline.automatic();
-    final Atlas custom = Atlas(shapes, cached.media.textures, sourceLabel: cached.media.label);
+    final StudioMedia cached = await offline.automatic();
+    final Atlas custom = Atlas(shapes, cached.textures, sourceLabel: cached.label);
     check(custom.texture('minecraft:block/stone').rgba[0] & 255 == 130, 'Cached resource pack');
     stdout.writeln('Desktop texture checks passed');
   } finally {

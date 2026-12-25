@@ -16,9 +16,7 @@ import 'textures.dart';
 class DesktopAssets implements AssetSource {
   final TextureSource textures;
 
-  /// Receives the archive for the Java preview window.
-  final void Function(File archive) archived;
-  DesktopAssets(this.textures, this.archived);
+  DesktopAssets(this.textures);
 
   /// What [decode] makes of an asset.
   static Future<T> read<T>(String name, FutureOr<T> Function(Uint8List bytes) decode) async {
@@ -36,15 +34,10 @@ class DesktopAssets implements AssetSource {
   @override
   Future<Map<String, Uint8List>> bundle(String name) => open(name);
 
-  StudioMedia _use(DesktopTextures found) {
-    archived(found.file);
-    return found.media;
-  }
-
   @override
-  Future<StudioMedia> media() async => _use(await textures.automatic());
+  Future<StudioMedia> media() => textures.automatic();
 
-  Future<StudioMedia> choose(File pack) async => _use(await textures.choose(pack));
+  Future<StudioMedia> choose(File pack) => textures.choose(pack);
 
   @override
   Future<void> sketchCode() async {}

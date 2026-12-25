@@ -7,7 +7,6 @@ import 'package:iris_studio/choices.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/iris_data.dart';
-import 'package:iris_studio/jigsaw_kits.dart' show directions;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -409,47 +408,26 @@ void main() {
     expect(schemas.values.choicesFor(inFile, (file: file, trail: <int>[0]), entries, inspector.index(pack))!.has('snippet/posts'), isTrue);
   });
 
-  test('names of connectors come from every piece and the open one', () {
+  test('the names of caves come from every dimension', () {
     final Pack pack = base
-        .write('jigsaw-pieces/a.json', {
-          'connectors': [
-            {'name': 'door', 'channel': 'inside'},
+        .write('dimensions/a.json', {
+          'carving': [
+            {'id': 'deep'},
           ],
         })
-        .write('jigsaw-pieces/b.json', {
-          'connectors': [
-            {'name': 'wall', 'targetName': 'door'},
-          ],
-        });
-    final Choices target = at(pack, 'jigsaw-pieces/b.json', ['connectors', 0, 'targetName'])!;
-    expect(keys(target), <String>['door', 'wall']);
-    expect(target.open, isTrue);
-    final Json draft = pack.read('jigsaw-pieces/b.json')..['connectors'][0]['name'] = 'gate';
-    expect(
-      keys(schemas.values.choicesFor(
-        setting('jigsaw-pieces/b.json', draft, ['connectors', 0, 'targetName']),
-        (file: 'jigsaw-pieces/b.json', trail: ['connectors', 0, 'targetName']),
-        draft,
-        inspector.index(pack),
-      )),
-      <String>['door', 'gate'],
-    );
-    expect(at(pack, 'jigsaw-pieces/b.json', ['connectors', 0, 'name']), isNull, reason: 'the name itself is new');
-  });
-
-  test('themes come from the theme sets of the structures', () {
-    final Pack pack = base
-        .write('structures/a.json', {
-          'themeSets': [
-            {'key': 'mossy'},
+        .write('dimensions/b.json', {
+          'carving': [
+            {'id': 'high'},
           ],
         })
-        .write('jigsaw-pieces/a.json', {
-          'themes': ['mossy'],
+        .write('biomes/b.json', {
+          'floatingChildBiomes': [
+            {'carving': 'deep'},
+          ],
         });
-    final Choices themes = at(pack, 'jigsaw-pieces/a.json', ['themes', 0])!;
-    expect(keys(themes), <String>['mossy']);
-    expect(themes.has('sandy'), isFalse);
+    final Choices caves = at(pack, 'biomes/b.json', ['floatingChildBiomes', 0, 'carving'])!;
+    expect(keys(caves), containsAll(<String>['deep', 'high']));
+    expect(<bool>[for (final String name in <String>['deep', 'high', 'gone']) caves.has(name)], <bool>[true, true, false]);
   });
 
   test('a mask can only name a mask of the dimension', () {
@@ -793,13 +771,6 @@ void main() {
       ['ABOVE', 'BELOW', 'SIDE', 'TOP', 'BOTTOM', 'TIPS', 'GROUND'],
     );
     offers('caves/a.json', ['fluid'], ['DIMENSION', 'WATER', 'LAVA']);
-    offers('jigsaw-pieces/a.json', ['connectors', 0, 'direction'], directions);
-    offers('jigsaw-pieces/a.json', ['connectors', 0, 'top'], directions);
-    offers(
-      'jigsaw-pieces/a.json',
-      ['connectors', 0, 'joint'],
-      ['ROLLABLE', 'ALIGNED'],
-    );
     for (final String key in ['streams', 'ponds']) {
       offers('biomes/a.json', ['hydrologyPolicy', key], ['ALLOW', 'BLOCK']);
     }

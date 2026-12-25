@@ -43,23 +43,19 @@ List<String> _kinds() {
 String _title(String kind) => '${kind[0].toUpperCase()}${kind.substring(1)}';
 
 void main() {
-  testWidgets('a layout of any kind takes the place of the start pool', (WidgetTester tester) async {
+  testWidgets('a layout of any kind takes the place of the last one', (WidgetTester tester) async {
     final List<String> kinds = _kinds();
     expect(kinds, hasLength(greaterThan(3)));
     final Desk desk = Desk(tester);
-    await desk.openStructure(<String, dynamic>{'startPool': 'hall', 'maxSizeChunks': 4});
+    await desk.openStructure(<String, dynamic>{'maxSizeChunks': 4});
     for (final String kind in kinds) {
       await desk.press(_title(kind));
       expect(tester.takeException(), isNull, reason: kind);
       final Json structure = await desk.structure;
       expect((structure['layout'] as Json).keys, <String>[kind]);
       expect(structure.keys, unorderedEquals(<String>['maxSizeChunks', 'layout']));
-      expect(desk.text('Graph'), findsNothing);
       expect(desk.text('Placement'), findsWidgets);
     }
-    await desk.press('Start pool');
-    expect(await desk.structure, <String, dynamic>{'maxSizeChunks': 4});
-    expect(desk.text('Graph'), findsWidgets);
     await desk.close();
   });
 
@@ -153,14 +149,12 @@ void main() {
         'replay': const <String, dynamic>{
           'steps': <Json>[
             <String, dynamic>{
-              'action': 'PLACE',
               'key': 'procedural/house',
-              'reason': 'Planned by the layout',
               'bounds': <String, dynamic>{'minX': 0, 'minY': 0, 'minZ': 0, 'maxX': 6, 'maxY': 5, 'maxZ': 6},
             },
           ],
           'outcome': 'COMPLETE',
-          'omitted': 0,
+          'refusals': <Json>[],
         },
         'transforms': const <Json>[
           <String, dynamic>{'x': 0, 'y': 0, 'z': 0, 'north': 'NORTH_NEGATIVE_Z', 'object': 'procedural/house', 'model': 0},
@@ -174,13 +168,11 @@ void main() {
       // One object is there at once, so there is nothing to step through.
       expect(desk.text('1 / 1'), findsNothing);
       expect(desk.named('Open step resource'), engine ? findsOneWidget : findsNothing);
-      expect(desk.text('PLACE   House'), findsNothing);
       expect(desk.text('Sketch · 2 objects'), engine ? findsNothing : findsOneWidget);
       expect(desk.text('Decay'), findsWidgets);
       expect(desk.text('Assemble'), engine ? findsOneWidget : findsNothing);
       expect(desk.text('Assembly seed'), engine ? findsWidgets : findsNothing);
       expect(desk.named('Next seed'), engine ? findsWidgets : findsNothing);
-      expect(desk.text('Structure templates'), findsOneWidget);
       if (!engine) {
         expect(desk.text('Barn'), findsOneWidget);
         expect(desk.text('Missing'), findsOneWidget);

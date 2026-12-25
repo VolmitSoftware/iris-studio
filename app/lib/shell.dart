@@ -156,6 +156,7 @@ extension _Shell on _Studio {
             ),
           if (drawer.isNotEmpty || dialog != null)
             Positioned.fill(key: const ValueKey<String>('panel'), child: _OpenPanel(this, w, h)),
+          if (dropping && _takesFiles) Positioned.fill(key: const ValueKey<String>('drop'), child: dropHint(w, h)),
           ...paneWindows(),
         ],
       ),
@@ -427,6 +428,8 @@ extension _Shell on _Studio {
             divider(),
             tool('Overview',()=>navigate('Overview'),icon:ArcaneIcon.layoutDashboard,active:tab=='Overview'),
             tool('History',()=>navigate('History'),icon:ArcaneIcon.history,active:tab=='History'),
+            if (host.folders != null)
+              tool('Linked folder', () => navigate('Linked folder'), icon: ArcaneIcon.folderSync, active: tab == 'Linked folder'),
           ],
           const Spacer(),
           if (project) ...[
@@ -471,6 +474,7 @@ extension _Shell on _Studio {
               onMap ? (hover, mapX, mapZ) : null,
               draftFailure != null,
               dirty,
+              switch (folderLink) { final _FolderLink link? => folderState(link), null => null },
               switch (host.agent) { final port? => (port.active, port.status), null => null },
             )
           : null,
@@ -501,7 +505,10 @@ extension _Shell on _Studio {
                   Expanded(flex: 2, child: _ReadoutLabel(readout, (text) => label(text, size: 11))),
                 if (draftFailure == null && w > 760)
                   label(
-                    dirty ? 'Saving draft…' : 'Draft saved',
+                    switch (folderLink) {
+                      final _FolderLink link? when !folderState(link).$2 => folderState(link).$1,
+                      _ => dirty ? 'Saving draft…' : 'Draft saved',
+                    },
                     muted: true,
                     size: 11,
                   ),
@@ -527,6 +534,8 @@ extension _Shell on _Studio {
         ] else if (project) ...[
           if (draftFailure != null)
             tool('Unsaved', () => recoverDraft(leaving: false), height: 22),
+          if (folderLink case final _FolderLink link? when folderState(link).$2)
+            tool(folderState(link).$1, () => navigate('Linked folder'), height: 22),
         ] else if (w > 540)
           label(
             host.hasEngine ? 'Local Iris engine' : 'Offline authoring',
@@ -615,10 +624,16 @@ extension _Shell on _Studio {
         setState(() => mobileMenu = false);
       } else if (packPictures.designs?.leave() ?? false) {
         return true;
+      } else if (doorUI.aims) {
+        setState(doorUI.stop);
       } else if (crumbs.isNotEmpty && tab == 'Resources') {
         up();
       } else if (noiseOpen) {
         closeNoise();
+      } else if (wallShown && wallUI.selecting) {
+        setState(wallUI.stopSelecting);
+      } else if (objectOpen) {
+        closeObject();
       } else if (highlighted != null && onMap && !generating) {
         highlight(null);
       } else if (spot != null && side == Side.views) {

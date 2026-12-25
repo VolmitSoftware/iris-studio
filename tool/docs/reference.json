@@ -9,7 +9,7 @@
         "Image maps": "59-image-maps",
         "Materials": "53-palettes",
         "Objects": "54-objects",
-        "Structures": "63-jigsaw",
+        "Structures": "63-structures",
         "Biomes": "50-maps",
         "Regions": "50-maps",
         "Height": "50-maps",
@@ -58,7 +58,6 @@
         "generation-terrain-irisdimensioncarvingentry",
         "generation-terrain-irisdimensionstack",
         "generation-terrain-transform-",
-        "studio-studiomode",
         "generation-decoration-tree-iristreesettings",
         "generation-decoration-tree-iristreemodes"
       ],
@@ -190,47 +189,23 @@
     },
     "structures": {
       "title": "Structures",
-      "short": "A building or village made of many pieces",
-      "what": "A structure file says how a building or a village is put together, from a start pool of pieces or from the rules of a layout. Biomes, regions and the dimension place it. In Studio you find [structures](/iris/studio/63-jigsaw) under **Pack → Castles**, **Dungeons**, **Towns** or **Structures**, depending on their layout.",
+      "short": "A village, a castle, a dungeon or a group of objects, built from rules",
+      "what": "A structure file holds a layout: the rules by which Iris builds a town, a walled compound, a dungeon, a single site or an assembly of your own pieces from objects and recipes. Biomes, regions and the dimension place it. In Studio you find it under **Pack → Castles**, **Dungeons**, **Towns** or **Structures**, depending on its layout, see [Structures](/iris/studio/63-structures) and [Generated structures](/iris/studio/63b-generated-structures).",
       "iris": "18-structures-overview",
       "irisTitle": "Structures overview",
-      "holds": [
-        "structure-jigsaw-"
-      ],
       "notes": {
-        "startPool": "The pool from which the first piece is drawn.",
-        "maxDepth": "At most 4 pieces in a row from the first one.",
-        "maxSizeChunks": "It fits into 4 chunks in each direction."
+        "layout": "A town with 5 to 8 buildings. Each of them is built from the recipe `procedural/hut.json`.",
+        "maxSizeChunks": "It reaches at most 4 chunks from its middle."
       }
     },
-    "jigsaw-pools": {
-      "title": "Jigsaw pools",
-      "short": "A list of pieces to choose from while a structure is built",
-      "what": "A pool is a list of pieces. While a structure is built, every open connector names a pool, and one piece is drawn from it. In Studio you find it under **Pack → Building parts**, see [Structures](/iris/studio/63-jigsaw).",
-      "iris": "21b-jigsaw-resources",
-      "irisTitle": "Jigsaw resources",
-      "holds": [
-        "structure-jigsaw-irisjigsawpieceentry"
-      ],
+    "doors": {
+      "title": "Doors",
+      "short": "The doorways of an object, where structures join it to others",
+      "what": "A door file lists the doorways of one object. It has the key of the object: `doors/cellar/room.json` belongs to `objects/cellar/room.iob`. Assemblies and dungeons join objects at these doors, and in towns, compounds and sites the path to a building leads to the one in its front. In Studio you set doors on the picture of the object, see [Doors](/iris/studio/54b-doors).",
+      "iris": "21c-generated-structures#object-doors",
+      "irisTitle": "Object doors",
       "notes": {
-        "pieces": "The only piece here is the hut."
-      }
-    },
-    "jigsaw-pieces": {
-      "title": "Jigsaw pieces",
-      "short": "One building block of a structure, with its connectors",
-      "what": "A piece is one part of a structure, such as a house or a stretch of road. It names the object to place and the connectors where other pieces can attach. In Studio you find it under **Pack → Building parts**, see [Structures](/iris/studio/63-jigsaw).",
-      "iris": "21b-jigsaw-resources",
-      "irisTitle": "Jigsaw resources",
-      "holds": [
-        "structure-jigsaw-irisjigsawconnector",
-        "structure-jigsaw-jigsawjoint",
-        "structure-jigsaw-irisjigsawpiecerules",
-        "structure-jigsaw-irisjigsawworkcellarchetype"
-      ],
-      "notes": {
-        "object": "The piece is built from the recipe `procedural/hut.json`.",
-        "connectors": "On its south side another piece from the same pool can attach."
+        "doors": "One doorway in the front, one block wide and two high. The object is 5 blocks deep, so its front has the z 4."
       }
     },
     "entities": {
@@ -397,16 +372,13 @@
       "holds": [
         "structure-placement-",
         "structure-nativegen-",
-        "structure-jigsaw-irisjigsawconfiguration",
-        "structure-jigsaw-irisjigsawheightmap",
-        "structure-jigsaw-irisjigsawliquidsettings",
         "volmlib-util-structure-"
       ]
     },
     "structure-layouts": {
       "title": "Generated structures",
-      "short": "Towns, castles, stone circles and dungeons made from rules",
-      "what": "A layout builds a structure from rules instead of a list of pieces: a town along streets, a castle inside a wall, stones in a ring, or a dungeon. It is part of a structure file.",
+      "short": "Towns, castles, stone circles, dungeons and buildings of your own pieces, made from rules",
+      "what": "A layout holds the rules of a structure: a town along streets, a castle inside a wall, stones in a ring, rooms and corridors under the ground, or your own objects joined door to door. It is part of a [structure file](/iris/studio/settings/structures).",
       "iris": "21c-generated-structures",
       "irisTitle": "Generated Structures",
       "holds": [
@@ -863,30 +835,11 @@
       "Rate",
       "How many in a stretch of time."
     ],
-    "structure-jigsaw-irisjigsawconfiguration": [
+    "structure-nativegen-irisjigsawconfiguration": [
       "Changes to a structure of Minecraft",
       "Changes the way in which Minecraft, a mod or a datapack puts its structure together. What you leave out stays as it is."
     ],
-    "structure-jigsaw-irisjigsawconnector": [
-      "Connector",
-      "The point where another piece can attach. Two pieces are joined when their connectors face each other and the names match."
-    ],
-    "structure-jigsaw-irisjigsawpieceentry": [
-      "Piece in a pool",
-      "A piece and how often it is picked."
-    ],
-    "structure-jigsaw-irisjigsawpiecerules": [
-      "Rules of a piece",
-      "Where in the structure a piece can be, and how many times."
-    ],
-    "structure-jigsaw-irisjigsawthemeset": [
-      "Theme of a structure",
-      "One theme is drawn for the whole structure, and pieces can say which themes they belong to."
-    ],
-    "structure-jigsaw-irisjigsawworkcell": [
-      "Cell of a flat structure",
-      "The space for one kind of piece in a flat structure."
-    ],
+    "structure-layout-irisassemblylayout": "Assembly",
     "structure-layout-iriscompoundcloister": "Cloister",
     "structure-layout-iriscompoundlayout": "Compound",
     "structure-layout-iriscompoundward": "Inner wall",
@@ -899,10 +852,11 @@
     "structure-layout-irislayoutfence": "Fence",
     "structure-layout-irislayoutpiece": "Objects to choose from",
     "structure-layout-irislayoutwall": "Defensive wall",
+    "structure-layout-irisobjectdoor": "Door of an object",
     "structure-layout-irissitelayout": "Site",
     "structure-layout-irisstructurelayout": [
       "Layout",
-      "A structure that is generated from rules instead of a start pool. Set exactly one of town, compound, site and dungeon."
+      "The rules that a structure is built from. Set exactly one of town, compound, site, dungeon and assembly."
     ],
     "structure-layout-iristownfield": "Field",
     "structure-layout-iristownlayout": "Town",
@@ -978,6 +932,7 @@
       "Rotation at a fixed place",
       "How far the object is turned, in degrees."
     ],
+    "structure-object-objectplacemode": "Place mode",
     "structure-placement-irisstructureplacement": [
       "Structure placement",
       "Which structures generate in a biome, a region or the dimension, where, and how often."
@@ -1071,7 +1026,7 @@
     "Decorators are used for things like tall grass, bisected flowers, and even kelp or cactus (random heights)": "Small things that cover the ground: grass, flowers, cactus, kelp.",
     "Objects define what schematics (iob files) iris will place in this biome": "The objects that Iris places in this biome, such as trees and rocks, with how often and where.",
     "Recipes from the procedural folder that iris scatters in this biome, after the objects list": "Recipes from the procedural folder that Iris scatters in this biome, after the objects list.",
-    "Structures define jigsaw or vanilla/datapack structures iris will place in this biome": "Structures that Iris places in this biome, from your pack or from Minecraft and its datapacks.",
+    "The structures Iris places in this biome": "Structures that Iris places in this biome, from your pack or from Minecraft and its datapacks.",
     "Floating child biomes that procedurally generate above this biome's terrain. Each entry references a target biome whose layers, decorators, and objects drive the floating island's visual design, while the config here drives size, shape, altitude, rarity, and water level. Multiple entries are supported and selected by rarity per column unless mergeFloatingChildBiomes is enabled.": "Floating islands above this biome. Each entry names the biome that covers the island and sets its size, shape, height, rarity and water. At every spot one entry is drawn by rarity, unless mergeFloatingChildBiomes is on.",
     "When true, every floating child entry is sampled independently and their solid masks are unioned, so multiple floating islands can stack, overlap, and collide instead of the picker choosing only one child per column.": "When true, all entries of floatingChildBiomes can make islands at the same spot, stacked or grown into each other, instead of one entry that is drawn per spot.",
     "Generators for this biome. Multiple generators with different interpolation sizes will mix with other biomes how you would expect. This defines your biome height relative to the fluid height. Use negative for oceans.": "The generators that shape the height of this biome, counted from the water level of the dimension. Use negative numbers for the bottom of a sea. Iris blends them into the neighboring biomes.",
@@ -1093,7 +1048,6 @@
     "Inclusive world Y of lava. Omit to inherit the dimension cutoff.": "The highest world height with lava. Leave it out to use the one of the dimension.",
     "Liquid in underground pools. DIMENSION uses the local palette.": "The fluid in the pools of this cave. `DIMENSION` uses the fluid of the dimension.",
     "The human readable name of this dimension": "The name people see for this dimension.",
-    "Studio Mode for testing different parts of the world": "A test world to open in a studio on a server, such as a grid with every biome. `NORMAL` generates the dimension itself.",
     "Vertically split up the biome palettes with barrier blocks in between to visualize them. The gap size comes from explodeBiomePaletteSize.": "For testing: pulls the layers of the ground apart with barrier blocks so that you can see each of them.",
     "Customize the palette height explosion": "How many barrier blocks explodeBiomePalettes puts between two layers.",
     "If set to true, Iris will remove chunks to allow visualizing cross sections of chunks easily": "For testing: leaves out rows of chunks so that you can look into the ground from the side.",
@@ -1141,7 +1095,6 @@
     "Procedural terrain height sampling interval in blocks: 1, 2, 4, or 8. 1 retains full detail. Larger intervals interpolate between shared samples, reducing generation work and smoothing small height features. Image maps retain their configured sampling. Set before creating a world.": "How many blocks apart Iris measures the height of the ground: 1, 2, 4 or 8. 1 keeps every detail. Larger steps smooth small bumps and take less work. Image maps are not affected. Choose it before you create a world.",
     "Biome height-bound sampling interval in blocks: 4, 8, 16, or 32. 4 retains the original biome blending. Larger intervals interpolate the configured generator bounds between shared anchors, smoothing small biome-height features. Generator interpolation styles and radii remain active at the anchors. Set before creating a world.": "How many blocks apart Iris measures the lowest and highest ground of each biome: 4, 8, 16 or 32. Larger steps smooth small changes between biomes and take less work. Choose it before you create a world.",
     "Vertical cave density sampling interval in blocks: 1, 2, 4, or 8. Larger intervals interpolate density while retaining cave module bounds, surface protection, and fluid rules. Changes cave geometry. Set before creating a world.": "How many blocks apart Iris measures a noise cave from top to bottom: 1, 2, 4 or 8. Larger steps change the shape of the caves and take less work. Choose it before you create a world.",
-    "You can rotate the input coordinates by an angle. This can make terrain appear more natural (less sharp corners and lines). This literally rotates the entire dimension by an angle. Hint: Try 12 degrees or something not on a 90 or 45 degree angle.": "Turns the whole map by this many degrees, so that coasts and borders do not run straight along the axes. 12 is a good start. 45 and 90 have the least effect.",
     "Define the mode of this dimension (required!)": "How the world is built: ordinary terrain, an enclosed world, islands or a simple flat world.",
     "Coordinate fracturing applies noise to the input coordinates. This creates the 'iris swirls' and wavy features. The distance pushes these waves further into places they shouldnt be. This is a block value multiplier.": "Has no effect. To bend borders and coasts, set a fracture in the noise style of the regions, the land or the biomes.",
     "Coordinate fracturing zoom. Higher = less frequent warping, Lower = more frequent and rapid warping / swirls.": "Has no effect, like coordFractureDistance.",
@@ -1158,9 +1111,8 @@
     "What a column surfaces with when every biome layer is rejected. Biomes may override this.": "What the ground is made of where no layer of the biome fits. A biome can choose for itself.",
     "The dimension fluid block palette used for ocean columns and cave aquifers.": "The blocks that fill the sea and the pools in caves.",
     "Dimension-wide Iris structure placements, independent of biome/region placements": "Structures that Iris places anywhere in the dimension, in addition to those of regions and biomes.",
-    "Controls native vanilla, mod, and ingested datapack structure generation for this dimension. Every registered structure is enabled by default; 'disabled' is the sole generation deny list and autocompletes live structure keys.": "Which structures of Minecraft, mods and datapacks generate on their own. All of them do until you turn some off here.",
-    "Controls native vanilla, mod, and ingested datapack PLACED FEATURE generation (ores, trees, plants, springs, geodes) for this dimension. Disabled by default: leaving this out generates exactly the terrain Iris always has. Set 'enabled' true to run the vanilla decoration feature pass over Iris terrain. Carvers are never imported.": "Whether Minecraft's own ores, trees, plants and springs generate in this dimension as well. They are off until you set enabled to true. Caves of Minecraft never generate.",
-    "External HTTP(S) or file URL datapack sources owned by this dimension. Bukkit registers their resources server-wide, but Iris excludes their structure sets and definitions from generation and locate state in vanilla worlds and Iris dimensions that do not declare the same source. Local ZIPs under Iris/datapacks/imports are discovered automatically and enabled for every Iris dimension. Editable auto-import is limited to resources supplied by configured or discovered sources. Any registered datapack structure can be placed directly through nativeStructures without conversion. Replacing native generation requires a dimension-level structure placement with nativeSuppression set to REPLACE_SOURCE; provenance alone never disables native structures.": "Datapacks to load for this dimension, each as a web address or a file address. Their structures stay out of worlds that do not list the same address. ZIP files in Iris/datapacks/imports load for every Iris dimension without an entry here.",
+    "Controls native vanilla, mod, and datapack structure generation for this dimension. Every registered structure is enabled by default; 'disabled' is the sole generation deny list and autocompletes live structure keys.": "Which structures of Minecraft, mods and datapacks generate on their own. All of them do until you turn some off here.",
+    "Controls native vanilla, mod, and datapack PLACED FEATURE generation (ores, trees, plants, springs, geodes) for this dimension. Disabled by default: leaving this out generates exactly the terrain Iris always has. Set 'enabled' true to run the vanilla decoration feature pass over Iris terrain. Carvers are never imported.": "Whether Minecraft's own ores, trees, plants and springs generate in this dimension as well. They are off until you set enabled to true. Caves of Minecraft never generate.",
     "The subterranean fluid (cave lava) layer height, in engine-local Y where 0 is the bottom of the dimension, not world Y. With the default -64..320 height, 8 means world Y -56.": "How high lava stands in caves, counted from the bottom of the world. In a world that starts at -64, 8 means Y -56.",
     "Collection of disabled components": "Parts of the generation to leave out, such as caves or rivers. Mostly for tests.",
     "The namespaced key of the entity type to spawn, such as minecraft:zombie or alexsmobs:grizzly_bear. To spawn a mob from another plugin or provider, set this type to unknown and define the special type.": "The kind of mob, such as `minecraft:zombie`. For a mob of another plugin write `unknown` here and name the mob in specialType.",
@@ -1238,7 +1190,6 @@
     "Mask transition width above threshold": "How wide the soft edge of a mask is above threshold.",
     "How colors absent from the legend are handled": "What happens with a color that is not in colors.",
     "Exact #RRGGBB colors mapped to Iris resource or Minecraft block keys": "The colors of the picture as `#RRGGBB`, each with the biome, region or block that it stands for.",
-    "The object (schematic) that makes up this piece.": "The object that this piece is made of.",
     "The name of this loot table": "The name people see for this table.",
     "The rarity as in 1 in X chance": "How rare it is that this table is used: 1 in this many times.",
     "The maximum amount of loot that can be picked in this table at a time, from 1 to 64": "The most items that one container gets from this table.",
@@ -1269,7 +1220,7 @@
     "Define custom block drops for this region": "Items that blocks drop when they are broken in this region.",
     "Objects define what schematics (iob files) iris will place in this region": "The objects that Iris places everywhere in this region, such as rocks, with how often and where.",
     "Recipes from the procedural folder that iris scatters across this region, after the objects list": "Recipes from the procedural folder that Iris scatters across this region, after the objects list.",
-    "Structures define jigsaw or vanilla/datapack structures iris will place in this region": "Structures that Iris places in this region, from your pack or from Minecraft and its datapacks.",
+    "The structures Iris places in this region": "Structures that Iris places in this region, from your pack or from Minecraft and its datapacks.",
     "The min shore height": "The lowest that the shore reaches above the water, in blocks.",
     "The the max shore height": "The highest that the shore reaches above the water, in blocks.",
     "The varience of the shore height": "How slowly the height of the shore changes along the coast. A higher number makes longer stretches of the same height.",
@@ -1701,7 +1652,7 @@
     "When true, the pack refuses to load if this Minecraft version lacks content it uses and no fallback covers it, instead of generating without that content. Declared fallbacks (blockFallbacks, block backup) still apply.": "When true, the pack does not load on a Minecraft version that lacks one of its blocks and has no replacement for it. When false, Iris generates the world without those things.",
     "When true, every ore block the generator would place (terrain ores, deposits, ores inside objects) is replaced with its base material such as stone, deepslate or netherrack, so drop-control plugins like HiddenOre can manage ore rewards themselves": "When true, all ores turn into the rock around them, so that a plugin such as HiddenOre can hand them out when a player mines.",
     "Minimum surface-support buffer, in blocks, applied to every surface object placement in this dimension. A placement may ask for more but never less.": "How many blocks around the foot of every object have to be solid ground. An object can ask for more, not for less.",
-    "Default size factor for objects in this dimension. 0.5 halves their size and 2 doubles it. Any explicit object or placement scale, including 1, overrides this factor. Jigsaw structures are excluded.": "The size of all objects that do not set their own. 0.5 makes them half as large and 2 twice as large. Jigsaw structures keep their size.",
+    "Default size factor for objects in this dimension. 0.5 halves their size and 2 doubles it. Any explicit object or placement scale, including 1, overrides this factor. Structures are excluded.": "The size of all objects that do not set their own. 0.5 makes them half as large and 2 twice as large. Structures keep their size.",
     "Static objects placed at absolute world coordinates in newly generated chunks. Each entry transforms its own copy; later entries win where objects overlap. Reloading does not rewrite existing chunks or repair player edits.": "Objects at fixed places in the world, such as a spawn building. They are placed when the chunk is generated. Where two of them overlap, the later one in the list wins.",
     "Minimum air gap in blocks between the lower terrain surface and the upper terrain surface.": "The fewest blocks of air between the ground and the terrain that hangs above it.",
     "When true, cave carving cuts through the upper dimension terrain. When false, cave carving leaves the upper terrain unchanged, including its biome terrain3D openings.": "When true, caves also cut through the terrain above. When false, it stays whole.",
@@ -1770,12 +1721,8 @@
     "Fixed Z-axis rotation in degrees, including negative and fractional angles": "Degrees around the Z axis.",
     "The sound category the sound plays in, which picks the client volume slider that controls it: master, music, record, weather, block, hostile, neutral, player, ambient, voice or ui.": "Which volume slider of the player controls the sound.",
     "The chance that this enchantment is applied (0 to 1)": "The chance that the item has this enchantment, from 0 to 1.",
-    "How unresolved optional connector branches affect assembly. FAIL_ASSEMBLY preserves strict Iris behavior; TERMINATE_BRANCH matches vanilla jigsaw branch termination.": "What happens when a branch cannot be continued and nothing demands that it is. `FAIL_ASSEMBLY` drops the whole structure, `TERMINATE_BRANCH` ends only that branch, as Minecraft does.",
-    "Default Studio cell dimensions. Legacy planar structures use this value for every workcell when planarWorkcells is empty.": "The size of one cell in Studio. A flat structure without planarWorkcells uses it for every cell.",
-    "The six persistent planar Studio workcells. Leave empty only for the legacy cellSize fallback.": "The six kinds of cells of a flat structure, with their sizes. Left empty, cellSize counts for all of them.",
-    "Minimum world Y. SURFACE uses it as a terrain-height gate; HEIGHT_BAND and cave anchors use it as the lower candidate bound. LEGACY follows underground.": "The lowest world height. With the anchor `SURFACE` it limits how low the ground can be. With `HEIGHT_BAND` and in caves the structure is not placed below it.",
-    "Maximum world Y. SURFACE uses it as a terrain-height gate; HEIGHT_BAND and cave anchors use it as the upper candidate bound. LEGACY follows underground.": "The highest world height. With the anchor `SURFACE` it limits how high the ground can be. With `HEIGHT_BAND` and in caves the structure is not placed above it.",
-    "LEGACY anchor only: if true, choose a deterministic world Y inside [minHeight, maxHeight]; otherwise gate the terrain surface. Explicit anchor modes override this field.": "Only counts with the anchor `LEGACY`: true picks a height between minHeight and maxHeight, false stands the structure on the ground.",
+    "Minimum world Y. With SURFACE the terrain has to be at least this high; with HEIGHT_BAND the structure starts no lower.": "The lowest world height. With the anchor `SURFACE` it limits how low the ground can be. With `HEIGHT_BAND` the structure does not start below it.",
+    "Maximum world Y. With SURFACE the terrain may be at most this high; with HEIGHT_BAND the structure starts no higher.": "The highest world height. With the anchor `SURFACE` it limits how high the ground can be. With `HEIGHT_BAND` the structure does not start above it.",
     "Eg bats": "Animals of the air, such as bats.",
     "Odd spawn group but ok": "Water animals in caves, such as glow squid.",
     "Unknown": "Everything that fits in no other group.",
@@ -1827,40 +1774,14 @@
     "Follow the behavior of the base dimension": "As in the kind of world that environment names.",
     "True": "Yes.",
     "False": "No.",
-    "0, 1, 0": "Up.",
-    "0, -1, 0": "Down.",
-    "0, 0, -1": "North.",
-    "0, 0, 1": "South.",
-    "1, 0, 0": "East.",
-    "-1, 0, 0": "West.",
-    "Pieces with no horizontal connectors. Nothing can attach to them, so they generate only as standalone start pieces; new projects list the default Blank in the start pool and exclude it from the piece pool.": "No connector to the sides. Nothing attaches to it, so it only stands alone.",
-    "One-connector dead-end pieces; the Studio bay seeds a single north connector and new projects mark these as terminal caps.": "One connector: a dead end.",
-    "Two-connector pass-through pieces with openings on opposite sides; the Studio bay seeds north and south connectors.": "Two connectors on opposite sides: a straight piece.",
-    "Two-connector right-angle pieces with openings on adjacent sides; the Studio bay seeds north and east connectors.": "Two connectors on sides next to each other: a corner.",
-    "Three-connector junction pieces; the Studio bay seeds north, east, and west connectors.": "Three connectors: a junction.",
-    "Four-connector pieces open on all sides; new projects use this archetype as the structure's start piece.": "Four connectors: a crossing.",
     "Don't interpolate, big cubes": "Does not smooth. The object is made of large cubes.",
     "Uses linear interpolation in 3 dimensions, generally pretty good, but slow": "Smooths well, but takes time.",
     "Uses cubic spline interpolation in 3 dimensions, even better, but extreme slowdowns": "Smooths better, but takes much more time.",
     "Uses hermite spline interpolation in 3 dimensions, even better, but extreme slowdowns": "Smooths as well as TRICUBIC, and takes much more time than TRILINEAR.",
-    "Preserve the historical underground boolean behavior.": "Follows the setting underground.",
-    "Anchor to the terrain surface and use minHeight/maxHeight as a surface gate.": "Stands on the ground. minHeight and maxHeight limit how low and high the ground can be.",
-    "Choose a deterministic Y inside the minHeight/maxHeight band.": "Picks a height between minHeight and maxHeight, also inside rock.",
-    "Anchor in carved space with solid support below.": "Stands on the floor of a cave.",
-    "Anchor in carved space with solid support above.": "Hangs from the ceiling of a cave.",
-    "Anchor in carved space without nearby floor or ceiling support.": "Floats in a cave, away from its floor and ceiling.",
-    "Anchor at any carved-space position.": "Anywhere in a cave.",
+    "Start on the terrain surface, where it lies between minHeight and maxHeight.": "Stands on the ground. minHeight and maxHeight limit how low and high the ground can be.",
+    "Start underground, at a height between minHeight and maxHeight.": "Starts under the ground, at a height between minHeight and maxHeight.",
     "Vanilla-style spacing/separation grid. One placement attempt per grid cell, randomly offset within it by the separation. Use spacing, separation and salt.": "One try in each square of a grid, like most structures of Minecraft. It uses spacing, separation and salt.",
     "A per-chunk probability roll, like object density. Use density (0-1).": "A chance for each chunk. It uses density.",
-    "Installs no studio generator; the dimension generates normally.": "The dimension as it is.",
-    "Deprecated: generates exactly like NORMAL and will be removed in a future release.": "Works like NORMAL.",
-    "Debug layout: every biome in the dimension on a square grid, one chunk per biome cell, barrier floor past the last biome. Bukkit studio worlds only.": "A grid with every biome of the dimension, one chunk each. Only in a studio world on Bukkit servers.",
-    "Debug layout: every biome on a square grid with 3x3-chunk cells per biome, barrier floor past the last biome. Bukkit studio worlds only.": "A grid with every biome of the dimension, 3 by 3 chunks each. Only in a studio world on Bukkit servers.",
-    "Debug layout: every biome on a square grid with 5x5-chunk cells per biome, barrier floor past the last biome. Bukkit studio worlds only.": "A grid with every biome of the dimension, 5 by 5 chunks each. Only in a studio world on Bukkit servers.",
-    "Debug layout: every biome on a square grid with 9x9-chunk cells per biome, barrier floor past the last biome. Bukkit studio worlds only.": "A grid with every biome of the dimension, 9 by 9 chunks each. Only in a studio world on Bukkit servers.",
-    "Debug layout: every biome on a square grid with 18x18-chunk cells per biome, barrier floor past the last biome. Bukkit studio worlds only.": "A grid with every biome of the dimension, 18 by 18 chunks each. Only in a studio world on Bukkit servers.",
-    "Debug layout: every biome on a square grid with 36x36-chunk cells per biome, barrier floor past the last biome. Bukkit studio worlds only.": "A grid with every biome of the dimension, 36 by 36 chunks each. Only in a studio world on Bukkit servers.",
-    "Replaces terrain with the object studio: a flat polished-deepslate floor laying every pack object out on framed, end-rod-marked grid plinths. Bukkit studio worlds only.": "A flat floor with every object of the pack in rows. Only in a studio world on Bukkit servers.",
     "Spawns on the terrain surface": "On the ground.",
     "Spawns in cave-air and low light level areas": "In dark caves.",
     "Spawns underwater": "Under water.",
@@ -1919,7 +1840,7 @@
     "VACUUM whose terrain bend is bent by smooth coherent simplex noise so the surface meets the object with a gently rolling, wavy slope instead of the ragged white-noise edge of VACUUM_ORGANIC or a clean parabolic bowl. The object itself still seats flush; the waves fade to zero under the object and at the outer rim, peaking across the mid-slope. Tune with vacuum-settings (waveAmplitude, waveScale).": "Like VACUUM, with gentle waves in the slope. waveAmplitude and waveScale in vacuumSettings change them.",
     "Samples the height of the terrain at every x,z position of your object and pushes it down to the surface. It's pretty much like a melt function over the terrain.": "Pushes every column of the object down to the ground, as if it melted over the hills.",
     "Places the object in pure air at an absolute Y driven entirely by translate.y (plus optional translate.yRandom). Terrain height, underwater, and carving anchor checks are skipped. Use this for floating islands, sky structures, clouds, or blimps where the object must not be translated to the ground.": "Places the object in the air. The y and yRandom of translate alone decide how high.",
-    "Raw stamp at the caller-supplied (x, y, z). No terrain sampling, no stilting, no Y recomputation, no underwater or carving anchor guards. Used internally to route native Minecraft structure pieces (villages etc.) through the Iris object placer.": "Used by Iris itself for the pieces of Minecraft's structures. Do not pick it for objects.",
+    "Raw stamp at the caller-supplied (x, y, z). No terrain sampling, no stilting, no Y recomputation, no underwater or carving anchor guards. Used internally to route native Minecraft structure pieces (villages etc.) through the Iris object placer.": "Used by Iris itself for the buildings of a structure. Do not pick it for objects.",
     "Replays the registered native structure's own authored terrain adaptation (beard surface fitting, BURY/ENCAPSULATE fill, legacy template-air clearing). Does nothing for editable Iris structures, which have no source adaptation to replay.": "Changes the ground the way the structure of Minecraft, a mod or a datapack asks for. It does nothing for structures of your pack.",
     "Disables all terrain integration. Pieces are placed into completely unmodified terrain and may end up embedded in solid rock or floating over dips.": "Leaves the ground as it is. Pieces can end up inside rock or over a dip.",
     "Clears one straight axis-aligned box around the assembled pieces, expanded by horizontalPadding, ceilingPadding, and floorPadding. Ignores the carve shape and erosion settings.": "Clears one straight box around all pieces, larger by horizontalPadding, ceilingPadding and floorPadding.",
@@ -1927,28 +1848,11 @@
     "Raises surface terrain from processed solid rigid-template foundations at or below each authored ground plane with a 12-block falloff, even when the registered structure has no terrain adaptation. Existing higher terrain and authored air remain untouched.": "Raises the ground to the foot of the pieces, easing out over 12 blocks. Higher ground stays.",
     "Cuts and fills exposed native structure foundations within flattenRange, blending into surrounding terrain across horizontalPadding blocks. Buried and submerged pieces retain their terrain.": "Cuts and fills the ground below the structure within flattenRange and eases out over horizontalPadding blocks. Pieces below the ground or under water keep theirs.",
     "Fills the padded piece volume with solid blocks before any piece is placed so shells, walls, and floors land in solid ground instead of pre-carved air. Only air and liquid cells are filled; existing terrain and structures are never overwritten. Native pieces then carve their own interiors.": "Fills air and fluid around the pieces with solid blocks first, so that walls and floors stand in rock and not in an open cave.",
-    "Optional author-facing name shown by Jigsaw Studio. The resource key is shown when this is blank.": "A name for this piece in the jigsaw editor. The file name is shown when it is empty.",
-    "The jigsaw connection points on this piece.": "The spots where other pieces can attach.",
-    "If true, this piece may be rotated around the Y axis when placed so the assembler can match its connectors. Disable for pieces that must keep a fixed orientation.": "Whether the piece may be turned so that its connectors fit. Switch it off for a piece that has to keep its direction.",
-    "If true, this piece's object bounds block overlapping jigsaw pieces. Disable for connector-only scaffolds whose stored volume is intentionally shared with physical pieces.": "Whether other pieces have to stay out of the box around this one. Switch it off for a piece that only carries connectors and may overlap.",
-    "Theme keys that may select this piece. An empty list makes the piece available to every selected theme.": "The themes in which this piece can appear. With an empty list it appears in all of them.",
-    "Deterministic depth, placement-count, and terminal-role rules for this piece.": "How deep in the structure the piece may stand, how often it appears, and whether it ends a branch.",
-    "The weighted pieces in this pool.": "The pieces of this pool with their weights.",
-    "The direct fallback pool tried after this pool, or used alone at maximum depth. The fallback pool's own fallback is not part of the same selection. Leave empty to stop expanding at maximum depth.": "The pool that is tried when no piece of this one fits, and the only one that is used at the largest depth. Its own fallback does not count here. Without a fallback the structure stops growing at the largest depth.",
-    "Whether failure to place from this pool must be resolved through its direct fallback even when the structure does not require every branch to be capped.": "Whether a piece of the fallback has to close the branch when no piece of this pool fits, even if the structure does not ask for closed ends.",
-    "The pool the assembler draws the start piece from. Leave it empty when layout is set.": "The pool from which the first piece is drawn. Leave it empty when layout is set.",
-    "Generates the structure from rules instead of assembling it from a start pool.": "Builds the structure from rules instead of pieces from a start pool.",
-    "The maximum jigsaw recursion depth. Larger values allow larger structures (e.g. villages) at the cost of generation time.": "How many pieces can follow each other, counted from the first one. A larger number allows larger structures, such as villages, and takes longer to generate.",
-    "The maximum radius of the structure in chunks from its start piece. Acts as a hard bound on assembly size and collision checks.": "How far the structure can reach from its first piece, in chunks. No piece goes beyond it.",
-    "Assembly topology. SPATIAL_JIGSAW preserves the existing freeform connector graph; PLANAR_JIGSAW declares a cell-aligned planar graph.": "Whether the pieces connect freely in space or lie on a flat grid.",
-    "Target compatibility contract for this structure. IRIS_EXTENDED permits Iris-only metadata; VANILLA_PORTABLE requires a graph that can be represented by vanilla jigsaw resources.": "Whether the structure can use everything that Iris offers, or only what Minecraft's own jigsaw structures can do.",
-    "Optional author-facing name for the single spatial Jigsaw Studio workcell. Spatial is shown when this is blank.": "A name for the work area of this structure in the jigsaw editor. It is called Spatial when this is empty.",
-    "Weighted themes available to an assembly. Leave empty for one implicit unthemed assembly path.": "Themes with their weights. One of them is drawn for each structure, and only its pieces are used. Without a list there are no themes.",
-    "Whether every open connector must close with a real terminal piece through a mandatory direct fallback.": "Whether every open connector has to be closed by an end piece from a fallback pool that is set as mandatory.",
-    "The place mode used when stamping each piece object into the world. A surface structure with a mode other than STRUCTURE_PIECE or FLOATING that assembles to one piece is force placed: it ignores the river limit and the submerged start check and writes through river, pond and sea water.": "How each piece meets the ground. A structure on the surface that has only one piece, with a mode other than STRUCTURE_PIECE or FLOATING, is always placed: rivers, ponds and the sea do not stop it.",
-    "Find-and-replace block edits applied to every piece of this structure, using the exact same syntax as an object's 'edit'. For example, replace stone bricks with obsidian.": "Blocks that are swapped in every piece, for example stone bricks for obsidian. It works like edit of an object.",
-    "Loot tables applied to containers placed by this structure's pieces.": "The loot tables for the chests in the pieces.",
-    "If this structure was generated by importing a vanilla or datapack structure, this is that structure's key (provenance). Empty for hand-authored structures.": "The name of the Minecraft or datapack structure from which this one was imported. It is empty for a structure of your own.",
+    "The rules the structure is built from.": "The rules that the structure is built from. A structure cannot do without it.",
+    "How far the structure may reach from its start, in chunks.": "How far the structure can reach from its middle, in chunks.",
+    "Find-and-replace block edits applied to every piece of this structure, using the exact same syntax as an object's 'edit'. For example, replace stone bricks with obsidian.": "Blocks that are swapped in everything this structure places, for example stone bricks for obsidian. It works like edit of an object.",
+    "Loot tables applied to containers placed by this structure's pieces.": "The loot tables for the chests in this structure.",
+    "The vanilla or datapack structure this one stands in for. A dimension placement with nativeSuppression REPLACE_SOURCE turns that structure off.": "The structure of Minecraft or of a datapack that this one stands in for. A placement in the dimension with nativeSuppression `REPLACE_SOURCE` turns that structure off.",
     "Unique name used by Studio previews and custom map lookups": "A name of your own for this use of the map. Previews and masks refer to it.",
     "Image-map resource key under image-maps/": "The image map, by its file name.",
     "Generation input controlled by this binding": "What the map decides in the world.",
@@ -2001,34 +1905,6 @@
     "Minimum distance retained above the dimension floor. Null preserves the source value.": "How many blocks stay free above the bottom of the world. When it is left out, the structure keeps its own number.",
     "Minimum distance retained below the dimension ceiling. Null preserves the source value.": "How many blocks stay free below the top of the world. When it is left out, the structure keeps its own number.",
     "Waterlogging override. SOURCE preserves the registered value.": "What happens to water where a piece is placed. SOURCE keeps the choice of the structure.",
-    "The position of this connector relative to the piece object's origin (0,0,0 is the lowest-corner of the object).": "Where the connector is in the piece. 0, 0, 0 is the lowest corner of the object.",
-    "The direction this connector faces. The connecting piece is placed on this side.": "The side to which the connector looks. The next piece attaches there.",
-    "The connector's authored top direction, used to preserve aligned vanilla jigsaw orientation.": "Which side of the connector is up. It keeps pieces upright that attach above or below.",
-    "The jigsaw pool to draw the connecting piece from.": "The pool from which the next piece is drawn.",
-    "The identity exposed by this connector. Another connector can attach when its targetName equals this name, matching Minecraft's jigsaw target-to-name contract.": "The name of this connector. A connector of another piece can attach here when its targetName is the same.",
-    "The name this connector wants to connect to on the other piece.": "The name of the connector on the next piece that fits here.",
-    "Optional Iris-only connection channel. Matching is exact, case-sensitive, and whitespace-sensitive; empty channels match only other empty channels.": "An extra condition of Iris: only connectors with exactly the same channel fit together. An empty one only fits another empty one.",
-    "How the connecting piece may be rotated relative to this connector.": "How the next piece may be turned.",
-    "Block state placed where this jigsaw marker was authored after assembly. Used when exporting or capturing Mojang-style jigsaw templates.": "The block that stands in this place when the structure is finished. It is used when a structure is exported or captured.",
-    "Signed priority for selecting this connector within its piece. Higher values are processed before lower values; equal priorities preserve authored order. A rotatable candidate piece applies this order within each of its cardinal rotations, which it tries in random order.": "Which connector of a piece is tried first. Higher numbers come first, and equal ones follow the order of the list.",
-    "Signed priority assigned to a child piece attached through this connector. Higher-priority child pieces expand first; equal priorities preserve attachment order.": "Which attached piece goes on growing first. Higher numbers come first, and equal ones follow the order in which they were attached.",
-    "The jigsaw piece this entry refers to. Omit when empty is true.": "The piece, by its file name. Leave it out when empty is on.",
-    "The relative weight of this piece within its pool. Higher weights are chosen more often.": "How often the piece is drawn compared with the others in the pool. A higher number is more often.",
-    "The independent eligibility chance applied to this exact pool membership before weighted selection. Zero never passes and one always passes.": "How likely the entry is to take part in the draw at all. 0 is never and 1 is always.",
-    "When true, choosing this entry successfully terminates the current branch without placing a piece.": "Whether this entry ends the branch without a piece.",
-    "The shallowest assembly depth at which this piece may be placed. The start piece is depth zero.": "How many pieces have to stand before this one at least. The first piece has depth 0.",
-    "The deepest assembly depth at which this piece may be placed.": "How many pieces can stand before this one at most.",
-    "The minimum number of placements required for this piece in a completed assembly.": "How often the piece has to appear in a finished structure.",
-    "The maximum number of placements allowed for this piece. Zero means unbounded within the structure safety cap.": "How often the piece can appear in a structure. 0 sets no limit.",
-    "Whether this piece is a physical terminal cap. A terminal piece may consume a matching connector but must not continue expansion.": "Whether the piece closes a branch. Nothing attaches to it.",
-    "The exact theme key referenced by jigsaw pieces.": "The name of the theme. Pieces use the same name in their list themes.",
-    "The relative weight used when selecting one theme for an assembly.": "How often the theme is drawn compared with the others.",
-    "Optional author-facing name shown by Jigsaw Studio. The canonical archetype name is shown when this is blank.": "A name for this shape in the jigsaw editor. The usual name of the shape is shown when it is empty.",
-    "The orientation-independent planar connector shape configured by this workcell.": "The shape of the piece on the grid, by the sides on which it connects.",
-    "The maximum canonical variant width that this workcell can contain, in blocks.": "How wide a piece of this shape can be, in blocks.",
-    "The maximum variant height that this workcell can contain, in blocks.": "How high a piece of this shape can be, in blocks.",
-    "The maximum canonical variant depth that this workcell can contain, in blocks.": "How deep a piece of this shape can be, in blocks.",
-    "Whether pieces with this planar connector shape participate in assembly and vanilla export.": "Whether pieces of this shape are used.",
     "Registry biomes this rule applies to: an exact key such as 'minecraft:forest', a namespace such as 'minecraft:', or a biome tag such as '#minecraft:is_forest'.": "The Minecraft biomes to which the rule applies: a name such as minecraft:forest, a namespace such as minecraft:, or a tag such as #minecraft:is_forest.",
     "Placed feature families denied in the matched biomes, matched like importedFeatures.disabled on namespace, slash, or underscore boundaries.": "The features that these biomes do not get. The start of a name counts for all names that begin with it.",
     "Exact placed feature keys denied in the matched biomes after trimming and case normalization.": "The features that these biomes do not get, by their exact names.",
@@ -2041,7 +1917,6 @@
     "Structure keys to deny explicitly, e.g. 'minecraft:stronghold'. A namespace:path prefix also matches, so 'minecraft:village' disables every village variant and 'minecraft:ruined_portal' disables every ruined portal. Every key not matched here remains enabled.": "Structures that are left out. The start of a name counts for all names that begin with it: minecraft:village leaves out every kind of village.",
     "Exact structure keys to deny after trimming and case normalization. Unlike 'disabled', entries never match key families, so 'minecraft:ruined_portal' does not disable 'minecraft:ruined_portal_nether'.": "Structures that are left out by their exact names: minecraft:ruined_portal leaves minecraft:ruined_portal_nether in.",
     "Vertical block offset applied only to UNDERGROUND vanilla structures (the UNDERGROUND_STRUCTURES, UNDERGROUND_DECORATION, and STRONGHOLDS generation steps: strongholds, trial chambers, mineshafts, ancient cities, etc.). Surface structures (villages, outposts, etc.) are never shifted. Use a negative value to push deep structures lower when your dimension's sea/terrain level differs from vanilla's (e.g. -64 if you lowered the fluid height to 0). 0 = no shift.": "Moves Minecraft's structures below the ground up or down, in blocks: strongholds, trial chambers, mineshafts and ancient cities. A negative number moves them down, for example -64 when the sea stands at 0. Villages and other structures on the surface stay where they are.",
-    "Controls whether ingested datapacks may replace minecraft-namespaced structure definitions, sets, pools, and templates. When false, those overrides are stripped from installed datapack copies so vanilla definitions stay intact. Non-minecraft structures from datapacks and mods remain governed by disabled because namespace alone cannot identify their origin. Resolved globally across loaded packs: if any dimension sets this false, minecraft-namespaced overrides are stripped from every installed datapack copy.": "Whether datapacks can change Minecraft's own structures. Off keeps the originals. If one dimension switches it off, it is off for all loaded packs. Structures that a datapack or a mod adds under its own name are not affected.",
     "Exact registered structure-set frequency overrides for native generation. The last entry for a normalized structure-set key wins. These do not convert native structures into Iris placements and affect only newly generated chunks.": "How often whole sets of Minecraft's structures appear. The last entry for a set counts. Only chunks that are generated from then on change.",
     "Per-structure adjustments applied to vanilla, mod, and datapack structures that still generate natively. Vertical shifts from every matching entry stack. A matching preserveSourceY option disables Iris burial repositioning for that structure. The last matching entry with stilt settings controls foundation columns, and likewise for terrain and yBand settings. A structure suppressed by an Iris placement is unaffected.": "Changes to single structures of Minecraft, mods and datapacks: another height, supports below them, or how they meet the ground. When several entries fit a structure, their yShift adds up, and for stilt, terrain and yBand the last entry counts.",
     "Registered structure key. The source retains its native generator, pieces, templates, processors, entities, markers, and data.": "The structure, by its Minecraft name. It keeps its own pieces, mobs and chests.",
@@ -2053,7 +1928,7 @@
     "When true, skip Iris burial repositioning so the structure keeps the Y its own vanilla placement chose. Underground structures are otherwise pushed below the lowest solid column across their whole footprint, which hides terrain-aware structures such as mineshafts that intentionally breach cliffs and surfaces. Vertical shifts still apply on top of the preserved Y: this dimension's undergroundYShift plus every matching adjustment's yShift.": "Whether the structure keeps the height that Minecraft chose. Otherwise Iris moves structures below the ground so deep that nothing sticks out, which also hides mineshafts that should open at a cliff. undergroundYShift and yShift still count.",
     "Optional foundation columns placed beneath the native structure piece bases after placement.": "Supports below the structure.",
     "Optional terrain integration override. FLATTEN cuts and fills exposed surface foundations within flattenRange, blending across horizontalPadding blocks while preserving buried and submerged structures. It never lowers dry ground outside a structure footprint below the dimension fluidHeight. A cut beneath water or lava, such as a riverbed, fills with that fluid, and other cuts at or below fluidHeight fill with the dimension sea fluid instead of air. VACUUM raises processed rigid-template foundations with a fixed 12-block falloff without lowering ground. BORE and FORCE_CARVE clear every intersecting chunk before native placement, while ENCASE fills it. Left unset, SOURCE replays the registered structure's authored terrain adaptation.": "How the ground around the structure changes. When it is left out, the structure does what Minecraft planned for it.",
-    "Editable Iris assembly resources offered by this placement. Leave empty when nativeStructures supplies the source.": "The structures of this pack that can be placed here. Leave it empty when nativeStructures names the ones to place.",
+    "Iris structures offered by this placement. Leave empty when nativeStructures supplies the source.": "The structures of this pack that can be placed here. Leave it empty when nativeStructures names the ones to place.",
     "Live registered vanilla, datapack, and modded structures offered by this placement. Minecraft runs their native generator directly, independent of normal biome or dimension eligibility.": "Structures of Minecraft, datapacks and mods that can be placed here. Minecraft builds them itself, whatever biome or dimension they belong to.",
     "A name for this placement. Set it when several placements use the same structure and settings. Iris structures in different regions and biomes may share one, with the same spacing and salt: they then share one grid across borders, and a biome's placement replaces the one of its region, which replaces the one of the dimension. When empty, Iris derives the name from the settings, so reordering the list does not move structures.": "A name for this placement. You need it when several placements have the same structure and settings. Regions and biomes can use the same name with the same spacing and salt: they then share one grid across their borders, and a biome wins over its region and a region over the dimension. When it is empty, Iris makes a name from the settings, so changing the order of the list moves nothing.",
     "Controls native replacement for this placement. REPLACE_SOURCE suppresses each selected Iris structure's vanillaSource or registered native source, and is honored only for dimension-level placements. NONE leaves native generation untouched.": "Whether Minecraft's original of the structure is left out. REPLACE_SOURCE only works in a dimension.",
@@ -2065,26 +1940,22 @@
     "CONCENTRIC_RINGS only: the number of placements distributed across the rings.": "For CONCENTRIC_RINGS: how many of them there are in all rings together.",
     "CONCENTRIC_RINGS only: the ring spacing in chunks.": "For CONCENTRIC_RINGS: how far the rings are apart, in chunks.",
     "CONCENTRIC_RINGS only: how many placements share each ring before moving outward.": "For CONCENTRIC_RINGS: how many of them stand on a ring before the next one begins.",
-    "Vertical anchor policy. LEGACY preserves the underground boolean. Cave modes search existing carved-space data and implicitly behave as underground placements. A structure with a layout needs SURFACE or HEIGHT_BAND, since it is planned before caves are carved.": "What the structure stands on: the surface, a fixed height, or a place in a cave. LEGACY goes by underground. A structure with a layout needs SURFACE or HEIGHT_BAND.",
-    "Optional cave-biome allowlist for cave anchor modes. Empty accepts the cave biome resolved at the selected anchor. Entries match by load key, including prefix matches.": "For the anchors in caves: the cave biomes in which it can stand. With an empty list it can stand in all of them. The start of a name is enough.",
-    "Cave anchor modes only: deterministic X/Z columns tested inside the start chunk before the placement is skipped.": "For the anchors in caves: how many spots of the chunk are tried before the structure is left out.",
-    "Cave anchor modes only: vertical scan step in blocks. One is exact; larger values trade precision for speed.": "For the anchors in caves: how many blocks the search for a floor or a ceiling goes up at a time. 1 finds every spot, a larger number is faster.",
-    "Cave anchor modes only: minimum contiguous carved-space height required at the selected anchor.": "For the anchors in caves: how many blocks of open space the spot needs from floor to ceiling.",
-    "Terrain integration for this placement. The editable structures backend supports SOURCE, PRESERVE, BORE, and FORCE_CARVE. The nativeStructures backend supports every terrain mode.": "How the ground around the structure changes. Structures of this pack can use SOURCE, PRESERVE, BORE and FORCE_CARVE, those from nativeStructures every mode.",
-    "Optional foundation columns placed beneath the assembled structure's occupied bottom cells. Columns pass through air and fluids until they reach solid ground, up to maxDepth.": "Supports below the structure. They go down through air and water to solid ground, up to their maxDepth.",
-    "If false, the placement is skipped when its selected surface or cave column is submerged. A force placed surface structure, as described on the structure's placeMode, ignores this.": "Whether the structure can start under water. A single piece that is always placed, see placeMode of the structure, ignores it.",
-    "If true, a surface structure may cover river, stream, pond and lake water, and its pieces and stilts may fill it. If false, a surface placement is skipped when more than 10% of its footprint columns are channel, pond, cascade or waterfall water, and its pieces keep their solid blocks out of the water they touch. A force placed surface structure, as described on the structure's placeMode, ignores the limit and writes through the water whatever this is set to.": "Whether a structure on the surface may cover rivers, ponds and lakes. When it is off, the structure is left out where more than a tenth of its ground is water, and its blocks stay out of the water. A single piece that is always placed, see placeMode of the structure, ignores it.",
+    "Where the structure starts: on the surface, or underground at a height between minHeight and maxHeight.": "Whether the structure stands on the ground or starts below it.",
+    "Terrain integration for this placement. Iris structures support SOURCE, PRESERVE, BORE and FORCE_CARVE; nativeStructures support every mode.": "How the ground around the structure changes. Structures of this pack can use SOURCE, PRESERVE, BORE and FORCE_CARVE, those from nativeStructures every mode.",
+    "Optional foundation columns placed beneath the structure's lowest blocks. Columns pass through air and fluids until they reach solid ground, up to maxDepth.": "Supports below the structure. They go down through air and water to solid ground, up to their maxDepth.",
+    "If false, the placement is skipped where its start lies under water.": "Whether the structure can start under water.",
+    "If true, a surface structure may cover river, stream, pond and lake water, and its blocks and stilts may fill it. If false, the objects of a layout keep out of water, and a native structure is skipped when more than 10% of its footprint is channel, pond, cascade or waterfall water.": "Whether a structure on the surface may cover rivers, ponds and lakes. When it is off, the objects of a layout keep out of the water, and a structure of Minecraft is left out where more than a tenth of its ground is water.",
     "Exact registered structure-set key, for example 'minecraft:nether_complexes'. Structure keys such as 'minecraft:fortress' are not valid here.": "The set, by its Minecraft name, such as minecraft:nether_complexes. The name of a single structure, such as minecraft:fortress, does not work here.",
     "Requested placement-density multiplier. Random-spread sets scale their placement frequency first and then their integer chunk spacing; integer spacing and separation constraints can make the realized increase slightly lower or higher. The default 1 leaves the registered placement unchanged.": "How many times as often the set appears. 2 is about twice as often, and 1 changes nothing.",
     "Maximum number of blocks each foundation column may descend while searching for solid ground.": "How many blocks a support goes down at most to find solid ground.",
     "Block palette used for foundation columns.": "The blocks of the supports.",
     "Horizontal spacing between support columns. One fills every eligible foundation column; larger values create sparse stilts.": "How many blocks the supports are apart. 1 fills the whole ground below the structure.",
     "For Iris-authored structures, whether solid partial blocks such as slabs, stairs, and walls may seed foundation columns instead of requiring a fully occluding base block.": "For structures of this pack: whether slabs, stairs and walls at the bottom get a support too.",
-    "Terrain operation. SOURCE applies the registered native structure's authored terrain adaptation and is a no-op for editable Iris structures. PRESERVE disables terrain integration. FLATTEN cuts and fills exposed native structure terrain within flattenRange, blending across horizontalPadding blocks, and never lowers dry ground outside a structure footprint below the dimension fluidHeight. SOURCE and FLATTEN surface cuts beneath water or lava, such as a riverbed, fill with that fluid, and other cuts at or below fluidHeight fill with the dimension sea fluid instead of air. A hydrology stream beside a SOURCE or FLATTEN cut goes down with the cut and holds the lowered level until its own head falls below it. Water joined to the sea and wide rivers stay at their level, a stream feeding them stops at that level, and a drop stops at 16 blocks; two blocks of bank keep whatever level the water ends at. VACUUM raises terrain from processed rigid-template foundations with a fixed 12-block falloff without lowering ground. BORE and FORCE_CARVE clear the requested envelope, while ENCASE fills it before placement.": "What happens to the ground. The list below says what each choice does.",
+    "Terrain operation. SOURCE applies the registered native structure's authored terrain adaptation and does nothing for Iris structures. PRESERVE disables terrain integration. FLATTEN cuts and fills exposed native structure terrain within flattenRange, blending across horizontalPadding blocks, and never lowers dry ground outside a structure footprint below the dimension fluidHeight. SOURCE and FLATTEN surface cuts beneath water or lava, such as a riverbed, fill with that fluid, and other cuts at or below fluidHeight fill with the dimension sea fluid instead of air. A hydrology stream beside a SOURCE or FLATTEN cut goes down with the cut and holds the lowered level until its own head falls below it. Water joined to the sea and wide rivers stay at their level, a stream feeding them stops at that level, and a drop stops at 16 blocks; two blocks of bank keep whatever level the water ends at. VACUUM raises terrain from processed rigid-template foundations with a fixed 12-block falloff without lowering ground. BORE and FORCE_CARVE clear the requested envelope, while ENCASE fills it before placement.": "What happens to the ground. The list below says what each choice does.",
     "Horizontal clearance for BORE, FORCE_CARVE, and ENCASE, or the terrain blend distance for FLATTEN, in blocks. VACUUM uses its fixed 12-block terrain falloff.": "How many blocks around the structure change. For FLATTEN it is the width of the slope to the untouched ground. VACUUM always uses 12.",
     "Maximum vertical cut, fill, and foundation support depth for FLATTEN, in blocks. Other terrain modes ignore this setting.": "For FLATTEN: how many blocks the ground is cut down, filled up or supported at most.",
-    "Air clearance above the assembled pieces.": "How many blocks of air are cut free above the structure.",
-    "Terrain cleared below the assembled pieces. Zero preserves their supporting floor.": "How many blocks are cut free below the structure. 0 keeps the floor it stands on.",
+    "Air clearance above the pieces.": "How many blocks of air are cut free above the structure.",
+    "Terrain cleared below the pieces. Zero preserves their supporting floor.": "How many blocks are cut free below the structure. 0 keeps the floor it stands on.",
     "Shape used by FORCE_CARVE.": "For FORCE_CARVE: the shape of the space that is cut free.",
     "Block palette used by ENCASE. When unset, the Overworld uses stone or deepslate, the Nether uses netherrack, and the End uses end stone.": "For ENCASE: the blocks around the structure. When it is left out, it is stone or deepslate in the overworld, netherrack in the Nether and end stone in the End.",
     "Boundary erosion strength for ERODED force carving.": "For the shape ERODED: how rough the edge is.",
@@ -2170,10 +2041,6 @@
     "Ignore the override list entirely. Use only the inherited objects from the target biome (subject to inheritObjects).": "Only the objects of the biome are used, as inheritObjects allows. The list here does not count.",
     "Append override list entries after the inherited objects from the target biome. Both sets are placed.": "The objects of the biome and the ones from this list.",
     "Use only the override list. The inherited objects from the target biome are discarded regardless of inheritObjects.": "Only the objects from this list.",
-    "Fails the complete assembly when an optional connector branch cannot attach before the maximum depth.": "The whole structure is given up when a connector finds no fitting piece before the largest depth.",
-    "Ends only the unresolved optional connector branch, matching vanilla jigsaw placement behavior.": "Only that connector stays without a piece, as in Minecraft.",
-    "Allows Iris-specific connector metadata and placement behavior.": "Everything that Iris offers for connectors and pieces.",
-    "Restricts the graph to metadata that can be represented by vanilla jigsaw resources.": "Only what Minecraft's own jigsaw structures can do as well.",
     "Keeps the registered structure's own heightmap projection exactly as the vanilla, datapack, or mod definition declares it.": "As the structure has it.",
     "Removes heightmap projection entirely, so the start piece lands at the structure's literal start height instead of following terrain.": "The first piece stands at the start height of the structure and does not follow the ground.",
     "Drops the start piece onto the terrain top counting water as solid, so ocean starts sit on the water surface.": "The first piece stands on the ground, or on the water where there is any.",
@@ -2185,10 +2052,6 @@
     "Keeps the registered structure's own liquid setting; vanilla defaults to applying waterlogging when the definition omits it.": "As the structure has it.",
     "Places pieces dry: existing water is displaced and waterloggable blocks stay unwaterlogged, leaving air-filled interiors underwater.": "The pieces stay dry. They push the water out, and rooms below the water are filled with air.",
     "Re-applies pre-existing water into placed waterloggable blocks and floods from neighboring sources, so underwater pieces come out waterlogged.": "Water that is there already flows into fences, slabs and other blocks that can hold it.",
-    "A cell-aligned planar jigsaw intended for villages, paths, and other two-dimensional layouts.": "The pieces lie on a flat grid. It suits villages and paths.",
-    "A freeform spatial connector graph intended for multi-level and three-dimensional structures.": "The pieces connect freely in all directions. It suits buildings with several floors.",
-    "The connecting piece may rotate freely around the connection axis. Use this for vertical connectors (floors, ceilings) and any joint where roll does not matter.": "The next piece can be turned freely around the connection. Use it for connectors that look up or down.",
-    "The connecting piece's rotation is locked to face the connector. Use this for horizontal connectors where the attached piece must align to a specific facing (doorways, street ends).": "The next piece keeps the direction of the connector. Use it for doorways and streets.",
     "Leaves native generation enabled alongside this Iris structure placement.": "Minecraft's original appears as well.",
     "Suppresses the structure's vanillaSource when used by a validated dimension-level replacement placement.": "Minecraft's original is left out: the one in vanillaSource of the structure, or the one from nativeStructures. It only works in a dimension.",
     "Concentric rings around the world origin, like vanilla strongholds. Use rings.": "Rings around the middle of the world, like the strongholds of Minecraft. It uses ringCount, ringDistance and ringSpread.",
@@ -2591,31 +2454,35 @@
       ]
     },
     "structures/hamlet.json": {
-      "startPool": "huts",
-      "maxDepth": 4,
-      "maxSizeChunks": 4
-    },
-    "jigsaw-pools/huts.json": {
-      "pieces": [
-        {
-          "piece": "hut",
-          "weight": 1
+      "maxSizeChunks": 4,
+      "layout": {
+        "town": {
+          "count": [
+            5,
+            8
+          ],
+          "buildings": [
+            {
+              "place": [
+                "procedural/hut"
+              ]
+            }
+          ]
         }
-      ]
+      }
     },
-    "jigsaw-pieces/hut.json": {
-      "object": "procedural/hut",
-      "connectors": [
+    "objects/cellar/room.iob": "AAAABQAAAAQAAAAFAAxJcmlzIFYyIElPQjsAAgAVbWluZWNyYWZ0OmNvYmJsZXN0b25lABZtaW5lY3JhZnQ6c3RvbmVfYnJpY2tzAAAAUP/+//7//gAA//7//v//AAD//v/+AAAAAP/+//4AAQAA//7//gACAAD//v////4AAf/+/////wAB//7//wAAAAH//v//AAEAAf/+//8AAgAB//4AAP/+AAH//gAA//8AAf/+AAAAAAAB//4AAAABAAH//gAAAAIAAf/+AAH//gAB//4AAf//AAH//gABAAAAAf/+AAEAAQAB//4AAQACAAH////+//4AAP////7//wAA/////gAAAAD////+AAEAAP////4AAgAA///////+AAH/////AAIAAf//AAD//gAB//8AAAACAAH//wAB//4AAf//AAH//wAB//8AAQAAAAH//wABAAEAAf//AAEAAgABAAD//v/+AAAAAP/+//8AAAAA//4AAAAAAAD//gABAAAAAP/+AAIAAAAA/////gABAAAAAP/+AAEAAAAB//4AAQAAAAH//wABAAAAAQAAAAEAAAABAAEAAQAAAAEAAgABAAH//v/+AAAAAf/+//8AAAAB//4AAAAAAAH//gABAAAAAf/+AAIAAAAB/////gABAAH//wACAAEAAQAA//4AAQABAAAAAgABAAEAAf/+AAEAAQAB//8AAQABAAEAAAABAAEAAQABAAEAAQABAAIAAQAC//7//gAAAAL//v//AAAAAv/+AAAAAAAC//4AAQAAAAL//gACAAAAAv////4AAQAC/////wABAAL//wAAAAEAAv//AAEAAQAC//8AAgABAAIAAP/+AAEAAgAA//8AAQACAAAAAAABAAIAAAABAAEAAgAAAAIAAQACAAH//gABAAIAAf//AAEAAgABAAAAAQACAAEAAQABAAIAAQACAAEAAAAA",
+    "doors/cellar/room.json": {
+      "doors": [
         {
-          "name": "path",
-          "targetName": "path",
-          "pool": "huts",
+          "side": "SOUTH",
           "position": {
-            "x": 3,
-            "y": 0,
-            "z": 6
+            "x": 2,
+            "y": 1,
+            "z": 4
           },
-          "direction": "SOUTH_POSITIVE_Z"
+          "width": 1,
+          "height": 2
         }
       ]
     },

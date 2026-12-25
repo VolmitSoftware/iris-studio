@@ -21,6 +21,9 @@ class _TestWindow extends PaneWindow {
 }
 
 class EditingHost extends DeskHost {
+  EditingHost() {
+    assembly = _boxes;
+  }
   @override
   bool get canDetachRegion => true;
   @override
@@ -149,19 +152,26 @@ const Json _hall = <String, dynamic>{
 const Json _module = <String, dynamic>{'style': <String, dynamic>{'style': 'SIMPLEX'}, 'weight': .5};
 const Json _profile = <String, dynamic>{'modules': <Json>[_module]};
 
-Json _piece(String name) => <String, dynamic>{
-  'object': 'box',
-  'displayName': name,
-  'themes': <String>['old'],
-  'connectors': <Json>[
-    for (final String side in <String>['EAST_POSITIVE_X', 'WEST_NEGATIVE_X'])
-      <String, dynamic>{
-        'position': <String, dynamic>{'x': side.startsWith('E') ? 2 : 0, 'y': 1, 'z': 1},
-        'direction': side,
-        'top': 'UP_POSITIVE_Y',
-        'pool': 'rooms',
-      },
+/// What Iris would answer for a structure of two boxes.
+const Json _boxes = <String, dynamic>{
+  'replay': <String, dynamic>{
+    'outcome': 'COMPLETE · 2 pieces',
+    'refusals': <dynamic>[],
+    'steps': <Json>[
+      <String, dynamic>{'key': 'box', 'bounds': <String, dynamic>{'minX': 0, 'minY': 0, 'minZ': 0, 'maxX': 0, 'maxY': 2, 'maxZ': 0}},
+      <String, dynamic>{'key': 'box', 'bounds': <String, dynamic>{'minX': 6, 'minY': 0, 'minZ': 0, 'maxX': 6, 'maxY': 2, 'maxZ': 0}},
+    ],
+  },
+  'transforms': <Json>[
+    <String, dynamic>{'x': 0, 'y': 0, 'z': 0, 'north': 'NORTH_NEGATIVE_Z', 'object': 'box', 'model': 0},
+    <String, dynamic>{'x': 6, 'y': 0, 'z': 0, 'north': 'EAST_POSITIVE_X', 'object': 'box', 'model': 0},
   ],
+  'models': <Json>[
+    <String, dynamic>{'palette': <String>['minecraft:stone'], 'voxels': <int>[0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0]},
+  ],
+  'floors': <int>[],
+  'ground': <String, dynamic>{'palette': <String>['minecraft:dirt_path'], 'voxels': <int>[3, 0, 0, 0]},
+  'land': <String, dynamic>{'palette': <String>['minecraft:grass_block'], 'voxels': <int>[3, 0, 1, 0]},
 };
 
 final Uint8List _box = encodeFixedObject(3, 3, 3, <Voxel>[
@@ -250,22 +260,16 @@ Map<String, Object> editingPack() => <String, Object>{
     'layers': <Json>[<String, dynamic>{'rows': <String>['###', '# #', '###'], 'count': 2}],
   },
   'structures/vault.json': const <String, dynamic>{
-    'startPool': 'rooms',
-    'maxDepth': 4,
-    'themeSets': <Json>[<String, dynamic>{'key': 'old', 'weight': 1}],
+    'maxSizeChunks': 4,
+    'layout': <String, dynamic>{
+      'site': <String, dynamic>{'center': <Json>[<String, dynamic>{'place': <String>['box'], 'sink': 1}]},
+    },
   },
   'structures/village.json': const <String, dynamic>{
     'layout': <String, dynamic>{
       'town': <String, dynamic>{'buildings': <Json>[<String, dynamic>{'place': <String>['procedural/oak']}]},
     },
   },
-  'jigsaw-pools/rooms.json': const <String, dynamic>{
-    'fallback': 'ends',
-    'pieces': <Json>[<String, dynamic>{'piece': 'room', 'weight': 2}, <String, dynamic>{'piece': 'hall'}],
-  },
-  'jigsaw-pools/ends.json': const <String, dynamic>{'pieces': <Json>[<String, dynamic>{'piece': 'room'}]},
-  'jigsaw-pieces/room.json': _piece('Room'),
-  'jigsaw-pieces/hall.json': _piece('Hall'),
   'images/paint.png': _png(3),
   'images/edge.png': _png(1),
   'image-maps/colors.json': const <String, dynamic>{
@@ -309,14 +313,10 @@ const List<Editing> editings = <Editing>[
   (name: 'Drawing', part: '', file: 'snippet/procedural-drawing/hut.json', steps: <String>[
     'Add layer', 'Layer below', 'Layer above', 'Duplicate layer', 'Remove layer', 'Add symbol', 'Change character', 'Pick symbol', 'Erase',
   ]),
-  (name: 'Pool structure', part: '', file: 'structures/vault.json', steps: <String>[
-    'Graph', 'Themes', 'Structure', 'Textured model', 'Cutaway', 'Previous', 'Footprint', 'Placement',
+  (name: 'Site', part: '', file: 'structures/vault.json', steps: <String>[
+    'Textured model', 'Cutaway', 'Previous', 'Footprint', 'Placement', 'Structure',
   ]),
-  (name: 'Layout structure', part: '', file: 'structures/village.json', steps: <String>['Placement', 'Structure']),
-  (name: 'Pool', part: '', file: 'jigsaw-pools/rooms.json', steps: <String>['Select member 2']),
-  (name: 'Piece', part: '', file: 'jigsaw-pieces/room.json', steps: <String>[
-    'Connector 2', 'Matches', 'Piece', 'Rules', 'Move on grid', '3D piece', 'Connections', 'Connector',
-  ]),
+  (name: 'Town', part: '', file: 'structures/village.json', steps: <String>['Placement', 'Structure']),
   (name: 'Color map', part: '', file: 'image-maps/colors.json', steps: <String>['Position', 'Legend', 'Bindings', 'Map']),
   (name: 'Mask', part: '', file: 'image-maps/mask.json', steps: <String>['Bindings']),
   (name: 'Height map', part: '', file: 'image-maps/hills.json', steps: <String>[]),

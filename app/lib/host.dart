@@ -6,10 +6,12 @@ import 'agent_port.dart';
 import 'block_cut.dart';
 import 'surface.dart';
 
+import 'object_import.dart' show NamedFile;
 import 'pack.dart';
 import 'pixels.dart';
 import 'distribution.dart';
 import 'drafts.dart';
+import 'folder_link.dart';
 import 'preview.dart';
 import 'sketches.dart';
 import 'studio_assets.dart' show StudioMedia;
@@ -325,28 +327,6 @@ class WorldMap {
   }
 }
 
-class StudioWindow {
-  final int x, z;
-  final String view;
-  final bool dark;
-  final void Function(String path) edit;
-  final void Function(Map<String, Uint8List> files) review;
-  final void Function(String error) error;
-  final void Function() closed;
-  final void Function(Uint8List image)? capture;
-  const StudioWindow({
-    required this.x,
-    required this.z,
-    required this.view,
-    required this.dark,
-    required this.edit,
-    required this.review,
-    required this.error,
-    required this.closed,
-    this.capture,
-  });
-}
-
 /// Desktop owns an isolated, read-only snapshot for a limited time.
 abstract interface class PreviewShare {
   String get code;
@@ -387,7 +367,6 @@ abstract class StudioHost implements RegionWorker {
   Sketches createSketches() => LocalSketches(() => throw const AssetsUnavailable('noise', 'This host has no noise code.'));
   PaneWindow? createPaneWindow() => null;
   bool get canDetachRegion => false;
-  RegionWindow? createRegionWindow() => null;
   bool Function(String key, bool command, bool shift)? onKey;
 
   /// Whether the up and down keys of a text field move through a list.
@@ -416,6 +395,12 @@ abstract class StudioHost implements RegionWorker {
   /// Hosts that read the documents of a pack first pass them to [early].
   Future<Pack?> open({bool folder = false, void Function(Pack documents)? early});
   Future<Uint8List?> pick(String extension);
+
+  /// Files that end in one of [extensions]. Empty when nothing was chosen.
+  Future<List<NamedFile>> pickAll(List<String> extensions, {bool many = true}) async => const <NamedFile>[];
+
+  /// Tells [over] while files are held above Studio, and gives [drop] those that were let go.
+  void watchDrops({void Function(bool held)? over, void Function(List<NamedFile> files)? drop}) {}
   Future<bool> save(String name, Uint8List data);
   Future<String?> read(String key);
   Future<void> write(String key, String value);
@@ -430,6 +415,9 @@ abstract class StudioHost implements RegionWorker {
 
   /// The file of what [area] holds inside [box], written away from the UI where that is possible.
   Future<Uint8List> writeBlocks(RegionVolume area, SliceBox box, BlockFormat format);
+
+  /// Folders that drafts are linked to. Null where a page cannot write to them.
+  FolderLinks? get folders => null;
 
   bool get canExportFolder => false;
   Future<bool> exportFolder(Pack pack) =>
@@ -462,10 +450,6 @@ abstract class StudioHost implements RegionWorker {
   void warm(Pack pack, int seed) {}
   Future<PreviewShare> sharePreview(Pack source, void Function() refresh) =>
       throw UnsupportedError('Requires desktop');
-  bool get hasStudioWindow => false;
-  Future<void> openStudio(Pack pack, int seed, StudioWindow options) =>
-      throw UnsupportedError('Requires desktop');
-  void closeStudio() {}
   void cancelPreview() {}
   Future<Json> assemble(
     Pack pack,

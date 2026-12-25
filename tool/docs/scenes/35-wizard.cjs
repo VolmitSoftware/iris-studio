@@ -99,6 +99,14 @@ const threeD = async s => { await (await s.find('3D')).click(); await s.quiet();
 // The watchtower model of the Overworld pack, as an object file to import.
 const tower = 'H4sIAAAAAAACA7VVTVMbRxCdmVVsHGMTJxAD+eKYA4eUj07pkptPzgFIJRRRrdEKVKy1qtVSsn9kflBAO5vu188GAi5WilIq6W3v9Lzu6X49cs49dM6tOcXVV+VwsnPwYufV619+djvu9dvhKDsu00H1cjIuz4+z3iAbye9JWmWHg/R4ODrpTrNJtTsc9aZpnncHaT7JdotxNuLjuJhmZdY366gVYZbOQfj7LcKqTMf9oihv5Hea5oNuVYyNqSrP/0W0O5UEyrw4Obmifn6Lepyno7NJi5g4wiIx9++uz6EScteoKKtTo5sU5x8eb3Ht6rk/0G5e0eJXcuxV6Zs8c3tLDqhrR+63tqz2bLSfKMqNg/x4jbgqh+Nx1u/10/KsV6RnvWlR9A/Td8NJ9/09lcQJbmfQopK/thAwyForeH+RWt3fgoMFzt+mAwdLb63lu9cy3/mEfzTHqL4pqqp4+8lO3TWuBwtMT5sir13xVkV5fOpeXhvgU3G8cblV78dZdyJmfmeSP13tzdN+P/t4dKT2n4415/D8eW83LKVF2/HHPPzLvJnv1mebTu8vW0E2TW2uKatF22tqb8nntzyP5vj7XkAQ+8u+BC3r+3VsfwH/n46v8c+pY+f+csGFpnGuic2FoBfrgnZNu6YdaUeznTcbqLby+KZ2nwmKFzCRL1BiGXpiICbAjvg/UF9ZV3wg64oPNS/Zi7wEkRftmnakHc2WZ2d50Q60A2zJTwD5CSI/Rc0P6ImBmACRH3yCocT9W96tCKPiI2GEjTpG93nTAB/L+gXWPe0AXBW/S+6/5P5L7p/x/YzvFZ9IpopP0Zfo1oS/Jn9N/pr8iqvir/gF+mb5RPpH+kf6R+bTMG7DuI3lgxqusJaPtIqCz9B/8AIfa42Nl3YArkIX5hfoF+gX6BfolzBOwjgJ43f4vsP3sKGzSJ1F6ixSZ5E6i9RZpM4idWb5KD6F3sSG3iwP0Zz7Umwg9OepP0/9eerPs5qep/HUn6f+PPXnqT9P/Xnqz1N/nvrz1J+n/jz156k/W1P8CjqEVkVPtVuHjgxnitBJ7TagD7M18695gnX0GYic1qFjxQB7A/0029s+nHgd/THsGK/UtXbPUX9B1F/XPe3AdZkXeV7ROVFEXYPb1DkRxJwAPTEAt3ROuO+S+2a0Z7Rr8ihuI3tFTwzALUxDcE/Qr+C+gbotbmTcyLiR/qJY9y1uO4vXWDythNrADfQb8YHbvGu22fNtdF3iobNB5xdK2ARbsHmw+MSAzxYUEHR+8aTxEsbv0AZCT4F6CtRToJ4C9RSop0A9BerJ8lD8TvwNPTEAt3QeBDEPRL0Vn+FcifsecRP3A+IKIq6iJ4aP790/+zpxQ18QAAA=';
 
+/** The row with the structure templates. */
+async function templates(s) {
+  const all = [];
+  for (const name of ['None', 'Stone circle', 'Hamlet', 'Border fort', 'Crypt', 'Sunken vaults', 'Cloister', 'Keep over crypts']) all.push(await s.area(name));
+  const x = Math.min(...all.map(box => box.x)), y = Math.min(...all.map(box => box.y));
+  return {x, y, width: Math.max(...all.map(box => box.x + box.width)) - x, height: Math.max(...all.map(box => box.y + box.height)) - y};
+}
+
 module.exports = {
   // Water
 
@@ -438,12 +446,14 @@ module.exports = {
 
   'wizard2/structure-pictures': async s => {
     await design(s, 'Rolling hills', 'Structures', {seed: 12});
-    await (await s.find('Modular settlement')).click();
+    await (await s.find('Hamlet')).click();
     await (await s.find('Distribution')).click();
     await s.wait(1);
     await s.quiet();
+    // The last label is below the edge at first. Scrolling later would move the others.
+    await s.find('Spacing in chunks'); await s.wait(.4);
     await s.still('wizard2/structures', [
-      [{x: 250, y: 137, width: 445, height: 42}, 'Kits'], ['Generated buildings, ruins and dungeons', 'Regional structures'], ['Browse landmarks', 'Landmarks'],
+      [await templates(s), 'Templates'], ['Generated buildings, ruins and dungeons', 'Regional structures'], ['Browse landmarks', 'Landmarks'],
       ['Import a fixed model', 'Own model'], ['Spacing in chunks', 'Distance'], ['Distribution', 'Map of the places'],
     ]);
     await bottom(s);
@@ -453,14 +463,14 @@ module.exports = {
       ['Overworld container loot', 'Loot'], ['Night spawner with zombie drops', 'Zombies'],
     ], {crop: panel, pad: 0});
   },
-  'wizard2/kit-pictures': async s => {
+  'wizard2/template-pictures': async s => {
     await design(s, 'Rolling hills', 'Structures', {seed: 19, alone: true});
-    for (const [kit, closer] of [['Basic dungeon', 50], ['Branching tunnels', 460], ['Modular settlement', 400]]) {
-      await (await s.find(kit)).click();
+    for (const template of ['Stone circle', 'Hamlet', 'Border fort', 'Crypt']) {
+      await (await s.find(template)).click();
       await s.wait(.8);
-      await s.wheel(land, -closer);
-      await shot(s, 'kit-' + slug(kit));
+      await shot(s, 'template-' + slug(template));
     }
+    await (await s.find('Hamlet')).click();
     await (await s.find('Distribution')).click();
     for (const spacing of [9, 32, 64]) {
       await fill(s, 'Spacing in chunks', spacing);
@@ -474,7 +484,7 @@ module.exports = {
     await s.choose('Import a fixed model', file);
     await s.quiet();
     await s.still('wizard2/import', [
-      ['Replace the fixed model', 'Another file'], ['Remove model', 'Take it out'], ['Build a jigsaw structure', 'Rare instead of often'],
+      ['Replace the fixed model', 'Another file'], ['Remove model', 'Take it out'], ['Place as a structure', 'Rare instead of often'],
     ]);
   },
   'wizard2/landmark-pictures': async s => {
@@ -496,14 +506,14 @@ module.exports = {
       await shot(s, 'mark-' + slug(name), model);
     }
   },
-  'wizard2/kit-clip': async s => {
+  'wizard2/template-clip': async s => {
     await design(s, 'Rolling hills', 'Structures', {seed: 19, alone: true});
     await s.roll();
-    await s.say('A structure kit is a set of building pieces that connect by themselves.');
-    await s.click('Modular settlement');
+    await s.say('A structure template brings its rules and its buildings.');
+    await s.click('Hamlet');
     await s.quiet();
     await s.wait(1);
-    await s.say('This one makes a village square with paths and cottages. Right-drag turns it.');
+    await s.say('A hamlet has cottages, a tower, a well and lamps. Right-drag turns them.');
     await s.drag(land, 160, 20, {button: 'right', seconds: 1.8});
     await s.wait(.5);
     await s.say('Distribution shows where villages can stand.');

@@ -14,6 +14,9 @@ enum BiomeRole {
   const BiomeRole(this.label, this.field);
 }
 
+/// A placement of the objects [keys] to start with.
+Json newPlacement(List<String> keys) => <String, dynamic>{'place': <dynamic>[...keys], 'chance': .1, 'density': 1};
+
 /// A guided insertion writes all dependencies in a single undoable revision.
 extension Components on Pack {
   Pack insertBiome(String region, String id, Foundation preset) {
@@ -100,11 +103,7 @@ extension Components on Pack {
         );
       case 'procedural':
       case 'objects':
-        add('objects', {
-          'place': [kind == 'objects' ? key : 'procedural/$key'],
-          'chance': .1,
-          'density': 1,
-        });
+        add('objects', newPlacement(<String>[kind == 'objects' ? key : 'procedural/$key']));
       case 'structures':
         add('structures', {
           'structures': [key],

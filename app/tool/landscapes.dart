@@ -9,6 +9,7 @@ import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/setting_options.dart';
+import 'package:iris_studio/structure_placement.dart';
 
 import 'bundle.dart';
 
@@ -178,8 +179,8 @@ const regions = {
 };
 const nether = {'embers', 'souls', 'warped', 'basalt'};
 
-// Group the original IrisDimensions builds by silhouette. Each start pool
-// rolls one complete model, with ordinary editable pieces and equal weights.
+// Group the original IrisDimensions builds by silhouette. Each group becomes
+// a structure that places one of its models.
 const landmarks = {
   'overworld': {
     'watchtowers': ('Watchtowers', 'tower tower-twin'),
@@ -224,7 +225,7 @@ const landmarks = {
 
 // Several older .iob headers understate the occupied bounds by one block.
 // Widen just those axes in the catalog copy. Keep all coordinates, block
-// states and block entity payloads intact for the Iris structure compiler.
+// states and block entity payloads intact.
 void fitLandmark(Uint8List bytes) {
   final object = FixedObject.read(bytes);
   if (object.model.voxels.isEmpty) throw StateError('Empty landmark');
@@ -252,9 +253,6 @@ class _Listed {
   final Map<String, int> dropped = <String, int>{};
   _Listed(this.schemas);
 
-  // Iris reads both, but lists the second alone.
-  static const Map<String, String> _renamed = <String, String>{'force': 'forcePlace'};
-
   Json file(String path, Json document) => write(document, schemas.root(Schemas.forPath(path), document))! as Json;
 
   Object? write(Object? value, Json node) {
@@ -265,12 +263,11 @@ class _Listed {
     if (value is! Json) return value;
     final Json result = <String, dynamic>{};
     for (final MapEntry<String, dynamic> entry in value.entries) {
-      final String key = schemas.property(form, entry.key).isEmpty ? _renamed[entry.key] ?? entry.key : entry.key;
-      final Json child = schemas.property(form, key);
+      final Json child = schemas.property(form, entry.key);
       if (child.isEmpty && form['properties'] != null) {
-        dropped.update(key, (int count) => count + 1, ifAbsent: () => 1);
+        dropped.update(entry.key, (int count) => count + 1, ifAbsent: () => 1);
       } else {
-        result[key] = write(entry.value, child);
+        result[entry.key] = write(entry.value, child);
       }
     }
     if (result case {'block': final String block, 'data': final Json data}) {
@@ -447,36 +444,21 @@ void main(List<String> args) {
     for (final entry in landmarks[source]!.entries) {
       final id = 'wild/${entry.key}';
       final (name, variants) = entry.value;
-      final pieces = <Json>[];
-      final models = <String>[];
+      final Map<String, Uint8List> objects = <String, Uint8List>{};
       final prefix = source == 'overworld' ? 'structures' : 'underworld';
       // The Overworld itself no longer has these models.
       final from = source == 'overworld' ? '$root/landmarks' : dir;
       for (final variant in variants.split(' ')) {
-        final piece = '$id/${variant.split('/').last}';
-        final model = 'objects/$piece.iob';
-        final original = File('$from/objects/$prefix/$variant.iob');
-        // Biomes may use the same source as an ordinary object. Keep their
-        // copy intact when adapting the header for jigsaw assembly.
-        files[model] = original.readAsBytesSync();
-        fitLandmark(files[model]!);
-        collect('jigsaw-pieces/$piece.json', {
-          'object': piece,
-          'displayName': '$name ${pieces.length + 1}',
-          'rotatable': true,
-          'connectors': [],
-        });
-        models.add(model);
-        pieces.add({'piece': piece, 'weight': 1, 'chance': 1});
+        final Uint8List model = File('$from/objects/$prefix/$variant.iob').readAsBytesSync();
+        fitLandmark(model);
+        objects['$id/${variant.split('/').last}'] = model;
       }
-      collect('jigsaw-pools/$id.json', {'pieces': pieces});
-      collect('structures/$id.json', {
-        'startPool': id,
-        'maxDepth': 1,
-        'maxSizeChunks': 8,
-        'placeMode': 'CENTER_HEIGHT',
-      });
-      builds[id] = {'name': name, 'models': models};
+      final Map<String, Uint8List> models = <String, Uint8List>{
+        for (final MapEntry<String, Uint8List> object in objects.entries) 'objects/${object.key}.iob': object.value,
+      };
+      files.addAll(models);
+      collect('structures/$id.json', standingStructure(objects));
+      builds[id] = {'name': name, 'models': models.keys.toList()};
     }
     final metadata = {
       'landmarks': builds,

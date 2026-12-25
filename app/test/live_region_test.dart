@@ -336,7 +336,7 @@ void main() {
       for (int done = 0; done < 16; done++) {
         await iris.deliver();
       }
-      live.follow(pack.write('jigsaw-pools/new.json', <String, Object>{}), 1, 0, 0);
+      live.follow(pack.write('structures/new.json', <String, Object>{}), 1, 0, 0);
       expect(chunksOf(_stone), 1024);
       expect(live.status, 'Updating…');
       expect(live.ready, isFalse);

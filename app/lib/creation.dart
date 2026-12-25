@@ -3,16 +3,18 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'assembly_templates.dart';
 import 'atlas.dart';
 import 'pack.dart';
 import 'pack_keys.dart';
 import 'pack_kinds.dart' show words;
 import 'caves.dart';
 import 'iris_values.dart';
-import 'jigsaw_kits.dart';
 import 'materials.dart';
 import 'landscapes.dart';
 import 'noise_graph.dart';
+import 'recipes.dart' show layoutTemplate, layoutTemplates;
+import 'structure_placement.dart';
 import 'water_config.dart';
 import 'water_presets.dart';
 part 'world_profiles.dart';
@@ -70,11 +72,16 @@ class Creation {
   /// The names that people gave to [regions] and to [biomes], by key.
   final Map<String, String> regionNames = <String, String>{}, biomeNames = <String, String>{};
   Uint8List? model;
-  bool jigsaw = false;
-  String? kit;
+
+  /// Whether [model] is a structure, and not one of the objects of the biomes.
+  bool asStructure = false;
+
+  /// One of [layoutTemplates].
+  String? template;
+  String get templateKey => slug(template!);
   final landmarks = <String>{};
   bool get hasStructures =>
-      kit != null || model != null && jigsaw || landmarks.isNotEmpty;
+      template != null || model != null && asStructure || landmarks.isNotEmpty;
   String caveTemplate = 'Pillar halls';
   String fluid = 'water';
   final waterStyles = <String>{};
@@ -137,6 +144,9 @@ class Creation {
   double footprint = .52;
   final Map<String, Set<String>> assignments = {};
   final LandscapeCatalog? catalog;
+
+  /// What the templates of assemblies are made of.
+  final AssemblyTemplates? assemblies;
   final habitats = <String>{};
   bool decorateHabitats = true, regionalSpawns = true, regionalLoot = true, regionalStructures = true;
   final Set<String> excludedRooms = <String>{};
@@ -174,7 +184,7 @@ class Creation {
     if (catalog != null) habitats.addAll(base.habitats);
   }
 
-  Creation(this.base, {this.catalog})
+  Creation(this.base, {this.catalog, this.assemblies})
     : low = base.low,
       high = base.high,
       surface = base.surface {
@@ -268,7 +278,7 @@ class Creation {
       'Land chance must be between 0 and 1.',
     if (caves && !caveTemplates.containsKey(caveTemplate))
       'Choose a cave template.',
-    if (kit != null && !jigsawTemplates.contains(kit))
+    if (template != null && !layoutTemplates.containsKey(template))
       'Choose a structure template.',
     if (scale <= 0) 'Terrain scale must be positive.',
     if (landmarks.any((id) => catalog?.landmarks.containsKey(id) != true))
@@ -365,8 +375,8 @@ class Creation {
     trunk,
     foliage,
     model,
-    jigsaw,
-    kit,
+    asStructure,
+    template,
     landmarks.join(","),
     spacing,
     skyBottom,
@@ -482,7 +492,7 @@ class Creation {
         'caves': ['halls'],
       },
       if (spawns) 'entitySpawners': ['night'],
-      if (landmarks.isNotEmpty || model != null && jigsaw)
+      if (landmarks.isNotEmpty || model != null && asStructure)
         'structures': [
           if (landmarks.isNotEmpty)
             {
@@ -493,7 +503,7 @@ class Creation {
               'salt': 463075321,
               'anchor': 'SURFACE',
             },
-          if (model != null && jigsaw)
+          if (model != null && asStructure)
             {
               'structures': ['landmark'],
               'placementId': 'landmark',
@@ -559,7 +569,7 @@ class Creation {
             ...kind.decorations,
             if (flowers) {'chance': .15, ...palette('poppy')},
           ],
-        if (model != null && !jigsaw)
+        if (model != null && !asStructure)
           'objects': [
             {
               'place': ['landmark'],
@@ -626,19 +636,7 @@ class Creation {
     }
     if (model != null) {
       files['objects/landmark.iob'] = model!;
-      if (jigsaw) {
-        add('jigsaw-pieces/landmark', {'object': 'landmark', 'connectors': []});
-        add('jigsaw-pools/landmark', {
-          'pieces': [
-            {'piece': 'landmark', 'weight': 1, 'chance': 1},
-          ],
-        });
-        add('structures/landmark', {
-          'startPool': 'landmark',
-          'maxDepth': 1,
-          'maxSizeChunks': 8,
-        });
-      }
+      if (asStructure) add('structures/landmark', standingStructure(<String, Uint8List>{'landmark': model!}));
     }
     catalog?.include(
       files,
@@ -657,21 +655,12 @@ class Creation {
       floating: base == Foundation.skylands ? floating : null,
     );
     catalog?.addLandmarks(files, landmarks);
-    final result = Pack(key, files);
-    if (kit == null) return result;
-    final identity = [
-      'dungeon',
-      'tunnels',
-      'settlement',
-    ][jigsawTemplates.indexOf(kit!)];
-    return result
-        .insertKit(identity, kit!)
-        .placeKit(
-          identity,
-          result.dimension,
-          spacing: spacing,
-          underground: kit != jigsawTemplates.last,
-        );
+    if (template == null) return Pack(key, files);
+    Pack result = Pack(key, files);
+    for (final MapEntry<String, Object> file in layoutTemplate(template!, templateKey, assemblies).entries) {
+      result = result.write(file.key, file.value);
+    }
+    return result.placeStructure(templateKey, result.dimension, spacing: spacing);
   }
 
   Json tree() => {

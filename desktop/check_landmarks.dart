@@ -1,12 +1,15 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/distribution.dart';
+import 'package:iris_studio/export_files.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/structure_replay.dart';
 
 import 'lib/engine.dart';
 
@@ -31,19 +34,26 @@ Future<void> main() async {
   final engine = Engine(File('../build/engine-path').readAsStringSync().trim());
   try {
     final result = await engine.prepareExport(
-      distributionFiles(index),
+      await exportFiles(index, const ExportOptions(removeUnused: true)),
       const ExportRequest(ExportKind.package),
     );
     if (result.errors.isNotEmpty) throw StateError(result.errors.join('\n'));
     final reopened = Pack.unzip(result.product!);
-    for (final item in catalog.landmarks.values) {
-      final file = 'structures/${item.id}.json';
-      final data = await engine.assemble(reopened, 1337, file, 73);
-      if (!data['replay']['outcome'].startsWith('COMPLETE') ||
-          data['transforms'].length != 1) {
-        throw StateError('${item.name}: ${data["diagnostics"]}');
+    for (final Landmark item in catalog.landmarks.values) {
+      final List<String> models = pack.files.keys.where((String file) => file.startsWith('objects/${item.id}/')).toList();
+      final Set<String> waiting = models.toSet();
+      // Neighbouring seeds draw the same object, seeds far apart do not.
+      final Random seeds = Random(1337);
+      for (int round = 0; waiting.isNotEmpty; round++) {
+        final StructureReplay replay = StructureReplay.read(
+          await engine.assemble(reopened, 1337, 'structures/${item.id}.json', seeds.nextInt(1 << 32)),
+        );
+        if (replay.steps.length != 1 || round > 99) {
+          throw StateError('${item.name}: ${replay.outcome}, without ${waiting.join(', ')}');
+        }
+        waiting.remove(replay.steps.single.path);
       }
-      stdout.writeln('Assembled ${item.name} from the compiled pack.');
+      stdout.writeln('Assembled ${item.name} with ${models.length} models from the compiled pack.');
     }
     final chunk = await engine.generate(reopened, 1337, 0, 0);
     stdout.writeln('Generated ${chunk.height} levels.');

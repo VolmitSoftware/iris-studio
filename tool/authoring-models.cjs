@@ -1,9 +1,23 @@
 // Exercises the shipped file runtime with networking disabled.
 const {chromium}=require('playwright');
+const {execFileSync}=require('node:child_process');
+const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 const openDesign=require('./open-design.cjs');
 const {picture,readPicture,changed}=require('./pixels.cjs');
+
+const buffer=execFileSync('python3',['-c',`
+import json,sys,zipfile
+with zipfile.ZipFile(sys.stdout.buffer,'w') as pack:
+    def write(name,value): pack.writestr('crossroads/'+name+'.json',json.dumps(value))
+    write('dimensions/crossroads',dict(name='Crossroads',regions=['fields'],structures=[dict(structures=['farm'],spacing=12,separation=4)]))
+    write('regions/fields',dict(name='Fields',landBiomes=['hills']))
+    write('biomes/hills',dict(name='Rolling hills',derivative='minecraft:plains',layers=[dict(palette=[dict(block='minecraft:grass_block')]),dict(palette=[dict(block='minecraft:dirt')],minHeight=3,maxHeight=4)]))
+    write('structures/farm',dict(layout=dict(site=dict(center=[dict(place=['procedural/barn'])]))))
+    write('procedural/barn',dict(variants=4,params=[dict(name='long',value=dict(min=9,max=17))],materials=[dict(role='wall',block='minecraft:oak_planks'),dict(role='roof',block='minecraft:spruce_planks')],
+        parts=[dict(building=dict(width=7,depth=dict(param='long')))]))
+`]);
 
 async function check(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -16,6 +30,16 @@ async function check(){
   const canvas=(name,p=page)=>p.locator('[aria-label="'+name+'"] canvas').first();
   const pixels=(name,p)=>canvas(name,p).evaluate(c=>c.toDataURL());
   const shot=(name,p=page)=>p.screenshot({path:'build/authoring-'+name+'.png'});
+  // A model turns on for a few frames, so wait for a new picture that has come to rest.
+  const redrawn=async (name,old,p=page)=>{
+    for(let last=old,left=100;left;left--) {
+      const now=await pixels(name,p);
+      if(now!==old && now===last) return now;
+      last=now;
+      await p.waitForTimeout(60);
+    }
+    throw Error(name+' did not change');
+  };
   const pop=async ()=>{
     const opened=page.waitForEvent('popup');
     await click('Pop out Preview');
@@ -35,17 +59,16 @@ async function check(){
     await p.mouse.down({button:'right'});
     await p.mouse.move(x+39,y-21,{steps:8});
     await p.mouse.up({button:'right'});
-    await p.waitForTimeout(280);
-    assert.notEqual((await pixels(name,p))===original,true,name+' did not rotate');
+    await redrawn(name,original,p);
     for(const axis of ['X','Z']) {
       await p.getByRole('slider',{name:axis+' range',exact:true}).first().waitFor();
     }
   }
   try{
-    await page.goto(pathToFileURL('build/preview/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/preview','index.html')).href);
     const file=page.waitForEvent('filechooser');
     await click('Open ZIP');
-    await (await file).setFiles('build/crossroads.zip');
+    await (await file).setFiles({name:'crossroads.zip',mimeType:'application/zip',buffer});
     await openDesign(page,'Biomes','Rolling hills','Materials');
     const palette='Palette cross-section';
     await rotate(palette);
@@ -54,25 +77,23 @@ async function check(){
     assert.equal((await pixels(palette,win))===before,true,'Palette lost its view after detaching');
     await click('Material templates');
     await click('Replace with Forest floor');
-    const after=await pixels(palette,win);
-    assert.notEqual(after===before,true,'Palette stayed stale after editing');
+    const after=await redrawn(palette,before,win);
     await shot('palette',win);
-    await openDesign(page,'Structures','Scene 0');
-    await click('Textured model');
-    const name='Assembled structure';
+    await openDesign(page,'Building parts','Barn');
+    const name='Procedural preview';
     await rotate(name);
-    const uncut=await pixels(name);
-    await click('Cutaway');
-    await page.waitForTimeout(180);
-    assert.notEqual((await pixels(name))===uncut,true,'Cutaway did not change the model');
-    await shot('assembly');
-    const assembly=await pop();
-    const snapshot=await pixels(name,assembly);
-    await click('Next seed');
-    await page.waitForTimeout(300);
-    assert.notEqual((await pixels(name,assembly))===snapshot,true,'Changing assembly seed did not redraw the window');
+    const first=await pixels(name);
+    await click('Variant 1');
+    await redrawn(name,first);
+    await shot('recipe');
+    const recipe=await pop();
+    const sample='Preview of Building part Barn';
+    const snapshot=await pixels(sample,recipe);
+    await click('Next sample',recipe);
+    await redrawn(sample,snapshot,recipe);
     assert.equal((await pixels(palette,win))===after,true,'The other window changed');
-    await shot('assembly-window',assembly);
+    await shot('recipe-window',recipe);
+    await openDesign(page,'Structures','Farm');
     await click('Placement');
     const field=page.getByRole('img',{name:'Structure distribution',exact:true}).first();
     await field.waitFor();
@@ -92,16 +113,10 @@ async function check(){
     await page.mouse.wheel(0,-190);
     await changed(samples,wide);
     await button('View in 3D').waitFor();
-    await openDesign(page,'Building parts','Entry hall');
-    await click('3D piece');
-    await rotate('3D piece');
-    await shot('piece');
-    await click('Connections');
-    await button('Add connector').waitFor();
-    await click('Dock Preview',assembly);
+    await click('Dock Preview',recipe);
     await click('Dock Preview',win);
     assert.deepEqual(errors,[]);
-    console.log('Verified independent model views, free orbit, cuts, material edits, assembly seed and connector editing.');
+    console.log('Verified independent model views, free orbit, material edits, recipe samples and the placement map.');
   } catch(error){
     await shot('error');
     console.error(errors,(await page.locator('body').innerText()).slice(-1300));

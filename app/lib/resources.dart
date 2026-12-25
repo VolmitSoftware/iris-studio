@@ -11,6 +11,8 @@ import 'iris_values.dart';
 import 'materials.dart' show blockStates;
 import 'natural_blocks.dart';
 import 'navigation.dart' show trailLabel;
+import 'object_doors.dart';
+import 'object_file.dart' show isObjectFile;
 import 'pack.dart';
 import 'pack_files.dart';
 import 'pack_keys.dart';
@@ -18,6 +20,7 @@ import 'pack_kinds.dart';
 import 'pack_paths.dart';
 import 'population.dart';
 import 'project_search.dart';
+import 'recipes.dart' show Recipe;
 import 'schema.dart';
 import 'setting_options.dart';
 import 'setting_values.dart';
@@ -27,6 +30,7 @@ import 'turn.dart';
 import 'water_config.dart';
 import 'word_stream.dart';
 
+part 'door_checks.dart';
 part 'pack_names.dart';
 part 'resource_checks.dart';
 part 'resource_facts.dart';
@@ -295,6 +299,9 @@ class ResourceIndex {
     );
   }
 
+  /// How many objects the recipe [path] makes.
+  int variantsOf(String path) => _facts[path]?.variants ?? 0;
+
   // Only the files of optional links change how other files are read.
   static List<Link> _linksOf(
     Pack pack,
@@ -305,6 +312,7 @@ class ResourceIndex {
     for (final Link link in facts?.links ?? const <Link>[])
       if (!link.optional || pack.files.containsKey(link.to)) link,
     ...?images.links[path],
+    ..._doorLink(pack, path),
   ];
 
   /// Whether an optional link points at one of [paths], or would. The colours
@@ -346,6 +354,8 @@ class ResourceIndex {
     final Map<String, List<Link>?> links = <String, List<Link>?>{};
     for (final String path in <String>{
       ...changed,
+      for (final String path in changed)
+        if (path.startsWith('$doorType/')) ?partnerOf(path),
       if (!identical(images, _images)) ...images.links.keys,
       if (!identical(images, _images)) ..._images.links.keys,
     }) {
@@ -480,6 +490,8 @@ class ResourceIndex {
     ..._blindPassages.keys,
     ..._reach.errors,
     ..._layouts.keys,
+    ..._doors.keys,
+    ..._unloadable.keys,
     ..._nameless.keys,
   ];
   late final Map<String, Link> _unused = <String, Link>{
@@ -530,8 +542,8 @@ class ResourceIndex {
       if (_facts[path]?.plan case _?) path,
   ];
 
-  /// The structures that place the object or recipe at [path], also through snippets,
-  /// other recipes and jigsaw pieces.
+  /// The structures that place the object or recipe at [path], also through snippets
+  /// and other recipes.
   List<String> structuresWith(String path) {
     final Set<String> found = <String>{}, seen = <String>{path};
     final List<String> open = <String>[path];
@@ -548,12 +560,10 @@ class ResourceIndex {
     return found.toList()..sort();
   }
 
-  /// The objects and recipes that a structure or a jigsaw piece places.
+  /// The objects and recipes that structures place.
   late final Set<String> buildingParts = () {
     final Set<String> seen = <String>{};
-    final List<String> open = <String>[
-      for (final String type in const <String>['structures', 'jigsaw-pools', 'jigsaw-pieces']) ...?byType[type],
-    ];
+    final List<String> open = <String>[...?byType['structures']];
     while (open.isNotEmpty) {
       for (final Link link in uses[open.removeLast()] ?? const <Link>[]) {
         final String to = link.to;
@@ -563,7 +573,7 @@ class ResourceIndex {
     return seen..removeWhere((String path) => !path.startsWith('objects/') && !path.startsWith('procedural/'));
   }();
 
-  static const Set<String> _partsOfStructures = <String>{'snippet', 'procedural', 'jigsaw-pieces', 'jigsaw-pools'};
+  static const Set<String> _partsOfStructures = <String>{'snippet', 'procedural'};
 
   late final Map<String, SettingLocation> _blindPassages = <String, SettingLocation>{
     for (final (String path, ResourceFacts facts) in _findings)
@@ -575,6 +585,12 @@ class ResourceIndex {
           ),
   };
   late final Map<String, SettingLocation> _layouts = _layoutProblems(pack, uses, reachable);
+  late final Map<String, SettingLocation> _doors = _doorErrors(pack, paths, _facts);
+  late final Map<String, SettingLocation> _unloadable = <String, SettingLocation>{
+    for (final String path in byType['objects'] ?? const <String>[])
+      if (reachable.contains(path) && !isObjectFile(pack.files[path]!))
+        '$path  /  is not an object that Iris can load': (file: path, trail: const <String>[]),
+  };
 
   /// The settings that take a file or a name of the pack, and hold neither.
   late final Map<String, Link> _nameless = <String, Link>{
@@ -611,6 +627,8 @@ class ResourceIndex {
         ..._blindPassages,
         ..._reach.locations,
         ..._layouts,
+        ..._doors,
+        ..._unloadable,
         for (final MapEntry<String, Link> entry in _unused.entries)
           entry.key: (file: entry.value.from, trail: entry.value.trail),
       };
@@ -707,30 +725,36 @@ class ResourceIndex {
   }
 
   Pack rename(String path, String dest, {bool duplicate = false}) {
-    if (!pack.files.containsKey(path) || pack.files.containsKey(dest)) {
-      throw StateError('Choose an unused resource key.');
-    }
+    if (!pack.files.containsKey(path)) throw StateError('Choose an unused resource key.');
     if (path.contains('/') != dest.contains('/') ||
         path.contains('/') && Schemas.forPath(path) != Schemas.forPath(dest)) {
       throw StateError('Keep the resource type.');
     }
     checkPath(dest);
+    final Map<String, String> moves = <String, String>{path: dest, ?partnerIn(path): ?partnerOf(dest)};
+    if (moves.values.any(pack.files.containsKey)) throw StateError('Choose an unused resource key.');
     final changes = <String, Json>{};
     if (!duplicate) {
-      for (final link in usedBy[path] ?? const <Link>[]) {
-        final document = changes.putIfAbsent(
-          link.from,
-          () => pack.read(link.from),
-        );
-        link.retarget(document, dest);
+      for (final MapEntry<String, String> move in moves.entries) {
+        for (final link in usedBy[move.key] ?? const <Link>[]) {
+          // The key of its object is all that leads to a file with doors.
+          if (link.type == doorType) continue;
+          final document = changes.putIfAbsent(
+            link.from,
+            () => pack.read(link.from),
+          );
+          link.retarget(document, move.value);
+        }
       }
     }
     return pack.edit(<String, Uint8List?>{
       for (final MapEntry<String, Json> e in changes.entries) e.key: encodeDocument(e.value),
-      if (!duplicate) path: null,
-      dest: changes.containsKey(path)
-          ? encodeDocument(changes[path]!)
-          : pack.files[path]!,
+      if (!duplicate)
+        for (final String moved in moves.keys) moved: null,
+      for (final MapEntry<String, String> move in moves.entries)
+        move.value: changes.containsKey(move.key)
+            ? encodeDocument(changes[move.key]!)
+            : pack.files[move.key]!,
     }, key: !duplicate && path == pack.dimension ? loadKey(dest) : null);
   }
 }

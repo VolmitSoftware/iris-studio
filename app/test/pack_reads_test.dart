@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
+import 'package:iris_studio/assembly_templates.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/caves.dart';
@@ -9,7 +10,6 @@ import 'package:iris_studio/geography.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart';
-import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/mojang_io.dart';
@@ -42,6 +42,7 @@ Future<void> main() async {
   final PackNoise noise = smoothNoise();
   final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
   final LandscapeCatalog catalog = LandscapeCatalog(repositoryBundle('..', 'landscapes'));
+  final AssemblyTemplates assemblies = AssemblyTemplates(repositoryBundle('..', 'assemblies'));
 
   Pack start(Foundation base) {
     final Pack pack = (Creation(base, catalog: catalog)
@@ -51,10 +52,10 @@ Future<void> main() async {
           ..flowers = true
           ..spawns = true
           ..caves = true
-          ..rivers = true)
+          ..rivers = true
+          ..template = 'Hamlet')
         .build();
     return pack
-        .insertKit('ruins', jigsawTemplates[2], parent: pack.dimension)
         .write('images/map.png', im.encodePng(im.Image(width: 4, height: 4)))
         .write('image-maps/sample.json', <String, dynamic>{'type': 'RGB_HEIGHT', 'source': 'map'});
   }
@@ -76,9 +77,6 @@ Future<void> main() async {
     // The landscapes come from IrisDimensions, so the bases without them show what Studio writes itself.
     for (final Foundation base in Foundation.values.where((Foundation base) => base.habitats.isEmpty)) {
       Pack pack = start(base);
-      for (final (int i, String kit) in jigsawTemplates.indexed) {
-        pack = pack.insertKit('kit-$i', kit, parent: pack.dimension);
-      }
       pack = pack.edit(<String, Uint8List?>{
         for (final (int i, Json cave) in caveTemplates.values.indexed) 'caves/template-$i.json': encodeDocument(cave),
         for (final (int i, String name) in <String>[...recipeTemplates, ...buildingTemplates].indexed)
@@ -92,7 +90,7 @@ Future<void> main() async {
         }),
       });
       for (final String name in layoutTemplates.keys) {
-        layoutTemplate(name, 'made/${name.split(' ').first.toLowerCase()}').forEach((String path, Json doc) => pack = pack.write(path, doc));
+        layoutTemplate(name, 'made/${name.split(' ').first.toLowerCase()}', assemblies).forEach((String path, Object file) => pack = pack.write(path, file));
       }
       for (final PopulationPreset preset in PopulationPreset.values) {
         pack = (Population('biomes/starter.json')

@@ -3,7 +3,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'atlas.dart' show Json;
+import 'atlas.dart' show Atlas, Json;
 import 'block_request.dart';
 import 'cave_scene.dart';
 import 'cave_water.dart';
@@ -13,6 +13,8 @@ import 'live_region.dart';
 import 'land_map.dart';
 import 'map_drawing.dart';
 import 'noise_grid.dart';
+import 'object_build.dart';
+import 'object_jobs.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'preview_inputs.dart';
@@ -35,6 +37,7 @@ typedef OpenPort = Future<SketchPort?> Function(SketchPost receive, void Functio
 class _Job<T> {
   final String op;
   final Pack? pack;
+  final Atlas? atlas;
   final Parcel Function() parcel;
   final T Function(Parcel) read;
   final SketchJob<T> Function() page;
@@ -44,7 +47,7 @@ class _Job<T> {
   int crashes = 0;
   bool sent = false;
   void Function()? _stopPage;
-  _Job(this.op, this.pack, this.parcel, this.read, this.page, this.part);
+  _Job(this.op, this.pack, this.atlas, this.parcel, this.read, this.page, this.part);
 
   Future<T> get result => _result.future;
 
@@ -89,6 +92,9 @@ class SketchThread {
   final Map<int, _Job<Object?>> _jobs = <int, _Job<Object?>>{};
   final LinkedHashMap<Pack, int> _packs = LinkedHashMap<Pack, int>.identity();
   SketchPort? _port;
+
+  /// The atlas that the thread has.
+  Atlas? _atlas;
   bool _starting = false, _ready = false, _refused = false;
   int _next = 0, _life = 0, _quiet = 0;
   Timer? _rest, _pulse;
@@ -106,11 +112,11 @@ class SketchThread {
     _settle();
   }
 
-  /// [part] gets what the job sends before its result.
+  /// [part] gets what the job sends before its result. One that draws blocks needs an [atlas].
   SketchJob<T> run<T>(String op, Pack? pack, Parcel Function() parcel, T Function(Parcel) read,
-      SketchJob<T> Function() page, {void Function(Parcel)? part}) {
+      SketchJob<T> Function() page, {void Function(Parcel)? part, Atlas? atlas}) {
     if (_refused) return page();
-    final _Job<T> job = _Job<T>(op, pack, parcel, read, page, part);
+    final _Job<T> job = _Job<T>(op, pack, atlas, parcel, read, page, part);
     final int id = ++_next;
     _jobs[id] = job;
     _rest?.cancel();
@@ -171,6 +177,7 @@ class SketchThread {
     _pulse = null;
     _port?.close();
     _port = null;
+    _atlas = null;
     _packs.clear();
   }
 
@@ -231,6 +238,9 @@ class SketchThread {
     final Parcel parcel = job.parcel();
     if (job.pack case final Pack pack?) {
       parcel.meta['pack'] = _revision(pack);
+    }
+    if (job.atlas case final Atlas atlas? when !identical(atlas, _atlas)) {
+      _port!.post('atlas', 0, atlasParcel(_atlas = atlas));
     }
     job.sent = true;
     _port!.post(job.op, id, parcel);
@@ -398,6 +408,26 @@ class RemoteSketches with MapDrawing implements Sketches {
   SketchJob<Parcel?> survey(Pack pack, Schemas schemas) => terrain.run<Parcel?>(
     'survey', pack, () => Parcel.files(schemas.files),
     (Parcel p) => p, () => page.survey(pack, schemas));
+
+  @override
+  SketchJob<Uint8List> variant(Pack pack, String file, int number) => _next.run<Uint8List>(
+    'variant', pack, () => Parcel(<String, dynamic>{'file': file, 'number': number}),
+    (Parcel p) => p.arrays.single as Uint8List, () => page.variant(pack, file, number));
+
+  @override
+  SketchJob<Pixels?> objectPicture(Uint8List object, Atlas atlas, int pixels) => _next.run<Pixels?>(
+    'object', null, () => bytesParcel(object, <String, dynamic>{'pixels': pixels}),
+    parcelImage, () => page.objectPicture(object, atlas, pixels), atlas: atlas);
+
+  @override
+  SketchJob<Uint8List> schematic(Uint8List object) => _next.run<Uint8List>(
+    'schematic', null, () => bytesParcel(object),
+    (Parcel p) => p.arrays.single as Uint8List, () => page.schematic(object));
+
+  @override
+  SketchJob<ObjectBuild> build(String name, Uint8List bytes, {required bool air, Map<String, String> renamed = const <String, String>{}}) => _next.run<ObjectBuild>(
+    'build', null, () => bytesParcel(bytes, <String, dynamic>{'name': name, 'air': air, 'renamed': renamed}),
+    parcelBuild, () => page.build(name, bytes, air: air, renamed: renamed));
 
   @override
   void prepare() => terrain.prepare();

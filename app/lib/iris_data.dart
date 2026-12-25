@@ -1,11 +1,10 @@
-import 'atlas.dart' show Json;
-import 'host.dart' show MapSubject;
+// The MCP adapter compiles this file without packages, so it imports nothing.
 
 /// Ids by registry, all with their namespace. Iris writes this format into
 /// the app data and answers it for a running server.
 class Registries {
   static final Registries none = Registries(<String, dynamic>{});
-  final Json _lists;
+  final Map<String, dynamic> _lists;
 
   /// The plugins whose blocks can be missing here.
   final Set<String> incomplete;
@@ -15,16 +14,16 @@ class Registries {
   Registries completed(Registries own) => Registries(<String, dynamic>{
     ..._lists,
     'block': <String, dynamic>{
-      for (final MapEntry<String, dynamic> block in ((own._lists['block'] ?? const <String, dynamic>{}) as Json).entries)
+      for (final MapEntry<String, dynamic> block in ((own._lists['block'] ?? const <String, dynamic>{}) as Map<String, dynamic>).entries)
         if (incomplete.contains(_scope(block.key))) block.key: block.value,
-      ...?_lists['block'] as Json?,
+      ...?_lists['block'] as Map<String, dynamic>?,
     },
   }, incomplete: incomplete);
 
   Iterable<String> get keys => _lists.keys;
 
   Iterable<String> ids(String key) => switch (_lists[key]) {
-    final Json blocks => blocks.keys,
+    final Map<String, dynamic> blocks => blocks.keys,
     final List<dynamic> list => list.cast<String>(),
     _ => const <String>[],
   };
@@ -51,8 +50,8 @@ class Registries {
 
   /// The values of each property of [block]. Null for an unknown block.
   Map<String, List<String>>? states(String block) => _states.putIfAbsent(_full(block), () {
-    final Object? properties = (_lists['block'] as Json?)?[_full(block)];
-    return properties is! Json
+    final Object? properties = (_lists['block'] as Map<String, dynamic>?)?[_full(block)];
+    return properties is! Map<String, dynamic>
         ? null
         : <String, List<String>>{
             for (final MapEntry<String, dynamic> entry in properties.entries)
@@ -84,15 +83,15 @@ class LiveCatalog {
     required this.terrainTransforms,
   });
 
-  factory LiveCatalog.read(Json answer) {
+  factory LiveCatalog.read(Map<String, dynamic> answer) {
     if (answer case {
       'version': final String version,
       'minecraft': final String minecraft,
       'digest': final String digest,
-      'registries': final Json registries,
+      'registries': final Map<String, dynamic> registries,
       'providers': {
         'special-entity': final List<dynamic> entities,
-        'terrain-transform': final Json transforms,
+        'terrain-transform': final Map<String, dynamic> transforms,
       },
       'incompleteBlocks': final List<dynamic> incomplete,
     }) {
@@ -127,13 +126,6 @@ class HydrologyFeature {
   final String id;
   final int code, color;
   const HydrologyFeature(this.id, this.code, this.color);
-
-  MapSubject get subject => MapSubject(
-    code,
-    color,
-    'water/$id',
-    '${id[0].toUpperCase()}${id.substring(1).replaceAll('_', ' ')}',
-  );
 }
 
 class NoisePalette {

@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/materials.dart';
+import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
@@ -54,6 +58,19 @@ void main() {
       ..edit(repaired)
       ..undo();
     expect(history.current, same(source));
+  });
+  test('a placed object that Iris cannot load is a problem', () {
+    Pack placing(String object) => input
+        .write('objects/old.iob', Uint8List.fromList(<int>[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0]))
+        .write('objects/new.iob', encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:stone')]))
+        .write('biomes/starter.json', <String, dynamic>{
+          ...input.read('biomes/starter.json'),
+          'objects': <Object>[<String, Object>{'place': <String>[object]}],
+        });
+    expect(inspector.index(placing('new')).exportErrors, isEmpty);
+    final ResourceIndex index = inspector.index(placing('old'));
+    expect(index.exportErrors, <String>{'objects/old.iob  /  is not an object that Iris can load'});
+    expect(index.locations[index.exportErrors.single]?.file, 'objects/old.iob');
   });
   test('state warnings link to their setting and allow export', () {
     const file = 'biomes/starter.json';

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio_desktop/surface.dart';
@@ -22,6 +23,10 @@ class _Host extends DeskHost {
 
 List<Model> _block(String block) => <Model>[Model()..voxels.add((x: 0, y: 0, z: 0, block: block))];
 
+/// The first recipe on the wall.
+String _object(Desk desk) =>
+    ObjectWall(desk.host.agent.draft!.index()).objects.firstWhere((WallObject object) => object.variant != null).name;
+
 void main() {
   testWidgets('a comparison that was left asks again', (WidgetTester tester) async {
     final _Host host = _Host();
@@ -33,6 +38,7 @@ void main() {
         .build());
     host.agent.draft!.reveal('', 'Objects');
     await desk.settle();
+    await desk.press(_object(desk));
     await desk.press('Compare');
     final int asked = host.requests.length;
     host.agent.draft!.reveal('', 'Image maps');
@@ -57,6 +63,7 @@ void main() {
     await desk.start(pack, size: const Size(1440, 900));
     host.agent.draft!.reveal('', 'Objects');
     await desk.settle();
+    await desk.press(_object(desk));
     expect(find.byType(NativeTerrain), findsOneWidget);
     host.requests.clear();
 

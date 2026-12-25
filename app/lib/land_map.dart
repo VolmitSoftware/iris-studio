@@ -44,7 +44,7 @@ class LandMap {
       for (final String key in land.world.biomes) 'biomes/$key.json',
       for (final String key in land.world.regions) 'regions/$key.json',
     ];
-    final bool caves = request.layer == 'CAVE_LAND' || request.structure != null;
+    final bool caves = request.layer == 'CAVE_LAND';
     for (final (int id, String path) in paths.indexed) {
       final Json doc = _read(path);
       final MapSubject subject = subjectOf(id, path, doc);
@@ -210,14 +210,13 @@ class LandMap {
           for (final MapSubject subject in subjects.values) subject.path,
         ], _read, (int x, int z) {
           final Map<Ground, TypedData> here = <Ground, TypedData>{
-            for (final Ground ground in const <Ground>[Ground.region, Ground.surface, Ground.cave]) ground: Uint16List(1),
+            for (final Ground ground in const <Ground>[Ground.region, Ground.surface]) ground: Uint16List(1),
           };
           land.world.fill(here, NoiseArea(x: x.toDouble(), z: z.toDouble(), width: 1, height: 1), 0, 1);
           int at(Ground ground) => (here[ground]! as Uint16List)[0];
           return (
             region: subjects[at(Ground.region) + _regions]!.path,
             biome: subjects[at(Ground.surface)]!.path,
-            cave: subjects[at(Ground.cave)]?.path,
           );
         });
 }
