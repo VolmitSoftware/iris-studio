@@ -187,7 +187,6 @@ extension _WorldMaps on _Studio {
       world = map;
       worldSeed = targetSeed;
       if (measured != null) measured = map.measure(measured!.box);
-      hover = '';
       if (map.complete) host.mapReady(map);
     }
 
@@ -410,11 +409,11 @@ extension _WorldMaps on _Studio {
           Positioned(left: 12, right: 12 + inspector, top: 0, bottom: 0, child: Center(child: _mapState(w, h))),
         if (map != null) ...<Widget>[
           Positioned(left: 6, bottom: 6, child: _mapTools(map, w, inspector, totalWidth)),
-          if (!map.exact || previewLink != null || rivers && !map.complete)
+          if (!map.exact || previewLink != null || !map.complete)
             Positioned(left: 6, top: 6, child: island(inset(
               label(
-                rivers && !map.complete
-                    ? (generating ? 'Planning water…' : 'Partial coverage')
+                !map.complete && (rivers || map.exact)
+                    ? (generating ? 'Planning water…' : rivers ? 'Partial coverage' : 'Some rivers are missing')
                     : canRenderMaps && !map.exact && generating
                     ? '${map.source}  ·  Refining…'
                     : map.source,
@@ -473,8 +472,6 @@ extension _WorldMaps on _Studio {
         pickSpot(x, z, file: pick?.path);
       },
       hover: (_Coordinate point) {
-        if (hoverFrame?.isActive == true) return;
-        hoverFrame = Timer(const Duration(milliseconds: 64), () {});
         final int i = point.x.floor(), j = point.z.floor();
         final (int x, int z) = block(point);
         final Int16List? heights = map.heights;

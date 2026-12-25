@@ -18,6 +18,7 @@ extension _Templates on _Studio {
         // Its blocks stand in for a world that Iris cannot draw here.
       }
     }
+    if (await drawSmall(source, widget.atlas, sketches, seed, item.root).result case final Raster image) return image;
     final object = item.index
         .targets('objects')
         .where((s) => s.endsWith('.iob'))

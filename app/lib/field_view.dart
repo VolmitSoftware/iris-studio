@@ -84,6 +84,10 @@ class _FieldView extends StatefulWidget {
 class _FieldViewState extends State<_FieldView>{
   Timer? timer;
   double dx=0,dy=0,zoom=1;
+
+  /// Where the pointer rests, and the pause until it is read again.
+  (double,double)? pointer;
+  Timer? reading;
   _Coordinate? start,end;
 
   /// The areas that the sampling code still draws, and whether the camera moved since the last one.
@@ -105,6 +109,10 @@ class _FieldViewState extends State<_FieldView>{
   @override
   void didUpdateWidget(_FieldView previous){
     super.didUpdateWidget(previous);
+    if(!identical(widget.image,previous.image)) {
+      reading?.cancel();
+      reading=Timer(Duration.zero,read);
+    }
     if(widget.area==previous.area && widget.name==previous.name) return;
     start=end=null;
     final arrived=widget.name==previous.name ? sent.indexOf(widget.area) : -1;
@@ -129,9 +137,25 @@ class _FieldViewState extends State<_FieldView>{
     zoom=1;
   }
 
+  void hover(double x,double y){
+    pointer=(x,y);
+    if(reading?.isActive!=true) read();
+  }
+
+  /// The sample can change under a pointer at rest, and a fast one is read once per pause.
+  void read(){
+    final (double,double)? spot=pointer;
+    if(spot==null) return;
+    widget.hover?.call(cell(spot.$1,spot.$2));
+    reading=Timer(const Duration(milliseconds:64),(){
+      if(pointer!=spot) read();
+    });
+  }
+
   @override
   void dispose(){
     timer?.cancel();
+    reading?.cancel();
     if(widget.handle?.pan==pan) widget.handle!.pan=null;
     super.dispose();
   }
@@ -220,7 +244,7 @@ class _FieldViewState extends State<_FieldView>{
       ])),
       Positioned.fill(child:Surface(null,w,h,widget.name,
         pick:(x,y)=>widget.pick?.call(cell(x,y)),
-        hover:widget.hover==null ? null : (x,y)=>widget.hover!(cell(x,y)),
+        hover:widget.hover==null ? null : hover,
         wheelAt:wheel,pan:pan,
         clearSelection:selecting ? () {
           setState((){start=end=null;});

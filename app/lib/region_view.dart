@@ -1034,8 +1034,8 @@ class _TerrainState extends State<_TerrainView> {
 
   void _grab(double u, double v, double density) {
     final RegionOrbit scene = orbit!;
-    // The frame of a whole model only has room to turn around the middle.
-    if (scene.area.modelSpan != null && zoom <= 1) {
+    // A whole frame only has room to turn around the middle.
+    if (zoom <= 1) {
       scene.anchor = null;
       return _regrab();
     }

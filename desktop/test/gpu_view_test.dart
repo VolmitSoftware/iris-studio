@@ -272,6 +272,29 @@ void main() {
     await desk.close();
   });
 
+  testWidgets('land turns around its middle until it is close', (WidgetTester tester) async {
+    final _Gpu gpu = _Gpu();
+    await _open(tester, gpu);
+    await _shine(tester, gpu);
+    Future<RegionOrbit> turned() async {
+      final TestGesture mouse = await tester.startGesture(
+        tester.getCenter(_terrain) + const Offset(8, 6),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await mouse.moveBy(const Offset(40, 0));
+      await mouse.up();
+      await tester.pump(const Duration(milliseconds: 240));
+      return _view(tester).live!.orbit;
+    }
+
+    final RegionOrbit whole = await turned();
+    expect(whole.anchor, isNull);
+    _view(tester).zoom(4);
+    expect((await turned()).anchor, isNotNull);
+    await _close(tester);
+  });
+
   testWidgets('a turn only asks the host for new pictures', (WidgetTester tester) async {
     final _Gpu gpu = _Gpu();
     await _open(tester, gpu);

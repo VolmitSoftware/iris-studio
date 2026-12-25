@@ -168,6 +168,35 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('a pointer at rest keeps its position when the map is done', (tester) async {
+    final _Host host = await _open(tester, held: true);
+    final Finder field = _labelled('Biomes map field');
+    await _wait(tester, () => host.shown == 448);
+    final Offset center = tester.getCenter(field);
+    final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: center);
+    addTearDown(mouse.removePointer);
+    final Finder position = _text(RegExp(r'   X -?\d+   Z -?\d+'));
+    Future<void> rest(Offset at) async {
+      await mouse.moveTo(center);
+      await mouse.moveTo(center + at);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+    }
+
+    await rest(const Offset(90, 40));
+    expect(position, findsNothing);
+    host.sketches.asked.last.gate.complete();
+    await _wait(tester, () => position.evaluate().isNotEmpty);
+    final String found = tester.widget<Text>(position).data!;
+    await rest(const Offset(4, 0));
+    expect(tester.widget<Text>(position).data, isNot(found));
+    await rest(const Offset(90, 40));
+    expect(tester.widget<Text>(position).data, found);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('a map nobody looks at is not drawn to its end', (tester) async {
     final _Host host = await _open(tester, held: true);
     await tester.pump();

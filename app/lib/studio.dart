@@ -368,7 +368,6 @@ class _Studio extends State<Studio> {
   MapStats? measured;
   bool useBundledMaps=false;
   final List<_KeptMap> mapCache = <_KeptMap>[];
-  Timer? hoverFrame;
   int? worldSeed;
   String? highlighted, regionPreview;
   final expandedRegions = <String, bool>{};
@@ -411,7 +410,6 @@ class _Studio extends State<Studio> {
     assets.dispose();
     wizardUI.release();
     host.agent?.stop();
-    hoverFrame?.cancel();
     dockAll();
     resourceCameras.clear();
     closeGeographyPreviews();

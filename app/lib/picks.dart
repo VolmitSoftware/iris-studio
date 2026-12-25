@@ -194,7 +194,7 @@ extension _Picks on _Studio {
   Widget mapSide(WorldMap map, double width, double height) {
     final _Spot? at = spot;
     if (at == null) return mapInspector(map, height);
-    final double place = math.min(300, (height * .42).floorToDouble());
+    final double place = math.min(300, (height * .5).floorToDouble());
     return stack(<Widget>[
       Container(color: paint.panel, height: place, child: spotPanel(at, width, place)),
       rule(),
