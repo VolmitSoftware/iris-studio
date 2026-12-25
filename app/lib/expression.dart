@@ -1,8 +1,7 @@
 import 'dart:math' as math;
 
 /// The two horizontal arguments of an Iris 2D expression are x and y.
-/// Compile arithmetic only. Engine streams and custom functions are sampled
-/// by Iris when the standalone preview needs a runtime.
+/// Engine streams are sampled by Iris, because they need a world.
 typedef Sample = double Function(double x, double y);
 
 const expressionTemplates = {
@@ -18,19 +17,22 @@ class Formula {
   final String source;
   final Map<String, Sample> variables;
 
+  /// The functions of the expression that take two arguments.
+  final Map<String, Sample> functions;
+
   /// Iris passes -1 for z where a formula has only two arguments.
   final Sample z;
   int _offset = 0;
   String _token = '';
-  static final RegExp _space = RegExp(r'(?:\s|//[^\n]*|/\*[^]*?\*/)+');
+  static final RegExp space = RegExp(r'(?:\s|//[^\n]*|/\*[^]*?\*/)+');
 
   /// A minus in front of a digit belongs to the number: 2-3^2 is 11.
-  static final RegExp _lexeme = RegExp(
+  static final RegExp lexeme = RegExp(
     r'-?(?:[0-9](?:_?[0-9])*(?:\.(?:_?[0-9])*)?|\.[0-9](?:_?[0-9])*)(?:[eE][+-]?[0-9](?:_?[0-9])*)?'
     r'|\p{L}[\p{L}0-9_]*|!=|<=|>=|\*\*|&&|\|\||[^]',
     unicode: true,
   );
-  static const Map<String, int> _precedence = <String, int>{
+  static const Map<String, int> precedence = <String, int>{
     '||': 1,
     '&&': 1,
     '=': 2,
@@ -58,14 +60,17 @@ class Formula {
   };
   static final RegExp _name = RegExp(r'\p{L}', unicode: true);
 
+  /// What a reader takes before it could run out of stack or time.
+  static const int longest = 16384, deepest = 240;
+
   /// A variable with one of these names breaks the whole expression in Iris.
   static const Set<String> names = <String>{'x', 'y', 'z', 'pi', 'euler'};
-  Formula(this.source, [this.variables = const <String, Sample>{}, this.z = _flat]);
+  Formula(this.source, [this.variables = const <String, Sample>{}, this.z = _flat, this.functions = const <String, Sample>{}]);
   static double _flat(double x, double y) => -1;
 
   Sample parse() {
     _offset = 0;
-    if (source.length > 4096) {
+    if (source.length > longest) {
       throw const FormatException('Use Iris to sample long expressions.');
     }
     _next();
@@ -77,8 +82,8 @@ class Formula {
   }
 
   void _next() {
-    _offset = _space.matchAsPrefix(source, _offset)?.end ?? _offset;
-    final Match? found = _lexeme.matchAsPrefix(source, _offset);
+    _offset = space.matchAsPrefix(source, _offset)?.end ?? _offset;
+    final Match? found = lexeme.matchAsPrefix(source, _offset);
     _token = found?[0] ?? '';
     _offset = found?.end ?? source.length;
   }
@@ -99,7 +104,7 @@ class Formula {
   bool get _isNumber => _numeric.matchAsPrefix(_token) != null;
 
   Sample _read(int min, int depth) {
-    if (depth > 60) {
+    if (depth > deepest) {
       throw const FormatException(
         'Use Iris to sample deeply nested expressions.',
       );
@@ -108,10 +113,10 @@ class Formula {
     while (true) {
       final bool joined = _isNumber && _token.startsWith('-');
       final String op = joined ? '+' : _token;
-      final int precedence = _precedence[op] ?? 0;
-      if (precedence < min || precedence == 0) return result;
+      final int binds = precedence[op] ?? 0;
+      if (binds < min || binds == 0) return result;
       if (!joined) _next();
-      final Sample a = result, b = _read(precedence + 1, depth + 1);
+      final Sample a = result, b = _read(binds + 1, depth + 1);
       // In Iris anything is greater than NaN, and nothing is less.
       result = switch (op) {
         '+' => (double x, double y) => a(x, y) + b(x, y),
@@ -133,19 +138,27 @@ class Formula {
   }
 
   Sample _number() {
-    double value = double.parse(_token.replaceAll('_', ''));
+    final String digits = _token;
     _next();
-    if (_name.matchAsPrefix(_token) != null) {
-      final double? times = _quantifiers[_token];
-      if (times == null) {
-        throw FormatException('Unexpected $_token near column $_offset.');
-      }
+    final bool sized = _name.matchAsPrefix(_token) != null;
+    final double? value = number(digits, sized ? _token : null);
+    if (value == null) {
+      throw FormatException('Unexpected $_token near column $_offset.');
+    }
+    if (sized) _next();
+    return (double _, double _) => value;
+  }
+
+  /// The value of a number and the letter behind it. Null for an unknown letter.
+  static double? number(String digits, [String? quantifier]) {
+    double value = double.parse(digits.replaceAll('_', ''));
+    if (quantifier != null) {
+      final double? times = _quantifiers[quantifier];
+      if (times == null) return null;
       value = times < 1 ? value / (1 / times).roundToDouble() : value * times;
-      _next();
     }
     // Iris has no negative zero.
-    final double constant = value == 0 ? 0 : value;
-    return (double _, double _) => constant;
+    return value == 0 ? 0 : value;
   }
 
   Sample _atom(int depth) {
@@ -153,7 +166,7 @@ class Formula {
       throw const FormatException('An expression needs a value.');
     }
     if (_take('-')) {
-      if (depth > 60) {
+      if (depth > deepest) {
         throw const FormatException(
           'Use Iris to sample deeply nested expressions.',
         );
@@ -191,6 +204,7 @@ class Formula {
         _expect(')');
         return (double x, double y) => a(x, y) != 0 ? b(x, y) : c(x, y);
       }
+      if (_token == ',') throw FormatException('Use Iris to sample $name with three arguments.');
       _expect(')');
       return switch (name) {
         'min' => (double x, double y) => math.min(a(x, y), b(x, y)),
@@ -198,9 +212,10 @@ class Formula {
         'pow' => (double x, double y) => _power(a(x, y), b(x, y)),
         'atan2' => (double x, double y) => math.atan2(a(x, y), b(x, y)),
         'sigmoid' => (double x, double y) => 1 / math.exp(-a(x, y) * b(x, y)),
-        _ => throw FormatException(
-          'Use Iris to sample $name with two arguments.',
-        ),
+        _ => switch (functions[name]) {
+          final Sample call? => (double x, double y) => call(a(x, y), b(x, y)),
+          null => throw FormatException('Use Iris to sample $name with two arguments.'),
+        },
       };
     }
     _expect(')');

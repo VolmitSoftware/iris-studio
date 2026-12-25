@@ -5,7 +5,7 @@ import 'cave_scene.dart';
 import 'cave_water.dart';
 import 'caves.dart';
 import 'host.dart';
-import 'noise.dart';
+import 'noise_grid.dart';
 import 'pixels.dart';
 import 'region.dart';
 import 'sketches.dart';

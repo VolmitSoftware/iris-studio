@@ -31,14 +31,14 @@ extension _NoiseGraphView on _Studio {
       final id = node.join('.');
       final key = node.map((v) => v + 1).join('.');
       final selected = !root && id == active;
-      final title = root ? output : NoiseGraph.label(item);
+      final title = root ? output : layerName(item);
       final value = item is Json
           ? item['opacity'] ?? plain(IrisNoiseGenerator.opacity)
           : null;
       final disabled = item is Json && !flagOr(item['enabled'], IrisNoiseGenerator.enabled);
       final tip = root
           ? 'Open output settings'
-          : '${node.length == 1 ? "Layer" : "Fracture"} $key · $title · ${settingPointer(NoiseGraph.trail(node))}';
+          : '${node.length == 1 ? "Layer" : "Fracture"} $key · $title';
       final name = target
           ? (root ? 'Connect to output' : 'Connect to noise $id')
           : root
@@ -176,7 +176,7 @@ extension _NoiseGraphView on _Studio {
       }
       final n = i + 1;
       final linked = parent.child('fracture', prefix: 'Warp $n');
-      final title = warp is Json ? NoiseGraph.label({'style': warp}) : '$warp';
+      final title = noiseName(warp);
       rows.add(
         Container(
           color: paint.propertyBackground(n, i.isOdd),
@@ -191,7 +191,7 @@ extension _NoiseGraphView on _Studio {
                       warp is String
                           ? () => openResource('$warp.json')
                           : () => chooseNoise(
-                              title,
+                              '${warp['style'] ?? IrisGeneratorStyle.style}',
                               (name) => linked.update((d) {
                                 d
                                   ..remove('expression')

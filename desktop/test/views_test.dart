@@ -6,15 +6,34 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_data.dart' show NoiseStyle;
+import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/resources.dart';
+import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/view_list.dart';
 
 import 'desktop_widgets.dart';
 import 'editing.dart';
 
+/// What a noise looks like does not matter here, so it takes no time.
+class _FlatNoise extends LocalSketches {
+  _FlatNoise(super.atlas);
+
+  @override
+  SketchJob<NoiseGrid> noise(Pack pack, int seed, NoiseRequest request, {List<int>? solo, Json? override}) => SketchJob<NoiseGrid>(
+    Future<NoiseGrid>.value(NoiseGrid(Float32List(request.size * request.size)..fillRange(0, request.size, 1), request.size)), () {});
+
+  @override
+  SketchJob<Pixels> shade(NoiseGrid grid, NoiseLook look) => SketchJob<Pixels>(Future<Pixels>.value(Pixels(704, 432)), () {});
+}
+
 class _ViewHost extends EditingHost {
   int maps = 0;
+  @override
+  Sketches createSketches(NoiseAtlas atlas) => _FlatNoise(atlas);
   @override
   Future<WorldMap> map(Pack pack, int seed, MapRequest request, {Report? report}) async {
     maps++;
@@ -85,15 +104,30 @@ class _ViewDesk extends EditingDesk {
     await settle();
   }
 
+  Future<void> _search(String name, String term) async {
+    await tester.enterText(find.descendant(of: named(name), matching: find.byType(EditableText)).first, term);
+    await settle();
+  }
+
+  /// Shows the pictures of every family that match [term], and none of them large.
+  Future<void> showWall(String term) async {
+    await _search('Search noise', term);
+    await use(uses['All']!);
+    if (uses['Dock'] case final Element dock?) await use(dock);
+    if (uses['Close'] case final Element close?) await use(close);
+  }
+
   /// Opens [file] in the list of [view], whatever was typed or closed there before.
   Future<void> choose(StudioView view, String file) async {
     final PackNames names = host.agent.draft!.index().names;
-    final String row = names.of(file).full;
-    if (!uses.containsKey(row)) {
-      await tester.enterText(
-        find.descendant(of: named('Search ${view.name.toLowerCase()}'), matching: find.byType(EditableText)).first, '');
-      await settle();
+    if (view.name == noiseView) {
+      final String card = pack.files.containsKey(file) ? names.of(file).full : file;
+      await showWall(card);
+      await use(uses[card]!);
+      return;
     }
+    final String row = names.of(file).full;
+    if (!uses.containsKey(row)) await _search('Search ${view.name.toLowerCase()}', '');
     if (!uses.containsKey(row)) await use(uses[names.kindOf(file).title]!);
     await use(uses[row]!);
   }
@@ -119,17 +153,17 @@ const List<String> _keys = <String>[
   ...<String>['0', '9', 'DELETE', 'BACKSPACE', 'ENTER', ' ', 'ARROWLEFT', 'ARROWRIGHT', 'ARROWUP', 'ARROWDOWN', 'ESCAPE'],
 ];
 
-/// The entries of [view] in the pack of the test.
-List<String> _files(StudioView view, Pack pack) => <String>[
+/// What [view] can show of the pack of the test. Null is the view before anything was chosen.
+List<String?> _things(StudioView view, Pack pack) => <String?>[
+  if (view.types.isEmpty || view.name == cavesView || view.name == noiseView) null,
   for (final String file in pack.files.keys)
     if (view.shows(file)) file,
+  if (view.name == noiseView) 'SIMPLEX',
 ];
 
 void main() {
   for (final bool engine in <bool>[false, true]) {
     for (final StudioView view in studioViews) {
-      // The atlas comes with the noise designer. Until then the designer itself stands there.
-      if (view.name == noiseView) continue;
       testWidgets('${view.name} never changes the pack${engine ? ' with Iris' : ''}', (WidgetTester tester) async {
         final _ViewDesk desk = _ViewDesk(tester, engine: engine);
         await desk.openAll(editingPack(), size: const Size(1500, 1400));
@@ -144,8 +178,8 @@ void main() {
           desk.host.onKey!('Z', true, false);
         }
 
-        final List<String?> things = view.types.isEmpty ? <String?>[null] : <String?>[if (view.name == cavesView) null, ..._files(view, before)];
-        for (final String? thing in things) {
+        for (final String? thing in _things(view, before)) {
+          final String file = before.files.containsKey(thing) ? thing! : '';
           Future<void> enter() async {
             for (int i = 0; i < 4 && desk.panelOpen; i++) {
               await desk.key('ESCAPE');
@@ -155,13 +189,15 @@ void main() {
               await desk.choose(view, thing);
             } else if (view.name == cavesView) {
               await desk.press('Region caves');
+            } else if (view.name == noiseView) {
+              await desk.showWall('hexagon');
             }
             await desk.settle();
           }
 
           await enter();
           expect(desk.selection['view'], view.types.isEmpty ? startsWith(view.name) : view.name);
-          if (thing != null) expect(desk.selection['path'], thing);
+          if (thing != null) expect(desk.selection['path'], file);
           await desk.handle();
           check('$thing: the picture');
           for (final String key in _keys) {
@@ -170,7 +206,14 @@ void main() {
             check('$thing: key $key');
           }
           await enter();
-          final Set<String> seen = <String>{};
+          // The wall behind another search is only more pictures of the same kind.
+          final bool wall = view.name == noiseView;
+          final int depth = wall && thing == null ? 0 : 2;
+          final Set<String> seen = <String>{
+            if (wall && thing != null)
+              for (final NoiseStyle style in desk.host.agent.draft!.schemas.values.noiseStyles) style.id,
+          };
+          final Set<String> first = wall ? desk.uses.keys.toSet() : const <String>{};
           final List<List<String>> open = <List<String>>[<String>[]];
           while (open.isNotEmpty) {
             final List<String> path = open.removeAt(0);
@@ -187,13 +230,16 @@ void main() {
             if (!await reach()) continue;
             for (final String name in desk.uses.keys.toList()) {
               if (!seen.add(name)) continue;
+              // Its picture can be in a window by now.
+              if (wall && path.isEmpty && desk.uses[name] == null) await enter();
               if (path.isEmpty ? desk.uses[name] == null : !await reach()) continue;
               final Element? control = desk.uses[name];
               if (control == null) continue;
               await desk.use(control);
               check('$thing: ${<String>[...path, name].join(' > ')}');
-              final bool still = '${desk.selection['view']}'.startsWith(view.name) && (thing == null || desk.selection['path'] == thing);
-              if (still && path.length < 2 && desk.uses.keys.any((String other) => !seen.contains(other))) open.add(<String>[...path, name]);
+              final bool still = '${desk.selection['view']}'.startsWith(view.name) && (thing == null || desk.selection['path'] == file);
+              final bool more = desk.uses.keys.any((String other) => !seen.contains(other) && !first.contains(other));
+              if (still && more && path.length < depth) open.add(<String>[...path, name]);
               if (!still || desk.panelOpen) await enter();
             }
           }

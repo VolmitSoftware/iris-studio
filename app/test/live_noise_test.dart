@@ -6,6 +6,7 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_noise.dart';
 import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_graph.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';

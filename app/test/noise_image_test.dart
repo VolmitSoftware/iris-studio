@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart' show MapBounds;
-import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:test/test.dart';
 

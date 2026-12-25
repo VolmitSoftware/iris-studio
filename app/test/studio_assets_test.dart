@@ -9,7 +9,7 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart' show NoiseRequest;
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_release.dart';
-import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/studio_assets.dart';

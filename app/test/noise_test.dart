@@ -8,6 +8,8 @@ import 'package:iris_studio/expression.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_graph.dart';
+import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 

@@ -5,6 +5,7 @@ import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/region.dart';

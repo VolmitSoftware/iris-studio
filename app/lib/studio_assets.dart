@@ -12,6 +12,7 @@ import 'iris_release.dart';
 import 'landscapes.dart';
 import 'live_region.dart' show RegionInput;
 import 'noise.dart';
+import 'noise_grid.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'region.dart' show RegionVolume;

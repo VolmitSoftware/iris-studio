@@ -7,7 +7,7 @@ import 'package:iris_studio/cave_look.dart';
 import 'package:iris_studio/cave_scene.dart';
 import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/jigsaw.dart';
-import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/pack_paths.dart';
 import 'package:iris_studio/host.dart';

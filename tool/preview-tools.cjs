@@ -63,15 +63,17 @@ async function main() {
     assert.equal(sent.length,0);
     await click('Views');
     await click('Noise atlas');
-    await click('View');
-    await enter('Center X','-525');
-    await enter('Preview seed','-84');
+    await click('Terrain shapes');
+    await page.getByRole('button').filter({has:page.locator('img, canvas')}).last().click();
+    await enter('X','-525');
+    await enter('Seed','-84');
     await sample('Sample with Iris','noise','Iris');
     assert.equal(sent.at(-1).x,-525);
     assert.equal(sent.at(-1).seed,-84);
     await shot('noise');
     if(process.env.IRIS_SCALAR_MAPS) {
-      await click('expressions/island.json');
+      await click('Noise designs');
+      await click('Island');
       await sample('Sample with Iris','noise','Iris');
       assert.equal(sent.at(-1).path,'expressions/island.json');
       await click('Image maps');

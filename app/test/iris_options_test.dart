@@ -13,7 +13,7 @@ import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/jigsaw_kits.dart';
 import 'package:iris_studio/landscapes.dart';
-import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview_map.dart';

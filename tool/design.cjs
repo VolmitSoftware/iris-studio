@@ -251,21 +251,15 @@ async function check() {
     await field('Maximum offset').fill('54');
     await click('Update terrain band');
     assert.equal(await button('Update terrain band').count(),0);
-    await click('New expression');
+    await click('New noise design');
     await fill('Name','Island');
     await click('Create');
-    await click('Design');
-    await click('Island');
-    await click('Add variables');
-    await fill('Variable name','radius');
-    await click('Add constant');
-    await enter('Constant radius','240');
-    await enter('Formula','max(0, 1 - sqrt(x*x + y*y) / radius)');
+    await click('Islands');
     await shot('expression');
 
     await openDesign(page,'Terrain shapes','Flat');
     await click('Select noise 1');
-    await click('Expression');
+    await click('Noise design');
     await click('Island');
     await shot('noise');
     await click('Create heightmap');

@@ -50,6 +50,15 @@ import 'preview_link.dart';
 import 'preview_tools.dart';
 import 'screen_part.dart';
 import 'noise.dart';
+import 'noise_graph.dart';
+import 'noise_grid.dart';
+import 'noise_atlas.dart';
+import 'noise_desk.dart' deferred as noise_desk;
+import 'noise_designer.dart';
+import 'noise_designer_fields.dart';
+import 'noise_designer_layout.dart';
+import 'noise_designer_mixes.dart';
+import 'noise_designer_sheet.dart';
 import 'image_map.dart';
 import 'cave_look.dart';
 import 'cave_pillars.dart';
@@ -132,8 +141,18 @@ part 'wizard_preview.dart';
 part 'lab.dart';
 part 'object_trial.dart';
 part 'compare.dart';
+part 'noise_state.dart';
+part 'noise_picture.dart';
+part 'noise_loading.dart';
 part 'noise_editor.dart';
+part 'expression_editor.dart';
 part 'noise_graph_view.dart';
+part 'noise_atlas_view.dart';
+part 'noise_atlas_picture.dart';
+part 'noise_designer_state.dart';
+part 'noise_designer_view.dart';
+part 'noise_designer_canvas.dart';
+part 'noise_designer_controls.dart';
 part 'image_editor.dart';
 part 'fields.dart';
 part 'cave_editor.dart';
@@ -379,6 +398,7 @@ class _Studio extends State<Studio> {
   @override
   void dispose() {
     _prefetch?.cancel();
+    packPictures.close();
     session = null;
     assets.dispose();
     wizardUI.release();
@@ -549,6 +569,7 @@ class _Studio extends State<Studio> {
 
   /// A closed pack takes no memory.
   void _forgetPack() {
+    packPictures.close();
     packPictures = _Pictures();
     viewPictures = _Pictures();
     smallPictures = _SmallPictures();

@@ -30,7 +30,7 @@ extension _EditInPack on _Studio {
 
   /// The same place and look in every view: what it is on the left, then the way into Pack.
   /// The name of the thing takes up to [room], where [left] does not have it already.
-  Widget viewHeader(List<Widget> left, {double room = 0, String? window}) {
+  Widget viewHeader(List<Widget> left, {double room = 0, String? window, Widget? close}) {
     final ({String file, String part})? thing = onScreen;
     return Container(
       height: _editorHeader,
@@ -50,9 +50,19 @@ extension _EditInPack on _Studio {
             tool('Dock', () => dock(window), icon: ArcaneIcon.panelRight)
           else if (!narrow)
             detachTool(_windowTitle(window), region: window),
+        ?close,
       ]),
     );
   }
+
+  /// Whether the noise atlas shows a picture beside its wall.
+  bool get noiseOpen => tab == 'Tool' && view == noiseView && (path.isNotEmpty || (viewPictures.atlas?.style ?? '').isNotEmpty);
+
+  void closeNoise() => setState(() {
+    if (generating) cancelGeneration();
+    path = '';
+    viewPictures.atlas?.style = '';
+  });
 
   /// E in a view, V in Pack.
   bool crossOver(String key) {

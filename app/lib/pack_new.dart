@@ -2,7 +2,7 @@ part of 'studio.dart';
 
 typedef _LinkFile = void Function(Pack next, String key);
 
-/// What a new file starts with. A structure that is planned opens on its Design tab.
+/// What a new file starts with. A noise and a structure that is planned open on their Design tab.
 typedef _Start = ({Object Function() make, bool design});
 
 /// New files, and what can be done with a file as a whole. People choose what it is and type
@@ -184,7 +184,8 @@ extension _PackNew on _Studio {
 
   /// What a new file of [type] can start with, the usual first.
   Map<String, _Start> _starts(PackKind kind, String type, Json? initial, {required bool every}) {
-    _Start plain(Object Function() make) => (make: make, design: false);
+    final bool drawn = kind == PackKind.terrain || kind == PackKind.noise;
+    _Start plain(Object Function() make) => (make: make, design: drawn);
     return <String, _Start>{
       if (initial != null)
         type.startsWith('snippet/') ? 'Current settings' : 'Template': plain(() => Schemas.copy(initial) as Json)

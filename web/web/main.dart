@@ -8,6 +8,7 @@ import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/direct.dart';
 import 'package:iris_studio/drafts.dart';
+import 'package:iris_studio/noise_designer_sheet.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pack_files.dart';
 import 'package:iris_studio/screen_part.dart';
@@ -26,6 +27,7 @@ import 'choice_box.dart';
 import 'folders.dart';
 import 'gpu_host.dart';
 import 'key_focus.dart';
+import 'noise_sheet.dart';
 import 'surface.dart';
 import 'region_download.dart';
 import 'region_window.dart';
@@ -58,6 +60,7 @@ Future<void> main() async {
         ..registerLayout(choiceSlot, browserChoices())
         ..registerLayout(settingsSlot, browserSettings)
         ..registerLayout(partSlot, BrowserPart.new)
+        ..registerLayout(noiseSheetSlot, (sheet, render) => browserNoiseSheet(sheet, render(sheet.child)))
         ..register(surfaceSlot, BrowserSurface.new)
         ..register(pictureSlot, BrowserPicture.new)
         ..register(stillSlot, BrowserStill.new)

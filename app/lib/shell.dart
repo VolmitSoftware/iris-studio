@@ -335,6 +335,10 @@ extension _Shell on _Studio {
       use('Borders', 'B'),
       use('Water', 'W'),
       use('Move', 'Arrow keys'),
+      group('Noise design'),
+      use('Move', 'Arrow keys'),
+      use('Copy', 'Ctrl or Command D'),
+      use('Delete', 'Delete'),
       group('Studio'),
       use('Edit in Pack', 'E'),
       use('Show in Views', 'V'),
@@ -534,19 +538,22 @@ extension _Shell on _Studio {
     ),
   );
 
-  void revision(int delta) => change(() {
-    if (delta < 0) {
-      history!.undo();
-    } else {
-      history!.redo();
-    }
-    crumbs.clear();
+  void revision(int delta) {
+    packPictures.designs?.commit();
+    change(() {
+      if (delta < 0) {
+        history!.undo();
+      } else {
+        history!.redo();
+      }
+      crumbs.clear();
       expandedSettings.remove(path);
-    selectedKey = '';
-    filter = '';
-    drawer = '';
-    dialog = null;
-  });
+      selectedKey = '';
+      filter = '';
+      drawer = '';
+      dialog = null;
+    });
+  }
 
   void navigate(String name) {
     rememberEditor();
@@ -564,6 +571,10 @@ extension _Shell on _Studio {
     }
     if (name == 'New resource') {
       newResource();
+      return;
+    }
+    if (name == 'New noise design') {
+      newResource(kind: PackKind.noise);
       return;
     }
     if (name == 'Theme' || name == 'Shortcuts') {
@@ -594,8 +605,12 @@ extension _Shell on _Studio {
         setState(() => choose = null);
       } else if (mobileMenu) {
         setState(() => mobileMenu = false);
+      } else if (packPictures.designs?.leave() ?? false) {
+        return true;
       } else if (crumbs.isNotEmpty && tab == 'Resources') {
         up();
+      } else if (noiseOpen) {
+        closeNoise();
       } else if (highlighted != null && onMap && !generating) {
         highlight(null);
       } else if (spot != null && side == Side.views) {
@@ -622,6 +637,7 @@ extension _Shell on _Studio {
         dialog != null) {
       return false;
     }
+    if (packPictures.designs?.takeKey(key, command, shift) ?? false) return true;
     if (command) {
       if (key == 'K') {
         searchProject();

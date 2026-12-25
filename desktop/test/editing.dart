@@ -270,6 +270,10 @@ Map<String, Object> editingPack() => <String, Object>{
   'image-maps/mask.json': const <String, dynamic>{'source': 'edge', 'type': 'BINARY_MASK', 'sampling': 'NEAREST'},
   'image-maps/hills.json': const <String, dynamic>{'source': 'edge', 'type': 'GRAYSCALE_HEIGHT', 'minimumHeight': 0, 'maximumHeight': 90},
   'generators/terrain.json': const <String, dynamic>{'zoom': 1, 'composite': <Json>[<String, dynamic>{'zoom': 20}]},
+  'expressions/swell.json': const <String, dynamic>{
+    'variables': <Json>[<String, dynamic>{'name': 'waves', 'styleValue': <String, dynamic>{'style': 'SIMPLEX'}}],
+    'expression': 'waves * 0.5',
+  },
 };
 
 /// Every editor, with the presses that lead through all of it.

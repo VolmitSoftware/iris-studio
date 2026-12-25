@@ -9,6 +9,7 @@ import 'materials.dart';
 import 'iob.dart';
 import 'iris_values.dart';
 import 'noise.dart';
+import 'noise_graph.dart';
 import 'pack.dart';
 import 'preview.dart';
 import 'recipes.dart';

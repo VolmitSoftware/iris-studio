@@ -8,6 +8,8 @@ import 'region.dart';
 
 export 'studio_theme.dart' show studioRadius;
 
+enum SurfaceCursor { crosshair, grab, grabbing, pointer }
+
 /// Pointer coordinates are in view pixels. Both hosts use the same centered
 /// cover transform for map picking, panning, zooming and resize handles.
 class Surface {
@@ -17,6 +19,10 @@ class Surface {
   final void Function(double x, double y)? pick, hover, drag;
   final void Function(double delta)? wheel, resize;
   final bool vertical, horizontalLayers;
+  final SurfaceCursor cursor;
+
+  /// False where the arrow keys do something else than [pan].
+  final bool arrows;
   final void Function(double x,double y,bool start)? shiftRange;
   final ({int min, int max, int value, String description, void Function()? swap, void Function(int) set})? layers;
 
@@ -46,6 +52,8 @@ class Surface {
     this.shiftRange,
     this.horizontalLayers=false,
     this.vertical=false,
+    this.cursor = SurfaceCursor.crosshair,
+    this.arrows = true,
   });
   // A fallback is built even when the host has a slot, so it must stay free.
   Widget widget() =>

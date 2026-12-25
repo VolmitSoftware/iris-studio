@@ -8,6 +8,7 @@ import 'caves.dart';
 import 'host.dart';
 import 'live_region.dart';
 import 'noise.dart';
+import 'noise_grid.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'preview_inputs.dart';

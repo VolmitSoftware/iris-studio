@@ -90,7 +90,7 @@ extension _PackDesign on _Studio {
       'jigsaw-pools' => poolDesign(w, h),
       'image-maps' => imageDesign(w, h),
       'procedural' => recipeDesign(w, h),
-      'generators' || 'expressions' => noiseDesigner(w, h, pack.read(path)),
+      'generators' || 'expressions' => noiseDesk(w, h),
       final String type when _paletteSnippets.contains(type) => paletteDesign(w, h),
       final String type when type == 'caves' || type.startsWith('snippet/cave-') => caveDesign(w, h),
       _ => inset(hint('Open this file in Settings.')),

@@ -8,6 +8,7 @@ import 'package:iris_studio/caves.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/resources.dart' show loadKey;

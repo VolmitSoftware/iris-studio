@@ -17,6 +17,13 @@ class _Pictures {
   String galleryPath = '';
   int modelIndex = 0;
 
+  /// What the wall of the noise atlas and the canvas of the noise designs remember. Both are
+  /// made by the code that draws them, which a browser loads when it is needed.
+  _AtlasState? atlas;
+  _DesignState? designs;
+
+  void close() => designs?.stop();
+
   /// The models belong to one revision of the pack.
   void clearModels() {
     models = <Model>[];

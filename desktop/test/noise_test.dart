@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/widgets.dart';
 import 'desktop_widgets.dart';
+import 'editing.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_noise.dart';
@@ -46,7 +47,7 @@ class _Host extends StudioHost implements StandaloneNoiseWorker {
 
 void main() {
   testWidgets(
-    'a visible generator refines once, resamples edits and stops when closed',
+    'a visible terrain shape refines once, resamples edits and stops when closed',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1550, 1100);
@@ -74,25 +75,40 @@ void main() {
       }
 
       Finder text(String value) => find.text(value, findRichText: true);
-      host.onKey!('N', false, false);
+      Future<void> key(String name) async {
+        host.onKey!(name, false, false);
+        await settle();
+      }
+
+      Future<void> answer(double value) async {
+        host.jobs.last.complete(Float32List(512 * 512)..fillRange(0, 512 * 512, value));
+        await settle();
+      }
+
+      await key('N');
+      expect(host.jobs, isEmpty);
+      await tester.tap(text('Terrain').last);
       await settle();
       expect(host.jobs, hasLength(1));
       expect(text('Sample with Iris'), findsNothing);
       expect(text('Sketch · Sampling with Iris…'), findsOneWidget);
-      host.jobs.single.complete(
-        Float32List(512 * 512)..fillRange(0, 512 * 512, .875),
-      );
-      await settle();
+      await answer(.625);
+      expect(text('Mean 0.6250'), findsOneWidget);
+
+      await key('E');
+      expect(host.jobs, hasLength(2));
+      expect(text('Sketch · Sampling with Iris…'), findsOneWidget);
+      await answer(.875);
       expect(text('Mean 0.8750'), findsOneWidget);
       await tester.tap(text('Output'));
       await settle();
-      expect(host.jobs, hasLength(1));
+      expect(host.jobs, hasLength(2));
       await tester.tap(text('Dunes'));
       await settle();
-      expect(host.jobs, hasLength(2));
-      host.onKey!('F5', false, false);
-      await settle();
-      expect(host.cancellations, 1);
+      expect(host.jobs, hasLength(3));
+      final int cancelled = host.cancellations;
+      await key('O');
+      expect(host.cancellations, cancelled + 1);
       host.jobs.last.complete(Float32List(512 * 512));
       await settle();
       expect(text('Mean 0.0000'), findsNothing);
@@ -100,4 +116,29 @@ void main() {
       await settle();
     },
   );
+
+  testWidgets('the noise atlas and the designs fit a phone', (WidgetTester tester) async {
+    final EditingDesk desk = EditingDesk(tester, engine: false);
+    await desk.openAll(editingPack(), size: const Size(390, 844));
+    void fits(String what) => expect(tester.takeException(), isNull, reason: what);
+    for (final String file in <String>['generators/terrain.json', 'expressions/swell.json']) {
+      await desk.design(file);
+      fits('$file in Pack');
+      await desk.pressHere('Show in Views');
+      expect(desk.has('Edit in Pack'), isTrue);
+      fits('$file in Views');
+      await desk.pressHere('Back');
+      expect(desk.has('All families'), isTrue);
+      fits('the wall');
+    }
+    await desk.pressHere('Swell');
+    await desk.pressHere('Next noise');
+    expect(desk.has('New terrain shape'), isTrue);
+    expect(desk.has('Edit in Pack'), isFalse);
+    fits('a style');
+    await desk.press('New terrain shape');
+    expect(desk.has('Create'), isTrue);
+    fits('the New dialog');
+    await desk.close();
+  });
 }

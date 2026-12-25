@@ -421,6 +421,7 @@ extension _WorkspaceTools on _Studio {
       for (final String name in <String>[
         'Overview',
         'New resource',
+        'New noise design',
         'History',
         'Export dimension',
         'Shortcuts',

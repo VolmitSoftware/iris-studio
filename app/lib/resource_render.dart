@@ -17,6 +17,7 @@ import 'iris_values.dart';
 import 'jigsaw.dart';
 import 'materials.dart';
 import 'noise.dart';
+import 'noise_grid.dart';
 import 'pack.dart';
 import 'population.dart';
 import 'preview.dart';

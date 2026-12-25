@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'host.dart';
-import 'noise.dart';
+import 'noise_grid.dart';
 import 'pack.dart';
 import 'resources.dart';
 

@@ -89,6 +89,11 @@ allowed = <(String, Set<String>, String)>[
     <String>{'resourceTypes without blocks expressions image-maps images markers matter mods'},
     'the files that a world cannot do without',
   ),
+  (
+    'app/noise_designer_kinds',
+    <String>{'expressionFunctions without abs atan2 if max min pow sigmoid'},
+    'the functions of one value',
+  ),
 ];
 
 /// The keys and values that are not of a pack: the file, the names and what they belong to. A * stands for all.
@@ -98,6 +103,8 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/setting_options', <String>{'*'}, 'the words of a JSON schema'),
   ('app/fields', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/inspector', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
+  ('app/noise_atlas_picture', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
+  ('app/noise_designer_controls', <String>{'properties', 'default', 'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/templates', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
   ('app/navigation', <String>{'properties', 'items'}, 'the words of a JSON schema'),
   ('app/recipes', <String>{'minimum', 'maximum'}, 'the words of a JSON schema'),
@@ -141,6 +148,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/surface', <String>{'*'}, 'a message to a worker or a view'),
   ('desktop/region_window', <String>{'*'}, 'a message to a worker or a view'),
   ('app/file_record', <String>{'*'}, 'what Studio saves for itself'),
+  ('app/noise_designer_state', <String>{'loose'}, 'what Studio saves for itself'),
   ('app/resume', <String>{'*'}, 'what Studio saves for itself'),
   ('app/revisions', <String>{'*'}, 'what Studio saves for itself'),
   ('desktop/draft_folder', <String>{'*'}, 'what Studio saves for itself'),
@@ -153,15 +161,18 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/template_editor', <String>{'collection', 'root', 'favorite', 'preview'}, 'the header of a template'),
   ('app/expression', <String>{'n', 'u', 'm', 'k'}, 'the letters of a number'),
   ('app/chrome', <String>{'tree', 'plant', 'castle', 'creature', 'spawn', 'shared', 'mod'}, 'the icon of a kind'),
+  ('app/noise_designer_edit', <String>{'fit'}, 'a node of the noise canvas'),
+  ('app/noise_designer_fields', <String>{'f'}, 'a node of the noise canvas'),
   ('app/creation', <String>{'starter'}, 'a name in a new pack'),
   ('app/jigsaw_kits', <String>{'start', 'hall', 'fork'}, 'a name in a new pack'),
   ('web/choice_box', <String>{'*'}, 'the page'),
   ('web/key_focus', <String>{'*'}, 'the page'),
+  ('web/noise_sheet', <String>{'*'}, 'the page'),
   ('web/region_gl', <String>{'*'}, 'the shaders'),
   ('web/region_scene', <String>{'*'}, 'the shaders'),
   ('web/still', <String>{'*'}, 'the page'),
   ('web/surface', <String>{'*'}, 'the page'),
-  ('*', <String>{'ARROW', 'ARROWUP', 'ARROWDOWN', 'ARROWLEFT', 'ARROWRIGHT', 'ESCAPE', 'SPACE', 'SHIFT', 'BLUR', 'MOUSEBACK', 'MOUSEFORWARD'}, 'the keys'),
+  ('*', <String>{'ARROW', 'ARROWUP', 'ARROWDOWN', 'ARROWLEFT', 'ARROWRIGHT', 'ESCAPE', 'SPACE', 'SHIFT', 'BLUR', 'DELETE', 'BACKSPACE', 'MOUSEBACK', 'MOUSEFORWARD'}, 'the keys'),
   ('*', <String>{'GET', 'POST', 'OPTIONS', 'DIRECT'}, 'a request'),
   ('*', <String>{'PLACE', 'REJECT', 'CONNECT'}, 'a step of a replay'),
   ('*', <String>{'PICKS', 'BOTH', 'CONTINENT'}, 'the maps that only Studio draws'),
@@ -171,7 +182,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/preview', <String>{'IRISDUMP'}, 'the kind of a file'),
   ('*', <String>{'IRIS_STUDIO_CHECK', 'IRIS_STUDIO_ENGINE', 'IRIS_STUDIO_TRACE', 'IRIS_STUDIO_VIEW'}, 'the environment'),
   ('desktop/engine', <String>{'STUDIO_CAPTURE', 'STUDIO_READY'}, 'a message of the engine'),
-  ('desktop/iris_worlds', <String>{'STUDIO_LOADED', 'STUDIO_PROGRESS', 'STUDIO_READY', 'STUDIO_UNCHANGED', 'STUDIO_STOPPED', 'STUDIO_FAILED'}, 'a message of the engine'),
+  ('desktop/iris_worlds', <String>{'STUDIO_STARTED', 'STUDIO_LOADED', 'STUDIO_PROGRESS', 'STUDIO_READY', 'STUDIO_UNCHANGED', 'STUDIO_STOPPED', 'STUDIO_FAILED'}, 'a message of the engine'),
 ];
 
 /// The objects that can be of more classes than the constants beside them say.
@@ -180,6 +191,7 @@ const List<(String, Set<String>, String)> mixed = <(String, Set<String>, String)
   ('app/water_sketch', <String>{'section'}, 'a river or a pond'),
   ('app/jigsaw', <String>{'raw'}, 'a pool or a piece'),
   ('app/noise_editor', <String>{'doc'}, 'a generator or an expression'),
+  ('app/noise_designer', <String>{'data'}, 'a variable or a function'),
   ('app/landscapes', <String>{'entry.value'}, 'the app data'),
   ('desktop/mcp_edit', <String>{'value'}, 'a request to a tool'),
 ];

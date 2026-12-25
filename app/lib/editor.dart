@@ -456,6 +456,7 @@ extension _Editor on _Studio {
           ] else ...[
             bar([
               action('New resource', newThing),
+              action('New noise design', () => newResource(kind: PackKind.noise)),
               action('Geography', () => openResource(pack.dimension, section: 'Design', part: 'Geography')),
               action('My templates', () => templateLibrary()),
               action('History', () => navigate('History')),

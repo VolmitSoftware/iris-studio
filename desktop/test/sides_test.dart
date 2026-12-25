@@ -107,7 +107,7 @@ void main() {
       final StudioView? view = viewOf(file);
       await desk.design(file);
       expect(desk.has('Show in Views'), view != null, reason: file);
-      if (view == null || view.name == noiseView) continue;
+      if (view == null) continue;
       await desk.press('Show in Views');
       expect(desk.at.$1, startsWith(view.name), reason: file);
       expect(desk.at.$2, file);

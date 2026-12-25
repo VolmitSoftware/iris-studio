@@ -361,7 +361,7 @@ class _SurfaceState extends State<BrowserSurface> {
       tag: 'div',
       attributes: {
         'aria-label': s.label,
-        if (s.drag != null || s.pan!=null) 'tabindex':'0',
+        if (s.arrows && (s.drag != null || s.pan!=null)) 'tabindex':'0',
         'role': s.layers != null ? 'slider' : s.resize != null ? 'separator' : 'img',
         if (s.layers case final levels?) ...{
           'tabindex': '0',
@@ -378,7 +378,7 @@ class _SurfaceState extends State<BrowserSurface> {
           'width': s.vertical ? '100%' : '${s.width}px',
           'height': s.resize!=null && !s.vertical ? '100%' : '${s.height}px',
           'touch-action': 'none',
-          'cursor': s.layers != null ? (s.horizontalLayers ? 'ew-resize' : 'ns-resize') : s.resize==null ? 'crosshair' : s.vertical ? 'row-resize' : 'col-resize',
+          'cursor': s.layers != null ? (s.horizontalLayers ? 'ew-resize' : 'ns-resize') : s.resize==null ? s.cursor.name : s.vertical ? 'row-resize' : 'col-resize',
           if (image != null) 'border-radius': '${studioRadius}px',
         },
       ),
@@ -387,7 +387,7 @@ class _SurfaceState extends State<BrowserSurface> {
           _FrameCanvas(image, '', s.width, s.height),
       ],
       events: {
-        if ((s.pan??s.drag) case final pan?) 'keydown': (e) => _panKey(e,pan),
+        if (s.pan??s.drag case final pan? when s.arrows) 'keydown': (e) => _panKey(e,pan),
         if (s.layers case final levels?) 'keydown': (e) {
           final key = e as web.KeyboardEvent;
           if (key.key == ' ' && levels.swap != null) {

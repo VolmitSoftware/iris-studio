@@ -186,8 +186,13 @@ Widget desktopSurface(Surface surface) {
   }
   Offset start = Offset.zero;
   bool cancelled = false;
-  final view = _panKeys(surface.pan ?? surface.drag, MouseRegion(
-    cursor: SystemMouseCursors.precise,
+  final view = _panKeys(surface.arrows ? surface.pan ?? surface.drag : null, MouseRegion(
+    cursor: switch (surface.cursor) {
+      SurfaceCursor.crosshair => SystemMouseCursors.precise,
+      SurfaceCursor.grab => SystemMouseCursors.grab,
+      SurfaceCursor.grabbing => SystemMouseCursors.grabbing,
+      SurfaceCursor.pointer => SystemMouseCursors.click,
+    },
     onHover: (event) =>
         surface.hover?.call(event.localPosition.dx, event.localPosition.dy),
     child: Listener(

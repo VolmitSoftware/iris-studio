@@ -14,6 +14,7 @@ import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/noise.dart';
+import 'package:iris_studio/noise_graph.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/population.dart';
 import 'package:iris_studio/recipes.dart';

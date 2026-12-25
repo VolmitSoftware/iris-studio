@@ -6,7 +6,7 @@ import 'package:image/image.dart' as im;
 import 'atlas.dart';
 import 'image_map.dart';
 import 'iris_values.dart';
-import 'noise.dart';
+import 'noise_grid.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'water_config.dart' show numberOr, objectOr;

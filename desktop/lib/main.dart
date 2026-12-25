@@ -22,6 +22,7 @@ import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/noise_designer_sheet.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/zip.dart';
 import 'package:iris_studio/distribution.dart';
@@ -44,6 +45,7 @@ import 'direct_client.dart';
 import 'draft_folder.dart';
 import 'engine.dart';
 import 'mcp_port.dart';
+import 'noise_sheet.dart';
 import 'pack_reader.dart';
 import 'packed_files.dart';
 import 'paint_pool.dart';
@@ -114,6 +116,7 @@ Future<void> main() async {
     ..registerLayout(settingsSlot, (settings, render) =>
         KeyArea(KeyArea.plain, render(settings)))
     ..registerLayout(partSlot, NativePart.new)
+    ..registerLayout(noiseSheetSlot, (sheet, render) => nativeNoiseSheet(sheet, render(sheet.child)))
     ..register(surfaceSlot, desktopSurface)
     ..register(pictureSlot, nativePicture)
     ..register(stillSlot, NativeStill.new)

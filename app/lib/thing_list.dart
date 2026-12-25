@@ -40,8 +40,9 @@ extension _Things on _Studio {
         : index.names.search(query).expand((List<String> rank) => rank).where((String file) => view.types.contains(Schemas.forPath(file))));
   }
 
-  /// What a view shows before anything was chosen.
+  /// What a view shows before anything was chosen. The wall of noises shows them all.
   String? _firstThing(StudioView view) {
+    if (view.name == noiseView) return null;
     final Map<PackKind, List<String>> found = viewThings(view);
     bool main(String file) => Schemas.forPath(file) == view.types.first;
     final Iterable<String> files = found.values.expand((List<String> list) => list);
@@ -243,7 +244,6 @@ extension _Things on _Studio {
         'objects' => objectPicture(w, h),
         'procedural' => recipePicture(w, h),
         'image-maps' || 'images' => imagePicture(w, h),
-        'generators' || 'expressions' => noiseDesigner(w, h, pack.read(path)),
         _ => view == cavesView ? cavePicture(w, h) : palettePicture(w, h),
       };
     } on FormatException catch (error) {

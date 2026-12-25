@@ -12,7 +12,7 @@ import 'iris_values.dart';
 import 'jigsaw_kits.dart';
 import 'materials.dart';
 import 'landscapes.dart';
-import 'noise.dart';
+import 'noise_graph.dart';
 import 'water_config.dart';
 import 'water_presets.dart';
 part 'world_profiles.dart';

@@ -164,6 +164,7 @@ extension _Views on _Studio {
   Widget viewContent(double w, double h) {
     if (view == mapView) return worldMap(w, h);
     if (view == regionView) return worldRegion(w, h);
+    if (view == noiseView) return noiseDesk(w, h);
     return thingView(w, h);
   }
 

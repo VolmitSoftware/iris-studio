@@ -7,19 +7,22 @@ class _Loaded extends StatefulWidget {
   final String status;
   final double height;
   final void Function()? reload;
-  const _Loaded(this.status, this.height, this.load, this.child, {this.reload, super.key});
+
+  /// The data is there already.
+  final bool ready;
+  const _Loaded(this.status, this.height, this.load, this.child, {this.reload, this.ready = false, super.key});
   @override
   State<_Loaded> createState() => _LoadedState();
 }
 
 class _LoadedState extends State<_Loaded> {
-  bool _ready = false;
+  late bool _ready = widget.ready;
   String? _problem;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    if (!_ready) unawaited(_load());
   }
 
   Future<void> _load() async {
