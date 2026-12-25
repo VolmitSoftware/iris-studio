@@ -164,15 +164,28 @@ async function open(browser,options,place) {
       await page.mouse.up();
     },
     // The canvas on top: a zoomed view has a second one for its visible part.
-    pixels:async()=>{
-      const shot=await page.evaluate(()=>{
+    // That one may reach past the view, so [seen] takes what the view shows.
+    pixels:async seen=>{
+      const shot=await page.evaluate(seen=>{
         const all=[...document.querySelectorAll('[role=img][aria-label^="Region"] canvas,[role=img][aria-label^="Chunk"] canvas,[aria-label="Walk around"] canvas,[aria-label="Object preview"] canvas')];
-        const canvas=all.filter(c=>c.style.display!=='none').pop();
+        let canvas=all.filter(c=>c.style.display!=='none').pop();
+        if(seen) {
+          const view=canvas.closest('[role=img],[aria-label="Walk around"],[aria-label="Object preview"]'), box=view.getBoundingClientRect();
+          const sheet=new OffscreenCanvas(Math.round(box.width),Math.round(box.height)), pen=sheet.getContext('2d');
+          pen.imageSmoothingEnabled=false;
+          for(const c of all) {
+            if(!view.contains(c) || c.style.display==='none') continue;
+            const at=c.getBoundingClientRect(), place=[at.left-box.left,at.top-box.top,at.width,at.height];
+            pen.clearRect(...place);
+            pen.drawImage(c,...place);
+          }
+          canvas=sheet;
+        }
         const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
         let text='';
         for(let i=0;i<data.length;i+=32768) text+=String.fromCharCode(...data.subarray(i,i+32768));
         return {width:canvas.width,height:canvas.height,text:btoa(text)};
-      });
+      },seen);
       return {...shot,data:Buffer.from(shot.text,'base64')};
     },
     close:async()=>{
@@ -207,7 +220,7 @@ async function until(test,message) {
 }
 
 const alike=(a,b,name)=>until(async()=>{
-  const now=compare(await a.pixels(),await b.pixels());
+  const now=compare(await a.pixels(true),await b.pixels(true));
   return now.near>=near && now.off<=off || now;
 },name+' looks different');
 const equal=(view,picture,name)=>until(async()=>(await view.pixels()).data.equals(picture.data),name);
@@ -247,10 +260,10 @@ async function main() {
     });
     // Two pictures that stay the same would look alike as well.
     const project=async v=>{
-      const before=await v.pixels();
+      const before=await v.pixels(true);
       await v.press('Perspective');
       await until(async()=>{
-        const now=compare(await v.pixels(),before);
+        const now=compare(await v.pixels(true),before);
         return !now.size && now.near<near || now;
       },'The projection does not change the picture');
     };
@@ -286,9 +299,9 @@ async function main() {
     await alike(gpu,software,'An object');
     let known=(await gpu.paints()).software;
     for(const block of ['stone','grass_block']) await both('Highlighted '+block,async v=>{
-      const before=await v.pixels();
+      const before=await v.pixels(true);
       await v.press('Highlight minecraft:'+block);
-      await until(async()=>compare(await v.pixels(),before).near<near,'Nothing is highlighted');
+      await until(async()=>compare(await v.pixels(true),before).near<near,'Nothing is highlighted');
     });
     await both('An object in perspective',project);
     assert.equal((await gpu.paints()).software,known,'the GPU draws highlights');
