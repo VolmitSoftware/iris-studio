@@ -60,6 +60,9 @@ class _StructureState {
 
   /// Whether the blocks are shown instead of the footprint.
   bool textured = true;
+
+  /// Whether the objects are shown from the south instead of from above, where some stand higher than others.
+  bool south = false;
   LayoutObjects? objects;
   Object? imageKey;
 
@@ -159,15 +162,11 @@ extension _StructureEditor on _Studio {
     };
     void place() => selectAsset(
       'Place ${nameOf(path).title}',
-      [
-        for (final type in ['dimensions', 'regions', 'biomes'])
-          for (final String host in index.byType[type] ?? const <String>[])
-            if (!index.caveBiomes.contains(host)) host,
-      ],
+      index.structureHosts,
       '',
       (file) {
         try {
-          final Pack next = pack.placeStructure(key, file);
+          final Pack next = pack.placeStructure(key, file, underground: index.startsUnderground(file));
           change(() => history!.edit(next));
         } on FormatException catch (e) {
           setState(() => message = e.message);

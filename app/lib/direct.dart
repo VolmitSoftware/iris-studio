@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'atlas.dart';
 import 'iris_data.dart';
 import 'iris_release.dart';
+import 'mod_link.dart';
 import 'pack.dart';
 import 'revisions.dart';
 import 'zip.dart';
@@ -15,7 +16,8 @@ import 'zip.dart';
 // each of blocks, items, loot tables and sounds need 22 MB.
 int directResponseLimit(Uri uri) => switch (uri.path) {
   '/iris/v1/project' => (64 << 20) + 4096,
-  '/iris/v1/catalog' => 32 << 20,
+  '/iris/v1/catalog' || '/iris/v1/mods' || '/iris/v1/land' => 32 << 20,
+  final String path when path.startsWith('/iris/v1/mods/') || path.startsWith('/iris/v1/land/') => (64 << 20) + 4096,
   '/iris/v1/preview' => 8 << 20,
   _ => 16384,
 };
@@ -194,6 +196,8 @@ Future<Json> _send(
       423 => 'A running world uses this pack, or the link ended. Stop the world or connect with a new code.',
       409 when url.path.endsWith('/apply') =>
         'Apply could not be confirmed. Check for updates before retrying.',
+      404 when url.path.startsWith('/iris/v1/mods/') => 'The server no longer has this mod.',
+      404 || 409 || 503 when url.path.startsWith('/iris/v1/land') => 'Iris cannot read the land of this server.',
       409 when url.path.endsWith('/pregen') =>
         'That pregeneration job is no longer running.',
       409 => 'The pack is busy, changed during transfer or could not be read. Retry or open a ZIP.',
@@ -334,6 +338,29 @@ class DirectSession {
     }
     throw const FormatException('Iris returned an unreadable catalog.');
   }
+
+  /// The mods and datapacks of the server that bring blocks, items or land.
+  Future<ServerMods> mods() async =>
+      ServerMods.read(await _send(_request, address.resolve('/iris/v1/mods'), bearer: _token));
+
+  /// The files of [mod] that Studio reads, as a ZIP.
+  Future<Uint8List> modFiles(ServerMod mod) async => readModArchive(
+    await _send(_request, address.resolve('/iris/v1/mods/${Uri.encodeComponent(mod.id)}'), bearer: _token),
+    mod.id,
+  );
+
+  /// The dimensions that Iris does not make, and what is missing in the land of each.
+  Future<Json> land() async {
+    final Json list = await _send(_request, address.resolve('/iris/v1/land'), bearer: _token);
+    landDigest(list);
+    return list;
+  }
+
+  /// The files that describe [dimension], as a ZIP.
+  Future<Uint8List> landFiles(String dimension) async => readModArchive(
+    await _send(_request, address.resolve('/iris/v1/land/${Uri.encodeComponent(dimension)}'), bearer: _token),
+    dimension,
+  );
 
   Future<ServerStatus> status() async => _status(
     await _send(_request, address.resolve('/iris/v1/status'), bearer: _token),

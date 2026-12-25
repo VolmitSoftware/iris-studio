@@ -11,11 +11,6 @@ async function main(){
   page.setDefaultTimeout(7000);
   const click=name=>page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const fill=(s,v)=>page.getByLabel(s,{exact:true}).last().fill(v);
-  const submit=async(s,v)=>{
-    const field=page.locator('input[name="'+s+'"]').first();
-    await field.fill(v);
-    await field.press('Enter');
-  };
   try{
     await page.goto(pathToFileURL(resolve('build/hosting/index.html')).href);
     const pick=page.waitForEvent('filechooser');
@@ -53,42 +48,6 @@ async function main(){
     await click('Use block');
     await click('Open Stair');
     await page.getByText(/Used by.*1/i).first().waitFor();
-    await click('Back to Pack');
-    await click('New');
-    await click('Mod');
-    await fill('Name','Season');
-    await click('Create');
-    await click('Design');
-    await submit('overrideFluidHeight','71');
-    await click('Add biomeReplacers');
-    // Large template libraries virtualize rows outside the visible choices.
-    const choose = async name => {
-      await page.locator('input[name="Search choices"]').last().fill(name);
-      await click(name);
-    };
-    await choose('Standard Overworld');
-    await choose('Frost pines');
-    await click('Inject biome');
-    await choose('Starter');
-    await choose('Amber meadow');
-    await click('Replace blocks');
-    await fill('Find a block','oak_log');
-    await click('oak_log');
-    await click('x');
-    await click('Use block');
-    await fill('Find a block','birch_log');
-    await click('birch_log');
-    await click('Use block');
-    await submit('Block rule 1 chance','0.75');
-    await click('Place object in biome');
-    await choose('Frost pines');
-    await choose('Canopy');
-    await submit('Biome 1 placement 1 density','3');
-    await click('Place object in region');
-    await choose('Northern reaches');
-    await choose('Frost pines');
-    await submit('Region 1 placement 1 chance','0.35');
-    await page.screenshot({path:'build/mod-design.png'});
     await click('Export dimension');
     const pending=page.waitForEvent('download');
     await click('Save ZIP');
@@ -98,22 +57,8 @@ async function main(){
     assert.equal(block.data.facing,'south');
     assert.equal(block.backup.block,'minecraft:cobblestone');
     assert.deepEqual(read('blocks/upper'),{block:'stair',data:{half:'top'}});
-    const mod=read('mods/season');
-    assert.equal(mod.overrideFluidHeight,71);
-    assert.deepEqual(mod.biomeReplacers,[{find:['starter'],replace:'frost-pines'}]);
-    assert.deepEqual(mod.biomeInjectors,[{region:'starter',inject:['amber-meadow']}]);
-    assert.deepEqual(mod.blockReplacers,[{
-      find:[{block:'minecraft:oak_log',data:{axis:'x'}}],
-      replace:{palette:[{block:'minecraft:birch_log'}]},exact:true,chance:0.75,
-    }]);
-    assert.deepEqual(mod.biomeObjectPlacementInjectors,[
-      {biome:'frost-pines',place:[{place:['procedural/trees/canopy'],chance:0.1,density:3}]},
-    ]);
-    assert.deepEqual(mod.regionObjectPlacementInjectors,[
-      {biome:'northern-reaches',place:[{place:['procedural/biomes/frost-pines'],chance:0.35,density:1}]},
-    ]);
     assert.deepEqual(errors,[]);
-    console.log('Verified reusable block states, backup materials, mod injections and replacement rules.');
+    console.log('Verified reusable block states and backup materials.');
   }catch(e){
     console.error(errors,(await page.locator('body').innerText()).slice(-920));
     throw e;

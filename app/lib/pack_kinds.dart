@@ -53,7 +53,7 @@ enum PackKind {
   markers('Life', 'Markers', 'marker', 'marker'),
   shared('Shared', 'Shared settings', 'shared setting', 'shared'),
   blocks('Shared', 'Blocks', 'block', 'block'),
-  mods('Shared', 'Mods', 'mod', 'mod'),
+  mods('Shared', 'Mods and datapacks', 'mod or datapack', 'mod'),
   other('Shared', 'Other files', 'file', 'file');
 
   /// The heading it is under, the name of its list, what one of them is and its icon.
@@ -85,7 +85,6 @@ enum PackKind {
     'loot': loot,
     'markers': markers,
     'blocks': blocks,
-    'mods': mods,
   };
 
   /// The kind of a file of [type] as far as its type tells it.

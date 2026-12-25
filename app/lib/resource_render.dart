@@ -16,6 +16,7 @@ import 'layout_objects.dart';
 import 'materials.dart';
 import 'noise_grid.dart';
 import 'object_doors.dart';
+import 'object_markers.dart';
 import 'pack.dart';
 import 'preview.dart';
 import 'preview_inputs.dart';
@@ -175,7 +176,7 @@ class ResourceRenderer {
         }
         // Only Minecraft's own blocks have images. A block of a mod is drawn plain.
         final String own = block.id.replaceFirst('minecraft:', '');
-        if (!own.contains(':') && !atlas.blocks.contains(own)) {
+        if (!own.contains(':') && !atlas.knows(own)) {
           throw FormatException('Missing block ${block.id}.');
         }
         return _model(Model()..voxels.add((x:0,y:0,z:0,block:block.key)),
@@ -190,11 +191,16 @@ class ResourceRenderer {
         final String object = partnerOf(path)!;
         final Uint8List? bytes = pack.files[object];
         if (bytes == null) throw FormatException('Missing model $object.');
+        final ObjectSize size = sizeOf(pack, object)!;
         final List<ObjectDoor> doors = <ObjectDoor>[for (final ListedDoor listed in listedDoors(pack, doc[doorType])) listed.door];
+        final List<BlockMarker> markers = <BlockMarker>[for (final ListedMarker listed in listedMarkers(pack, doc[markerType])) listed.marker];
         return _model(
-          markedDoors(FixedObject.read(bytes).model, sizeOf(pack, object)!, doors),
+          markedBlocks(markedDoors(FixedObject.read(bytes).model, size, doors), size, markers, bytes),
           'Doors',
-          caption: counted(doors.length, 'door'),
+          caption: <String>[
+            if (doors.isNotEmpty || markers.isEmpty) counted(doors.length, 'door'),
+            if (markers.isNotEmpty) counted(markers.length, 'marker'),
+          ].join('  ·  '),
         );
       case 'structures':
         final Object? layout = doc['layout'];
@@ -302,10 +308,8 @@ class ResourceRenderer {
           'decorators': [_whole(path)],
         };
         return _model((await steps(sketches.blocks(pack.source, seed, BlockRequest.ground(sample)))).model, 'Ground cover');
-      case 'mods':
       case 'snippet/object-block-replacer':
-        final rules = type == 'mods' ? _rows(doc['blockReplacers']) : [doc];
-        if (rules.isNotEmpty) return _replacement(rules);
+        return _replacement(doc);
     }
     if (doc['palette'] is List) {
       final String channel = type == 'snippet/deposit' ? 'deposits' : 'layers';
@@ -419,28 +423,24 @@ class ResourceRenderer {
     return ResourceImage(orbit.render(cut: cut), name, place, rotate: true, alternate: 'Section');
   }
 
-  ResourceImage _replacement(List<Json> rules) {
-    final scene = Model();
-    final random = math.Random(seed);
-    for (final (index, rule) in rules.take(6).indexed) {
-      final from = _rows(rule['find']);
-      final to = _rows(resolveMaterial(pack, rule['replace'])?['palette']);
-      if (from.isEmpty || to.isEmpty) continue;
-      final total = to.fold<int>(0, (n, row) => n + weightOf(row));
+  ResourceImage _replacement(Json rule) {
+    final Model scene = Model();
+    final math.Random random = math.Random(seed);
+    final List<Json> from = _rows(rule['find']);
+    final List<Json> to = _rows(resolveMaterial(pack, rule['replace'])?['palette']);
+    if (from.isNotEmpty && to.isNotEmpty) {
+      final int total = to.fold<int>(0, (int n, Json row) => n + weightOf(row));
       for (int i = 0; i < 64; i++) {
-        final before = from[i % from.length];
+        final Json before = from[i % from.length];
         int n = random.nextInt(total);
-        final after = random.nextDouble() < numberOr(rule['chance'], IrisObjectReplace.chance)
-            ? to.firstWhere((row) => (n -= weightOf(row)) < 0)
+        final Json after = random.nextDouble() < numberOr(rule['chance'], IrisObjectReplace.chance)
+            ? to.firstWhere((Json row) => (n -= weightOf(row)) < 0)
             : before;
         scene.voxels.add((
           x: i % 8,
           y: 0,
-          z: i ~/ 8 + index * 10,
-          block: resolveBlock(
-            pack,
-            blockWithState(alternate ? before : after),
-          ).key,
+          z: i ~/ 8,
+          block: resolveBlock(pack, blockWithState(alternate ? before : after)).key,
         ));
       }
     }

@@ -378,6 +378,54 @@ void main() {
     expect(sizes, <double>{for (int size = 2; size <= 9; size++) size.toDouble()});
   });
 
+  test('a whole param rolls every number as often and takes its middle otherwise', () {
+    Map<double, int> rolled(Object value, [int times = 6000]) {
+      final Recipe recipe = Recipe(doc(stem(1), <String, dynamic>{
+        'params': <Json>[
+          <String, dynamic>{'name': 'base', 'value': 3},
+          <String, dynamic>{'name': 'size', 'value': value, 'whole': true},
+        ],
+      }));
+      final math.Random random = math.Random(4);
+      final Map<double, int> counts = <double, int>{};
+      for (int i = 0; i < times; i++) {
+        final double size = recipe.rollParams(random)['size']!;
+        counts[size] = (counts[size] ?? 0) + 1;
+      }
+      return counts;
+    }
+
+    double usual(Object value) => Recipe(doc(stem(1), <String, dynamic>{
+      'params': <Json>[
+        <String, dynamic>{'name': 'base', 'value': 3},
+        <String, dynamic>{'name': 'size', 'value': value, 'whole': true},
+      ],
+    })).usualParams['size']!;
+
+    for (final Object value in <Object>[
+      <num>[4, 6],
+      <num>[6, 4],
+      <num>[3.4, 6.2],
+      <String, dynamic>{'min': 4, 'max': 6},
+      <String, dynamic>{'param': 'base', 'plus': <num>[1, 3]},
+      <String, dynamic>{'param': 'base', 'times': <num>[1.2, 2.1]},
+    ]) {
+      final Map<double, int> counts = rolled(value);
+      expect(counts.keys.toSet(), <double>{4, 5, 6}, reason: '$value');
+      expect(counts.values, everyElement(closeTo(2000, 160)), reason: '$value');
+      expect(usual(value), 5, reason: '$value');
+    }
+    expect(usual(<num>[5, 8]), 7);
+    expect(rolled(<num>[2.2, 2.7], 20).keys, <double>[3]);
+    expect(rolled(4.5, 5).keys, <double>[5]);
+    expect(rolled(<String, dynamic>{'param': 'base', 'times': .5}, 5).keys, <double>[2]);
+    expect(rolled(-2.5, 5).keys, <double>[-2]);
+    // Iris reads a curve at the roll.
+    final Object curve = <List<num>>[<num>[0, 1], <num>[1, 3]];
+    expect(rolled(curve).keys.toSet(), <double>{1, 2, 3});
+    expect(usual(curve), 2);
+  });
+
   test('a decoration can wait for a theme and take its material', () {
     Set<String> vines(String theme, Json decoration) => <String>{
       for (final Voxel v in grown(doc(stem(5), <String, dynamic>{

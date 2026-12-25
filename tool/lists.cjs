@@ -152,7 +152,9 @@ async function check(width) {
     await click('Remove overworld');
     await shot('remove');
     await click('Remove');
-    await button('Remove overworld').waitFor({state:'detached'});
+    // The rows are disabled until the project is gone.
+    await button('Open Overworld from GitHub').last().waitFor();
+    assert.equal(await button('Remove overworld').count(),0);
     await page.reload();
     await button('Open Overworld from GitHub').last().waitFor();
     await page.waitForTimeout(500);

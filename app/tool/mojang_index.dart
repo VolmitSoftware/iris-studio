@@ -11,24 +11,22 @@ import 'package:iris_studio/mojang_assets.dart';
 import 'package:iris_studio/mojang_io.dart';
 
 import 'bundle.dart';
+import 'land_index.dart';
 
 const String _blocks = 'assets/minecraft/textures/block/';
 const int _gap = 65536;
 
-/// The media files of a client jar, joined into spans wherever fewer than
-/// 64 KiB of other data lie between two of them.
-Map<String, Uint8List> indexClient({required String version, required Uri url, required Uint8List jar}) {
+/// A file of the client jar and where its packed bytes lie.
+typedef ClientFile = ({int start, int end, bool stored, Uint8List bytes});
+
+/// The files of [jar] that [wanted] takes, unpacked and checked.
+Map<String, ClientFile> clientFiles(Uint8List jar, bool Function(String name) wanted) {
   final ByteData data = ByteData.sublistView(jar);
-  final Map<String, ({int start, int end, bool stored, Uint8List bytes})> files =
-      <String, ({int start, int end, bool stored, Uint8List bytes})>{};
+  final Map<String, ClientFile> files = <String, ClientFile>{};
   final InputMemoryStream input = InputMemoryStream(jar);
   for (final ZipFileHeader entry in ZipDirectory().headers(input)) {
     final String name = entry.filename;
-    final bool texture = entityFiles.contains(name) ||
-        name.startsWith(_blocks) && name.endsWith('.png') && !name.substring(_blocks.length).contains('/');
-    final bool model = name.endsWith('.json') &&
-        (name.startsWith('assets/minecraft/blockstates/') || name.startsWith('assets/minecraft/models/block/'));
-    if (!texture && !model) continue;
+    if (!wanted(name)) continue;
     final int header = entry.localHeaderOffset;
     if (data.getUint32(header, Endian.little) != 0x04034b50) throw FormatException('Bad local header for $name');
     final int start =
@@ -43,23 +41,12 @@ Map<String, Uint8List> indexClient({required String version, required Uri url, r
     }
     files[name] = (start: start, end: start + raw.length, stored: stored, bytes: bytes);
   }
+  return files;
+}
 
-  // Empty images are left out and renamed blocks point at the same bytes.
-  final Map<String, Uint8List> images = Atlas.blockImages(<String, Uint8List>{
-    for (final MapEntry<String, ({int start, int end, bool stored, Uint8List bytes})> file in files.entries)
-      if (file.key.endsWith('.png')) file.key: file.value.bytes,
-  });
-  String short(String name) => name.substring(MediaIndex.root.length);
-  final Map<String, String> aliases = <String, String>{};
-  final Set<String> wanted = <String>{for (final String name in files.keys) if (name.endsWith('.json')) name};
-  for (final MapEntry<String, Uint8List> image in images.entries) {
-    final String source = files.keys.firstWhere(
-      (String name) => identical(files[name]!.bytes, image.value),
-    );
-    wanted.add(source);
-    if (source != image.key) aliases[short(image.key)] = short(source);
-  }
-
+/// Where [wanted] files lie, joined into spans wherever fewer than 64 KiB of other data lie
+/// between two of them. Names lose [root].
+List<Object> clientSpans(Uint8List jar, Map<String, ClientFile> files, Iterable<String> wanted, String root) {
   final List<String> order = wanted.toList()
     ..sort((String a, String b) => files[a]!.start.compareTo(files[b]!.start));
   final List<List<String>> groups = <List<String>>[];
@@ -76,8 +63,8 @@ Map<String, Uint8List> indexClient({required String version, required Uri url, r
     int at = start;
     final List<Object> rows = <Object>[];
     for (final String name in group) {
-      final ({int start, int end, bool stored, Uint8List bytes}) file = files[name]!;
-      rows.add(<Object>[short(name), file.start - at, file.end - file.start, if (file.stored) 1]);
+      final ClientFile file = files[name]!;
+      rows.add(<Object>[name.substring(root.length), file.start - at, file.end - file.start, if (file.stored) 1]);
       at = file.end;
     }
     spans.add(<String, Object>{
@@ -87,11 +74,40 @@ Map<String, Uint8List> indexClient({required String version, required Uri url, r
       'files': rows,
     });
   }
+  return spans;
+}
+
+/// The media files of a client jar.
+Map<String, Uint8List> indexClient({required String version, required Uri url, required Uint8List jar}) {
+  final Map<String, ClientFile> files = clientFiles(jar, (String name) {
+    final bool texture = entityFiles.contains(name) ||
+        name.startsWith(_blocks) && name.endsWith('.png') && !name.substring(_blocks.length).contains('/');
+    return texture ||
+        name.endsWith('.json') &&
+            (name.startsWith('assets/minecraft/blockstates/') || name.startsWith('assets/minecraft/models/block/'));
+  });
+
+  // Empty images are left out and renamed blocks point at the same bytes.
+  final Map<String, Uint8List> images = Atlas.blockImages(<String, Uint8List>{
+    for (final MapEntry<String, ClientFile> file in files.entries)
+      if (file.key.endsWith('.png')) file.key: file.value.bytes,
+  });
+  String short(String name) => name.substring(MediaIndex.root.length);
+  final Map<String, String> aliases = <String, String>{};
+  final Set<String> wanted = <String>{for (final String name in files.keys) if (name.endsWith('.json')) name};
+  for (final MapEntry<String, Uint8List> image in images.entries) {
+    final String source = files.keys.firstWhere(
+      (String name) => identical(files[name]!.bytes, image.value),
+    );
+    wanted.add(source);
+    if (source != image.key) aliases[short(image.key)] = short(source);
+  }
+
   final Map<String, Object> index = <String, Object>{
     'version': version,
     'url': '$url',
     'aliases': aliases,
-    'spans': spans,
+    'spans': clientSpans(jar, files, wanted, MediaIndex.root),
   };
   return <String, Uint8List>{'index.json': utf8.encode(jsonEncode(index))};
 }
@@ -116,4 +132,5 @@ Future<void> main() async {
     throw FormatException('Not the Minecraft $version client');
   }
   saveBundle('media', indexClient(version: version, url: url, jar: jar));
+  saveBundle('land', indexLand(version: version, url: url, jar: jar));
 }

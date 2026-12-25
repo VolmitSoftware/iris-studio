@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'assembly_templates.dart';
@@ -8,6 +9,7 @@ import 'creation.dart' show Foundation;
 import 'iris_data.dart';
 import 'iris_release.dart';
 import 'landscapes.dart';
+import 'mod_content.dart';
 import 'samples.dart';
 import 'schema.dart';
 
@@ -67,6 +69,12 @@ class StudioAssets {
   LiveCatalog? get server => _server;
   LiveCatalog? _server;
 
+  List<ModContent> _mods = const <ModContent>[];
+  Map<String, Uint8List> _modMedia = const <String, Uint8List>{};
+
+  /// The models of the game, which mods build on and a resource pack may leave out.
+  Map<String, String> _gameModels = const <String, String>{};
+
   /// Why there are no block images. Null while they load and once they are here.
   String? get mediaProblem => _mediaProblem;
   String? _mediaProblem;
@@ -108,6 +116,12 @@ class StudioAssets {
     _atlas = geometry.withImages(
       media?.textures ?? const <String, Uint8List>{},
       modelFiles: media?.models ?? const <String, String>{},
+      mods: media == null || media.models.isNotEmpty || _modMedia.isEmpty
+          ? _modMedia
+          : <String, Uint8List>{
+              for (final MapEntry<String, String> model in _gameModels.entries) model.key: utf8.encode(model.value),
+              ..._modMedia,
+            },
       sourceLabel: media?.label ?? (_mediaProblem == null ? _vanilla : 'Textures offline'),
     );
   }
@@ -135,6 +149,7 @@ class StudioAssets {
 
   void useMedia(StudioMedia media) {
     _media = media;
+    if (media.models.isNotEmpty) _gameModels = media.models;
     _mediaProblem = null;
     _draw();
     _notify();
@@ -148,11 +163,24 @@ class StudioAssets {
     if (!same) _notify();
   }
 
+  /// The mods of the open project. [media] has the pictures and models of their jars.
+  void useMods(List<ModContent> mods, Map<String, Uint8List> media) {
+    if (identical(mods, _mods) || mods.isEmpty && _mods.isEmpty) return;
+    _schemas.values.mods = _mods = mods;
+    if (media.isNotEmpty || _modMedia.isNotEmpty) {
+      _modMedia = media;
+      _draw();
+    }
+    _notify();
+  }
+
   /// What the property editors and offline sketches need.
   Future<void> editor() => _once('editor', () async {
     _source.sketchCode().ignore();
     _schemas = Schemas(await _source.bundle('iris/editor'));
-    _schemas.values.server = _server;
+    _schemas.values
+      ..server = _server
+      ..mods = _mods;
   });
 
   Future<void> landscapes() => _once('landscapes', () async {

@@ -10,10 +10,12 @@ import 'package:iris_studio/zip.dart';
 import 'package:web/web.dart' as web;
 
 import '../../app/test/draft_checks.dart';
+import '../../app/test/mod_checks.dart';
 import '../web/archive_streams.dart' as streams;
 import '../web/archives.dart' as archives;
 import '../web/channel_turn.dart';
 import '../web/folders.dart';
+import '../web/mod_storage.dart';
 import '../web/storage.dart';
 
 @JS('irisCheck')
@@ -37,6 +39,7 @@ final Map<String, Future<void> Function()> _checks =
           check
           in draftChecks.entries)
         check.key: () => check.value(BrowserStorage.new),
+      'mods stay with their draft': () => checkModStore(BrowserMods(BrowserStorage())),
       'a stop at any change keeps the old draft': _stops,
       'damaged archives give the messages of the Dart reader': _damaged,
       'archives survive a round trip': _roundTrip,

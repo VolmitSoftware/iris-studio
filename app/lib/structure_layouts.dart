@@ -29,8 +29,8 @@ Json startLayout(Schemas schemas, String kind, String? Function(String folder) r
   return layout;
 }
 
-/// What a new assembly begins with: the first object of the [doors] files that goes on by another
-/// door, or the first with any. Without one it is empty.
+/// What a new assembly begins with: the first object of the [doors] files that can go on from itself,
+/// by another door if there is one, or alone the first with any door. Without one it is empty.
 Json startAssembly(Pack pack, Iterable<String> doors) {
   final List<(String, List<ObjectDoor>)> found = <(String, List<ObjectDoor>)>[
     for (final String file in doors)
@@ -39,13 +39,19 @@ Json startAssembly(Pack pack, Iterable<String> doors) {
           (referenceKey('objects', partnerOf(file)!), doors),
   ];
   if (found.isEmpty) return const <String, dynamic>{};
-  final (String key, List<ObjectDoor> own) =
-      found.where(((String, List<ObjectDoor>) each) => each.$2.length > 1).firstOrNull ?? found.first;
+  bool goesOn((String, List<ObjectDoor>) each) => each.$2.any((ObjectDoor door) => each.$2.any(door.joins));
+  final (String, List<ObjectDoor>) taken =
+      found.where(((String, List<ObjectDoor>) each) => each.$2.length > 1 && goesOn(each)).firstOrNull ??
+      found.where(goesOn).firstOrNull ??
+      found.first;
+  final (String key, List<ObjectDoor> own) = taken;
   final List<Json> place = <Json>[
     <String, dynamic>{'place': <String>[key]},
   ];
+  if (!goesOn(taken)) return <String, dynamic>{'start': place};
   // On the surface one door is the way in, and a door on another floor has no ground to lead to.
-  final bool level = own.length > 1 && own.every((ObjectDoor door) => door.y == own.first.y);
+  final List<ObjectDoor> ways = <ObjectDoor>[for (final ObjectDoor door in own) if (!door.flat && door.exits.isNotEmpty) door];
+  final bool level = ways.length > 1 && ways.every((ObjectDoor door) => door.y == ways.first.y);
   return <String, dynamic>{'start': place, 'pieces': place, 'count': level ? <int>[2, 4] : 2, if (!level) 'buried': true};
 }
 

@@ -16,14 +16,17 @@ import 'package:web/web.dart' as web;
 /// then a record per changed file, which is null for a removed one. `history`
 /// holds the revision index of each draft and a record per older version.
 class BrowserStorage implements DraftStore {
-  static const int _version = 3;
+  static const int _version = 4;
   static const String _list = 'recent';
   static const List<String> _stores = <String>['drafts', 'files', 'history'];
+
+  /// The added mods of the drafts, see `mod_storage.dart`.
+  static const String mods = 'mods';
   // One task should not have to copy a whole pack.
   static const int _batch = 256;
   static const int _bundle = 8 << 20;
   // Chromium refuses a value of 127 MiB, and the whole transaction with it.
-  static const int _largest = 120 << 20;
+  static const int largest = 120 << 20;
   static final RegExp _id = RegExp(r'^pack-[0-9]+$');
   Future<web.IDBDatabase>? _database;
 
@@ -42,7 +45,7 @@ class BrowserStorage implements DraftStore {
     }
     request.onupgradeneeded = ((web.Event _) {
       final web.IDBDatabase database = request.result as web.IDBDatabase;
-      for (final String store in _stores) {
+      for (final String store in <String>[..._stores, mods]) {
         if (!database.objectStoreNames.contains(store)) {
           database.createObjectStore(store);
         }
@@ -81,7 +84,7 @@ class BrowserStorage implements DraftStore {
 
   /// A transaction ends as soon as nobody uses it, so [body] has to start its
   /// requests before it waits for anything.
-  Future<T> _transaction<T>(
+  Future<T> transaction<T>(
     List<String> stores,
     String mode,
     Future<T> Function(web.IDBTransaction tx) body,
@@ -123,7 +126,7 @@ class BrowserStorage implements DraftStore {
         true,
       );
 
-  Future<String?> read(String key) => _transaction(
+  Future<String?> read(String key) => transaction(
     const <String>['drafts'],
     'readonly',
     (web.IDBTransaction tx) async {
@@ -133,7 +136,7 @@ class BrowserStorage implements DraftStore {
     },
   );
 
-  Future<void> write(String key, String value) => _transaction(
+  Future<void> write(String key, String value) => transaction(
     const <String>['drafts'],
     'readwrite',
     (web.IDBTransaction tx) {
@@ -142,7 +145,7 @@ class BrowserStorage implements DraftStore {
     },
   );
 
-  Future<void> erase(String key) => _transaction(
+  Future<void> erase(String key) => transaction(
     const <String>['drafts'],
     'readwrite',
     (web.IDBTransaction tx) {
@@ -152,7 +155,7 @@ class BrowserStorage implements DraftStore {
   );
 
   @override
-  Future<void> delete(String id) => _transaction(
+  Future<void> delete(String id) => transaction(
     _stores,
     'readwrite',
     (web.IDBTransaction tx) {
@@ -190,10 +193,10 @@ class BrowserStorage implements DraftStore {
   Future<DraftResult> commit(DraftCommit commit) async {
     final Iterable<Uint8List?> records =
         commit.history?.records.values ?? const <Uint8List?>[];
-    if (records.any((Uint8List? bytes) => (bytes?.length ?? 0) > _largest)) {
+    if (records.any((Uint8List? bytes) => (bytes?.length ?? 0) > largest)) {
       return DraftResult.full;
     }
-    return _transaction(
+    return transaction(
       _stores,
       'readwrite',
       (web.IDBTransaction tx) => _commit(tx, commit),
@@ -258,7 +261,7 @@ class BrowserStorage implements DraftStore {
         final JSString key = '$id/$version'.toJS;
         bytes == null
             ? history.delete(key)
-            : history.put(_own(bytes).toJS, key);
+            : history.put(own(bytes).toJS, key);
       });
     }
     drafts.put('${commit.token}:${commit.pack.key}'.toJS, id.toJS);
@@ -286,7 +289,7 @@ class BrowserStorage implements DraftStore {
       commit.files.entries.map(
         (MapEntry<String, Uint8List?> file) => (
           '${commit.id}/${file.key}',
-          file.value == null ? null : _own(file.value!).toJS,
+          file.value == null ? null : own(file.value!).toJS,
         ),
       );
 
@@ -324,11 +327,11 @@ class BrowserStorage implements DraftStore {
   }
 
   // Storing a view stores the whole buffer behind it.
-  static Uint8List _own(Uint8List data) =>
+  static Uint8List own(Uint8List data) =>
       data.buffer.lengthInBytes == data.length ? data : Uint8List.fromList(data);
 
   @override
-  Future<StoredDraft?> load(String id) => _transaction(
+  Future<StoredDraft?> load(String id) => transaction(
     _stores,
     'readonly',
     (web.IDBTransaction tx) => _load(tx, id),

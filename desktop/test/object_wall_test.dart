@@ -162,7 +162,7 @@ void main() {
     await desk.wall();
     host.held!(true);
     await desk.settle();
-    expect(desk.has('Drop to import objects'), isTrue);
+    expect(desk.has('Drop to import'), isTrue);
     host.drop!(<NamedFile>[
       (name: 'Grey.schem', bytes: objectSchematic(_object('stone', 2))),
       (name: 'old.iob', bytes: _object('no_such_block')),
@@ -170,7 +170,7 @@ void main() {
     ]);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await desk.settle();
-    expect(desk.has('Drop to import objects'), isFalse);
+    expect(desk.has('Drop to import'), isFalse);
     expect(desk.has('minecraft:no_such_block'), isTrue);
     await desk.press('Choose folder');
     await desk.press('rocks');

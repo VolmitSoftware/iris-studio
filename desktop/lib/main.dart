@@ -23,8 +23,18 @@ import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_water.dart';
+import 'package:iris_studio/mod_build.dart';
+import 'package:iris_studio/mod_captured.dart' show CapturedLand;
+import 'package:iris_studio/mod_climate.dart' show ModClimate;
+import 'package:iris_studio/mod_content.dart' show ModPart;
+import 'package:iris_studio/mod_jar.dart' show ModJar;
+import 'package:iris_studio/mod_read.dart';
+import 'package:iris_studio/mod_store.dart';
+import 'package:iris_studio/mod_work.dart' show ModJob;
+import 'package:iris_studio/sketch_codec.dart' show Parcel;
 import 'package:iris_studio/object_import.dart' show NamedFile;
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/vanilla_land.dart';
 import 'package:iris_studio/view_list.dart';
 import 'package:iris_studio/zip.dart';
 import 'package:iris_studio/distribution.dart';
@@ -41,12 +51,14 @@ import 'assets.dart';
 import 'check_tour.dart';
 import 'check_walk.dart';
 import 'code_editors.dart';
+import 'datapack_folder.dart';
 import 'direct_client.dart';
 import 'draft_folder.dart';
 import 'engine.dart';
 import 'folder_access.dart';
 import 'mac_folder_access.dart';
 import 'mcp_port.dart';
+import 'mod_folder.dart';
 import 'pack_folder.dart';
 import 'pack_reader.dart';
 import 'packed_files.dart';
@@ -59,6 +71,7 @@ import 'region_isolate.dart';
 import 'region_stage.dart';
 import 'river_jobs.dart';
 import 'sketch_isolate.dart';
+import 'speed_process.dart';
 import 'studio_slots.dart';
 import 'textures.dart';
 
@@ -336,6 +349,8 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   MapWorker? createMapWorker() => hasEngine ? _WaterWorker(engine) : null;
   @override
+  SpeedWorker? createSpeedWorker() => hasEngine ? SpeedProcess(engine.worlds.java) : null;
+  @override
   NoiseWorker? createNoiseWorker() =>
       hasEngine ? Engine.beside(engine) : null;
   late final _live = Engine.beside(engine);
@@ -404,6 +419,43 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   DraftStore createDrafts() => DraftFolder(Directory('${support.path}/drafts'));
   @override
+  ModStore createMods() => ModFolder(Directory('${support.path}/mods'));
+  Future<VanillaLand>? _land;
+  @override
+  Future<ModJar> readMod(Uint8List file, {ServerLand? server}) async => _openMod(file, (await vanillaLand()).files, server);
+
+  @override
+  Future<VanillaLand> vanillaLand() async {
+    final VanillaLand land = await (_land ??= DesktopAssets.land(assets.textures.cache));
+    // Without Mojang it is asked for again with the next mod.
+    if (!DesktopAssets.hasLand(land)) _land = null;
+    return land;
+  }
+
+  @override
+  Future<Map<String, ModClimate>> readClimates(CapturedLand land, Map<String, Iterable<String>> tags) async =>
+      _climates(climateRequest(land, tags, await vanillaLand()));
+
+  static Future<Map<String, ModClimate>> _climates(Parcel request) => Isolate.run(() => climateAnswer(runClimates(request)));
+
+  @override
+  Future<ModBuild> buildMod(ModPart part, String key, ModJar jar, Pack pack) async => _build(ModJob(part, key, jar, pack, await vanillaLand()));
+
+  static Future<ModBuild> _build(ModJob job) => Isolate.run(job.build);
+
+  static Future<ModJar> _openMod(Uint8List file, Map<String, Uint8List> land, ServerLand? server) =>
+      Isolate.run(() => openMod(file, VanillaLand(land), server: server));
+
+  @override
+  Future<NamedFile?> Function()? get chooseDatapackFolder => () async {
+    final String? path = await getDirectoryPath();
+    if (path == null) return null;
+    final Uint8List? pack = await packDatapack(path);
+    if (pack == null) throw const FormatException('This folder has no pack.mcmeta.');
+    return (name: '${path.split(Platform.pathSeparator).last}.zip', bytes: pack);
+  };
+
+  @override
   Future<Map<String, Uint8List>> readArchive(Uint8List bytes) =>
       Isolate.run(() => unzip(bytes));
   @override
@@ -455,13 +507,14 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
     _held?.call(false);
     final List<NamedFile> files = <NamedFile>[];
     for (final DropItem item in items) {
-      if (item is DropItemDirectory) continue;
       // The sandbox opens a dropped file for as long as it is asked to.
       final Uint8List? mark = Platform.isMacOS ? item.extraAppleBookmark : null;
       if (mark != null) await DesktopDrop.instance.startAccessingSecurityScopedResource(bookmark: mark);
       try {
-        files.add((name: item.name, bytes: await item.readAsBytes()));
-      } on FileSystemException {
+        final bool folder = item is DropItemDirectory;
+        final Uint8List? bytes = folder ? await packDatapack(item.path) : await item.readAsBytes();
+        if (bytes != null) files.add((name: folder ? '${item.name}.zip' : item.name, bytes: bytes));
+      } on Exception {
         continue;
       } finally {
         if (mark != null) await DesktopDrop.instance.stopAccessingSecurityScopedResource(bookmark: mark);

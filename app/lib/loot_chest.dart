@@ -161,8 +161,8 @@ class _LootChestState extends State<_LootChest> {
         width: side,
         height: side,
         child: Center(
-          child: app.widget.atlas.knows(app.normalizeBlock(item))
-              ? app.blockIcon(item, side * .8)
+          child: app.widget.atlas.showsItem(item)
+              ? app.itemIcon(item, side * .8)
               : _written(_name(item), side, amount > 1 ? 11 : 0),
         ),
       ),

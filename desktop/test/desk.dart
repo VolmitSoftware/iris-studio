@@ -1,3 +1,5 @@
+import 'dart:typed_data' show Uint8List;
+
 import 'package:arcane_ui/arcane_ui.dart' as arcane show SlotRegistry, Widget;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
@@ -8,12 +10,18 @@ import 'package:iris_studio/agent_port.dart';
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/mod_build.dart';
+import 'package:iris_studio/mod_content.dart' show ModPart;
+import 'package:iris_studio/mod_jar.dart' show ModJar;
+import 'package:iris_studio/mod_read.dart';
+import 'package:iris_studio/mod_work.dart' show ModJob;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart' show PaneContent, paneSlot;
+import 'package:iris_studio/vanilla_land.dart';
 import 'package:iris_studio_desktop/studio_slots.dart';
 
 import 'repository_assets.dart';
@@ -36,6 +44,12 @@ class TestAgent implements AgentPort {
 }
 
 class DeskHost extends StudioHost {
+  @override
+  Future<VanillaLand> vanillaLand() async => VanillaLand.none;
+  @override
+  Future<ModJar> readMod(Uint8List file, {ServerLand? server}) => openMod(file, VanillaLand.none, server: server);
+  @override
+  Future<ModBuild> buildMod(ModPart part, String key, ModJar jar, Pack pack) async => ModJob(part, key, jar, pack, VanillaLand.none).build();
   @override
   Sketches createSketches() => LocalSketches(() async => SmoothIris());
   @override

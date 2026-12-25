@@ -1,4 +1,4 @@
-// Start a structure from saved objects, set the doors of one of them, and see what Iris refused.
+// Start a structure from saved objects, set the doors and markers of one of them, and see what Iris refused.
 const {chromium} = require('playwright');
 const {execFileSync} = require('node:child_process');
 const {resolve} = require('node:path');
@@ -12,18 +12,20 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as pack:
     write('dimensions/hills',dict(name='Hills',regions=['plains']))
     write('regions/plains',dict(name='Plains',landBiomes=['meadow']))
     write('biomes/meadow',dict(name='Meadow',derivative='minecraft:plains'))
+    write('markers/guard',dict(spawners=[]))
+    write('markers/smith',dict(spawners=[]))
 `]);
 
-/** Two rooms in a row, and what did not fit between them. */
+/** Two rooms in a row, one of them half a floor lower, and what did not fit between them. */
 const plan = {
   replay:{outcome:'COMPLETE · 2 pieces',refusals:[
     {placed:1,key:'my-vaults/hall',reason:'Overlaps another piece',door:{x:0,y:1,z:-2,side:'NORTH',kind:'door',width:3,height:2},
       bounds:{minX:-3,minY:0,minZ:-14,maxX:3,maxY:5,maxZ:-3}},
     {placed:1,key:'my-vaults/vault',reason:'Outside its zone'},
-  ],steps:[0,-6].map(z=>({key:'my-vaults/cell',bounds:{minX:-2,minY:0,minZ:z-2,maxX:2,maxY:3,maxZ:z+2}}))},
-  transforms:[0,-6].map(z=>({x:0,y:0,z,north:'NORTH_NEGATIVE_Z',object:'my-vaults/cell',drawn:false,model:0})),
+  ],steps:[0,-6].map(z=>({key:'my-vaults/cell',bounds:{minX:-2,minY:z/3,minZ:z-2,maxX:2,maxY:z/3+3,maxZ:z+2}}))},
+  transforms:[0,-6].map(z=>({x:0,y:z/3,z,north:'NORTH_NEGATIVE_Z',object:'my-vaults/cell',drawn:false,model:0})),
   models:[{palette:['minecraft:stone_bricks'],voxels:[...Array(25).keys()].flatMap(i=>[i%5-2,0,Math.floor(i/5)-2,0])}],
-  floors:[],ground:{palette:[],voxels:[]},land:{palette:[],voxels:[]},
+  floors:[0,-2],ground:{palette:[],voxels:[]},land:{palette:[],voxels:[]},
 };
 
 async function check(width) {
@@ -115,8 +117,53 @@ async function check(width) {
     await click('Move');
     await button('West').first().click();
     assert.equal(await page.locator(`input[name="${door}x"]`).inputValue(),'0');
+    // Where it leads to: its own kind, nothing, or kinds by name.
+    await click('Nothing');
+    await page.getByText('gate  ›  Nothing',{exact:true}).waitFor();
+    await click('Add kind');
+    await page.getByRole('combobox').or(page.locator('input[name="Search leads to"]')).last().fill('cellar');
+    await click('Use cellar');
+    await page.getByText('gate  ›  cellar',{exact:true}).waitFor();
+    await shot('kinds');
+    await click('Remove cellar');
+    await page.getByText('gate  ›  cellar',{exact:true}).waitFor({state:'detached'});
+    // A door in the roof may turn what stands on it.
+    assert.equal(await page.getByText('Turns freely',{exact:true}).count(),0);
+    await button('Up').first().click();
+    await page.getByText('Turns freely',{exact:true}).waitFor();
+    await shot('roof');
     await click('Delete door');
     assert.equal(await doors(),before);
+
+    // The first marker asks which one it is, and the next is the same.
+    const markers = () => page.getByRole('button',{name:/^Marker \d+$/}).count();
+    const spot = async (across,down) => {
+      await page.locator('canvas').last().scrollIntoViewIfNeeded();
+      const box = await page.locator('canvas').last().boundingBox();
+      await page.mouse.click(box.x+box.width*across,box.y+box.height*down);
+    };
+    await click('Add marker');
+    await spot(.4,.6);
+    await click('Guard');
+    await button('Marker 1').last().waitFor();
+    await click('Add marker');
+    await spot(.62,.5);
+    await button('Marker 2').last().waitFor();
+    await enter('Marker 2 y','40');
+    await page.getByText(/^Lies outside the object/).waitFor();
+    await click('Undo');
+    await click('Choose marker 2');
+    await click('Smith');
+    await page.getByText('2  ·  Smith',{exact:true}).waitFor();
+    await shot('markers');
+    await click('Move');
+    await spot(.45,.5);
+    await button('Cancel').waitFor({state:'detached'});
+    await click('Delete marker');
+    assert.equal(await markers(),1);
+    await click('Marker 1');
+    await click('Delete marker');
+    assert.equal(await markers(),0);
 
     // The doors are a part of the object, so no list has their file.
     await click('Search everywhere');
@@ -165,6 +212,10 @@ async function check(width) {
     await shot('outline');
     await click('Footprint');
     await shot('plan');
+    await button('Level 2').waitFor();
+    await click('Side');
+    await button('Level 2').waitFor({state:'detached'});
+    await shot('side');
     await click('Next');
     await page.getByText('Refused',{exact:true}).waitFor();
     assert.equal(await page.getByText('Refused here',{exact:true}).count(),0);
@@ -179,5 +230,5 @@ async function check(width) {
 }
 (async () => {
   for (const width of [1500,390]) await check(width);
-  console.log('Doors are set on the walls of an object, and a plan shows what was refused, at 1500 and 390 px.');
+  console.log('Doors and markers are set on an object, and a plan shows what was refused, at 1500 and 390 px.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,5 +1,7 @@
 part of 'studio.dart';
 
+Widget drawImage(State<Studio> studio, double w, double h) => (studio as _Studio).imageDesign(w, h);
+
 class _ImageState {
   String file = '',
       section = 'Map',

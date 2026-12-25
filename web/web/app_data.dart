@@ -6,6 +6,7 @@ import 'package:iris_studio/assets_unavailable.dart';
 import 'package:iris_studio/bundle.dart';
 import 'package:iris_studio/mojang_assets.dart';
 import 'package:iris_studio/studio_assets.dart';
+import 'package:iris_studio/vanilla_land.dart';
 import 'package:web/web.dart' as web;
 
 import 'mojang_web.dart';
@@ -31,7 +32,8 @@ Future<void> appScript(String name) => _script(name.toJS, 60.toJS).toDart;
 /// only way to load code from disk.
 enum WorkerScript {
   worker('irisWorker', 'sketch worker'),
-  mesh('irisMesh', 'mesh worker');
+  mesh('irisMesh', 'mesh worker'),
+  mods('irisMods', 'mod worker');
 
   final String variable, title;
   const WorkerScript(this.variable, this.title);
@@ -80,5 +82,21 @@ class BrowserAssets implements AssetSource {
       web.console.warn('Mojang block textures unavailable: $error'.toJS);
       rethrow;
     }
+  }
+}
+
+Future<VanillaLand>? _land;
+
+/// The land of Minecraft that mods refer to. Without Mojang it is asked for again with the next mod.
+Future<VanillaLand> minecraftLand() => _land ??= _openLand();
+
+Future<VanillaLand> _openLand() async {
+  final Map<String, Uint8List> files = await const BrowserAssets().bundle('land');
+  try {
+    return await VanillaLand.load(files, FetchRangeReader(), SpanStore(MediaIndex.read(files), 'iris-studio-land'), digest: browserDigest);
+  } catch (error) {
+    web.console.warn('The land of Minecraft is unavailable: $error'.toJS);
+    _land = null;
+    return VanillaLand.offline(files);
   }
 }

@@ -8,7 +8,10 @@ class Registries {
 
   /// The plugins whose blocks can be missing here.
   final Set<String> incomplete;
-  Registries(this._lists, {this.incomplete = const <String>{}});
+
+  /// The mods whose blocks can have more states than listed here.
+  final Set<String> _partial;
+  Registries(this._lists, {this.incomplete = const <String>{}, this._partial = const <String>{}});
 
   /// These lists with the blocks of incomplete plugins that [own] has.
   Registries completed(Registries own) => Registries(<String, dynamic>{
@@ -19,6 +22,26 @@ class Registries {
       ...?_lists['block'] as Map<String, dynamic>?,
     },
   }, incomplete: incomplete);
+
+  /// These lists with the ids of [mods] that they do not have. Files of a mod do not tell every state of its blocks.
+  Registries joined(Iterable<({Map<String, Map<String, List<String>>> blocks, Map<String, Iterable<String>> ids})> mods) {
+    final Map<String, dynamic> blocks = <String, dynamic>{...?_lists['block'] as Map<String, dynamic>?};
+    final Set<String> whole = blocks.keys.map(_scope).toSet(), partial = <String>{};
+    final Map<String, Set<String>> lists = <String, Set<String>>{};
+    for (final ({Map<String, Map<String, List<String>>> blocks, Map<String, Iterable<String>> ids}) mod in mods) {
+      mod.blocks.forEach((String block, Map<String, List<String>> states) {
+        blocks.putIfAbsent(block, () => states);
+        if (!whole.contains(_scope(block))) partial.add(_scope(block));
+      });
+      mod.ids.forEach((String key, Iterable<String> added) => (lists[key] ??= ids(key).toSet()).addAll(added));
+    }
+    return Registries(<String, dynamic>{
+      ..._lists,
+      for (final MapEntry<String, Set<String>>(:String key, :Set<String> value) in lists.entries)
+        if (value.isNotEmpty) key: value.toList(),
+      'block': blocks,
+    }, incomplete: incomplete, partial: partial);
+  }
 
   Iterable<String> get keys => _lists.keys;
 
@@ -37,6 +60,9 @@ class Registries {
 
   /// Whether all blocks of the mod of [block] are here.
   bool judges(String block) => _judged.contains(_scope(_full(block)));
+
+  /// Whether a state of [block] that is not listed is a mistake.
+  bool tellsStates(String block) => !_partial.contains(_scope(_full(block)));
 
   static String _scope(String id) => id.split(':').first;
 

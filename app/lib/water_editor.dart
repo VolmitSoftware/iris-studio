@@ -1,5 +1,7 @@
 part of 'studio.dart';
 
+Widget drawWater(State<Studio> studio, double w, double h) => (studio as _Studio).waterDesign(w, h);
+
 extension _WaterEditor on _Studio {
   void waterTemplate(_Fields hydro) {
     pickChoice(

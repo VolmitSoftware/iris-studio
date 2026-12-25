@@ -1,0 +1,229 @@
+{
+"boulder": {
+  "feature": {"type":"minecraft:block_blob","state":{"id":"minecraft:mossy_cobblestone"},"can_place_on":{"type":"minecraft:matching_blocks","blocks":["minecraft:grass_block","minecraft:dirt","minecraft:stone"]}},
+  "scene": "ground",
+  "block": "minecraft:grass_block",
+  "at": 3,
+  "bodies": ["12 -1,-2,-3 1,1,0 a1a211ba","9 -2,-1,-3 0,1,0 354c6233","9 -2,-1,-1 1,0,1 e0d4d874","6 -1,-1,-1 1,1,0 c0679cd5","32 -2,-2,-2 1,1,1 71245481","2 -1,-1,0 0,0,0 3d2288d9","24 -2,-3,-2 1,0,1 d85253f8","30 -2,-1,-2 1,1,1 69b9f5dd","26 -2,-2,-3 1,1,1 c7015b4b","30 -2,-2,-2 1,0,1 aa9ce92d","20 -3,-1,-1 0,1,1 256d2428","7 -2,-1,-1 1,1,0 80ec930d","7 -2,-1,-2 0,1,0 c8684f95","5 -2,-1,0 0,1,0 300d32a0","19 -1,-1,-1 1,1,1 7770091","11 -3,-3,-2 1,1,0 e940240b","23 -1,-3,-1 1,1,1 6fb051df","20 -1,-1,-2 1,1,1 b545851f","24 -3,-1,-3 1,1,0 6859f1ba","7 -1,-2,-1 1,0,1 bb1ead09","6 -1,-1,-1 1,1,0 c0679cd5","10 -1,-1,-2 1,1,0 4ae01714","13 -2,-3,-2 1,0,1 5c16530f","19 -2,-2,-1 0,0,1 d54b9c53"]
+},
+"pile": {
+  "feature": {"type":"minecraft:block_pile","state_provider":{"id":"minecraft:hay_block","properties":{"axis":"y"}}},
+  "scene": "ground",
+  "block": "minecraft:grass_block",
+  "bodies": ["15 -2,0,-2 2,1,1 d1dc27a9","8 -2,0,-2 2,1,2 c8ba1013","15 -1,0,-1 1,1,2 6428b704","17 -2,0,-2 2,1,1 aa831765","19 -3,0,-3 3,1,3 1222d7c4","19 -3,0,-2 2,1,2 beb4e12c","13 -2,0,-2 2,1,2 60f0d640","8 -2,0,-2 1,1,0 b6b301f6","12 -2,0,-2 2,1,2 8911b8a6","14 -1,0,-2 2,1,2 6642e744","13 -3,0,-2 2,1,1 ffaab782","12 -1,0,-2 2,1,1 42da4b62","9 -1,0,-1 1,1,2 80e55574","18 -2,0,-2 2,1,2 406f343f","17 -2,0,-2 1,1,2 d77ef6cd","12 -1,0,-2 2,1,2 d8667341","13 -1,0,-2 3,1,3 5705f0a5","8 -1,0,-1 2,1,0 99042e0b","15 -2,0,-1 2,1,2 28b84283","16 -1,0,-2 2,1,2 b7b7d2f2","13 -2,0,-2 2,1,3 543494a0","11 -2,0,-2 2,1,1 575e0a48","12 -2,0,-2 1,1,2 df4c2522","12 -2,0,-1 2,1,2 369a111b"]
+},
+"blue ice": {
+  "feature": {"type":"minecraft:blue_ice"},
+  "scene": "ice",
+  "y": 60,
+  "bodies": ["52 -2,-5,-2 2,2,2 acf800","71 -2,-5,-2 2,3,2 3c677d3c","67 -2,-5,-2 2,4,2 50c7b8ae","63 -1,-5,-2 2,3,2 308f9f12","65 -2,-4,-2 2,3,2 3b3ec778","53 -2,-5,-2 2,3,2 196717aa","53 -2,-5,-2 2,2,2 12514f57","71 -2,-5,-2 2,4,2 ad23bf5c","47 -2,-5,-1 2,3,2 67fc5f2d","54 -2,-5,-2 2,4,2 f6a2424","58 -2,-5,-2 2,3,2 aa54a0be","61 -2,-3,-2 2,3,2 68e15d2f","75 -2,-5,-2 2,4,2 30f7f0cf","46 -2,-5,-2 2,2,2 c76e3542","65 -2,-4,-2 2,4,2 d193b842","54 -2,-4,-2 2,3,2 94c72615","58 -2,-5,-2 2,3,2 459cc277","58 -2,-5,-2 2,3,2 c6ab7019","39 -2,-3,-2 2,2,2 14104b8c","54 -1,-5,-2 2,3,2 c3912afd","61 -2,-5,-2 2,2,2 6bde433d","45 -2,-5,-2 2,2,2 9a9fdcde","55 -2,-5,-2 2,3,2 b9c32711","66 -2,-4,-2 2,3,2 d624a330"]
+},
+"delta": {
+  "feature": {"type":"minecraft:delta_feature","contents":{"id":"minecraft:lava","properties":{"level":"0"}},"rim":{"id":"minecraft:magma_block"},"size":{"type":"minecraft:uniform","min_inclusive":3,"max_inclusive":7},"rim_size":{"type":"minecraft:uniform","min_inclusive":0,"max_inclusive":2}},
+  "scene": "ground",
+  "block": "minecraft:netherrack",
+  "at": -1,
+  "bodies": ["80 -3,-1,-6 4,-1,7 b3c07088","85 -6,-1,-7 7,-1,7 1ca45647","96 -7,-1,-3 8,-1,4 aee10be9","62 -6,-1,-4 6,-1,5 129495b7","39 -5,-1,-2 5,-1,3 ef0bf4cf","41 -4,-1,-3 4,-1,3 2a0cf53c","57 -2,-1,-6 6,-1,6 71c1c439","61 -3,-1,-6 3,-1,7 dd073679","87 -5,-1,-6 5,-1,6 fa8a2b14","110 -7,-1,-5 7,-1,5 3a7c6440","41 -4,-1,-4 4,-1,4 703894fd","83 -6,-1,-5 6,-1,5 d23bdbe","106 -7,-1,-4 8,-1,5 cbb6fae2","80 -6,-1,-3 7,-1,4 fa802928","100 -6,-1,-6 7,-1,7 8ba08f37","19 -2,-1,-3 3,-1,3 c4683313","62 -6,-1,-4 6,-1,5 129495b7","96 -5,-1,-6 6,-1,7 976dd92d","44 -3,-1,-5 6,-1,5 d7417232","69 -5,-1,-4 9,-1,4 6dd33fb3","25 -3,-1,-3 3,-1,3 f122aca5","106 -7,-1,-4 8,-1,5 cbb6fae2","130 -7,-1,-7 8,-1,7 ce8c029b","85 -6,-1,-6 6,-1,6 d0df5f05"]
+},
+"island": {
+  "feature": {"type":"minecraft:end_island"},
+  "scene": "sky",
+  "bodies": ["139 -4,-2,-4 4,0,4 6c11b4b6","283 -4,-6,-4 4,0,4 76cabdf4","313 -5,-4,-5 5,0,5 54c71eb1","381 -6,-4,-6 6,0,6 5b6bf61f","308 -6,-3,-6 6,0,6 1fb2be60","535 -6,-6,-6 6,0,6 fb6f6eea","297 -5,-4,-5 5,0,5 98066621","233 -5,-4,-5 5,0,5 c7295765","233 -5,-4,-5 5,0,5 c7295765","272 -5,-3,-5 5,0,5 cff03d18","253 -4,-4,-4 4,0,4 575009b3","160 -4,-3,-4 4,0,4 1dda47a2","274 -4,-5,-4 4,0,4 32f8646f","418 -5,-5,-5 5,0,5 8773533f","317 -6,-4,-6 6,0,6 e057ee99","160 -4,-3,-4 4,0,4 1dda47a2","123 -4,-2,-4 4,0,4 5c81e29a","123 -4,-2,-4 4,0,4 5c81e29a","516 -6,-7,-6 6,0,6 37dce38a","485 -6,-4,-6 6,0,6 5a8ffe1f","365 -6,-4,-6 6,0,6 c578eaf7","402 -6,-5,-6 6,0,6 ac0213bf","297 -5,-4,-5 5,0,5 98066621","427 -5,-6,-5 5,0,5 d8bc8bb2"]
+},
+"lake": {
+  "feature": {"type":"minecraft:lake","fluid":{"id":"minecraft:lava","properties":{"level":"0"}},"barrier":{"id":"minecraft:stone"},"can_place_feature":{"type":"minecraft:true"},"can_replace_with_air_or_fluid":{"type":"minecraft:not","predicate":{"type":"minecraft:matching_block_tag","tag":"minecraft:features_cannot_replace"}},"can_replace_with_barrier":{"type":"minecraft:not","predicate":{"type":"minecraft:matching_block_tag","tag":"minecraft:lava_pool_stone_cannot_replace"}}},
+  "scene": "ground",
+  "block": "minecraft:grass_block",
+  "bodies": ["235 -6,-4,-6 7,-1,5 f4c5b565","200 -7,-4,-7 4,-1,5 6b869e93","160 -5,-3,-7 5,-1,5 fa28c690","187 -5,-4,-7 6,-1,5 ed901a0d","205 -6,-3,-5 6,-1,6 f67a0818","211 -6,-3,-4 7,-1,7 42eeb9dd","177 -6,-3,-6 5,-1,6 954b2da8","292 -6,-3,-7 6,-1,7 b5ffbc2","172 -5,-3,-6 6,-1,6 4bfc613e","174 -5,-3,-5 7,-1,7 132a62a9","210 -6,-3,-6 5,-1,5 b1a68de2","173 -5,-4,-2 6,-1,6 e304cba2","242 -3,-3,-7 7,-1,7 48a1a6dc","170 -6,-3,-4 5,-1,5 1e13412e","138 -5,-3,-7 5,-1,3 19ff1aae","199 -7,-3,-6 6,-1,5 96fc694a","222 -6,-4,-4 7,-1,6 a99c1535","166 -5,-3,-5 7,-1,6 b5876f9e","232 -7,-3,-7 5,-1,5 abef5239","264 -5,-4,-5 7,-1,7 7f71739f","235 -5,-4,-6 6,-1,6 2eea31b1","176 -6,-3,-7 5,-1,4 9ed79244","240 -5,-4,-5 7,-1,6 e538089f","175 -6,-4,-7 6,-1,4 a6d5b025"]
+},
+"blobs": {
+  "feature": {"type":"minecraft:netherrack_replace_blobs","target":{"id":"minecraft:netherrack"},"state":{"id":"minecraft:basalt","properties":{"axis":"y"}},"radius":{"type":"minecraft:uniform","min_inclusive":3,"max_inclusive":7}},
+  "scene": "rock",
+  "block": "minecraft:netherrack",
+  "bodies": ["485 -3,-6,-7 3,6,7 10fff7e4","337 -3,-6,-5 3,6,5 beb5463e","337 -6,-5,-3 6,5,3 934609fe","399 -7,-3,-3 7,3,3 adbc3c31","373 -5,-5,-6 5,5,6 eefea520","551 -5,-5,-7 5,5,7 71c92f2d","129 -4,-4,-4 4,4,4 9b3b23de","449 -4,-7,-3 4,7,3 8f879c3a","449 -7,-4,-3 7,4,3 631d2cee","535 -7,-4,-6 7,4,6 8f5bb065","339 -6,-3,-6 6,3,6 218c1dc3","365 -6,-6,-4 6,6,4 e7b31dca","227 -4,-5,-4 4,5,4 34022dcb","207 -5,-3,-3 5,3,3 d76a9977","475 -3,-7,-5 3,7,5 32632bf","363 -4,-5,-6 4,5,6 f035d879","217 -4,-5,-3 4,5,3 c60329a6","449 -4,-3,-7 4,3,7 e191c5e6","485 -3,-7,-6 3,7,6 28c9e9f0","449 -3,-7,-4 3,7,4 f8673526","353 -6,-4,-4 6,4,4 8166ccc2","485 -6,-7,-3 6,7,3 691cec34","219 -5,-3,-5 5,3,5 960eda93","375 -5,-6,-6 5,6,6 9a720bd7"]
+},
+"blobs under the ground": {
+  "feature": {"type":"minecraft:netherrack_replace_blobs","target":{"id":"minecraft:sand"},"state":{"id":"minecraft:clay"},"radius":{"type":"minecraft:uniform","min_inclusive":3,"max_inclusive":5}},
+  "scene": "ground",
+  "block": "minecraft:sand",
+  "at": 2,
+  "bodies": ["82 -3,-4,-4 3,-1,4 c7c30238","82 -3,-4,-4 3,-1,4 c7c30238","138 -4,-4,-5 4,-1,5 5dc6b372","130 -5,-4,-3 5,-1,3 6b53e8e2","130 -5,-4,-3 5,-1,3 6b53e8e2","140 -5,-4,-5 5,-1,5 40c5223f","138 -4,-4,-5 4,-1,5 5dc6b372","128 -4,-4,-3 4,-1,3 8fb58bad","84 -4,-4,-4 4,-1,4 e3d5b6b","84 -4,-4,-4 4,-1,4 e3d5b6b","44 -3,-4,-3 3,-1,3 eba8c5b3","120 -3,-4,-3 3,-1,3 3b4c9c33","128 -3,-4,-4 3,-1,4 e11100fb","138 -4,-4,-5 4,-1,5 5dc6b372","140 -5,-4,-5 5,-1,5 40c5223f","128 -3,-4,-4 3,-1,4 e11100fb","80 -3,-4,-3 3,-1,3 c214e8b7","82 -3,-4,-4 3,-1,4 c7c30238","140 -5,-4,-5 5,-1,5 40c5223f","140 -5,-4,-5 5,-1,5 40c5223f","130 -5,-4,-3 5,-1,3 6b53e8e2","138 -5,-4,-4 5,-1,4 9650adc2","84 -4,-4,-4 4,-1,4 e3d5b6b","128 -4,-4,-3 4,-1,3 8fb58bad"]
+},
+"dungeon": {
+  "feature": {"type":"minecraft:monster_room"},
+  "scene": "room",
+  "y": 20,
+  "bodies": ["381 -4,-1,-4 4,3,4 6a77e605","291 -4,-1,-3 4,3,3 e15ddf24","291 -4,-1,-3 4,3,3 fe56eca8","381 -4,-1,-4 4,3,4 f6a0a345","381 -4,-1,-4 4,3,4 fe3fa279","291 -4,-1,-3 4,3,3 41da5743","291 -4,-1,-3 4,3,3 cf0c5ecf","381 -4,-1,-4 4,3,4 f2d6e480","381 -4,-1,-4 4,3,4 4d8e4471","291 -4,-1,-3 4,3,3 84965e38","291 -4,-1,-3 4,3,3 7a19c11e","381 -4,-1,-4 4,3,4 71ac81cd","291 -4,-1,-3 4,3,3 4c4cff5c","291 -4,-1,-3 4,3,3 eeedd4c3","381 -4,-1,-4 4,3,4 feb9e62c","381 -4,-1,-4 4,3,4 e339ef2f","381 -4,-1,-4 4,3,4 e738b1fa","381 -4,-1,-4 4,3,4 76918d78","381 -4,-1,-4 4,3,4 a0e14028","291 -4,-1,-3 4,3,3 f31a18b3","381 -4,-1,-4 4,3,4 9c5a4e6c","381 -4,-1,-4 4,3,4 ce5ae32f","291 -4,-1,-3 4,3,3 ac511474","291 -4,-1,-3 4,3,3 f9a9fad9"]
+},
+"geode": {
+  "feature": {"type":"minecraft:geode","blocks":{"filling_provider":{"id":"minecraft:air"},"inner_layer_provider":{"id":"minecraft:amethyst_block"},"alternate_inner_layer_provider":{"id":"minecraft:budding_amethyst"},"middle_layer_provider":{"id":"minecraft:calcite"},"outer_layer_provider":{"id":"minecraft:smooth_basalt"},"inner_placements":[{"id":"minecraft:small_amethyst_bud","properties":{"facing":"up","waterlogged":"false"}},{"id":"minecraft:amethyst_cluster","properties":{"facing":"up","waterlogged":"false"}}],"cannot_replace":"#minecraft:features_cannot_replace","invalid_blocks":"#minecraft:geode_invalid_blocks"},"layers":{"filling":1.7,"inner_layer":2.2,"middle_layer":3.2,"outer_layer":4.2},"crack":{"generate_crack_chance":0.95,"base_crack_size":2.0,"crack_point_offset":2},"use_potential_placements_chance":0.35,"use_alternate_layer0_chance":0.083,"outer_wall_distance":{"type":"minecraft:uniform","min_inclusive":4,"max_inclusive":6},"distribution_points":{"type":"minecraft:uniform","min_inclusive":3,"max_inclusive":4},"point_offset":{"type":"minecraft:uniform","min_inclusive":1,"max_inclusive":2},"min_gen_offset":-16,"max_gen_offset":16,"noise_multiplier":0.05,"invalid_blocks_threshold":1},
+  "scene": "rock",
+  "y": 0,
+  "bodies": ["3870 -5,-6,-3 14,14,15 ec6bb611","3815 -5,-6,-4 14,13,14 75bc7323","3805 -6,-7,-4 13,13,14 9fe19855","3808 -6,-6,-5 13,13,14 370a6f43","3840 -5,-6,-3 13,14,15 7d74d356","3816 -5,-6,-3 13,14,15 d80cfec9","3861 -5,-6,-3 13,14,14 dd973d54","3818 -6,-7,-5 13,13,14 3253c49","3864 -5,-6,-4 13,14,14 b73d0c83","3832 -5,-6,-3 14,14,15 817e90ff","3864 -6,-6,-4 13,14,14 95b73c6b","3842 -6,-6,-3 13,14,15 7b3d53b9","3817 -5,-6,-4 14,14,14 36560361","3879 -5,-5,-3 13,15,15 4fc09ac0","3869 -5,-6,-4 13,14,14 b8caca6b","3852 -5,-5,-3 14,15,14 6c64cfc6","3853 -5,-6,-3 13,14,15 b4b46322","3784 -5,-7,-4 13,13,14 8924fc03","3817 -5,-6,-4 13,13,14 6777aefa","3830 -5,-6,-3 13,14,14 cfd3fd2e","3812 -5,-6,-3 14,14,15 dcbb54d5","3859 -5,-5,-3 14,14,15 c362112a","3811 -5,-6,-4 13,14,14 b278f82a","3851 -5,-6,-4 13,14,14 20fbce79"]
+},
+"whole geode": {
+  "feature": {"type":"minecraft:geode","blocks":{"filling_provider":{"id":"minecraft:air"},"inner_layer_provider":{"id":"minecraft:amethyst_block"},"alternate_inner_layer_provider":{"id":"minecraft:budding_amethyst"},"middle_layer_provider":{"id":"minecraft:calcite"},"outer_layer_provider":{"id":"minecraft:smooth_basalt"},"inner_placements":[{"id":"minecraft:small_amethyst_bud","properties":{"facing":"up","waterlogged":"false"}},{"id":"minecraft:amethyst_cluster","properties":{"facing":"up","waterlogged":"false"}}],"cannot_replace":"#minecraft:features_cannot_replace","invalid_blocks":"#minecraft:geode_invalid_blocks"},"layers":{"filling":1.7,"inner_layer":2.2,"middle_layer":3.2,"outer_layer":4.2},"crack":{"generate_crack_chance":0.0},"use_potential_placements_chance":0.35,"use_alternate_layer0_chance":0.083,"outer_wall_distance":{"type":"minecraft:uniform","min_inclusive":4,"max_inclusive":6},"distribution_points":{"type":"minecraft:uniform","min_inclusive":2,"max_inclusive":5},"point_offset":{"type":"minecraft:uniform","min_inclusive":1,"max_inclusive":2},"min_gen_offset":-16,"max_gen_offset":16,"noise_multiplier":0.2,"invalid_blocks_threshold":1,"placements_require_layer0_alternate":false},
+  "scene": "rock",
+  "y": 20,
+  "bodies": ["10850 -13,-16,-16 16,16,16 98caae8","11260 -13,-16,-16 16,16,16 dcebb8c8","11349 -13,-16,-16 16,16,16 c351935a","11533 -13,-16,-16 16,16,16 2a963558","11164 -13,-16,-16 16,16,16 e7353f37","11087 -13,-16,-16 16,16,16 bec6a421","11156 -13,-16,-16 16,16,16 5d32e82d","11544 -13,-16,-16 16,16,16 d93c07b9","11333 -13,-16,-16 16,16,16 8be6b0bf","10865 -13,-16,-16 16,16,16 9dbce61e","11422 -13,-16,-16 16,16,16 5c6a3588","11093 -14,-16,-16 16,16,16 e75a87f4","11104 -13,-16,-16 16,16,16 9995b23c","10999 -13,-16,-16 16,16,16 57c5e8b7","11279 -13,-16,-16 16,16,16 a4fd701d","11026 -13,-16,-16 16,16,16 5f599c63","11021 -13,-16,-16 16,16,16 e36ebc60","11454 -13,-16,-16 16,16,16 704edd4","11473 -13,-16,-16 16,16,16 ee6f47d9","11137 -13,-16,-16 16,16,16 231cce4","11156 -13,-16,-16 16,16,16 44829ac3","10923 -13,-16,-16 16,16,16 74262f24","11155 -13,-16,-16 16,16,16 106bccf6","11405 -13,-16,-16 16,16,16 b477f1c0"]
+},
+"iceberg": {
+  "feature": {"type":"minecraft:iceberg","state":{"id":"minecraft:packed_ice"}},
+  "scene": "sea",
+  "y": 63,
+  "bodies": ["696 -4,-13,-4 4,5,4 4c9d246b","1075 -5,-15,-5 5,6,5 e9826853","549 -5,-11,-4 5,5,4 30d25623","749 -7,-14,-4 7,5,4 a7b4d3f9","739 -5,-17,-5 5,5,5 f0d16f59","250 -3,-7,-3 3,2,3 7c341e14","1085 -5,-17,-5 5,5,5 9c8972c","1274 -4,-15,-10 3,5,10 e6eba529","1352 -7,-14,-6 7,10,6 35d61616","1151 -5,-17,-5 5,7,5 cf288c49","233 -3,-9,-2 3,4,3 2d9508e1","197 -2,-13,-2 2,2,2 f9ed9773","1134 -4,-15,-6 4,7,6 76c3c63f","1012 -7,-8,-5 7,9,5 1e4ff920","609 -4,-14,-3 4,5,4 ca39a474","1150 -5,-16,-5 5,7,5 51bc739b","1539 -5,-17,-5 5,15,5 712a2ea0","1020 -4,-14,-8 4,8,8 6ffc725e","832 -4,-17,-4 4,4,4 1fa29d3f","1610 -5,-17,-5 5,16,5 1213cdd6","1145 -5,-17,-5 5,5,5 6f923870","1077 -6,-15,-6 6,8,6 d33e7b88","365 -5,-14,-5 5,5,5 40c1c1ac","373 -3,-13,-3 3,2,3 525f971c"]
+},
+"spike": {
+  "feature": {"type":"minecraft:spike","state":{"id":"minecraft:packed_ice"},"can_place_on":{"type":"minecraft:matching_blocks","blocks":["minecraft:snow_block"]},"can_replace":{"type":"minecraft:matching_blocks","blocks":["minecraft:dirt","minecraft:snow_block","minecraft:ice"]}},
+  "scene": "ground",
+  "block": "minecraft:snow_block",
+  "at": 2,
+  "bodies": ["113 -2,-4,-2 2,10,2 ec2268fb","19 -1,-4,-1 1,7,1 2ce576ba","185 -3,-4,-3 3,8,3 3c016d9e","105 -2,-4,-2 2,9,2 a3e7379b","224 -3,-4,-3 3,10,3 d22544ef","18 -1,-4,-1 1,7,1 59396915","184 -3,-4,-3 3,8,3 9443a954","207 -3,-4,-3 3,9,3 6fb5296d","226 -3,-4,-3 3,10,3 3e82bc7b","185 -3,-4,-3 3,8,3 44831501","91 -2,-4,-2 2,8,2 ee1a8f59","109 -2,-4,-2 2,9,2 d415d1a","18 -1,-4,-1 1,7,1 4ebef600","91 -2,-4,-2 2,8,2 c810e3a1","207 -3,-4,-3 3,9,3 46833c8","114 -2,-4,-2 2,10,2 cbeb60f2","204 -3,-4,-3 3,9,3 dbcc6751","224 -3,-4,-2 3,10,3 e357610d","118 -2,-4,-2 2,10,2 e2f57bc9","87 -2,-4,-1 2,8,2 794289cb","111 -2,-4,-2 2,9,2 11f30927","114 -2,-4,-2 2,10,2 771dcba6","87 -2,-4,-2 2,7,2 8499d8cf","92 -2,-4,-2 2,8,2 7fb51e21"]
+},
+"pillar": {
+  "feature": {"type":"minecraft:single_block_pillar","block":{"id":"minecraft:basalt","properties":{"axis":"y"}},"can_replace":{"type":"minecraft:matching_block_tag","tag":"minecraft:air"},"direction":"down","chance_to_continue":0.9},
+  "scene": "cave",
+  "high": 20,
+  "at": 19,
+  "block": "minecraft:netherrack",
+  "bodies": ["14 0,6,0 0,19,0 7ad9d04a","8 0,12,0 0,19,0 2fda8c25","2 0,18,0 0,19,0 b1a7f0fa","18 0,2,0 0,19,0 2694adda","1 0,19,0 0,19,0 606448b8","5 0,15,0 0,19,0 59bc7c60","18 0,2,0 0,19,0 2694adda","11 0,9,0 0,19,0 fc564ed2","1 0,19,0 0,19,0 606448b8","7 0,13,0 0,19,0 45bf265d","18 0,2,0 0,19,0 2694adda","7 0,13,0 0,19,0 45bf265d","6 0,14,0 0,19,0 f397e80e","11 0,9,0 0,19,0 fc564ed2","2 0,18,0 0,19,0 b1a7f0fa","4 0,16,0 0,19,0 16ccb6e1","9 0,11,0 0,19,0 dccea110","7 0,13,0 0,19,0 45bf265d","1 0,19,0 0,19,0 606448b8","3 0,17,0 0,19,0 d262567d","3 0,17,0 0,19,0 d262567d","6 0,14,0 0,19,0 f397e80e","10 0,10,0 0,19,0 33a260da","16 0,4,0 0,19,0 efa05d77"]
+},
+"columns": {
+  "feature": {"type":"minecraft:stepped_column_cluster","block":{"id":"minecraft:basalt","properties":{"axis":"y"}},"continue_through":{"type":"minecraft:matching_blocks","blocks":["minecraft:lava"]},"can_replace":{"type":"minecraft:matching_block_tag","tag":"minecraft:air"},"cannot_place_on":["minecraft:magma_block"],"cluster_reach":5,"column_count":40,"column_reach":{"type":"minecraft:uniform","min_inclusive":1,"max_inclusive":2},"height":{"type":"minecraft:uniform","min_inclusive":4,"max_inclusive":8}},
+  "scene": "ground",
+  "block": "minecraft:netherrack",
+  "bodies": ["135 -5,0,-5 5,4,4 5954d7e5","146 -3,0,-5 4,4,5 45a7913e","368 -6,0,-6 6,6,7 25754e45","490 -5,0,-6 7,9,7 a5685126","271 -6,0,-7 6,5,6 9e653cf9","313 -6,0,-6 7,6,5 53437f0c","183 -6,0,-6 5,4,5 241a5b68","234 -6,0,-6 5,4,5 71234b46","531 -6,0,-7 7,7,7 2e5cc244","506 -6,0,-6 6,7,6 becc4b45","422 -5,0,-6 6,6,6 4ecd634e","445 -6,0,-7 7,6,5 ad9fe916","240 -5,0,-6 5,4,6 dc0dd82f","321 -7,0,-6 6,6,6 691b0bf7","143 -5,0,-5 5,3,4 e4a3e061","235 -5,0,-5 6,5,6 18cb7cdd","193 -6,0,-4 6,5,5 574b84d3","194 -6,0,-6 5,5,6 5049f8a4","172 -5,0,-4 4,5,4 724a6b72","176 -5,0,-4 5,5,5 48e23009","432 -7,0,-6 6,7,6 ecde9353","503 -6,0,-6 7,7,6 c97ec465","339 -6,0,-5 6,6,6 a7bfe1da","321 -5,0,-6 6,5,6 ad7f1f39"]
+},
+"glowstone": {
+  "feature": {"type":"minecraft:random_neighbor_spread","block":{"id":"minecraft:glowstone"},"accepted_neighbors":["minecraft:glowstone"],"can_replace":{"type":"minecraft:matching_block_tag","tag":"minecraft:air"},"attempts":1500,"xz_offset":{"type":"minecraft:uniform","min_inclusive":-7,"max_inclusive":7},"y_offset":{"type":"minecraft:uniform","min_inclusive":-11,"max_inclusive":0}},
+  "scene": "cave",
+  "high": 24,
+  "at": 23,
+  "block": "minecraft:netherrack",
+  "bodies": ["7 -3,22,-2 0,23,0 136b91bd","4 0,23,-1 1,23,1 582c4b30","11 -1,22,-1 3,23,2 a5db5eaf","3 0,22,0 0,23,1 344ff390","5 0,21,0 0,23,2 c66f77bb","3 -1,22,0 0,23,0 5c796d7b","9 0,21,-1 2,23,1 5352461f","6 0,22,-2 1,23,1 300babea","7 0,21,-1 2,23,0 52f6f1e6","1 0,23,0 0,23,0 294f920d","9 -1,20,-1 2,23,0 7e06d574","5 -1,21,0 1,23,0 d69021cc","9 0,22,0 3,23,2 7f7b1242","5 -1,22,0 1,23,1 1ada79ed","3 -1,23,0 1,23,0 df979336","3 0,23,0 2,23,0 f9d65856","7 0,22,-1 2,23,1 54d1e2a4","13 -2,21,-1 2,23,3 4442565c","2 0,23,0 1,23,0 e5604dea","2 -1,23,0 0,23,0 73681709","3 0,22,0 0,23,1 719f63a8","13 -2,21,-2 1,23,1 8f3f6a94","5 -2,22,0 0,23,1 68d24896","7 -1,22,-1 0,23,2 f7e4f856"]
+},
+"dripstone": {
+  "feature": {"type":"minecraft:speleothem","base_block":{"id":"minecraft:dripstone_block"},"pointed_block":{"id":"minecraft:pointed_dripstone","properties":{"thickness":"tip","vertical_direction":"up","waterlogged":"false"}},"replaceable_blocks":"#minecraft:dripstone_replaceable_blocks","chance_of_taller_generation":0.5},
+  "scene": "ground",
+  "block": "minecraft:stone",
+  "bodies": ["4 -1,-1,0 0,0,1 176ac48d","5 0,-1,0 1,0,1 238de61d","6 -1,-2,0 1,0,1 1c404e00","5 -1,-1,0 1,1,0 9c1154e1","2 0,-1,0 0,0,0 f4e2c3c","8 -1,-1,-1 2,1,1 4ba49c0","5 0,-1,0 1,1,1 287276f6","5 -1,-1,0 1,0,1 69798e94","7 -1,-2,0 0,1,2 df94f3a6","3 0,-1,0 1,0,0 e00635da","8 -1,-2,0 1,0,2 60618193","6 -1,-1,0 0,1,2 928be390","5 -1,-1,0 1,1,0 9c1154e1","7 -1,-2,-1 1,0,0 ab8a6f81","8 -2,-1,0 1,1,1 9699d334","5 -1,-1,0 0,1,1 ae0e152f","5 -1,-1,0 1,1,0 9c1154e1","6 -2,-1,0 0,1,1 11bdc9a5","7 -1,-2,0 1,1,1 c01c0f3a","6 -1,-2,0 1,1,0 f3f0525e","10 -1,-1,-1 1,1,2 e49e540d","6 -1,-2,0 0,0,1 1e8d615e","5 -1,-1,0 1,0,1 9f78ecd9","7 -1,-1,0 1,0,2 f7bed0d0"]
+},
+"dripstone at the ceiling": {
+  "feature": {"type":"minecraft:speleothem","base_block":{"id":"minecraft:dripstone_block"},"pointed_block":{"id":"minecraft:pointed_dripstone","properties":{"thickness":"tip","vertical_direction":"up","waterlogged":"false"}},"replaceable_blocks":"#minecraft:dripstone_replaceable_blocks"},
+  "scene": "cave",
+  "high": 20,
+  "at": 19,
+  "bodies": ["4 -1,19,0 0,20,1 6005e770","5 0,19,0 1,20,1 452269ae","5 -1,19,0 1,20,1 7fe61232","6 -1,19,0 1,21,0 dcfa35ab","2 0,19,0 0,20,0 167097fd","7 -1,19,-1 2,20,1 df5e1c01","5 0,18,0 1,20,1 ca7e03c0","5 -1,19,0 1,20,1 2bd7bcfd","4 -1,19,0 0,20,1 6005e770","3 0,19,0 1,20,0 139f4839","7 -1,19,0 1,21,2 5f55938f","6 -1,18,0 0,20,2 583ccb42","8 -1,19,-1 1,22,0 bc0eac3f","6 -1,19,-1 1,20,0 c90eadf2","8 -2,18,0 1,20,1 a5cc1052","7 -1,18,0 1,21,1 56e68140","5 -1,18,0 1,20,0 25bc3cbb","6 -2,18,0 0,20,1 f8be666f","6 -1,18,0 1,20,1 aac9db84","4 -1,19,0 1,20,0 42f1b036","10 -1,18,-1 1,20,2 67fc16d7","4 -1,19,0 0,20,1 6005e770","5 -1,19,0 1,20,1 7fe61232","8 -1,19,0 1,21,2 5ebde44c"]
+},
+"cluster": {
+  "feature": {"type":"minecraft:speleothem_cluster","base_block":{"id":"minecraft:dripstone_block"},"pointed_block":{"id":"minecraft:pointed_dripstone","properties":{"thickness":"tip","vertical_direction":"up","waterlogged":"false"}},"replaceable_blocks":"#minecraft:dripstone_replaceable_blocks","floor_to_ceiling_search_range":24,"height":{"type":"minecraft:uniform","min_inclusive":3,"max_inclusive":6},"radius":{"type":"minecraft:uniform","min_inclusive":4,"max_inclusive":6},"max_stalagmite_stalactite_height_diff":1,"height_deviation":3,"speleothem_block_layer_thickness":{"type":"minecraft:uniform","min_inclusive":2,"max_inclusive":4},"density":{"type":"minecraft:uniform","min_inclusive":0.3,"max_exclusive":0.7},"wetness":0.0,"chance_of_speleothem_at_max_distance_from_center":0.1,"max_distance_from_edge_affecting_chance_of_speleothem":3,"max_distance_from_center_affecting_height_bias":8},
+  "scene": "cave",
+  "high": 18,
+  "at": 8,
+  "y": 10,
+  "bodies": ["604 -5,-4,-6 5,21,6 d73c7377","361 -5,-4,-4 4,21,4 f7aab5ea","517 -6,-4,-5 6,21,5 b97af194","373 -4,-4,-5 4,21,5 1d7ef5a","370 -3,-4,-5 4,21,5 80343bee","612 -6,-4,-5 6,21,6 fc23d045","391 -6,-4,-4 6,21,4 9db612df","338 -4,-4,-5 4,21,5 671c137c","530 -5,-4,-5 5,21,5 4ec86794","382 -5,-4,-5 5,21,4 5bcc5c1a","242 -4,-4,-4 4,21,4 dbe8b24d","280 -4,-4,-4 4,21,4 adb5685e","440 -5,-4,-5 5,21,5 f2671ce8","532 -6,-4,-4 6,21,5 13502912","687 -6,-4,-6 6,21,6 7197cdeb","378 -5,-4,-4 5,21,4 a8df5748","332 -4,-4,-5 4,21,5 a15f3275","588 -5,-4,-6 5,21,6 a075f3cd","426 -6,-4,-4 6,21,4 48817a76","415 -5,-4,-4 6,21,3 e8425efc","227 -4,-4,-3 4,21,4 5a3609e5","493 -5,-4,-4 5,21,5 ef32a4dc","457 -5,-4,-6 5,21,6 80e2a12c","277 -4,-4,-4 4,21,4 afe16360"]
+},
+"wet cluster": {
+  "feature": {"type":"minecraft:speleothem_cluster","base_block":{"id":"minecraft:dripstone_block"},"pointed_block":{"id":"minecraft:pointed_dripstone","properties":{"thickness":"tip","vertical_direction":"up","waterlogged":"false"}},"replaceable_blocks":"#minecraft:dripstone_replaceable_blocks","floor_to_ceiling_search_range":24,"height":{"type":"minecraft:uniform","min_inclusive":3,"max_inclusive":6},"radius":{"type":"minecraft:uniform","min_inclusive":4,"max_inclusive":6},"max_stalagmite_stalactite_height_diff":1,"height_deviation":3,"speleothem_block_layer_thickness":{"type":"minecraft:uniform","min_inclusive":2,"max_inclusive":4},"density":{"type":"minecraft:uniform","min_inclusive":0.3,"max_exclusive":0.7},"wetness":0.6,"chance_of_speleothem_at_max_distance_from_center":0.1,"max_distance_from_edge_affecting_chance_of_speleothem":3,"max_distance_from_center_affecting_height_bias":8},
+  "scene": "cave",
+  "high": 14,
+  "at": 0,
+  "y": 10,
+  "bodies": ["632 -5,-5,-6 5,17,6 4b9cacfb","377 -5,-5,-4 5,17,4 799a3d8c","552 -6,-5,-5 6,17,5 7a2ff45e","398 -4,-5,-5 4,17,5 e8e892d5","400 -4,-5,-5 4,17,5 34896fd8","654 -6,-5,-6 6,17,6 947a2a1a","413 -6,-5,-4 6,17,4 e62bc4","367 -4,-5,-5 4,17,5 e364066e","555 -5,-5,-5 5,17,5 10426257","418 -5,-5,-5 5,17,5 c1aa7d8c","270 -4,-5,-4 4,17,4 6542cc1b","297 -4,-5,-4 4,17,4 18e1c433","465 -5,-5,-5 5,17,5 e0ff7f83","556 -6,-5,-5 6,17,5 a005478e","724 -6,-5,-6 6,17,6 778dec4","397 -5,-4,-4 5,17,4 f33d9326","359 -4,-5,-5 4,17,5 268cf1db","618 -5,-5,-6 5,17,6 6d30b258","460 -6,-5,-4 6,17,4 6416cada","446 -6,-5,-4 6,17,4 bc198eb7","250 -4,-5,-4 4,17,4 eb54b8cd","516 -5,-5,-5 5,17,5 36fea0de","508 -5,-5,-6 5,17,6 29d47f39","295 -4,-5,-4 4,17,4 779ebdd2"]
+},
+"large dripstone": {
+  "feature": {"type":"minecraft:large_speleothem","base_block":{"id":"minecraft:dripstone_block"},"replaceable_blocks":"#minecraft:dripstone_replaceable_blocks","floor_to_ceiling_search_range":30,"column_radius":{"type":"minecraft:uniform","min_inclusive":3,"max_inclusive":9},"height_scale":{"type":"minecraft:uniform","min_inclusive":0.4,"max_exclusive":2.0},"max_column_radius_to_cave_height_ratio":0.33,"stalactite_bluntness":{"type":"minecraft:uniform","min_inclusive":0.3,"max_exclusive":0.9},"stalagmite_bluntness":{"type":"minecraft:uniform","min_inclusive":0.4,"max_exclusive":1.0},"wind_speed":{"type":"minecraft:uniform","min_inclusive":0.0,"max_exclusive":0.3},"min_radius_for_wind":4,"min_bluntness_for_wind":0.6},
+  "scene": "cave",
+  "high": 24,
+  "at": 12,
+  "y": 10,
+  "bodies": ["35 -1,0,-1 1,23,1 6e9b306e","21 -1,0,-1 1,23,1 66884cee","753 -4,0,-5 5,23,5 4188d47f","259 -6,0,-6 5,23,5 a6579efd","523 -5,0,-5 4,23,4 3e6a0e86","193 -3,0,-3 3,23,3 8cb6e622","199 -3,0,-3 3,23,3 5b1b370b","160 -3,0,-3 3,23,3 a316e635","773 -5,0,-5 5,23,5 387b81","1249 -5,0,-5 5,23,5 423570f","234 -4,0,-4 4,23,4 a610262b","598 -4,0,-4 4,23,4 4cfb64b8","108 -2,0,-2 2,23,2 f3e03f39","172 -3,0,-3 3,23,3 9e8188fb","58 -2,0,-2 2,23,2 fff5c999","135 -3,0,-2 3,23,2 e74dfbbb","131 -5,0,-3 4,23,2 791646b","107 -3,0,-3 3,23,1 c443441f","17 -1,0,-1 1,23,1 95bd3eb3","60 -1,0,-2 1,23,2 4db6f5cf","578 -5,0,-4 5,23,5 68f500b0","442 -6,0,-5 5,23,4 a6641150","461 -4,0,-4 4,23,4 5da56e3b","97 -3,0,-3 3,23,3 fe345f39"]
+},
+"windy dripstone": {
+  "feature": {"type":"minecraft:large_speleothem","base_block":{"id":"minecraft:dripstone_block"},"replaceable_blocks":"#minecraft:dripstone_replaceable_blocks","floor_to_ceiling_search_range":30,"column_radius":{"type":"minecraft:uniform","min_inclusive":3,"max_inclusive":9},"height_scale":{"type":"minecraft:uniform","min_inclusive":0.4,"max_exclusive":2.0},"max_column_radius_to_cave_height_ratio":0.33,"stalactite_bluntness":{"type":"minecraft:uniform","min_inclusive":0.3,"max_exclusive":0.9},"stalagmite_bluntness":{"type":"minecraft:uniform","min_inclusive":0.4,"max_exclusive":1.0},"wind_speed":0.5,"min_radius_for_wind":1,"min_bluntness_for_wind":0.1},
+  "scene": "cave",
+  "high": 34,
+  "at": 5,
+  "y": 10,
+  "bodies": ["1351 -13,0,-13 7,33,8 1df1dffd","651 -14,0,-7 6,33,4 e372dc18","1944 -9,0,-13 15,33,7 4a0f2079","433 -6,0,-13 8,33,7 14844768","1031 -14,0,-13 6,33,6 7ef0f00d","195 -6,0,-5 13,33,3 ff23e697","1250 -7,0,-14 14,33,6 2641b0d","636 -5,0,-14 4,33,6 70f6b371","105 -14,0,-8 4,33,2 c3b982da","75 -4,0,-8 14,33,3 f331fa07","117 -4,0,-14 10,33,4 7634153b","144 -7,0,-14 2,33,4 6cee3492","1725 -14,0,-8 9,33,7 dc7d1b85","1305 -7,0,-14 14,33,6 ec03c3f2","58 -2,0,-15 5,33,3 82181fda","45 -9,0,-12 3,33,4 f334dbc","1536 -8,0,-14 13,33,8 a30a83f3","821 -10,0,-14 4,33,6 1f63a91","1431 -13,0,-13 8,33,8 10eeeb8c","1850 -10,0,-9 14,33,7 9b397467","586 -5,0,-13 6,33,6 74b83078","228 -11,0,-14 4,33,5 e334e022","1391 -15,0,-12 7,33,5 8dae737b","206 -6,0,-10 13,33,4 50845967"]
+},
+"magma": {
+  "feature": {"type":"minecraft:underwater_magma","floor_search_range":5,"placement_radius_around_floor":2,"placement_probability_per_valid_position":0.5},
+  "scene": "water",
+  "block": "minecraft:stone",
+  "high": 24,
+  "y": 30,
+  "at": 2,
+  "bodies": ["31 -2,-3,-2 2,-1,2 6397bbb2","44 -2,-3,-2 2,-1,2 e71ac891","45 -2,-3,-2 2,-1,2 7d8e6c97","43 -2,-3,-2 2,-1,2 aeef5dd7","35 -2,-3,-2 2,-1,2 8a7a9d68","40 -2,-3,-2 2,-1,2 534b55b2","38 -2,-3,-2 2,-1,2 b9bff75f","32 -2,-3,-2 2,-1,2 ad474dd2","38 -2,-3,-2 2,-1,2 aeacb94b","36 -2,-3,-2 2,-1,2 f0de89d0","35 -2,-3,-2 2,-1,2 41f5e6f1","44 -2,-3,-2 2,-1,2 d5e4b995","43 -2,-3,-2 2,-1,2 b50d1ba3","33 -2,-3,-2 2,-1,2 d39b5ced","43 -2,-3,-2 2,-1,2 c141f3cd","38 -2,-3,-2 2,-1,2 26facdbe","35 -2,-3,-2 2,-1,2 a74655df","37 -2,-3,-2 2,-1,2 96785a31","46 -2,-3,-2 2,-1,2 92a42019","30 -2,-3,-2 2,-1,2 17bd0acc","38 -2,-3,-2 2,-1,2 a7c3ea22","37 -2,-3,-2 2,-1,2 b45f4b1e","31 -2,-3,-2 2,-1,2 d3f8a776","38 -2,-3,-2 2,-1,2 a697b80e"]
+},
+"sculk": {
+  "feature": {"type":"minecraft:sculk_patch","charge_count":10,"amount_per_charge":32,"spread_attempts":64,"growth_rounds":0,"spread_rounds":1},
+  "scene": "cave",
+  "high": 12,
+  "y": -30,
+  "block": "minecraft:deepslate",
+  "bodies": ["239 -10,-1,-12 11,0,3 b30ec938","224 -11,-1,-10 6,0,9 a42b2b6b","292 -13,-1,-7 9,0,13 f307f58f","258 -7,-1,-12 9,0,12 6a6c2a3f","300 -12,-1,-12 11,0,11 757c0274","292 -12,-1,-10 10,0,11 62f4ffcc","320 -12,-1,-10 11,0,12 20770f3a","305 -8,-1,-12 13,0,12 86ea14d7","292 -12,-1,-11 13,0,12 fb3650bf","299 -10,-1,-7 12,0,12 2878a466","331 -12,-1,-12 10,0,12 be5e43c6","300 -9,-1,-13 12,0,10 81923103","282 -11,-1,-8 12,0,9 cb3f611","292 -9,-1,-11 12,0,12 17050e23","259 -10,-1,-11 11,0,9 f333f545","230 -12,-1,-10 9,0,8 c62666ae","296 -9,-1,-13 11,0,12 b1a3f4ce","302 -10,-1,-10 12,0,10 413d1c73","272 -10,-1,-12 11,0,8 40a77d33","251 -10,-1,-6 12,0,12 8cf06425","266 -10,-1,-9 10,0,11 423f90e7","322 -9,-1,-12 12,0,12 7dcc188b","270 -12,-1,-7 11,0,13 908ce2b7","334 -12,-1,-12 12,0,13 3a1b239d"]
+},
+"growing sculk": {
+  "feature": {"type":"minecraft:sculk_patch","charge_count":3,"amount_per_charge":500,"spread_attempts":64,"growth_rounds":4,"spread_rounds":1},
+  "scene": "cave",
+  "high": 12,
+  "y": -30,
+  "block": "minecraft:deepslate",
+  "bodies": ["177 -12,-1,-4 13,0,10 f37679a2","142 -11,-1,-11 9,0,6 342e7902","127 -4,-1,-11 10,0,2 a0a06d4b","144 -7,-1,-13 4,0,7 74413de7","163 -11,-1,-11 12,0,6 337315ce","139 -6,-1,-12 3,0,8 a1ded30a","154 -11,-1,-8 7,0,8 1e0adfed","157 -4,-1,-5 12,0,11 1b440bea","140 -4,-1,-9 7,0,8 6343be30","163 -3,-1,-10 11,0,10 54a4776e","156 -10,-1,-5 6,0,12 439acbaf","161 -8,-1,-5 7,0,11 93a57065","149 -6,-1,-12 7,0,8 2d2a3cea","174 -10,-1,-12 12,0,4 8438e5e1","162 -11,-1,-10 5,0,8 69553f88","160 -12,-1,-5 12,0,9 2616640d","154 -12,-1,-6 8,0,7 d742898c","142 -3,-1,-5 11,0,11 29489f60","143 -8,-1,-12 9,0,3 dfed052a","152 -9,-1,-7 10,0,5 8c0e8ddd","161 -12,-1,-7 9,0,8 b8a9a13d","150 -10,-1,-1 9,0,10 a0ec3cbd","161 -10,-1,-1 11,0,11 169a3cb7","150 -9,-1,-11 4,0,8 e9b01ed2"]
+},
+"crevasse": {
+  "feature": {"type":"minecraft:crevasse","max_width":4,"max_length":16,"min_footprint":10,"cursor_surface_search_range":8,"column_surface_search_range":8,"twistiness":4.0,"tapering":0.6,"turn_factor":0.05,"carve_depth":{"type":"minecraft:uniform","min_inclusive":6,"max_inclusive":10},"fill_depth":{"type":"minecraft:uniform","min_inclusive":2,"max_inclusive":4},"surface_block":{"id":"minecraft:air"},"fill_block":{"id":"minecraft:lava","properties":{"level":"0"}},"carvable_blocks":{"type":"minecraft:matching_blocks","blocks":["minecraft:magma_block"]},"acceptable_barrier":{"type":"minecraft:matching_blocks","blocks":["minecraft:magma_block"]}},
+  "scene": "cave",
+  "high": 14,
+  "y": 0,
+  "at": -1,
+  "block": "minecraft:magma_block",
+  "bodies": ["252 -4,-6,-8 3,-1,7 7819878c","249 -7,-6,-6 7,-1,4 afe93e27","364 -3,-9,-8 3,-1,7 6812a64b","417 -7,-10,-6 7,-1,2 a545b1fb","344 -7,-8,-5 7,-1,5 f9d81b77","326 -5,-8,-7 2,-1,7 15274d01","273 -6,-7,-7 5,-1,6 a6be16a1","278 -6,-7,-7 2,-1,7 63294a08","390 -8,-10,-3 7,-1,2 3cf3e444","394 -3,-10,-8 2,-1,7 cc69065b","374 -8,-9,-4 7,-1,2 85c70786","362 -6,-9,-6 2,-1,7 58b4b312","290 -8,-7,-5 7,-1,4 1e3aa996","337 -5,-8,-7 5,-1,6 fec640f5","237 -7,-6,-5 7,-1,2 8a182e1","268 -5,-7,-8 2,-1,6 aeddf1e3","273 -8,-7,-4 7,-1,2 84bc578c","276 -3,-7,-6 5,-1,7 c21249e7","230 -8,-6,-3 7,-1,2 25fe6e38","232 -3,-6,-8 2,-1,7 3c9a300a","362 -6,-9,-7 5,-1,6 66b86c70","372 -4,-9,-7 5,-1,7 43e719fa","344 -8,-8,-4 6,-1,4 665d9ba2","333 -6,-8,-8 3,-1,5 a91f4f3b"]
+},
+"coral tree": {
+  "feature": {"type":"minecraft:coral_tree","feature":{"feature":{"type":"minecraft:simple_block","to_place":{"id":"minecraft:tube_coral_block"}},"placement":[{"type":"minecraft:block_predicate_filter","predicate":{"type":"minecraft:all_of","predicates":[{"type":"minecraft:matching_blocks","blocks":["minecraft:water"]},{"type":"minecraft:matching_blocks","blocks":"minecraft:water","offset":[0,1,0]}]}}]}},
+  "scene": "water",
+  "block": "minecraft:sand",
+  "high": 24,
+  "y": 30,
+  "bodies": ["16 -3,0,0 2,6,2 e15d005a","17 -2,0,-2 0,6,3 b0b014ac","7 0,0,-2 0,4,2 1a2d6196","23 -2,0,-2 3,8,2 726c0ac2","12 0,0,-2 2,6,2 d3e2d1a6","16 -2,0,0 2,8,2 10ae2610","9 -3,0,0 2,6,0 4749467b","17 -2,0,-2 3,7,2 af7647a5","15 -2,0,-2 3,7,0 468c4e51","14 0,0,-2 2,6,3 a97e3baa","9 -2,0,0 0,5,2 f819eeb8","21 -3,0,-2 3,6,3 432814ca","14 -2,0,-2 3,5,2 559ddc5a","15 -3,0,-3 0,7,2 fd735f50","12 0,0,-3 2,7,0 3d6d54a8","15 -3,0,-2 3,6,2 2a54e15f","9 -2,0,-3 2,4,0 a440b64e","11 0,0,-3 2,5,0 d6450d61","19 -2,0,-2 2,7,3 a3de9a61","19 -2,0,-2 2,8,2 e94bc963","15 -2,0,0 3,7,2 bf021c2d","10 0,0,-2 0,6,2 2e633574","12 0,0,-2 2,7,0 70d6965b","19 -2,0,-2 3,7,2 7593a6b6"]
+},
+"coral claw": {
+  "feature": {"type":"minecraft:coral_claw","feature":{"feature":{"type":"minecraft:simple_block","to_place":{"id":"minecraft:tube_coral_block"}},"placement":[{"type":"minecraft:block_predicate_filter","predicate":{"type":"minecraft:all_of","predicates":[{"type":"minecraft:matching_blocks","blocks":["minecraft:water"]},{"type":"minecraft:matching_blocks","blocks":"minecraft:water","offset":[0,1,0]}]}}]}},
+  "scene": "water",
+  "block": "minecraft:sand",
+  "high": 24,
+  "y": 30,
+  "bodies": ["19 -2,0,0 1,3,6 c3e7d91a","11 0,0,0 1,3,5 4291214b","11 -1,0,0 0,3,6 23f61820","17 -2,0,0 1,4,5 9b2fcde8","19 -1,0,0 2,4,5 4656003b","12 -1,0,0 0,3,5 f6cd313d","12 -1,0,0 0,4,5 dede83c8","16 -1,0,0 2,3,4 cc97d9d8","15 -1,0,0 1,2,6 bf6feb5c","12 0,0,0 2,2,5 1786be4f","11 -1,0,0 1,3,4 8d05f12","19 -2,0,0 2,3,5 1069906b","11 0,0,0 1,3,5 fa29d386","11 -1,0,0 0,3,5 23031b7a","17 -1,0,0 1,3,5 ac81a370","19 -1,0,0 2,4,6 ec32cbb7","17 -1,0,0 1,3,5 9e524173","13 -1,0,0 1,3,4 f6f33953","13 -1,0,0 1,5,3 9dfb8efb","12 -1,0,0 0,3,6 1a7efd56","15 -1,0,0 1,4,4 8ceeb4b8","20 -1,0,0 2,3,5 87edacb2","12 0,0,0 2,2,5 9adcce3a","13 -1,0,0 1,3,5 7054588c"]
+},
+"ore": {
+  "feature": {"type":"minecraft:ore","targets":[{"target":{"predicate_type":"minecraft:block_match","block":"minecraft:stone"},"state":{"id":"minecraft:tuff"}}],"size":40,"discard_chance_on_air_exposure":0.0},
+  "scene": "rock",
+  "y": 20,
+  "bodies": ["212 -5,-4,-5 4,1,4 f70c2814","188 -5,-4,-4 4,1,4 7cc951d0","182 -5,-4,-5 4,1,4 de895633","152 -5,-4,-5 4,1,3 8e358041","174 -5,-4,-5 4,0,4 bd800d55","174 -5,-3,-5 4,1,4 da9dfc78","150 -5,-4,-5 4,1,4 5267b5c","210 -5,-4,-5 4,1,4 6a72d7fc","202 -5,-4,-5 4,1,4 ebea6b4d","184 -5,-4,-5 4,1,3 9c3cebc","208 -5,-5,-4 4,0,4 2e58c7ff","188 -5,-4,-5 4,1,3 4b79db60","206 -5,-3,-5 4,2,4 ca19c092","194 -5,-3,-5 4,1,3 3d1f7689","189 -5,-4,-4 4,1,4 95c5753c","170 -4,-3,-4 4,1,3 f725e19b","174 -5,-4,-5 4,0,3 d920fabe","186 -5,-4,-5 4,0,4 d345fbec","186 -5,-3,-4 4,2,3 ebe4d9cb","194 -5,-3,-5 4,2,4 e2f91eaf","157 -5,-4,-5 4,0,3 fd1482bf","170 -5,-4,-5 4,0,4 2143433d","196 -5,-4,-5 4,0,4 113aad6b","193 -5,-4,-5 4,1,4 90db733b"]
+},
+"ore below the air": {
+  "feature": {"type":"minecraft:ore","targets":[{"target":{"predicate_type":"minecraft:random_block_match","block":"minecraft:stone","probability":0.7},"state":{"id":"minecraft:coal_ore"}},{"target":{"predicate_type":"minecraft:block_match","block":"minecraft:stone"},"state":{"id":"minecraft:granite"}}],"size":17,"discard_chance_on_air_exposure":0.6},
+  "scene": "ground",
+  "block": "minecraft:stone",
+  "at": -2,
+  "bodies": ["22 -2,-4,-2 1,-3,1 eaa228c0","20 -2,-4,-2 1,-3,1 de9ebab5","26 -2,-5,-2 1,-2,1 dd8ad570","20 -2,-5,-2 1,-2,1 1c97183d","23 -2,-5,-2 1,-3,1 f0d541a3","22 -2,-4,-2 1,-2,1 eaae481c","23 -2,-5,-2 1,-2,1 95545573","21 -2,-5,-2 1,-2,1 3efcb8cf","20 -2,-4,-2 1,-3,1 5de92823","20 -2,-4,-2 1,-3,1 40423ba3","20 -2,-5,-2 1,-4,1 295d4049","27 -2,-5,-2 1,-2,1 db2e148","24 -2,-4,-2 1,-2,1 e0f9dda3","20 -2,-4,-2 1,-2,1 c13a7033","20 -2,-5,-2 1,-2,1 cb0bcdf9","22 -2,-4,-2 1,-2,1 cbb3a54b","23 -2,-5,-2 1,-3,1 dd39bb2f","20 -2,-5,-2 1,-3,1 f516cee5","20 -2,-3,-2 1,-2,1 4b255925","20 -2,-3,-2 1,-2,1 57a8c8f1","22 -2,-5,-2 1,-3,1 7ef15410","22 -2,-5,-2 1,-3,1 2da11123","26 -2,-5,-2 1,-3,1 49961471","20 -2,-5,-2 1,-2,1 54e2e617"]
+},
+"scattered ore": {
+  "feature": {"type":"minecraft:scattered_ore","targets":[{"target":{"predicate_type":"minecraft:block_match","block":"minecraft:stone"},"state":{"id":"minecraft:ancient_debris"}}],"size":30,"discard_chance_on_air_exposure":0.5},
+  "scene": "ground",
+  "block": "minecraft:stone",
+  "at": -3,
+  "bodies": ["1 0,-3,0 0,-3,0 1a8448c","9 -3,-9,-4 5,-3,3 936b2b0f","7 -2,-5,-2 2,-2,2 56f767fa","14 -3,-5,-5 3,-1,5 87d95e12","17 -6,-8,-1 3,-1,5 9171fd4b","18 -4,-9,-6 6,-1,6 9adeb5ee","18 -5,-9,-6 2,-1,4 d6b731b0","4 -1,-4,-1 1,-3,1 bc5dd085","1 0,-3,0 0,-3,0 1a8448c","10 -2,-9,-1 5,-1,4 7e4e16e5","8 -3,-4,-2 3,-1,2 d4502fb5","18 -4,-9,-3 5,-1,4 fcc253ac","13 -5,-8,-4 4,-3,6 1f4d8c08","18 -6,-6,-5 5,-1,4 8ae47961","18 -4,-8,-6 4,-2,6 10aa4190","5 -1,-3,0 1,-1,2 42bd57d9","3 0,-3,-1 0,-1,0 9274432c","10 -3,-5,-4 3,-2,2 fd646ffe","9 -2,-8,0 4,-3,5 cfcf7ce1","14 -4,-6,-4 3,-2,5 f29e7333","14 -4,-6,-2 4,-2,3 3f18c3cf","21 -6,-8,-6 6,-1,5 47f2fc21","23 -5,-9,-5 6,-1,3 de292428","5 -4,-3,-3 1,-2,2 8cfeb7f"]
+},
+"pillar of the End": {
+  "feature": {"type":"minecraft:end_spike","spikes":[{"centerX":0,"centerZ":0,"radius":3,"height":90,"guarded":true}]},
+  "scene": "rock",
+  "y": 20,
+  "block": "minecraft:end_stone",
+  "without": ["minecraft:bedrock","minecraft:fire"],
+  "bodies": ["6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62","6525 -3,-84,-3 3,80,3 5fdcdb62"]
+},
+"defaults": {"minecraft:amethyst_cluster":"minecraft:amethyst_cluster[facing=up,waterlogged=false]","minecraft:basalt":"minecraft:basalt[axis=y]","minecraft:chest":"minecraft:chest[facing=north,type=single,waterlogged=false]","minecraft:hay_block":"minecraft:hay_block[axis=y]","minecraft:iron_bars":"minecraft:iron_bars[east=false,north=false,south=false,waterlogged=false,west=false]","minecraft:lava":"minecraft:lava[level=0]","minecraft:pointed_dripstone":"minecraft:pointed_dripstone[thickness=tip,vertical_direction=up,waterlogged=false]","minecraft:sculk_sensor":"minecraft:sculk_sensor[power=0,sculk_sensor_phase=inactive,waterlogged=false]","minecraft:sculk_shrieker":"minecraft:sculk_shrieker[can_summon=false,shrieking=false,waterlogged=false]","minecraft:sculk_vein":"minecraft:sculk_vein[down=false,east=false,north=false,south=false,up=false,waterlogged=false,west=false]","minecraft:small_amethyst_bud":"minecraft:small_amethyst_bud[facing=up,waterlogged=false]","minecraft:water":"minecraft:water[level=0]"}
+}

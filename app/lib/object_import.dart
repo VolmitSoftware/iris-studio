@@ -99,7 +99,7 @@ Map<String, int> unknownBlocks(Registries registries, Map<String, int> states) {
       unknown[block] = (unknown[block] ?? 0) + count;
       return;
     }
-    if (open < 0) return;
+    if (open < 0 || !registries.tellsStates(block)) return;
     for (final String pair in state.substring(open + 1, state.length - 1).split(',')) {
       final int equals = pair.indexOf('=');
       if (equals > 0 && (listed[pair.substring(0, equals)]?.contains(pair.substring(equals + 1)) ?? false)) continue;

@@ -50,7 +50,7 @@ Raster waterMaterialImage(WorldMap map, Atlas atlas) {
 }
 
 int _surface(Atlas atlas, String key) {
-  final block = key.split('[').first.split(':').last;
+  final block = atlasName(key);
   final texels = atlas.face(block, inlineStates(key), 'up');
   int r = 0, g = 0, b = 0, n = 0;
   for (final t in texels) {

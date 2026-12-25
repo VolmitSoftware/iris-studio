@@ -67,12 +67,6 @@ void main() {
           },
         },
       },
-      'mods/quarry.json': <String, dynamic>{
-        'removeObjects': <String>['spare-rock'],
-        'objectReplacers': <Object>[
-          <String, Object>{'find': <String>['ruins/old-gate'], 'replace': 'grave-stone'},
-        ],
-      },
       'doors/ruins/old-hall.json': <String, dynamic>{
         'doors': <Object>[
           <String, Object>{'side': 'SOUTH', 'position': <String, int>{'x': 1, 'y': 0, 'z': 2}},
@@ -97,7 +91,7 @@ void main() {
   }
 
   test('the test pack names its objects in all the ways', () {
-    expect(named(pack).values.expand((Object each) => each as List<Object>), hasLength(12));
+    expect(named(pack).values.expand((Object each) => each as List<Object>), hasLength(9));
   });
 
   test('every object gets a random name that all settings follow', () async {

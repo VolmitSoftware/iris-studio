@@ -12,7 +12,7 @@ extension _ProblemLine on _Studio {
   );
 
   /// Why a view shows nothing. Each problem of the pack opens where it is. In a small [room] the problems scroll.
-  Widget problemLine(String text, NoiseProblem? problem, {double? room}) {
+  Widget problemLine(String text, NoiseProblem? problem, {double? room, String failed = _failed}) {
     // The pack of a wizard is not the one that is open.
     if (history == null || draft != null) return failure(text);
     final List<IssueGroup> issues = told((text: text, problem: problem, source: pack));
@@ -23,7 +23,7 @@ extension _ProblemLine on _Studio {
     ], gap: 2);
     return ArcaneAlert.error(
       variant: AlertStyle.accent,
-      title: issues.any((IssueGroup issue) => issue.files.isNotEmpty) ? 'Iris cannot use this pack' : _failed,
+      title: issues.any((IssueGroup issue) => issue.files.isNotEmpty) ? 'Iris cannot use this pack' : failed,
       icon: ArcaneIcon.octagonAlert(),
       action: this.issues.errors == 0 ? null : action('Project issues', reviewIssues),
       child: room == null ? rows : ArcaneScrollArea(maxHeight: math.max(1, room - _panelFrame), child: rows),

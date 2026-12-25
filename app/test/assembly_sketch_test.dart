@@ -74,6 +74,59 @@ void main() {
     expect(hall.min.y - stairs.min.y, anyOf(0, 4));
   });
 
+  test('a door leads to the kinds it names, and one that leads nowhere is only a way in', () {
+    final Pack own = _with(
+      _with(pack, 'porch', _hall, <ObjectDoor>[_door('NORTH', _hall).changed(leadsTo: <String>['gate']), _door('EAST', _hall).changed(leadsTo: <String>['none'])]),
+      'yard', _hall, <ObjectDoor>[_door('SOUTH', _hall, kind: 'gate').changed(leadsTo: <String>['none']), _door('NORTH', _hall)], //
+    );
+    StructureReplay replay(String next) => LayoutObjects(own).sketch(<String, dynamic>{
+      'assembly': <String, dynamic>{'start': <Json>[_place('porch')], 'pieces': <Json>[_place(next)], 'count': 4},
+    }, 2);
+    expect(keys(replay('hall')), <String>['porch']);
+    final List<StructureStep> steps = replay('yard').steps;
+    expect(<String>[for (final StructureStep step in steps) step.key], <String>['porch', 'yard', 'yard'], reason: 'the gate of the last yard leads nowhere');
+    expect(steps[1].bounds.max.z, steps[0].bounds.min.z - 1);
+  });
+
+  test('pieces stand on each other where a roof opens, and turn only when the door lets them', () {
+    const ObjectSize tower = (width: 5, height: 6, depth: 5), loft = (width: 5, height: 3, depth: 9);
+    Pack own(ObjectDoor up) => _with(_with(pack, 'tower', tower, <ObjectDoor>[up.on('UP', tower)]), 'loft', loft, <ObjectDoor>[
+      const ObjectDoor(width: 3, height: 2, kind: 'ladder').on('DOWN', loft),
+    ]);
+    Set<int> turns(ObjectDoor up) => <int>{
+      for (int seed = 0; seed < 40; seed++)
+        if (LayoutObjects(own(up)).sketch(<String, dynamic>{
+          'assembly': <String, dynamic>{'start': <Json>[_place('tower')], 'pieces': <Json>[_place('loft')], 'count': 2, 'buried': true},
+        }, seed).steps case <StructureStep>[final StructureStep below, final StructureStep above])
+          () {
+            expect(above.bounds.min.y, below.bounds.max.y + 1);
+            (int, int, int, int) opening(StructureStep step, ObjectDoor door, ObjectSize size) {
+              GridPoint corner(int x, int z) => (x: x - size.width ~/ 2, y: 0, z: z - size.depth ~/ 2);
+              final StructureBox box = StructureBox(corner(door.x, door.z), corner(door.lastX, door.lastZ)).turned(step.turn).moved(step.point);
+              return (box.min.x, box.max.x, box.min.z, box.max.z);
+            }
+
+            expect(opening(above, const ObjectDoor(width: 3, height: 2).on('DOWN', loft), loft), opening(below, up.on('UP', tower), tower));
+            return above.turn;
+          }(),
+    };
+    expect(turns(const ObjectDoor(width: 3, height: 2, kind: 'ladder')), <int>{0, 2});
+    expect(turns(const ObjectDoor(width: 2, height: 3, kind: 'ladder')), <int>{1, 3});
+    expect(turns(const ObjectDoor(width: 3, height: 2, kind: 'ladder', turns: false)), <int>{0});
+    expect(turns(const ObjectDoor(width: 2, height: 3, kind: 'ladder', turns: false)), isEmpty);
+  });
+
+  test('a piece that follows the ground lies on it, however high the door is', () {
+    final StructureReplay replay = sketch(<String, dynamic>{
+      'start': <Json>[_place('hall', <String, dynamic>{'sink': 2})],
+      'pieces': <Json>[_place('stairs', <String, dynamic>{'sink': 1, 'followGround': true})],
+      'count': 2,
+    });
+    expect(keys(replay), <String>['hall', 'stairs']);
+    // The ground is on the second layer of the hall, and the first of the stairs lies in it.
+    expect(replay.steps[1].bounds.min.y, replay.steps[0].bounds.min.y + 1);
+  });
+
   test('pieces never stand in each other, and each entry keeps to its numbers', () {
     for (int seed = 0; seed < 60; seed++) {
       final StructureReplay replay = sketch(<String, dynamic>{

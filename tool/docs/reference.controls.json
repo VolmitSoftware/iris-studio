@@ -44,6 +44,10 @@
       "page": "45-check-export",
       "name": "Check and export"
     },
+    "Speed test": {
+      "page": "45-check-export",
+      "name": "Check and export"
+    },
     "Create dimension": {
       "page": "30-wizard-project",
       "name": "Project and Foundation"
@@ -191,10 +195,13 @@
       "page": "57-blocks-mods",
       "name": "Blocks and mods",
       "settings": [
-        "mods",
         "blocks",
         "surface"
       ]
+    },
+    "Mods and datapacks": {
+      "page": "57-blocks-mods",
+      "name": "Blocks and mods"
     },
     "Terrain shapes": {
       "page": "58-noise",
@@ -576,15 +583,34 @@
     "door_tool.dart": {
       "Doors": {
         "Doors": "Shows or hides the doors on the picture of the object.",
-        "Add door": "Waits for a click on a doorway or a wall of the model and puts a door there. **North**, **East**, **South** and **West** put it into the middle of that side.",
-        "X": "The western end of the doorway, counted from the western edge of the object.",
-        "Y": "The lowest block of the doorway, counted from the bottom of the object.",
-        "Z": "The northern end of the doorway, counted from the northern edge of the object.",
-        "Width": "Blocks from one side of the opening to the other, from 1 to 32.",
+        "Add door": "Waits for a click on a doorway or a side of the model and puts a door there. **North**, **East**, **South**, **West**, **Up** and **Down** put it into the middle of that side.",
+        "Markers": "Shows or hides the markers on the picture of the object.",
+        "Add marker": "Waits for a click on a block of the model and marks it.",
+        "Choose …": "The list of markers. It opens after the click for the first marker of an object. Every further one starts with the marker of the last.",
+        "Cancel": "Ends the wait for a click and changes nothing."
+      }
+    },
+    "door_panel.dart": {
+      "Doors": {
+        "X": "The western end of the doorway, or the block of the marker, counted from the western edge of the object.",
+        "Y": "The lowest block of the doorway, or the block of the marker, counted from the bottom of the object.",
+        "Z": "The northern end of the doorway, or the block of the marker, counted from the northern edge of the object.",
+        "Width": "Blocks from one side of the opening to the other, from 1 to 32. In a roof or a floor it runs from west to east.",
         "Height": "Blocks from the lowest to the highest one of the opening, from 1 to 32.",
-        "Kind": "A name that you choose. Only doors of the same kind join. Without one a door has the kind `door`.",
-        "Move": "Waits for a click on another doorway or wall and moves the door there. **North**, **East**, **South** and **West** move it to the middle of that side.",
-        "Delete door": "Takes the door out of the list. The blocks of the object stay as they are."
+        "Length": "Blocks of an opening in a roof or a floor from north to south, from 1 to 32.",
+        "Kind": "A name that you choose. Other doors lead to it by this name. Without one a door has the kind `door`.",
+        "Leads to": "The kinds of door that may join here.",
+        "Own kind": "Lets only doors of the same kind join.",
+        "Nothing": "Lets no piece go on from this door.",
+        "Add kind": "Adds a kind of door that may join here.",
+        "Remove …": "Takes this kind out of **Leads to**.",
+        "Turns freely": "Lets the piece above or below be turned any way in which its opening fits. When it is off, the front of that piece stays on the same side as the front of this one.",
+        "Cuts an opening": "Opens the doorway where something joins and fills it where nothing does. When it is off, its blocks stay as saved.",
+        "Move": "Waits for a click and moves the door to that doorway or side, or the marker to that block.",
+        "Delete door": "Takes the door out of the list. The blocks of the object stay as they are.",
+        "Marker": "The marker that the block gets.",
+        "Open …": "Opens the file of the marker.",
+        "Delete marker": "Takes the marker off the block."
       }
     },
     "draft_recovery.dart": {
@@ -1055,6 +1081,66 @@
         "Map layer": "The list of all maps with their keys. In a narrow window a button with this name opens it.",
         "Exact map": "Draws the map exactly as the finished world has it, rivers included. The desktop app has it. A second click goes back to the quick map of Studio.",
         "Objects in view": "Shows the list of the objects that the biomes and regions on the map place. It takes the place of the legend."
+      }
+    },
+    "mod_list.dart": {
+      "Mods and datapacks": {
+        "Back to Pack": "Goes back to the list of all kinds of files.",
+        "Add datapack folder": "Takes in a datapack that is not packed. Only in the desktop app.",
+        "Add mod or datapack": "Takes in one or several `.jar` and `.zip` files. You can also drop them on Studio.",
+        "Search mods and datapacks": "Keeps the entries whose name or namespace contains this text.",
+        "Open …": "Opens the page of a mod, or a file that the pack has from it.",
+        "Update from a file": "Takes another version of the same mod from a file. What you chose stays.",
+        "Remove": "Takes the mod out of the project, with everything that the pack has from it. Studio first lists the files that it deletes or changes.",
+        "Retry": "Asks the server for its mods again.",
+        "Add all": "Takes in everything that is listed below **On the server**.",
+        "Add …": "Beside a name in the list, takes this mod or datapack from the server.",
+        "Update …": "Takes the file that the server has, because it is not the same as yours."
+      }
+    },
+    "mod_page.dart": {
+      "Mods and datapacks": {
+        "Update … from a file": "Takes another version of the same mod from a file. What you chose stays.",
+        "Remove …": "Takes the mod out of the project, or a biome or a feature out of the pack.",
+        "Search …": "Finds names and ids in the open tab, or files in a list to choose from.",
+        "Select": "Lets you mark several blocks or items.",
+        "Mix in": "Gives blocks of the mod a share of a block that your pack has.",
+        "Add to loot": "Puts items of the mod into loot tables.",
+        "Cancel selection": "Takes all marks away and ends the selection.",
+        "Open …": "Opens the page of a mod, or a file that the pack has from it.",
+        "About …": "Names what differs from the original, and lists the files.",
+        "Add … to biomes": "Chooses biomes for something that no file of the datapack places.",
+        "Stop building …": "Ends the work on this one. The pack stays as it is.",
+        "Add … to region": "Puts the biome into regions of your pack.",
+        "Add … to another region": "Puts the biome into one more region.",
+        "Select …": "Marks this block, item or file.",
+        "Deselect …": "Takes the mark away.",
+        "Mix in …": "Gives blocks of the mod a share of a block that your pack has.",
+        "Add … to loot": "Puts items of the mod into loot tables."
+      }
+    },
+    "mod_panels.dart": {
+      "Mods and datapacks": {
+        "Select …": "Marks this block, item or file.",
+        "Deselect …": "Takes the mark away.",
+        "All": "Marks every line of the list.",
+        "None": "Takes the marks off every line of the list.",
+        "Search …": "Finds names and ids in the open tab, or files in a list to choose from.",
+        "Mix in": "Gives blocks of the mod a share of a block that your pack has.",
+        "Choose block": "Opens the list of blocks for **Into**.",
+        "Into": "The block of your pack that gives up a share.",
+        "Share in percent": "How much of it becomes the new blocks, all of them together.",
+        "Mix into …": "Writes the new blocks into the marked files.",
+        "Add …": "As a window, lists the regions that can have this biome.",
+        "Land in …": "Chooses another biome of the region. The new one copies its hills, its height and its caves.",
+        "Add to …": "Adds it to everything that you marked.",
+        "Add to loot": "Puts items of the mod into loot tables.",
+        "New loot table": "Makes a loot table. Shown while the pack has none.",
+        "Rarity": "How rare the item is within the table: 1 in this many times.",
+        "Min": "The fewest of the item that a chest gets at a time.",
+        "Max": "The most of the item that a chest gets at a time.",
+        "Open …": "Opens the page of a mod, or a file that the pack has from it.",
+        "Remove": "Takes the mod out of the project, with everything that the pack has from it. Studio first lists the files that it deletes or changes."
       }
     },
     "noise_atlas_picture.dart": {
@@ -1656,28 +1742,6 @@
         "Tile data": "Opens the extra data that this block carries besides its states, in the **Settings** tab.",
         "Add tile data": "Adds an empty group for extra data that some blocks carry besides their states.",
         "New block": "Opens the window that creates another block of the pack.",
-        "Add …Replacers": "Adds a rule that swaps one thing for another. You pick what to look for and then what takes its place.",
-        "Find …": "What the rule looks for in the pack: a biome, a region, an object or a noise style.",
-        "Replace with": "What takes the place of the entry that you picked first.",
-        "Replacement": "The biome, region or object that takes the place of the one that the rule finds.",
-        "Replace blocks": "Adds a rule that swaps one block for another. You pick both in the block browser.",
-        "Block rule …": "Opens this rule in the **Settings** tab.",
-        "Match blocks": "The blocks that the rule replaces.",
-        "Match block states exactly": "Only replaces blocks whose states are the same too, such as the side they face.",
-        "Replacement palette": "The blocks that take the place of the ones that the rule finds.",
-        "Inject biome": "Adds a biome to a region without a change to the file of the region. You pick the region first.",
-        "Place object in …": "Adds an object to a biome or region without a change to its file. You pick the place first and then the object.",
-        "Choose a biome": "The biome that goes into the region, or that gets the object.",
-        "Choose a region": "The region that gets the biome or the object.",
-        "Choose an object": "The object that the biome or region also places.",
-        "Biome   /   …": "An object that the mod adds to this biome. A click opens it in the **Settings** tab.",
-        "Region   /   …": "An object that the mod adds to this region. A click opens it in the **Settings** tab.",
-        "Placement settings ….…": "Opens all settings of this placement in the **Settings** tab.",
-        "All mod settings": "Opens this mod in the **Settings** tab.",
-        "Dimension": "The dimension that the mod is made for. Empty means any dimension.",
-        "Sea level": "The sea level that the mod sets for the dimension. −1 keeps the one it has.",
-        "Density": "How many of the object to place in a chunk that passes the chance.",
-        "Objects": "Rules that swap objects of the pack for others, or the objects that a placement adds.",
         "Open …": "Opens the pack block whose file has the same name as this block."
       }
     },
@@ -1705,6 +1769,22 @@
         "Linked folder": "Opens the page of the folder that the project saves into. The desktop app has it."
       }
     },
+    "speed_view.dart": {
+      "Speed test": {
+        "Speed test": "Measures how long Iris works on one chunk, and what takes the time. The gauge in **Pack** opens it. Only in the desktop app."
+      }
+    },
+    "speed_panel.dart": {
+      "Speed test": {
+        "Start": "Builds 512 chunks of the dimension with Iris and measures them.",
+        "Stop": "Ends the test without a result.",
+        "Choose dimension": "Opens the list of dimensions. Shown when the pack has several.",
+        "Dimension": "The dimension that the test builds.",
+        "Choose result": "Opens the list of results.",
+        "Result": "The last ten tests of this project.",
+        "Compare with": "The result that stands beside it. **None** shows one result alone."
+      }
+    },
     "structure_editor.dart": {
       "Structures": {
         "Radius in chunks": "How far the structure may reach from its middle, in chunks.",
@@ -1723,7 +1803,7 @@
         "Assemble": "Has Iris plan the structure once more. Only in the desktop app or in a browser linked to it.",
         "Assembly seed": "The number that decides which of the possible versions the preview shows. It does not change the file.",
         "Next seed": "Adds one to the assembly seed, which gives another version of the same structure.",
-        "Save structure image": "Saves the footprint of the structure at the current step as a PNG on your disk.",
+        "Save structure image": "Saves the plan at the current step as a PNG on your disk, from above or from the south, whichever you see.",
         "Cutaway": "Cuts the model off at half its height, so that you can look inside. A structure with rooms under the ground has a button for each level in its place.",
         "Previous": "Goes one object back.",
         "Assembly timeline": "Goes to any step. The picture shows what stands at that step.",

@@ -285,6 +285,8 @@ def options(document, blocks):
     lines += ["", "/// How Iris exports unless told otherwise.",
               constant("defaultExportMode", document["exportMode"]),
               constant("defaultExportNamespace", document["exportNamespace"])]
+    lines += ["", "/// The kind that a door leads to when nothing goes on from it.",
+              constant("nowhereKind", document["nowhereKind"])]
     lines += ["", "/// The blocks that Minecraft renamed, with the name that Iris tries instead.",
               "const Map<String, String> renamedBlocks = <String, String>{"]
     lines += [f"  {dart(name)}: {dart(other)}," for name, other in document["renamedBlocks"].items()]

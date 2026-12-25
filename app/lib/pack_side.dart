@@ -77,8 +77,8 @@ extension _PackSide on _Studio {
     PackKind.parts,
   };
 
-  Widget packSide(double w, double h) => part(
-    (index, packUI._mounts, packUI._seeks, _shownEntry, _shownKind, narrow, w, h, widget.atlas),
+  Widget packSide(double w, double h) => packUI.kind == PackKind.mods ? modList(w, h) : part(
+    (index, mods.all, packUI._mounts, packUI._seeks, _shownEntry, _shownKind, narrow, w, h, widget.atlas),
     () => switch (packUI.kind) {
       final PackKind kind => _kindList(kind, w, h),
       null => _kinds(w, h),
@@ -99,6 +99,7 @@ extension _PackSide on _Studio {
   Widget _kinds(double w, double h) => stack(<Widget>[
     _packHeader(<Widget>[
       _packSearch('Search pack'),
+      ?speedTool(),
       tool('New', newThing, icon: ArcaneIcon.plus, padding: 5),
     ]),
     rule(),
@@ -110,7 +111,7 @@ extension _PackSide on _Studio {
     final PackKind? open = _shownKind;
     final List<PackKind> kinds = <PackKind>[
       for (final PackKind kind in PackKind.values)
-        if (kind == PackKind.water || files.containsKey(kind)) kind,
+        if (kind == PackKind.water || kind == PackKind.mods || files.containsKey(kind)) kind,
     ];
     return scroll(
       inset(stack(<Widget>[
@@ -122,7 +123,7 @@ extension _PackSide on _Studio {
             leading: art(kind.icon),
             height: narrow ? 40 : 28,
             active: kind == open,
-            trailing: _isOne(kind) ? null : label('${files[kind]!.length}', size: 11, muted: true),
+            trailing: _isOne(kind) ? null : label('${files[kind]?.length ?? mods.all.length}', size: 11, muted: true),
           ),
         ],
       ], gap: 0), x: 6, y: 4),
@@ -145,6 +146,7 @@ extension _PackSide on _Studio {
   /// Shows the open file on its list. A kind that is one thing is on the list of kinds.
   void leadToFile() {
     final PackKind kind = nameOf(_shownEntry).kind;
+    if (kind == PackKind.mods) return packUI.kind == kind ? null : packUI.open(kind);
     packUI.lead(_shownEntry, _isOne(kind) ? null : kind, index);
   }
 

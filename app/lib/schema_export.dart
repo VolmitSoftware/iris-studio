@@ -381,7 +381,7 @@ class _Shared {
     final Map<String, (Json, List<String>)> groups = <String, (Json, List<String>)>{};
     for (final String block in registries.ids('block')) {
       final Map<String, List<String>>? states = registries.states(block);
-      if (states == null) continue;
+      if (states == null || !registries.tellsStates(block)) continue;
       (groups[jsonEncode(states)] ??= (
         <String, dynamic>{
           'properties': <String, dynamic>{

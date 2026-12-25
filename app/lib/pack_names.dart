@@ -7,7 +7,6 @@ const Map<String, String> nameSettings = <String, String>{
   'regions': 'name',
   'biomes': 'name',
   'loot': 'name',
-  'mods': 'name',
 };
 
 /// An entry of the lists for the search: its file and those of its parts, and their words.

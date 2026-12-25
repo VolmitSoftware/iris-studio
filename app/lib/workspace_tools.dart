@@ -76,7 +76,7 @@ class _Visits {
     }
     for (int i = cursor + step; i >= 0 && i < entries.length; i += step) {
       final next = entries[i];
-      if (next.file.isNotEmpty && !app.pack.files.containsKey(next.file)) {
+      if (next.file.isNotEmpty && !app.opens(next.file)) {
         continue;
       }
       cursor = i;
@@ -304,7 +304,7 @@ extension _WorkspaceTools on _Studio {
   }
 
   void closeEditor(String target) {
-    final files = editors.keys.where(pack.files.containsKey).toList();
+    final files = editors.keys.where(opens).toList();
     final at = files.indexOf(target);
     if (at < 0) return;
     final next = files.length == 1 ? null : files[at > 0 ? at - 1 : 1];
@@ -324,12 +324,12 @@ extension _WorkspaceTools on _Studio {
   }
 
   Widget editorTabs(double width) {
-    final files = editors.keys.where(pack.files.containsKey).toList();
+    final files = editors.keys.where(opens).toList();
     final slots = math.max(1, (width - 34) ~/ 142);
     final start = (files.indexOf(path) - slots + 1).clamp(0, files.length);
     final visible = files.skip(start).take(slots);
     final tabWidth = (width - 34) / visible.length;
-    return part((width, path, index.names, files.join('\n')), () => Container(
+    return part((width, path, index.names, mods.all, files.join('\n')), () => Container(
       color: paint.panel,
       height: _editorHeader,
       child: Row(
@@ -450,6 +450,7 @@ extension _WorkspaceTools on _Studio {
         () => openResource(source.dimension),
       );
       add('Import objects', 'Project', () => art('objects'), importObjects);
+      add('Add mods and datapacks', 'Project', () => art('mod'), showMods);
       add(
         'My templates',
         'Project',
@@ -477,7 +478,7 @@ extension _WorkspaceTools on _Studio {
         if (include('Names') && query.isEmpty && (rank == 0 || rank == 4)) {
           final Set<String> recent = <String>{
             for (final String name in recentEditors.toList().reversed)
-              if (source.files.containsKey(name)) index.names.entryOf(name),
+              if (opens(name)) index.names.entryOf(name),
           };
           final List<String> listed = rank == 0
               ? recent.toList()

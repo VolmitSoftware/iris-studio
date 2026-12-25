@@ -13,19 +13,7 @@ class FixedObject {
 
   factory FixedObject.read(Uint8List bytes) {
     final ObjectFile file = ObjectFile.read(bytes);
-    const Set<String> skip = <String>{
-      'jigsaw',
-      'structure_block',
-      'structure_void',
-      'moving_piston',
-      'air',
-      'void_air',
-      'cave_air',
-    };
-    final List<bool> seen = <bool>[
-      for (final String block in file.palette)
-        !skip.contains(block.split('[').first.replaceFirst('minecraft:', '')),
-    ];
+    final List<bool> seen = _seen(file);
     final Int16List cells = file.cells;
     final List<Voxel> voxels = <Voxel>[
       for (int i = 0; i < cells.length; i += 4)
@@ -38,6 +26,32 @@ class FixedObject {
       ..file = bytes;
     return FixedObject._(file.width, file.height, file.depth, file.tiles.length, model);
   }
+}
+
+const Set<String> _skipped = <String>{
+  'jigsaw',
+  'structure_block',
+  'structure_void',
+  'moving_piston',
+  'air',
+  'void_air',
+  'cave_air',
+};
+
+/// Whether Iris places each block state of an object.
+List<bool> _seen(ObjectFile file) => <bool>[
+  for (final String block in file.palette) !_skipped.contains(block.split('[').first.replaceFirst('minecraft:', '')),
+];
+
+/// Those of the [spots] where an object file has a block.
+Set<(int, int, int)> filledSpots(Uint8List bytes, Set<(int, int, int)> spots) {
+  final ObjectFile file = ObjectFile.read(bytes);
+  final List<bool> seen = _seen(file);
+  final Int16List cells = file.cells;
+  return <(int, int, int)>{
+    for (int i = 0; i < cells.length; i += 4)
+      if (spots.contains((cells[i], cells[i + 1], cells[i + 2])) && seen[cells[i + 3]]) (cells[i], cells[i + 1], cells[i + 2]),
+  };
 }
 
 /// The width, height and depth that an object file gives itself.

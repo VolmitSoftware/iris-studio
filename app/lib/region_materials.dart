@@ -26,7 +26,7 @@ class _Material {
   final Atlas atlas;
   final String block, name;
   _Material(this.atlas, this.block)
-    : name = block.split('[').first.split(':').last;
+    : name = atlasName(block);
 
   late final VoxelShape? shape = atlas.shape(name, inlineStates(block));
   late final ({int color, int coverage}) _surface = _average();

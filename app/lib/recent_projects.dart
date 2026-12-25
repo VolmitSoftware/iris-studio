@@ -42,7 +42,9 @@ extension _RecentProjects on _Studio {
             : () => run(() async {
                 sketches.prepare();
                 final Pack copy = (await storedDraft(id)).pack;
-                if (mounted) load(copy);
+                if (!mounted) return;
+                load(copy);
+                unawaited(copyMods(id));
               }),
         icon: ArcaneIcon.copy,
       ),
@@ -75,7 +77,6 @@ extension _RecentProjects on _Studio {
     await host.drafts.delete(id);
     recent.remove(id);
     draftFolders.remove(id);
-    await host.folders?.forget(id);
-    await host.erase('workspace-$id');
+    await Future.wait(<Future<void>>[?host.folders?.forget(id), host.erase('workspace-$id'), host.erase('speed-$id'), host.mods.forget(id)]);
   }
 }

@@ -127,6 +127,16 @@ class _Film {
     await wait(1.5);
   }
 
+  /// Waits for the result of a speed test.
+  Future<void> measured() async {
+    await until(() => control('Start').evaluate().isNotEmpty, 'the speed test', limit: 600);
+    if (!shows('CPU time per chunk') || shows('Speed test failed')) {
+      await shot('stuck');
+      throw StateError('The speed test failed. See ${folder.path}/stuck.png');
+    }
+    await wait(.6);
+  }
+
   Future<void> tap(Object target) async {
     final Finder found = target is Finder ? target : control(target as String);
     if (found.last.hitTestable().evaluate().isEmpty) {
@@ -253,6 +263,11 @@ void _film(String scene, String? pack, _Play play) => testWidgets(
     await tester.binding.setSurfaceSize(_stage);
     final Directory drafts = Directory('${_support.path}/drafts');
     if (drafts.existsSync()) drafts.deleteSync(recursive: true);
+    if (_support.existsSync()) {
+      for (final File file in _support.listSync().whereType<File>()) {
+        if (file.uri.pathSegments.last.startsWith('speed-')) file.deleteSync();
+      }
+    }
     final _Host host = _Host(_support);
     final DesktopAssets source = host.assets = DesktopAssets(
       TextureSource(_support, DesktopAssets.vanilla),
@@ -423,6 +438,7 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     for (final (String kind, String template, String name) in const <(String, String, String)>[
       ('Dungeon', 'Crypt', 'Old crypt'),
       ('Town', 'Hamlet', 'Old hamlet'),
+      ('Structure', 'Sunken vaults', 'Old vaults'),
     ]) {
       await f.tap('Pack');
       if (f.named('Back to Pack').evaluate().isNotEmpty) await f.tap('Back to Pack');
@@ -437,7 +453,7 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
       await f.planned();
     }
     await f.key('J');
-    // Only the two are in the list then, whatever else the pack has.
+    // Few others are in the list then, whatever else the pack has.
     await f.type(f.fields.first, 'old');
     await f.planned();
     await f.key('M');
@@ -474,6 +490,54 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.tap('Outside');
     await f.wait(1.5);
     await f.shot('outside');
+    await f.tap('Old vaults');
+    await f.planned();
+    // Only a plan with several heights has a side view.
+    for (int i = 0; i < 9 && f.control('Side').evaluate().isEmpty; i++) {
+      await f.tap(f.named('Next seed'));
+      await f.planned();
+    }
+    await f.shot('vaults');
+    await f.tap('Side');
+    await f.shot('side');
+  }),
+  // Tests the pack twice, the second time with more trees in a biome that the test meets often.
+  'speed': (_amber, (_Film f) async {
+    await f.drawn();
+    await f.tap('Pack');
+    await f.shot('pack');
+    await f.tap(f.named('Speed test'));
+    await f.until(() => f.shows('No results yet.'), 'the panel');
+    await f.wait(.4);
+    await f.shot('open');
+    await f.tap('Start');
+    await f.shot('begin');
+    final Stopwatch warm = Stopwatch();
+    await f.run('begin', () {
+      if (f.shows('Warm-up')) warm.start();
+      return warm.elapsed.inSeconds >= 5;
+    });
+    await f.until(() => f.shows('Round 2 of 3'), 'the second round');
+    await f.shot('round');
+    await f.measured();
+    // Results are named by their minute, so the second one waits for the next.
+    final int minute = DateTime.now().minute;
+    await f.shot('result');
+    await f.tap('Biomes');
+    await f.wait(2);
+    await f.shot('biomes');
+    await f.tap(f.named('Close'));
+    await f.tap('Biomes');
+    await f.tap('Tundra Autumn');
+    await f.tap('Design');
+    await f.tap(f.named('Settings of object 2'));
+    await f.type(f.field('1').first, '32');
+    await f.tap(f.named('Back to Pack'));
+    await f.tap(f.named('Speed test'));
+    await f.until(() => DateTime.now().minute != minute, 'the next minute');
+    await f.tap('Start');
+    await f.measured();
+    await f.shot('compared');
   }),
   'agent': (_amber, (_Film f) async {
     await f.drawn();

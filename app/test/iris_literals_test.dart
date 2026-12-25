@@ -66,7 +66,7 @@ allowed = <(String, Set<String>, String)>[
   // Behaviour for some of the values. A new one has to be looked at here.
   (
     'app/unused_files',
-    <String>{'resourceTypes without caves dimensions doors image-maps images mods procedural'},
+    <String>{'resourceTypes without caves dimensions doors image-maps images procedural'},
     'the folders that Iris reads by the names in settings',
   ),
   (
@@ -89,7 +89,7 @@ allowed = <(String, Set<String>, String)>[
   ('app/water_config', <String>{'IrisDecorationPart without NONE CEILING WALL'}, 'the parts that touch water'),
   (
     'app/resource_facts',
-    <String>{'resourceTypes without blocks expressions image-maps images markers mods'},
+    <String>{'resourceTypes without blocks expressions image-maps images markers'},
     'the files that a world cannot do without',
   ),
   (
@@ -114,6 +114,27 @@ allowed = <(String, Set<String>, String)>[
   ('app/growth_spires', <String>{'RoofShape no case for GABLE HIP GAMBREL MANSARD SHED FLAT DOME'}, 'the roofs that are round'),
   ('app/growth_furniture', <String>{'BlockForm no case for FULL STAIRS SLAB'}, 'the forms that end like their name'),
   ('app/snippet_samples', <String>{"role 'furniture'"}, 'the role that Iris gives furniture without one'),
+  ('app/mod_link', <String>{'version'}, 'the archive of a mod'),
+  ('app/recipes', <String>{'min', 'max'}, 'a range that has both ends'),
+  ('app/mod_blocks', <String>{'type'}, 'the features of Minecraft'),
+  ('app/mod_files', <String>{'version'}, 'the archive of a mod'),
+  ('app/mod_land', <String>{'temperature', 'type'}, 'the features of Minecraft'),
+  ('app/mod_placement', <String>{'IrisJigsawHeightmap without SOURCE NONE OCEAN_FLOOR_WG OCEAN_FLOOR', 'IrisJigsawHeightmap without SOURCE NONE WORLD_SURFACE_WG WORLD_SURFACE MOTION_BLOCKING MOTION_BLOCKING_NO_LEAVES', 'y'}, 'the features of Minecraft'),
+  ('app/mod_server', <String>{'version'}, 'an answer of Iris'),
+  ('app/mod_shape_blocks', <String>{'facing'}, 'the features of Minecraft'),
+  ('app/mod_shape_parts', <String>{'x', 'z'}, 'the features of Minecraft'),
+  ('app/mod_shape_rules', <String>{'IrisJigsawHeightmap no case for SOURCE NONE', 'facing'}, 'the features of Minecraft'),
+  ('app/mod_shape_run', <String>{'x', 'y', 'z'}, 'the features of Minecraft'),
+  ('app/mod_split', <String>{'type'}, 'the features of Minecraft'),
+  ('app/mod_structure_doors', <String>{'DoorSide, LeanSide without UP DOWN'}, 'the structures of Minecraft'),
+  ('app/mod_structure_rules', <String>{'probability'}, 'the structures of Minecraft'),
+  ('app/mod_trace', <String>{'loot'}, 'whether an owner needs a setting'),
+  ('app/mod_tree_extras', <String>{'x', 'y', 'z'}, 'the features of Minecraft'),
+  ('app/tile_upgrade', <String>{'value'}, 'the data of a block entity'),
+  ('app/mod_climate_density', <String>{'value'}, 'the functions of a dimension of Minecraft'),
+  ('app/mod_climate_end', <String>{'weight'}, 'the biomes of a dimension of Minecraft'),
+  ('app/mod_climate_layout', <String>{'min', 'max', 'weight'}, 'the biomes of a dimension of Minecraft'),
+  ('app/mod_climate_share', <String>{'temperature', 'erosion', 'depth'}, 'the functions of a dimension of Minecraft'),
 ];
 
 /// The keys and values that are not of a pack: the file, the names and what they belong to. A * stands for all.
@@ -159,6 +180,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/export_limits', <String>{'*'}, 'an answer of Iris'),
   ('app/host', <String>{'*'}, 'an answer of Iris'),
   ('app/iris_data', <String>{'*'}, 'an answer of Iris'),
+  ('app/speed_run', <String>{'*'}, 'an answer of Iris'),
   ('app/structure_replay', <String>{'model', 'models', 'drawn', 'land', 'floors', 'voxels', 'minX', 'minZ', 'maxX', 'maxZ', 'north', 'replay', 'transforms', 'bounds', 'outcome', 'refusals', 'placed'}, 'a step of a replay'),
   ('app/live_region', <String>{'bounds', 'limits', 'pivot'}, 'what the renderer draws'),
   ('app/agent_panel', <String>{'*'}, 'a request to a tool'),
@@ -213,6 +235,72 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/preview', <String>{'IRISDUMP'}, 'the kind of a file'),
   ('*', <String>{'IRIS_STUDIO_CHECK', 'IRIS_STUDIO_ENGINE', 'IRIS_STUDIO_TRACE'}, 'the environment'),
   ('desktop/iris_worlds', <String>{'STUDIO_STARTED', 'STUDIO_LOADED', 'STUDIO_PROGRESS', 'STUDIO_PART', 'STUDIO_READY', 'STUDIO_UNCHANGED', 'STUDIO_STOPPED', 'STUDIO_FAILED'}, 'a message of the engine'),
+  ('app/mod_art', <String>{'model', 'multipart', 'textures'}, 'the block models of Minecraft'),
+  ('app/mod_codec', <String>{'*'}, 'a message to a worker or a view'),
+  ('app/mod_kept_land', <String>{'*'}, 'what Studio saves for itself'),
+  ('app/mod_link', <String>{'*'}, 'an answer of Iris'),
+  ('app/mod_read', <String>{'*'}, 'a message to a worker or a view'),
+  ('app/mod_shelf', <String>{'*'}, 'what Studio saves for itself'),
+  ('app/mod_work', <String>{'*'}, 'a message to a worker or a view'),
+  ('app/setting_values', <String>{'item'}, 'a kind of id'),
+  ('app/block_upgrade', <String>{'active', 'level'}, 'the states of a block'),
+  ('app/land_files', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_biomes', <String>{'badlands', 'beach', 'cave', 'desert', 'downfall', 'forest', 'jungle', 'mountain', 'mushroom', 'ocean', 'plains', 'savanna', 'snowy', 'swamp', 'taiga'}, 'the words in the name of a biome'),
+  ('app/mod_blocks', <String>{'feature', 'properties'}, 'the features of Minecraft'),
+  ('app/mod_columns', <String>{'age', 'direction', 'leaves', 'provider', 'stage'}, 'the features of Minecraft'),
+  ('app/mod_files', <String>{'*'}, 'the archive of a mod'),
+  ('app/mod_jar', <String>{'multipart'}, 'the archive of a mod'),
+  ('app/mod_land', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_natural', <String>{'predicate', 'predicates', 'tag'}, 'the features of Minecraft'),
+  ('app/mod_ores', <String>{'predicates', 'replacements', 'rule', 'state', 'tag', 'target', 'targets'}, 'the features of Minecraft'),
+  ('app/mod_placement', <String>{'placements', 'predicate', 'predicates', 'state', 'tag'}, 'the features of Minecraft'),
+  ('app/mod_plants', <String>{'feature', 'placement', 'plateau', 'tries'}, 'the features of Minecraft'),
+  ('app/mod_server', <String>{'*'}, 'an answer of Iris'),
+  ('app/mod_shape_bake', <String>{'down', 'lower', 'templates'}, 'the features of Minecraft'),
+  ('app/mod_shape_blocks', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_shape_bodies', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_shape_caves', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_shape_columns', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_shape_coral', <String>{'feature'}, 'the features of Minecraft'),
+  ('app/mod_shape_features', <String>{'crevasse'}, 'the features of Minecraft'),
+  ('app/mod_shape_ice', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_shape_ore', <String>{'ore', 'state', 'target', 'targets'}, 'the features of Minecraft'),
+  ('app/mod_shape_parts', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_shape_random', <String>{'firstOctave', 'normalize'}, 'the features of Minecraft'),
+  ('app/mod_shape_rules', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_shape_run', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_shape_templates', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_split', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_spots', <String>{'predicate', 'state'}, 'the features of Minecraft'),
+  ('app/mod_structure_creatures', <String>{'chest', 'components', 'equipment', 'feet', 'legs', 'mainhand', 'offhand', 'profession', 'rgb', 'text'}, 'the structures of Minecraft'),
+  ('app/mod_structure_pools', <String>{'*'}, 'the structures of Minecraft'),
+  ('app/mod_structure_rules', <String>{'*'}, 'the structures of Minecraft'),
+  ('app/mod_structure_spot', <String>{'distance', 'frequency', 'placement', 'step'}, 'the structures of Minecraft'),
+  ('app/mod_structure_template', <String>{'*'}, 'the structures of Minecraft'),
+  ('app/mod_tree_bake', <String>{'bees'}, 'the features of Minecraft'),
+  ('app/mod_tree_extras', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_tree_growth', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_tree_kinds', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_tree_recipe', <String>{'distance', 'tries'}, 'the features of Minecraft'),
+  ('app/mod_tree_trims', <String>{'directions', 'provider', 'tries'}, 'the features of Minecraft'),
+  ('app/mod_tree_world', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_trees', <String>{'predicate'}, 'the features of Minecraft'),
+  ('app/mod_types', <String>{'vines'}, 'the features of Minecraft'),
+  ('app/mod_values', <String>{'*'}, 'the features of Minecraft'),
+  ('app/mod_veins', <String>{'amplitudes', 'firstOctave', 'state', 'target', 'targets'}, 'the features of Minecraft'),
+  ('app/tile_upgrade', <String>{'*'}, 'the data of a block entity'),
+  ('app/vanilla_land', <String>{'features', 'resource'}, 'the features of Minecraft'),
+  ('app/mod_captured', <String>{'*'}, 'an answer of Iris'),
+  ('app/mod_climate', <String>{'usual', 'beside'}, 'what Studio saves for itself'),
+  ('app/mod_climate_density', <String>{'*'}, 'the functions of a dimension of Minecraft'),
+  ('app/mod_climate_end', <String>{'*'}, 'the biomes of a dimension of Minecraft'),
+  ('app/mod_climate_layout', <String>{'*'}, 'the biomes of a dimension of Minecraft'),
+  ('app/mod_climate_share', <String>{'argument'}, 'the creatures of a biome of Minecraft'),
+  ('app/mod_ground', <String>{'feature'}, 'the features of Minecraft'),
+  ('app/mod_ground_land', <String>{'more'}, 'the biomes of a dimension of Minecraft'),
+  ('app/mod_ground_layers', <String>{'roll'}, 'a name in a formula'),
+  ('app/mod_ground_noise', <String>{'firstOctave', 'amplitudes', 'normalize'}, 'the noises of Minecraft'),
+  ('app/mod_ground_rules', <String>{'sequence', 'conditions'}, 'the ground rules of Minecraft'),
 ];
 
 /// The objects that can be of more classes than the constants beside them say.
@@ -221,6 +309,7 @@ const List<(String, Set<String>, String)> mixed = <(String, Set<String>, String)
   ('app/noise_editor', <String>{'doc'}, 'a generator or an expression'),
   ('app/noise_designer', <String>{'data'}, 'a variable or a function'),
   ('app/landscapes', <String>{'entry.value'}, 'the app data'),
+  ('app/mod_structure_spot', <String>{'placement'}, 'the placement of Minecraft'),
   ('desktop/mcp_edit', <String>{'value'}, 'a request to a tool'),
 ];
 
@@ -343,7 +432,7 @@ void main() {
       },
       <String, List<String>>{
         'CaveMode': <String>['ADD', 'REPLACE', 'NONE'],
-        'resourceTypes': <String>['biomes', 'caves', 'regions', 'mods'],
+        'resourceTypes': <String>['biomes', 'caves', 'regions', 'loot'],
       },
       <String, Set<String>>{
         'zoom': <String>{'min'},
@@ -451,7 +540,7 @@ $body''';
       ]);
       expect(read("return const ['ADD', 'OTHER'];"), isEmpty);
       expect(read("return const ['biomes', 'caves'];"), isEmpty);
-      expect(read("return const {'biomes', 'caves', 'mods'};"), hasLength(1));
+      expect(read("return const {'biomes', 'caves', 'loot'};"), hasLength(1));
     });
 
     test('a key that is no setting', () {

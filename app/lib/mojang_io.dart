@@ -7,6 +7,7 @@ import 'atlas.dart';
 import 'bundle_io.dart';
 import 'iris_release.dart';
 import 'mojang_assets.dart';
+import 'vanilla_land.dart';
 
 /// Range requests through dart:io.
 class IoRangeReader implements RangeReader {
@@ -66,6 +67,13 @@ class DirectoryStore implements AssetStore {
 /// The media of [index], cached under `cache/<version>/spans`.
 Future<MojangMedia> openMojangMedia(Directory cache, MediaIndex index) =>
     MojangAssets.load(index, IoRangeReader(), DirectoryStore(Directory('${cache.path}/${index.version}/spans')));
+
+/// The land of [bundle] from the same cache.
+Future<VanillaLand> openVanillaLand(Directory cache, Map<String, Uint8List> bundle) => VanillaLand.load(
+  bundle,
+  IoRangeReader(),
+  DirectoryStore(Directory('${cache.path}/${MediaIndex.read(bundle).version}/spans')),
+);
 
 /// Minecraft media for command-line tools and tests in this repository,
 /// cached in `<repository>/.cache/mojang`.

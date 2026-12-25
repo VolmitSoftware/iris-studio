@@ -492,6 +492,17 @@ extension _Library on _Studio {
     height: size,
   );
 
+  Widget itemIcon(String id, double size) => widget.atlas.showsItem(id)
+      ? _Drawn(
+          (widget.atlas, 'item', id),
+          widget.atlas.drawnItem(id),
+          () => widget.atlas.item(id) ?? Model.diagramBlock(id),
+          alt: id,
+          width: size,
+          height: size,
+        )
+      : SizedBox(width: size, height: size, child: Center(child: ArcaneIcon.box(size: IconSize.sm)));
+
   void inspectBlock(String key) {
     browse((_) {}, key, inlineStates(key));
     choose = null;
@@ -568,7 +579,7 @@ extension _Library on _Studio {
       else if (packBlock(selectedBlock))
         label('Inherits ${model.key}', wrap: true, muted: true),
       if (!model.cyclic &&
-          !widget.atlas.blocks.contains(normalizeBlock(model.id)))
+          !widget.atlas.knows(normalizeBlock(model.id)))
         hint('No visible preview model for this block.'),
       if (editState) ...[
         inset(label('Block states', size: 13, bold: true), x: 0, y: 6),

@@ -7,6 +7,13 @@ import 'block_cut.dart';
 import 'code_editor.dart';
 import 'surface.dart';
 
+import 'mod_build.dart';
+import 'mod_captured.dart' show CapturedLand;
+import 'mod_climate.dart' show ModClimate;
+import 'mod_content.dart' show ModPart;
+import 'mod_jar.dart' show ModJar;
+import 'mod_read.dart' show ServerLand;
+import 'mod_store.dart';
 import 'object_import.dart' show NamedFile;
 import 'pack.dart';
 import 'pixels.dart';
@@ -16,6 +23,7 @@ import 'folder_link.dart';
 import 'preview.dart';
 import 'sketches.dart';
 import 'studio_assets.dart' show StudioMedia;
+import 'vanilla_land.dart';
 import 'caves.dart';
 import 'region.dart' show RegionVolume, SliceBox;
 import 'zip.dart';
@@ -350,6 +358,12 @@ abstract interface class NoiseWorker {
   void cancel();
 }
 
+abstract interface class SpeedWorker {
+  /// What [dimension] costs to generate, as the speed test of Iris reports it.
+  Future<Json> speed(Pack pack, String dimension, Report report);
+  void cancel();
+}
+
 abstract interface class RegionWorker {
   bool get hasEngine;
   /// Hands the chunks of a region over while they finish, the centre and bare land first.
@@ -362,6 +376,7 @@ abstract class StudioHost implements RegionWorker {
   // A linked browser only samples on an explicit request.
   NoiseWorker? createNoiseWorker() => null;
   MapWorker? createMapWorker() => null;
+  SpeedWorker? createSpeedWorker() => null;
   // A focused biome must never cancel the world explorer or another window.
   RegionWorker createBiomeWorker() => this;
   double get titleInset=>0;
@@ -420,6 +435,25 @@ abstract class StudioHost implements RegionWorker {
   Future<void> erase(String key);
   late final DraftStore drafts = createDrafts();
   DraftStore createDrafts() => MemoryDrafts();
+
+  late final ModStore mods = createMods();
+  ModStore createMods() => MemoryMods();
+
+  /// The land of Minecraft that mods build on, as far as this computer has it.
+  Future<VanillaLand> vanillaLand() => throw UnimplementedError();
+
+  // Code that works here by itself would be in the first download of the browser.
+  /// What a jar or a datapack holds, read away from the UI where that is possible.
+  Future<ModJar> readMod(Uint8List file, {ServerLand? server}) => throw UnimplementedError();
+
+  /// Where the biomes of a server lie, worked out away from the UI where that is possible. [tags] are theirs.
+  Future<Map<String, ModClimate>> readClimates(CapturedLand land, Map<String, Iterable<String>> tags) => throw UnimplementedError();
+
+  /// What Iris needs to make a thing of [jar] itself, worked out away from the UI where that is possible.
+  Future<ModBuild> buildMod(ModPart part, String key, ModJar jar, Pack pack) => throw UnimplementedError();
+
+  /// Asks for a datapack that lies unpacked in a folder. Null where a page has no folders.
+  Future<NamedFile?> Function()? get chooseDatapackFolder => null;
 
   /// Reads the checked files of a ZIP away from the UI where that is possible.
   Future<Map<String, Uint8List>> readArchive(Uint8List bytes) async =>

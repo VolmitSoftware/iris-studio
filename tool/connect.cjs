@@ -74,7 +74,7 @@ async function withoutCatalog(browser,width) {
 
 // The panel closes over the pack list and leaves the pointer on one of its rows.
 async function quietImport(browser) {
-  const folders=['blocks','caves','entities','expressions','generators','loot','markers','mods','procedural','spawners',
+  const folders=['blocks','caves','entities','expressions','generators','loot','markers','procedural','spawners',
     'structures','villagers','snippet/biome-palette','snippet/loot','snippet/noise','snippet/style'];
   const files=Object.fromEntries(folders.map(folder=>[`demo/${folder}/a.json`,{}]));
   const tab=await open(browser,1000,{files});

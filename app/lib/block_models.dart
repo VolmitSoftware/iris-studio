@@ -10,16 +10,16 @@ class _BlockModels {
   final Map<String, Json> _parsed = <String, Json>{}, _resolved = <String, Json>{};
   _BlockModels(this._text);
 
-  Json _file(String path) => _parsed.putIfAbsent(path, () {
-    final String? text = _text('assets/minecraft/$path.json');
+  Json _file(String folder, String id) => _parsed.putIfAbsent('$folder/$id', () {
+    final String? text = _text(_assetPath(folder, id, 'json'));
     return text == null ? const <String, dynamic>{} : jsonDecode(text) as Json;
   });
 
   Json _model(String name, Set<String> ancestors) {
-    final path = name.split(':').last;
-    if (!ancestors.add(path)) throw const FormatException('Cyclic parent');
-    return _resolved.putIfAbsent(path, () {
-      final own = _file('models/$path');
+    final id = _plain(name);
+    if (!ancestors.add(id)) throw const FormatException('Cyclic parent');
+    return _resolved.putIfAbsent(id, () {
+      final own = _file('models', id);
       if (own['parent'] == null) return own;
       final parent = _model(own['parent'], ancestors);
       return {
@@ -68,31 +68,35 @@ class _BlockModels {
     }
   }
 
-  Iterable<_Element> elements(String block, Map<String, String> state) sync* {
-    for (final spec in _specs(_file('blockstates/$block'), state)) {
-      final model = _model(spec['model'], {});
-      final textures = model['textures'] as Json?;
-      String? resolve(String key) {
-        final seen = <String>{};
-        while (key.startsWith('#')) {
-          if (!seen.add(key)) return null;
-          final next = textures?[key.substring(1)];
-          if (next is! String) return null;
-          key = next;
-        }
-        return key.split(':').last;
-      }
+  Iterable<_Element> elements(String block, Map<String, String> state) =>
+      _specs(_file('blockstates', block), state).expand(parts);
 
-      for (final element in model['elements'] ?? const []) {
-        final faces = <String, dynamic>{};
-        for (final face in (element['faces'] as Json).entries) {
-          final path = resolve(face.value['texture']);
-          if (path != null) {
-            faces[face.key] = <String, dynamic>{...face.value, 'texture': path};
-          }
-        }
-        yield (spec, <String, dynamic>{...element, 'faces': faces});
+  /// The boxes of the model that [spec] names.
+  Iterable<_Element> parts(Json spec) sync* {
+    final model = _model(spec['model'], {});
+    final textures = model['textures'] as Json?;
+    final modded = (spec['model'] as String).contains(':') && !(spec['model'] as String).startsWith('minecraft:');
+    String? resolve(String key) {
+      final seen = <String>{};
+      while (key.startsWith('#')) {
+        if (!seen.add(key)) return null;
+        Object? next = textures?[key.substring(1)];
+        if (modded && next is Json) next = next['sprite'];
+        if (next is! String) return null;
+        key = next;
       }
+      return _plain(key);
+    }
+
+    for (final element in model['elements'] ?? const []) {
+      final faces = <String, dynamic>{};
+      for (final face in (element['faces'] as Json).entries) {
+        final path = resolve(face.value['texture']);
+        if (path != null) {
+          faces[face.key] = <String, dynamic>{...face.value, 'texture': path};
+        }
+      }
+      yield (spec, <String, dynamic>{...element, 'faces': faces});
     }
   }
 }
@@ -126,6 +130,50 @@ class _IrisShapes {
   Map<String, String> state(String block, Map<String, String> given) =>
       <String, String>{...?(_states[block] as Json?)?.cast<String, String>(), ...given};
 
+  /// Models of the game that mods build on: the block that Iris draws with the same shape, and the texture of the
+  /// bottom, the top and each side.
+  static const Map<String, (String, String)> _parents = <String, (String, String)>{
+    'cube': ('stone', 'down up north south west east'),
+    'cube_all': ('stone', 'all all all all all all'),
+    'cube_mirrored_all': ('stone', 'all all all all all all'),
+    'cube_column': ('stone', 'end end side side side side'),
+    'cube_column_horizontal': ('stone', 'end end side side side side'),
+    'cube_column_mirrored': ('stone', 'end end side side side side'),
+    'cube_bottom_top': ('stone', 'bottom top side side side side'),
+    'orientable': ('stone', 'top top front side side side'),
+    'orientable_with_bottom': ('stone', 'bottom top front side side side'),
+    'leaves': ('oak_leaves', 'all all all all all all'),
+    'slab': ('oak_slab', 'bottom top side side side side'),
+    'slab_top': ('oak_slab_high', 'bottom top side side side side'),
+    'cross': ('shape_cross', ''),
+    'tinted_cross': ('shape_cross_tinted', ''),
+    'crop': ('shape_crop', ''),
+  };
+
+  /// One of [_parents] as the game writes it, for when its files are not here.
+  String? common(String path) {
+    const String folder = 'assets/minecraft/models/block/', ending = '.json';
+    if (!path.startsWith(folder)) return null;
+    final (String, String)? known = _parents[path.substring(folder.length, path.length - ending.length)];
+    if (known == null) return null;
+    final (String shape, String names) = known;
+    final Json model = models._file('models', 'block/studio/$shape');
+    if (names.isEmpty) return jsonEncode(model);
+    final List<String> textures = names.split(' ');
+    return jsonEncode(<String, dynamic>{
+      'elements': <Json>[
+        for (final dynamic element in model['elements'] as List<dynamic>)
+          <String, dynamic>{
+            ...element as Json,
+            'faces': <String, dynamic>{
+              for (final (int i, String side) in const <String>['down', 'up', 'north', 'south', 'west', 'east'].indexed)
+                side: <String, dynamic>{...(element['faces'] as Json)[side] as Json, 'texture': '#${textures[i]}'},
+            },
+          },
+      ],
+    });
+  }
+
   int tint(String block, Map<String, String> state, int? index) {
     final Json colors = (_tints[block] as Json?)?['${index ?? -1}'] as Json? ?? const <String, dynamic>{};
     for (final MapEntry<String, dynamic> color in colors.entries) {
@@ -145,8 +193,33 @@ class _Geometry {
 extension _ModelBuilder on Atlas {
   _Geometry _geometry(String block, Map<String, String> state) {
     if (_built.length > 512) _built.clear();
-    return _built.putIfAbsent('$block$state', () => _build(block, _iris.state(block, state)));
+    final bool modded = block.contains(':');
+    return _built.putIfAbsent(
+      '$block$state',
+      () => modded ? _buildModded(block, _modded.state(block, state)) : _build(block, _iris.state(block, state)),
+    );
   }
+
+  /// Nothing when the shape is in the code of the mod.
+  _Geometry _buildModded(String block, Map<String, String> state) {
+    try {
+      return _assemble(block, state, _modded.models.elements(block, state));
+    } on FormatException {
+      return _Geometry(const <_Surface>[], null);
+    } on TypeError {
+      return _Geometry(const <_Surface>[], null);
+    }
+  }
+
+  bool _hasImage(String id) => id.contains(':')
+      ? _modded.files.containsKey(_assetPath('textures', id, 'png'))
+      : _images.containsKey(_assetPath('textures', id, 'png'));
+
+  int _tint(String block, Map<String, String> state, Object? index, String texture) => !block.contains(':')
+      ? _iris.tint(block, state, index as int?)
+      : index is int && index >= 0 && _ModArt.grey(this.texture(texture))
+      ? _iris.tint('oak_leaves', const <String, String>{}, 0)
+      : 0xffffff;
 
   /// The model of the game, else the entity that the game draws, else the shape
   /// that Iris draws. That shape knows the size of a block without its images.
@@ -229,11 +302,7 @@ extension _ModelBuilder on Atlas {
       }
       for (final entry in (element['faces'] as Json).entries) {
         final face = entry.value as Json;
-        if (!_images.containsKey(
-          'assets/minecraft/textures/${face['texture']}.png',
-        )) {
-          continue;
-        }
+        if (!_hasImage(face['texture'])) continue;
         final (o, r, d) = _corners(entry.key, a, b);
         final origin = transform(o),
             right = transform(r),
@@ -271,7 +340,7 @@ extension _ModelBuilder on Atlas {
                 ? _textures.putIfAbsent('studio/end_surface',
                     () => _portalSurface(texture(_portalTexture)))
                 : texture(face['texture']),
-            face['color'] ?? _iris.tint(block, state, face['tintindex']),
+            face['color'] ?? _tint(block, state, face['tintindex'], face['texture']),
             light,
             uv,
             turns & 3,

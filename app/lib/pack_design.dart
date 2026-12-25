@@ -76,21 +76,22 @@ extension _PackDesign on _Studio {
     ], gap: 0);
   }
 
+  Widget _imageDesk(double w, double h) => loadPart(_LaterPart.images, h, () => image_desk.drawImage(this, w, h));
+
   Widget _editorOf(double w, double h) {
     if (path.endsWith('.iob')) return objectDesign(w, h);
-    if (path.endsWith('.png')) return imageDesign(w, h);
+    if (path.endsWith('.png')) return _imageDesk(w, h);
     return switch (fileType) {
       'dimensions' || 'regions' || 'biomes' => switch (shownPart) {
         'Materials' => paletteDesign(w, h),
-        'Water' => waterDesign(w, h),
+        'Water' => loadPart(_LaterPart.water, h, () => water_desk.drawWater(this, w, h)),
         _ => geographyDesign(w, h),
       },
       'blocks' => blockDesigner(w, h, pack.read(path)),
-      'mods' => modDesigner(w, h, pack.read(path)),
       'spawners' || 'entities' || 'loot' || 'markers' => populationDesigner(w, h, pack.read(path)),
       'structures' => structureDesign(w, h),
-      'image-maps' => imageDesign(w, h),
-      'procedural' => recipeDesign(w, h),
+      'image-maps' => _imageDesk(w, h),
+      'procedural' => loadPart(_LaterPart.recipes, h, () => recipe_desk.drawRecipe(this, w, h)),
       doorType => doorDesign(w, h),
       'snippet/procedural-drawing' => drawingDesigner(w, h, pack.read(path)),
       'generators' || 'expressions' => noiseDesk(w, h),

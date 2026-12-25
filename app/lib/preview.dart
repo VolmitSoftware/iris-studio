@@ -312,15 +312,16 @@ class Model {
     final Map<String, Pixels> tiles = <String, Pixels>{};
     final visible = frame.points;
     // A cold offline browser can have shape definitions but no block images.
-    // Only substitute a material diagram if the entire model would be empty.
-    // A partially textured model keeps its original transparent faces.
+    // With images, only substitute a material diagram if the entire model
+    // would be empty. A partially textured model keeps its original
+    // transparent faces.
     for (final p in visible) {
-      tiles[p.voxel.block] ??= blockSprite(atlas, p.voxel.block, angle).scaled(edge, edge);
+      tiles[p.voxel.block] ??= blockSprite(atlas, p.voxel.block, angle, fallback: atlas.bare).scaled(edge, edge);
     }
     if (tiles.values.every((Pixels tile) => tile.blank)) {
       tiles.updateAll(
         (String block, _) =>
-            diagramBlock(block.split(':').last.split('[').first).scaled(edge, edge),
+            diagramBlock(atlasName(block)).scaled(edge, edge),
       );
     }
     if (highlight != null) {
@@ -351,7 +352,7 @@ class Model {
     bool fallback = false,
     int density = 1,
   }) {
-    final id = block.split(':').last.split('[').first;
+    final id = atlasName(block);
     final state = <String, String>{};
     if (block.contains('[')) {
       for (final pair in block.split('[').last.replaceAll(']', '').split(',')) {
@@ -398,8 +399,9 @@ class Model {
       0xc8945d: ['planks', 'oak', 'wood'],
       0x565365: ['basalt', 'deepslate', 'black', 'obsidian'],
     };
+    final String name = id.split(':').last;
     return palette.keys.firstWhere(
-      (key) => palette[key]!.any(id.contains),
+      (key) => palette[key]!.any(name.contains),
       orElse: () => 0xa0a9b8,
     );
   }

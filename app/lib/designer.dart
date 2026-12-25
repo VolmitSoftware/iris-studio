@@ -1,5 +1,7 @@
 part of 'studio.dart';
 
+Widget drawRecipe(State<Studio> studio, double w, double h) => (studio as _Studio).recipeDesign(w, h);
+
 class _DesignerState {
   String resource = '', node = '', section = 'Parts';
   final collapsed = <String>{}, locked = <String>{};

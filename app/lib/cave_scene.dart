@@ -47,7 +47,7 @@ class CaveScene {
     final String side = switch (axis) { CavePlane.x => 'north', CavePlane.z => 'west', _ => 'up' };
     final Map<int, Uint32List> faces = <int, Uint32List>{};
     Uint32List face(int id) => faces.putIfAbsent(id, () {
-          final String key = palette[id], name = key.split('[').first.split(':').last;
+          final String key = palette[id], name = atlasName(key);
           final Uint32List full = atlas.face(name, inlineStates(key), side);
           return Uint32List.fromList(<int>[
             for (int v = 0; v < _cell; v++)

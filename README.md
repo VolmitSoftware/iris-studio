@@ -64,6 +64,7 @@ node tool/block-export.cjs
 (cd desktop && dart run check_layouts.dart /path/to/pack)
 (cd desktop && dart run check_images.dart)
 (cd desktop && dart run check_blocks.dart /path/to/pack procedural/key 0 0 96 40 140)
+(cd desktop && dart run check_speed.dart /path/to/pack)
 (cd app && dart run tool/check_pack.dart /path/to/pack)
 ```
 
@@ -210,6 +211,8 @@ The sample builder uses the bundled engine at seed 1337. `app/tool/showcase.dart
 ## Updating offline data
 
 Block textures come from Mojang. The desktop app and the browser build read only the parts of the Minecraft Java Edition client download that hold block textures and models, not the whole JAR. `app/lib/assets/media.gz` lists those byte ranges with their SHA-256 for one Minecraft version. The desktop app caches the ranges in its application support directory. The browser caches them in their own IndexedDB database. Command-line tools and tests cache them in `.cache/mojang`, which is ignored by Git. Studio opens without them and draws plain colors until they arrive. If Mojang is unreachable, **Textures offline** in the footer tries again, and the desktop app also accepts a resource pack ZIP there. Never commit or bundle Mojang files. `tool/pin.sh` writes the index for a new Minecraft version with `cd app && dart run tool/mojang_index.dart`. Run `cd desktop && dart run check_textures.dart` to check cache and selection behavior offline.
+
+`app/lib/assets/land.gz` is for reading mods and datapacks. It lists where the biomes, features, structures and tags of the game lie in the same client download, with their SHA-256, and holds no file of Minecraft. It also holds the block and biome tags that the mod loaders share, such as `c:is_hot`. They come from [NeoForge](https://github.com/neoforged/NeoForge) under the [LGPL 2.1](https://github.com/neoforged/NeoForge/blob/HEAD/LICENSE.txt). `tool/mojang_index.dart` writes this file too. When Minecraft changes, set `neoforgeVersion` in `app/tool/land_index.dart` to a release for it.
 
 Settings, options, registries, defaults, limits and noise come from Iris. `tool/data.sh` runs `:probe:studioData` in the Iris checkout, checks the resulting `iris.zip` and writes files that Git ignores:
 

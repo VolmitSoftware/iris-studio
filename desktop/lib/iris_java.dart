@@ -60,6 +60,9 @@ class IrisJava {
     '-XX:AOTCache=$home/runtime/lib/studio.aot',
     '--enable-native-access=ALL-UNNAMED',
     '-Djava.awt.headless=true',
+    // Windows gives a program its own character set instead.
+    '-Dstdout.encoding=UTF-8',
+    '-Dstderr.encoding=UTF-8',
     if (Platform.isMacOS && Directory('$home/native').existsSync()) ...<String>[
       '-Djava.library.path=$home/native',
       '-Dvolmlib.native.library=$home/native/libvolmlib_noise.dylib',

@@ -49,7 +49,7 @@ Future<Raster?> _draw(SketchSteps steps, PackTrace pack, Atlas atlas, Sketches s
       return (await rendered()).image;
     case 'caves' || 'snippet/cave-profile' || 'snippet/cave-field-module':
       return steps(sketches.cavePicture(pack.source, seed, file, designOf(pack, file), smallPicture));
-    case 'entities' || 'spawners' || 'markers' || 'mods':
+    case 'entities' || 'spawners' || 'markers':
       return null;
     case 'loot':
       return _items(atlas, pack.read(file)['loot']);
@@ -91,8 +91,7 @@ Raster? _items(Atlas atlas, Object? items) {
   if (items is! List<dynamic>) return null;
   for (final Object? item in items) {
     if (item case {'type': final String id}) {
-      final String block = id.toLowerCase().split(':').last;
-      if (atlas.blocks.contains(block)) return atlas.icon(block);
+      if (atlas.item(id.toLowerCase()) case final Pixels picture) return picture;
     }
   }
   return null;

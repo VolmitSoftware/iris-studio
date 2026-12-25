@@ -73,7 +73,7 @@ void main() {
   });
 
   test('constants keep their spelling where a file has no table of its own', () {
-    expect(rows('mods', <String, dynamic>{'mode': 'HIGH_RARE', 'inner': <String, dynamic>{'maxCount': 3}}), <String>['Mode: HIGH_RARE', 'Max count: 3']);
-    expect(() => RuleTable.of(pack, 'mods', <String, dynamic>{}), throwsFormatException);
+    expect(rows('notes', <String, dynamic>{'mode': 'HIGH_RARE', 'inner': <String, dynamic>{'maxCount': 3}}), <String>['Mode: HIGH_RARE', 'Max count: 3']);
+    expect(() => RuleTable.of(pack, 'notes', <String, dynamic>{}), throwsFormatException);
   });
 }

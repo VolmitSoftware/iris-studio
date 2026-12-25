@@ -132,6 +132,13 @@ void main() {
       expect(begin(halls)['buried'], isTrue);
       final Pack hall = doors(pack, 'hall', <ObjectDoor>[west, east]);
       expect(begin(hall).keys, <String>['start', 'pieces', 'count'], reason: 'it stands on the ground');
+
+      const ObjectDoor up = ObjectDoor(side: 'UP', x: 2, y: 4, z: 2, height: 1), down = ObjectDoor(side: 'DOWN', x: 2, z: 2, height: 1);
+      expect(begin(doors(pack, 'hall', <ObjectDoor>[west, east, up])).keys, <String>['start', 'pieces', 'count'], reason: 'its ways on one floor count');
+      expect(begin(doors(pack, 'tower', <ObjectDoor>[up, down]))['buried'], isTrue);
+      expect(begin(doors(pack, 'hut', <ObjectDoor>[up])), <String, dynamic>{'start': <Json>[_place('hut')]}, reason: 'nothing goes on from it');
+      expect(begin(doors(pack, 'porch', <ObjectDoor>[west.changed(leadsTo: <String>['none'])])), <String, dynamic>{'start': <Json>[_place('porch')]});
+      expect(begin(doors(pack, 'lane', <ObjectDoor>[west.changed(leadsTo: <String>['road']), east.changed(kind: 'road', leadsTo: <String>['none'])]))['count'], 2, reason: 'the second only lets in');
     });
 
     test('takes the first recipe that builds a house, past the ones that cannot be read', () {

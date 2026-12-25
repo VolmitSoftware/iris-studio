@@ -8,24 +8,11 @@ extension _StructureRefused on _Studio {
   bool _refusedSum(StructureReplay plan, int step) => step >= plan.steps.length - 1 && plan.refusedAt(step).isEmpty;
 
   /// As many rows as the fullest step needs, so nothing moves from step to step.
-  int _refusedRows(StructureReplay plan) => math.min(
-    4,
-    <int>[
-      if (_refusedSum(plan, plan.steps.length - 1)) _refusedOnce(plan).length,
-      for (int i = 0; i < plan.steps.length; i++) plan.refusedAt(i).length,
-    ].fold(0, math.max),
-  );
+  int _refusedRows(StructureReplay plan) =>
+      math.min(4, math.max(plan.mostRefused, _refusedSum(plan, plan.steps.length - 1) ? plan.refusedOnce.length : 0));
 
   double refusedHeight(StructureReplay? plan) =>
       plan == null || plan.refusals.isEmpty ? 0 : _title + 6 + _row * _refusedRows(plan);
-
-  Map<(String, String), int> _refusedOnce(StructureReplay plan) {
-    final Map<(String, String), int> times = <(String, String), int>{};
-    for (final StructureRefusal each in plan.refusals) {
-      times.update((each.key, each.reason), (int count) => count + 1, ifAbsent: () => 1);
-    }
-    return times;
-  }
 
   /// What was refused at the step shown.
   Widget? refusedList(StructureReplay plan) {
@@ -34,7 +21,7 @@ extension _StructureRefused on _Studio {
     final bool sum = _refusedSum(plan, ui.step);
     final List<Widget> rows = sum
         ? <Widget>[
-            for (final MapEntry<(String, String), int> entry in _refusedOnce(plan).entries)
+            for (final MapEntry<(String, String), int> entry in plan.refusedOnce.entries)
               _refusedRow(entry.key.$1, entry.value == 1 ? entry.key.$2 : '${entry.key.$2}  ·  ${entry.value} times'),
           ]
         : <Widget>[

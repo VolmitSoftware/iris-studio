@@ -5,6 +5,7 @@ import 'iris_data.dart';
 import 'iris_options.dart';
 import 'iris_release.dart' show minecraftVersion;
 import 'iris_values.dart';
+import 'mod_content.dart';
 import 'pack.dart';
 import 'pack_kinds.dart' show keyTitle;
 import 'recipes.dart' show Recipe;
@@ -42,10 +43,38 @@ class SettingValues {
   set server(LiveCatalog? catalog) {
     if (catalog?.digest == _server?.digest) return;
     _server = catalog;
-    _served = switch (catalog?.registries) {
+    _gather();
+  }
+
+  List<ModContent> _mods = const <ModContent>[];
+
+  /// The mods of the project, whose ids are offered with a server and without one.
+  set mods(List<ModContent> mods) {
+    if (identical(mods, _mods)) return;
+    _mods = mods;
+    _gather();
+  }
+
+  void _gather() {
+    final Registries? base = switch (_server?.registries) {
       final Registries partial when partial.incomplete.isNotEmpty => partial.completed(_own),
       final Registries? whole => whole,
     };
+    _served = _mods.isEmpty
+        ? base
+        : (base ?? _own).joined(<({Map<String, Map<String, List<String>>> blocks, Map<String, Iterable<String>> ids})>[
+            for (final ModContent mod in _mods)
+              (
+                blocks: mod.blocks,
+                ids: <String, Iterable<String>>{
+                  'item': mod.items,
+                  'entity_type': mod.entities,
+                  'worldgen/biome': mod.land.biomes.keys,
+                  'worldgen/placed_feature': mod.land.features.keys,
+                  'worldgen/structure': mod.land.structures.keys,
+                },
+              ),
+          ]);
     _ids = <String, Choices>{};
     _blocks = Expando<Choices>();
     _palettes = Expando<Choices>();

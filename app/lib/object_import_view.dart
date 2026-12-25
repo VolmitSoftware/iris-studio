@@ -47,7 +47,8 @@ extension _ObjectImport on _Studio {
     setState(() => dropping = false);
     if (!_takesFiles || files.isEmpty) return;
     if (!files.any((NamedFile file) => isBuild(file.name))) {
-      setState(() => message = 'Studio imports ${_endings()}.');
+      if (files.any((NamedFile file) => _Mods.isModFile(file.name))) return unawaited(bringMods(files));
+      setState(() => message = 'Studio imports ${_endings()}, .jar, .zip.');
       return;
     }
     bringIn(files);
@@ -262,7 +263,7 @@ extension _ObjectImport on _Studio {
       child: island(
         inset(Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: <Widget>[
           ArcaneIcon.fileUp(size: IconSize.sm),
-          label('Drop to import objects', bold: true),
+          label('Drop to import', bold: true),
         ])),
         border: true,
       ),

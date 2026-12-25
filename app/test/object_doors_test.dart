@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/iris_options.dart' show nowhereKind;
 import 'package:iris_studio/object_doors.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart' show Model, Voxel;
@@ -78,7 +79,7 @@ void main() {
     for (final Json each in cases.cast<Json>()) {
       final ObjectSize size = (width: each['width'] as int, height: each['height'] as int, depth: each['depth'] as int);
       final ObjectDoor door = ObjectDoor.read(pack, each['door'] as Json), other = ObjectDoor.read(pack, each['other'] as Json);
-      expect((!door.isOutside(size), door.overlaps(other)), (each['inside'], each['overlaps']), reason: '$each');
+      expect((!door.isOutside(size), door.overlaps(other), door.joins(other)), (each['inside'], each['overlaps'], each['joins']), reason: '$each');
     }
   });
 
@@ -163,8 +164,46 @@ void main() {
     expect(doorwayAt(hall, _size, sight((2, 5, 8), north))!.written, const ObjectDoor(x: 2, y: 4, z: 8).written);
     expect(doorwayAt(hall, _size, sight((6, 2, 4), (x: -1, y: 0, z: 0)))!.written,
         const ObjectDoor(side: 'EAST', x: 6, y: 2, z: 4).written);
-    expect(doorwayAt(hall, _size, sight((3, 5, 4), down)), isNull, reason: 'a roof');
+    expect(doorwayAt(hall, _size, sight((3, 5, 4), down))!.written, const ObjectDoor(side: 'UP', x: 3, y: 5, z: 4).written);
+    expect(doorwayAt(hall, _size, sight((3, 0, 8), (x: 0, y: 1, z: 0)))!.written, const ObjectDoor(side: 'DOWN', x: 3, z: 7).written);
     expect(doorwayAt(hall, _size, sight((3, 9, 4), north)), isNull, reason: 'past the object');
+  });
+
+  test('an opening in the roof or the floor lies flat', () {
+    const ObjectDoor hatch = ObjectDoor(side: 'UP', x: 2, y: 5, z: 3, width: 3, height: 4), hole1 = ObjectDoor(side: 'DOWN', x: 4, z: 2, height: 1);
+    final Model hall = model(house(<(int, int, int)>{...hole(hatch), ...hole(hole1)}));
+    expect(hole(hatch), hasLength(12));
+    expect(doorwayAt(hall, _size, sight((3, 5, 4), down))!.written, hatch.written);
+    expect(doorwayAt(hall, _size, sight((3, 5, 5), slanted))!.written, hatch.written);
+    expect(doorwayAt(hall, _size, sight((4, 0, 2), (x: 0, y: 1, z: 0)))!.written, hole1.written);
+    expect(doorSeen(hall, _size, const <ObjectDoor>[hole1, hatch], sight((3, 5, 4), down)), 1);
+    // A court has a way in at its side and is open at its top.
+    const ObjectDoor gate = ObjectDoor(side: 'NORTH', x: 2, y: 1, width: 3, height: 4), open = ObjectDoor(side: 'UP', x: 1, y: 5, z: 1, width: 5, height: 7);
+    final Model court = model(house(<(int, int, int)>{...hole(gate), ...hole(open)}));
+    expect(doorwayAt(court, _size, sight((3, 2, 0), (x: .1, y: -.5, z: .7)))!.written, gate.written);
+    expect(doorwayAt(court, _size, sight((3, 0, 4), down))!.written, open.written);
+  });
+
+  test('a flat door moves between the walls and the roof', () {
+    const ObjectDoor hatch = ObjectDoor(side: 'UP', x: 1, y: 5, z: 1, width: 3, height: 2, kind: 'shaft');
+    expect(hatch.on('DOWN', _size).written, const ObjectDoor(side: 'DOWN', x: 2, z: 3, width: 3, kind: 'shaft').written);
+    expect(hatch.on('SOUTH', _size).written, const ObjectDoor(x: 2, z: 8, width: 3, kind: 'shaft').written);
+    expect(const ObjectDoor(x: 3, y: 1, z: 8).on('UP', _size).written, const ObjectDoor(side: 'UP', x: 3, y: 5, z: 3).written);
+    expect(hatch.at(const ObjectDoor(side: 'UP', x: 2, y: 5, z: 2, width: 5, height: 6)).within(_size).written,
+        const ObjectDoor(side: 'UP', x: 3, y: 5, z: 4, width: 3, kind: 'shaft').written);
+    expect(const ObjectDoor(side: 'UP', y: 5, x: 5, z: 8, width: 3).within(_size).written, const ObjectDoor(side: 'UP', x: 4, y: 5, z: 7, width: 3).written);
+  });
+
+  test('a door that leads nowhere says so alone', () {
+    String? problem(ObjectDoor door) => doorProblems(<ObjectDoor>[door], _size)[0];
+    const ObjectDoor door = ObjectDoor(x: 3, y: 1, z: 8);
+    expect(door.exits, <String>['door']);
+    expect(door.changed(leadsTo: <String>['cellar']).exits, <String>['cellar']);
+    expect(door.changed(leadsTo: <String>[nowhereKind]).exits, isEmpty);
+    expect(problem(door.changed(leadsTo: <String>[nowhereKind])), isNull);
+    expect(problem(door.changed(leadsTo: <String>['cellar', 'street'])), isNull);
+    expect(problem(door.changed(kind: nowhereKind)), "cannot have the kind 'none', because a door that leads to 'none' leads nowhere");
+    expect(problem(door.changed(leadsTo: <String>['cellar', nowhereKind])), "leads to 'none', which is nowhere, and to other kinds");
   });
 
   test('a row of the room behind a porch is not taken for the door', () {
@@ -211,6 +250,10 @@ void main() {
       wrongDoorBlock: 2,
       'minecraft:red_carpet': 1,
     });
+    final Model shafts = markedDoors(hall, _size, const <ObjectDoor>[ObjectDoor(side: 'UP', x: 2, y: 5, z: 3), ObjectDoor(side: 'DOWN', x: 2, z: 3)]);
+    expect(shafts.voxels.where((Voxel v) => v.block == doorBlock).map((Voxel v) => (v.x, v.y, v.z)),
+        unorderedEquals(<(int, int, int)>[(-1, 2, -1), (-1, 2, 0), (-1, -3, -1), (-1, -3, 0)]));
+    expect(shafts.voxels.where((Voxel v) => v.block == 'minecraft:lime_carpet').map((Voxel v) => v.y), unorderedEquals(<int>[3, 3, -4, -4]));
     expect(marked.voxels, contains((x: 0, y: -2, z: 4, block: chosenDoorBlock)));
     expect(marked.voxels, contains((x: 0, y: -2, z: 5, block: 'minecraft:yellow_carpet')));
     expect(marked.file, same(hall.file), reason: 'a download is without the marks');
@@ -228,6 +271,11 @@ void main() {
     final Json entry = <String, dynamic>{'side': 'SOUTH', 'position': 'snippet/position-3d/front', 'note': 'gate'};
     expect(door.changed(width: 3).into(entry, door), <String, Object>{...entry, 'width': 3});
     expect(door.changed(x: 2).into(entry, door), <String, Object>{...entry, 'position': <String, int>{'x': 2, 'y': 1, 'z': 8}});
+    final ObjectDoor blind = door.changed(leadsTo: <String>[nowhereKind], turns: false, cuts: false);
+    final Json closed = <String, dynamic>{...entry, 'leadsTo': <String>[nowhereKind], 'turns': false, 'cuts': false};
+    expect(blind.into(entry, door), closed);
+    expect(door.into(closed, blind), entry, reason: 'what is as usual is not written');
+    expect(ObjectDoor.read(pack, closed).written, blind.changed(x: 0, y: 0, z: 0).written);
 
     final Pack two = editDoors(one, 'objects/hall.iob', (List<dynamic> doors) => doors.add(entry));
     expect(two.read('doors/hall.json')['doors'], hasLength(2));

@@ -53,10 +53,9 @@ extension _StructurePicture on _Studio {
       ),
   ], gap: 2);
 
-  Widget footprint(Pixels image, double h, void Function(double, double) select) => LayoutBuilder(
+  Widget footprint(Pixels image, double h, void Function(double, double) select, {String name = 'Structure footprint'}) => LayoutBuilder(
     builder: (_, BoxConstraints bounds) {
       final double side = math.min(bounds.maxWidth, math.max(203, h));
-      const String name = 'Structure footprint';
       return TerrainFrame.still(image, side, name, (path, name), pick: select).widget();
     },
   );
@@ -124,9 +123,11 @@ extension _StructurePicture on _Studio {
     final double room = math.max(218, h - 142 - (last > 0 ? 158 : active?.path == null ? 8 : 38) - refusedHeight(plan));
     final bool underground = plan != null && plan.floors.isNotEmpty;
     final int? level = underground ? ui.level : null;
-    final Object pictureKey = (plan, ui.step, ui.textured, level, ui.refused);
+    // From the south one would only see what a dungeon holds, not its walls.
+    final bool sided = (plan?.tiered ?? false) && (!underground || layout['assembly'] != null), south = ui.south && sided;
+    final Object pictureKey = (plan, ui.step, ui.textured, south, level, ui.refused);
     if (plan != null && active != null && ui.imageKey != pictureKey) {
-      ui.image = ui.textured ? null : plan.draw(ui.step, level: level, refused: ui.refused);
+      ui.image = ui.textured ? null : plan.draw(ui.step, level: south ? null : level, south: south, refused: ui.refused);
       ui.volume = ui.textured ? plan.model(ui.step, refused: ui.refused) : null;
       ui.imageKey = pictureKey;
     }
@@ -183,18 +184,20 @@ extension _StructurePicture on _Studio {
           if (active != null) ...<Widget>[
             bar(<Widget>[
               tabRow(
-                const <String>['Footprint', 'Textured model'],
-                ui.textured ? 'Textured model' : 'Footprint',
-                (String name) => ui.textured = name == 'Textured model',
+                <String>['Footprint', if (sided) 'Side', 'Textured model'],
+                ui.textured ? 'Textured model' : south ? 'Side' : 'Footprint',
+                (String name) => ui
+                  ..textured = name == 'Textured model'
+                  ..south = name == 'Side',
               ),
-              if (underground)
+              if (underground && !south)
                 tabRow(
                   <String>['Outside', for (int i = 1; i <= plan.floors.length; i++) 'Level $i'],
                   level == null ? 'Outside' : 'Level ${math.min(level, plan.floors.length - 1) + 1}',
                   (String name) => ui.level = name == 'Outside' ? null : int.parse(name.split(' ').last) - 1,
                 ),
               if (!ui.textured)
-                hint('North ↑')
+                hint(south ? 'East →' : 'North ↑')
               else if (max > min && !underground)
                 tool(
                   'Cutaway',
@@ -206,8 +209,8 @@ extension _StructurePicture on _Studio {
             ]),
             if (!ui.textured)
               footprint(ui.image!, room, (double u, double v) {
-                if (plan.pick(u, v, ui.step) case final int hit) seek(hit);
-              })
+                if (plan.pick(u, v, ui.step, south: south) case final int hit) seek(hit);
+              }, name: south ? 'Structure from the south' : 'Structure footprint')
             else if (!modelWindows.containsKey(modelKey))
               monitor.preview(this, room),
             if (last > 0) ...<Widget>[

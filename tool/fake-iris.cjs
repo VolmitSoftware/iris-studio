@@ -49,7 +49,10 @@ const files={
     layers:[{palette:[{block:'demo:crystal',data:{axis:'x'}}]}]},
 };
 
-// The server answers what [state] says at that moment.
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+
+// The server answers what [state] says at that moment. [state.mods] has the files of each mod, [state.land] those of
+// each dimension.
 class Server {
   constructor(state) {
     this.state={version:studio,catalog:200,ids:['minecraft:plains','demo:crystal_fields'],...state};
@@ -61,7 +64,8 @@ class Server {
       secret,tokenId,fingerprint,expiresAt:later()};
     return 'IRS1.'+Buffer.from(JSON.stringify(code)).toString('base64url');
   }
-  catalogs() { return this.calls.filter(call=>call.path==='catalog').length; }
+  catalogs() { return this.asked('catalog'); }
+  asked(path) { return this.calls.filter(call=>call.path===path).length; }
   release() { for(const send of this.held.splice(0)) send(); }
   async answer(route) {
     const request=route.request(), url=new URL(request.url());
@@ -85,6 +89,24 @@ class Server {
       return send(200,{version:this.state.version ?? '',minecraft:'26.4.1',digest:this.state.ids.join(),
         registries:{'worldgen/biome':this.state.ids,block:{'demo:crystal':{axis:['x','y','z']}}},
         providers:{'special-entity':[],'terrain-transform':{}},incompleteBlocks:this.state.incomplete ?? []});
+    }
+    if(path==='mods') {
+      if(this.state.mods===undefined) return send(503,{error:'unavailable'});
+      return send(200,{digest:digest(JSON.stringify(this.state.mods)),format:129,worldgen:this.state.worldgen ?? {},
+        mods:this.state.mods.map(({files,...mod})=>({kind:'mod',version:'',size:4096,sha256:digest('jar '+JSON.stringify(files)),...mod}))});
+    }
+    if(path.split('/')[0]==='land') {
+      const land=this.state.land, id=decodeURIComponent(path.slice(5));
+      if(land===undefined) return send(503,{error:'unavailable'});
+      if(!id) return send(200,{digest:digest(JSON.stringify(land)),format:{data:129},dimensions:Object.entries(land).map(([id,files])=>({id,missing:[],
+        biomes:Object.keys(files).flatMap(path=>/^data\/(.+)\/worldgen\/biome\/(.+)\.json$/.exec(path)?.slice(1).join(':') ?? [])}))});
+      const archive=zip(land[id]);
+      return send(200,{id,sha256:digest(archive),archive:archive.toString('base64')});
+    }
+    const mod=this.state.mods?.find(each=>path==='mods/'+each.id);
+    if(mod) {
+      const archive=zip(mod.files);
+      return send(200,{id:mod.id,sha256:digest(archive),archive:archive.toString('base64')});
     }
     return send(404,{error:'unknown route'});
   }
@@ -140,4 +162,4 @@ async function close({server,context,problems,logs,outside}) {
   await context.close();
 }
 
-module.exports={open,close,studio};
+module.exports={open,close,studio,site,zip};

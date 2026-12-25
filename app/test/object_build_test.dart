@@ -66,7 +66,7 @@ final Map<String, Nbt> _content = <String, Nbt>{
 const String _contentText = 'minecraft:chest {Items:[{Slot:2b,id:"minecraft:bread",count:3}]}';
 
 /// Two wide, three high and four long, in the order y, z, x.
-const List<String> _states = <String>['minecraft:air', 'minecraft:stone', _slab, _chest, 'minecraft:cave_air', 'minecraft:grass'];
+const List<String> _states = <String>['minecraft:air', 'minecraft:stone', _slab, _chest, 'minecraft:cave_air', 'minecraft:fern'];
 const List<int> _cells = <int>[
   1, 1, 1, 1, 1, 1, 1, 1, //
   2, 0, 3, 0, 0, 0, 0, 5, //
@@ -117,7 +117,7 @@ void main() {
       expect(objectSize(build.object), (2, 3, 4));
       expect(_blocks(build.object), expected);
       expect(_tiles(build.object), <(int, int, int), String>{(0, 1, 1): _contentText});
-      expect(build.states, <String, int>{'minecraft:stone': 8, 'minecraft:air': 12, _slab: 1, _chest: 1, 'minecraft:cave_air': 1, 'minecraft:grass': 1});
+      expect(build.states, <String, int>{'minecraft:stone': 8, 'minecraft:air': 12, _slab: 1, _chest: 1, 'minecraft:cave_air': 1, 'minecraft:fern': 1});
       expect(build.left, isEmpty);
     });
   }
@@ -131,11 +131,11 @@ void main() {
 
   test('a renamed block keeps its properties', () {
     final ObjectBuild build = readBuild('house.schem', _file('Schematic', _sponge(2)), air: true,
-        renamed: const <String, String>{'minecraft:grass': 'minecraft:short_grass', 'minecraft:chest': 'minecraft:trunk'});
-    expect(build.states, containsPair('minecraft:short_grass', 1));
+        renamed: const <String, String>{'minecraft:fern': 'minecraft:bracken', 'minecraft:chest': 'minecraft:trunk'});
+    expect(build.states, containsPair('minecraft:bracken', 1));
     expect(build.states, containsPair(_chest.replaceFirst('chest', 'trunk'), 1));
-    expect(build.states, isNot(contains('minecraft:grass')));
-    expect(_blocks(build.object).values, contains('minecraft:short_grass'));
+    expect(build.states, isNot(contains('minecraft:fern')));
+    expect(_blocks(build.object).values, contains('minecraft:bracken'));
   });
 
   test('the lowest row is the ground row and the origin is in the middle', () {
@@ -170,7 +170,7 @@ void main() {
       'has_glowing_text': const Nbt.byte(1),
     });
     final Map<String, Nbt> file = <String, Nbt>{
-      'DataVersion': const Nbt.int32(4000),
+      'DataVersion': const Nbt.int32(4500),
       'size': _numbers(<int>[3, 2, 1]),
       'palette': Nbt.list(palette),
       'entities': Nbt.list(<Nbt>[Nbt.compound(<String, Nbt>{'nbt': const Nbt.compound(<String, Nbt>{'id': Nbt.text('minecraft:pig')})})]),
@@ -230,6 +230,68 @@ void main() {
       }..remove('palette')), air: false);
       expect(build.states.keys, contains('minecraft:spawner'));
       expect(build.states.keys, isNot(contains('minecraft:dirt')));
+    });
+  });
+
+  test('a build from an older version has the block names of today', () {
+    final ObjectBuild build = readBuild('mill.schem', _file('Schematic', <String, Nbt>{
+      'Version': const Nbt.int32(2),
+      'DataVersion': const Nbt.int32(2586),
+      'Width': const Nbt.short(3),
+      'Height': const Nbt.short(1),
+      'Length': const Nbt.short(1),
+      'PaletteMax': const Nbt.int32(3),
+      'Palette': _palette(const <String>['minecraft:grass_path', 'minecraft:cauldron[level=0]', 'minecraft:cauldron[level=2]']),
+      'BlockData': Nbt.bytes(_varints(const <int>[0, 1, 2])),
+    }), air: false);
+    expect(build.states.keys, <String>['minecraft:dirt_path', 'minecraft:cauldron', 'minecraft:water_cauldron[level=2]']);
+  });
+
+  group('a build from an older version of the game', () {
+    final Map<String, Nbt> sign = <String, Nbt>{
+      for (int line = 1; line <= 4; line++) 'Text$line': Nbt.text(line == 1 ? '{"text":"Harbour"}' : '{"text":""}'),
+      'Color': const Nbt.text('red'),
+      'GlowingText': const Nbt.byte(1),
+    };
+    const String state = 'minecraft:oak_sign[rotation=4,waterlogged=false]';
+    const String current = 'minecraft:sign {front_text:{messages:["Harbour","","",""],color:"red",has_glowing_text:1b}}';
+
+    test('has its signs as the game shows them now, in a structure file', () {
+      final ObjectBuild build = readBuild('pier.nbt', _file('', <String, Nbt>{
+        'DataVersion': const Nbt.int32(2586),
+        'size': Nbt.list(const <Nbt>[Nbt.int32(1), Nbt.int32(1), Nbt.int32(1)]),
+        'palette': Nbt.list(<Nbt>[
+          const Nbt.compound(<String, Nbt>{
+            'Name': Nbt.text('minecraft:oak_sign'),
+            'Properties': Nbt.compound(<String, Nbt>{'rotation': Nbt.text('4'), 'waterlogged': Nbt.text('false')}),
+          }),
+        ]),
+        'blocks': Nbt.list(<Nbt>[
+          Nbt.compound(<String, Nbt>{
+            'pos': Nbt.list(const <Nbt>[Nbt.int32(0), Nbt.int32(0), Nbt.int32(0)]),
+            'state': const Nbt.int32(0),
+            'nbt': Nbt.compound(<String, Nbt>{'id': const Nbt.text('minecraft:sign'), ...sign}),
+          }),
+        ]),
+      }), air: false);
+      expect(_tiles(build.object), <(int, int, int), String>{(0, 0, 0): current});
+    });
+
+    test('has its signs as the game shows them now, in a schematic', () {
+      final ObjectBuild build = readBuild('pier.schem', _file('Schematic', <String, Nbt>{
+        'Version': const Nbt.int32(2),
+        'DataVersion': const Nbt.int32(2586),
+        'Width': const Nbt.short(1),
+        'Height': const Nbt.short(1),
+        'Length': const Nbt.short(1),
+        'PaletteMax': const Nbt.int32(1),
+        'Palette': _palette(const <String>[state]),
+        'BlockData': Nbt.bytes(_varints(const <int>[0])),
+        'BlockEntities': Nbt.list(<Nbt>[
+          Nbt.compound(<String, Nbt>{'Pos': const Nbt.ints(<int>[0, 0, 0]), 'Id': const Nbt.text('minecraft:sign'), ...sign}),
+        ]),
+      }), air: false);
+      expect(_tiles(build.object), <(int, int, int), String>{(0, 0, 0): current});
     });
   });
 

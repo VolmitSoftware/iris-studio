@@ -136,11 +136,13 @@ Parcel atlasParcel(Atlas atlas) {
     shapes: Map<String, Uint8List> shapes,
     images: Map<String, Uint8List> images,
     models: Map<String, String> models,
+    mods: Map<String, Uint8List> mods,
   ) = atlas.sources;
   return Parcel(<String, dynamic>{
     'shapes': files(_table(shapes, (Uint8List file) => file)),
     'images': files(_table(images, (Uint8List file) => file)),
     'models': files(_table(models, utf8.encode)),
+    'mods': files(_table(mods, (Uint8List file) => file)),
   }, arrays);
 }
 
@@ -163,6 +165,7 @@ Atlas parcelAtlas(Parcel parcel) {
     files<Uint8List>('shapes', (Uint8List bytes) => bytes),
     files<Uint8List>('images', (Uint8List bytes) => bytes),
     modelFiles: files<String>('models', utf8.decode),
+    mods: files<Uint8List>('mods', (Uint8List bytes) => bytes),
     sourceLabel: '',
   );
 }

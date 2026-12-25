@@ -9,6 +9,13 @@ import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/direct.dart';
 import 'package:iris_studio/drafts.dart';
+import 'package:iris_studio/mod_build.dart';
+import 'package:iris_studio/mod_captured.dart' show CapturedLand;
+import 'package:iris_studio/mod_climate.dart' show ModClimate;
+import 'package:iris_studio/mod_content.dart' show ModPart;
+import 'package:iris_studio/mod_jar.dart' show ModJar;
+import 'package:iris_studio/mod_read.dart' show ServerLand;
+import 'package:iris_studio/mod_store.dart';
 import 'package:iris_studio/noise_designer_sheet.dart';
 import 'package:iris_studio/object_import.dart' show NamedFile;
 import 'package:iris_studio/pack.dart';
@@ -21,6 +28,7 @@ import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:iris_studio/turn.dart';
+import 'package:iris_studio/vanilla_land.dart';
 
 import 'app_data.dart';
 import 'archives.dart' as archives;
@@ -29,6 +37,7 @@ import 'choice_box.dart';
 import 'folders.dart';
 import 'gpu_host.dart';
 import 'key_focus.dart';
+import 'mod_storage.dart';
 import 'noise_sheet.dart';
 import 'surface.dart';
 import 'region_download.dart';
@@ -365,6 +374,18 @@ class Browser extends StudioHost {
   Future<void> write(String key, String value) => _storage.write(key, value);
   @override
   Future<void> erase(String key) => _storage.erase(key);
+  @override
+  ModStore createMods() => BrowserMods(_storage);
+  @override
+  Future<VanillaLand> vanillaLand() => minecraftLand();
+  @override
+  Future<ModJar> readMod(Uint8List file, {ServerLand? server}) async => archives.readMod(file, await vanillaLand(), server);
+  @override
+  Future<Map<String, ModClimate>> readClimates(CapturedLand land, Map<String, Iterable<String>> tags) async =>
+      archives.readClimates(land, tags, await vanillaLand());
+  @override
+  Future<ModBuild> buildMod(ModPart part, String key, ModJar jar, Pack pack) async =>
+      archives.buildMod(part, key, jar, pack, await vanillaLand());
   @override
   Future<Map<String, Uint8List>> readArchive(Uint8List bytes) =>
       archives.readArchive(bytes);

@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/direct.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_release.dart';
+import 'package:iris_studio/mod_link.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/revisions.dart';
 import 'package:test/test.dart';
@@ -461,6 +463,101 @@ void main() {
     });
   });
 
+  group('the mods of the server', () {
+    final Uint8List jar = utf8.encode('jar');
+    final String hash = sha256.convert(jar).toString();
+    Json entry([Json changes = const <String, dynamic>{}]) => <String, dynamic>{
+      'id': 'create', 'kind': 'mod', 'name': 'Create', 'version': '6.0.8',
+      'namespaces': <String>['create'], 'size': 1200, 'sha256': hash,
+      ...changes,
+    };
+    String list(List<Object?> mods, [Json changes = const <String, dynamic>{}]) => jsonEncode(<String, dynamic>{
+      'digest': 'abc', 'format': 129, 'mods': mods, 'worldgen': <String, dynamic>{}, ...changes,
+    });
+    Future<DirectSession> link(String path, int status, String text) =>
+        code().exchange((Uri uri, {String? body, String? bearer}) async {
+          if (uri.path.endsWith('/pair')) return request(version: '0.0.1')(uri, body: body, bearer: bearer);
+          expect('$uri', '$address/iris/v1/$path');
+          expect(body, isNull);
+          expect(bearer, token);
+          return (status, text);
+        });
+
+    test('are listed with its datapacks', () async {
+      final ServerMods found = await (await link('mods', 200, list(<Object?>[
+        entry(),
+        entry(<String, dynamic>{'id': 'terralith', 'kind': 'datapack', 'name': 'Terralith', 'version': ''}),
+      ]))).mods();
+      expect(found.format, 129);
+      expect(found.worldgen, isEmpty);
+      expect(found.mods.map((ServerMod mod) => (mod.id, mod.version, mod.datapack)),
+          <(String, String, bool)>[('create', '6.0.8', false), ('terralith', '', true)]);
+    });
+
+    for (final (String name, int status, String text) in <(String, int, String)>[
+      ('refuses', 401, '{}'),
+      ('sends no JSON', 200, 'Service unavailable'),
+      ('leaves the land out', 200, '{"digest":"a","format":129,"mods":[]}'),
+      ('leaves the format out', 200, '{"digest":"a","mods":[],"worldgen":{}}'),
+      ('sends a mod as text', 200, list(<Object?>['create'])),
+      ('sends a mod without a name', 200, list(<Object?>[entry()..remove('name')])),
+      ('sends a mod of another kind', 200, list(<Object?>[entry(<String, dynamic>{'kind': 'plugin'})])),
+      ('sends a path as an id', 200, list(<Object?>[entry(<String, dynamic>{'id': '..'})])),
+      ('sends a folder as an id', 200, list(<Object?>[entry(<String, dynamic>{'id': 'file/pack'})])),
+      ('sends a number as a version', 200, list(<Object?>[entry(<String, dynamic>{'version': 6})])),
+      ('sends a short hash', 200, list(<Object?>[entry(<String, dynamic>{'sha256': 'abc'})])),
+    ]) {
+      test('fail cleanly when the server $name', () async {
+        await expectLater((await link('mods', status, text)).mods(), throwsFormatException);
+      });
+    }
+
+    ServerMod mod(String id) => ServerMod.read(entry(<String, dynamic>{'id': id}));
+    String files([Json changes = const <String, dynamic>{}]) => jsonEncode(<String, dynamic>{
+      'id': 'create', 'sha256': hash, 'archive': base64Encode(jar), ...changes,
+    });
+
+    test('come with their files', () async {
+      expect(await (await link('mods/create', 200, files())).modFiles(mod('create')), jar);
+      // The hash in the list is the one of the file on the server, which has more in it.
+      final ServerMod other = ServerMod.read(entry(<String, dynamic>{'sha256': '0' * 64}));
+      expect(await (await link('mods/create', 200, files())).modFiles(other), jar);
+    });
+
+    for (final (String name, int status, String text) in <(String, int, String)>[
+      ('no longer has it', 404, '{}'),
+      ('sends another mod', 200, files(<String, dynamic>{'id': 'other'})),
+      ('sends other bytes', 200, files(<String, dynamic>{'archive': base64Encode(utf8.encode('rat'))})),
+      ('sends no archive', 200, files(<String, dynamic>{'archive': 'not base64!'})),
+    ]) {
+      test('fail cleanly when the server $name', () async {
+        await expectLater((await link('mods/create', status, text)).modFiles(mod('create')), throwsFormatException);
+      });
+    }
+
+    test('come with the land that they make', () async {
+      final Json land = <String, dynamic>{'digest': hash, 'format': <String, dynamic>{}, 'dimensions': <Object>[]};
+      expect(await (await link('land', 200, jsonEncode(land))).land(), land);
+      final String overworld = files(<String, dynamic>{'id': 'minecraft:overworld'});
+      expect(await (await link('land/minecraft%3Aoverworld', 200, overworld)).landFiles('minecraft:overworld'), jar);
+      await expectLater((await link('land', 200, '{"digest":"abc"}')).land(), throwsFormatException);
+      await expectLater((await link('land/minecraft%3Athe_end', 200, overworld)).landFiles('minecraft:the_end'), throwsFormatException);
+      await expectLater((await link('land/minecraft%3Athe_end', 409, '{}')).landFiles('minecraft:the_end'), throwsFormatException);
+    });
+
+    test('may be as large as the project', () {
+      for (final String path in <String>['land', 'catalog']) {
+        expect(directResponseLimit(Uri.parse('$address/iris/v1/$path')), directResponseLimit(Uri.parse('$address/iris/v1/mods')));
+      }
+      expect(directResponseLimit(Uri.parse('$address/iris/v1/land/minecraft%3Aoverworld')),
+          directResponseLimit(Uri.parse('$address/iris/v1/project')));
+      expect(directResponseLimit(Uri.parse('$address/iris/v1/mods/create')),
+          directResponseLimit(Uri.parse('$address/iris/v1/project')));
+      expect(directResponseLimit(Uri.parse('$address/iris/v1/mods')),
+          directResponseLimit(Uri.parse('$address/iris/v1/catalog')));
+    });
+  });
+
   test('no request or error text carries the code or the bearer', () async {
     final List<String> addresses = <String>[], problems = <String>[];
     int status = 200;
@@ -508,6 +605,7 @@ void main() {
     ]) {
       (status, text) = answer;
       await problem(session.catalog);
+      await problem(session.mods);
       await problem(session.fetch);
       await problem(session.status);
       await problem(() => session.control('job-1', PregenAction.pause));
@@ -520,7 +618,7 @@ void main() {
       }));
     }
     expect(addresses.toSet(), <String>{
-      for (final String route in <String>['pair', 'catalog', 'project', 'status', 'pregen', 'apply'])
+      for (final String route in <String>['pair', 'catalog', 'mods', 'project', 'status', 'pregen', 'apply'])
         '$address/iris/v1/$route',
     });
     for (final String text in <String>[...addresses, ...problems]) {

@@ -50,9 +50,12 @@ import 'navigation.dart';
 import 'project_search.dart';
 import 'materials.dart';
 import 'iob.dart';
+import 'door_desk.dart' deferred as door_desk;
 import 'object_doors.dart';
+import 'object_markers.dart';
 import 'issue_text.dart';
 import 'kept_sketches.dart';
+import 'recipe_desk.dart' deferred as recipe_desk;
 import 'recipes.dart';
 import 'preview.dart';
 import 'preview_inputs.dart';
@@ -74,6 +77,19 @@ import 'leaf_fix.dart' show LeafFix, isLeaf;
 import 'leaf_fixes.dart';
 import 'loot_chests.dart';
 import 'loot_desk.dart' deferred as loot_desk;
+import 'mod_build.dart';
+import 'mod_captured.dart';
+import 'mod_content.dart';
+import 'mod_desk.dart' deferred as mod_desk;
+import 'mod_jar.dart' show ModJar;
+import 'mod_kept_land.dart';
+import 'mod_link.dart';
+import 'mod_pack.dart';
+import 'mod_read.dart' show ServerLand, biomeTags;
+import 'mod_rows.dart';
+import 'mod_server.dart' show pluginContent;
+import 'mod_shelf.dart';
+import 'mod_store.dart';
 import 'official_packs.dart';
 import 'noise_desk.dart' deferred as noise_desk;
 import 'noise_designer.dart';
@@ -81,6 +97,7 @@ import 'noise_designer_fields.dart';
 import 'noise_designer_layout.dart';
 import 'noise_designer_mixes.dart';
 import 'noise_designer_sheet.dart';
+import 'image_desk.dart' deferred as image_desk;
 import 'image_map.dart';
 import 'cave_look.dart';
 import 'cave_pillars.dart';
@@ -91,6 +108,7 @@ import 'choice_box.dart';
 import 'choices.dart';
 import 'cave_water.dart';
 import 'water.dart';
+import 'water_desk.dart' deferred as water_desk;
 import 'water_map.dart';
 import 'image_preview.dart';
 import 'expression.dart';
@@ -123,8 +141,11 @@ import 'studio_assets.dart';
 import 'studio_reload.dart';
 import 'sketch_codec.dart' show Parcel;
 import 'sketches.dart';
+import 'speed_desk.dart' deferred as speed_desk;
+import 'speed_run.dart';
 import 'turn.dart';
 import 'unused_files.dart';
+import 'vanilla_land.dart';
 import 'view_list.dart';
 import 'placement.dart';
 import 'object_placement.dart';
@@ -153,6 +174,10 @@ part 'paint_view.dart';
 part 'still_view.dart';
 part 'view_files.dart';
 part 'loading.dart';
+part 'mods_state.dart';
+part 'mod_list.dart';
+part 'mod_page.dart';
+part 'mod_panels.dart';
 part 'model_preview.dart';
 part 'pictures_state.dart';
 part 'walk_view.dart';
@@ -176,6 +201,8 @@ part 'wizard_preview.dart';
 part 'lab.dart';
 part 'leaf_panel.dart';
 part 'leaf_view.dart';
+part 'speed_panel.dart';
+part 'speed_view.dart';
 part 'object_trial.dart';
 part 'compare.dart';
 part 'export_options.dart';
@@ -215,6 +242,7 @@ part 'image_picture.dart';
 part 'palette_picture.dart';
 part 'cave_picture.dart';
 part 'object_picture.dart';
+part 'door_panel.dart';
 part 'door_tool.dart';
 part 'object_wall_view.dart';
 part 'official_view.dart';
@@ -360,7 +388,7 @@ class _Studio extends State<Studio> {
   String look = 'Dark', activity = '', selectedKey = '';
   String get fileType => Schemas.forPath(path);
   String? get file =>
-      history != null && pack.files.containsKey(path) ? path : null;
+      history != null && opens(path) ? path : null;
   bool get dark => look == 'Dark' || look == 'Match system' && host.systemDark;
   // Asking a browser for its size makes it lay the page out.
   late final bool _mountsLater = host.page != null;
@@ -397,6 +425,7 @@ class _Studio extends State<Studio> {
   _PackSideState packUI = _PackSideState();
   _SmallPictures smallPictures = _SmallPictures();
   _DoorState doorUI = _DoorState();
+  _ModState mods = _ModState();
   _WallState wallUI = _WallState();
 
   /// The builds that are being brought in, and whether files are held above Studio.
@@ -447,6 +476,7 @@ class _Studio extends State<Studio> {
   double? dialogHeight;
   bool dialogFits = false;
   void Function()? dismiss;
+  _SpeedState? speedUI;
   final Map<String, List<String>> recentChoices = <String, List<String>>{};
   String referenceQuery = '';
   String get status => history == null
@@ -471,6 +501,7 @@ class _Studio extends State<Studio> {
     resourceCameras.clear();
     closeGeographyPreviews();
     stopLive();
+    stopSpeed();
     stopSharing();
     wheelTimer?.cancel();
     tick?.cancel();
@@ -488,6 +519,7 @@ class _Studio extends State<Studio> {
   DirectSession? _session;
   DirectSession? get session => _session;
   set session(DirectSession? next) {
+    if (!identical(_session, next)) _leaveServer();
     _session = next;
     serverCatalog.follow(next);
   }
@@ -645,6 +677,7 @@ class _Studio extends State<Studio> {
             ?store.commitOf(snapshot)?.title,
           ].join('  ·  ');
           final String warning = await target.save(timeline, store, label);
+          if (identical(target, writer)) unawaited(_moveMods(target.id));
           recent.remove(target.id);
           recent[target.id] = label;
           if (mounted) {
@@ -694,6 +727,7 @@ class _Studio extends State<Studio> {
     closeGeographyPreviews();
     stopLive();
     if (history != null) host.releaseInputs();
+    stopSpeed();
     stopSharing();
     session = null;
     serverCopy = null;
@@ -727,6 +761,7 @@ class _Studio extends State<Studio> {
       }
       writer = DraftWriter.opened(host.drafts, id!, saved, parents);
     }
+    _startMods(stored: id != null);
     cancelGeneration();
     shown.clear();
     spot = null;
@@ -778,15 +813,16 @@ class _Studio extends State<Studio> {
     cancelGeneration();
     setState(() {
       edit();
+      _followMods();
       measured=null;
       mapCache.clear();
-      forgetEditors(editors.keys.where((file) => !pack.files.containsKey(file)).toSet());
+      forgetEditors(editors.keys.where((file) => !opens(file)).toSet());
       world = _unchangedMap;
       highlighted = regionPreview = null;
       expandedRegions.clear();
       hover = '';
       viewError = '';
-      if (!pack.files.containsKey(packFile)) {
+      if (!opens(packFile)) {
         packFile = pack.dimension;
         crumbs.clear();
       }

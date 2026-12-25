@@ -9,19 +9,20 @@ import 'package:web/web.dart' as web;
 @JS('irisPreviewSpans')
 external JSObject? get _localSpans;
 
-/// Spans of Mojang's client jar in a database of their own, so they never mix
-/// with drafts. Only the spans of [index] are kept.
+/// Spans of Mojang's client jar in the database [name], so they never mix
+/// with drafts. Only the spans of [index] are kept there.
 class SpanStore implements AssetStore {
   static const String _spans = 'spans';
+  final String name;
   final Set<String> _wanted;
-  SpanStore(MediaIndex index)
+  SpanStore(MediaIndex index, [this.name = 'iris-studio-minecraft'])
     : _wanted = <String>{for (final MediaSpan span in index.spans) span.digest};
 
   late final Future<web.IDBDatabase> _database = _open();
 
   Future<web.IDBDatabase> _open() {
     final Completer<web.IDBDatabase> ready = Completer<web.IDBDatabase>();
-    final web.IDBOpenDBRequest request = web.window.indexedDB.open('iris-studio-minecraft', 1);
+    final web.IDBOpenDBRequest request = web.window.indexedDB.open(name, 1);
     request.onupgradeneeded = ((web.Event _) {
       (request.result! as web.IDBDatabase).createObjectStore(_spans);
     }).toJS;

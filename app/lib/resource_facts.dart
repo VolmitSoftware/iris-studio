@@ -38,8 +38,8 @@ class ResourceFacts {
   /// What Iris plans when this is a structure, such as a town.
   String? plan;
 
-  /// The entries of a file with doors.
-  List<dynamic>? doors;
+  /// What a file with the doors of an object lists.
+  DoorFile? doors;
 
   /// The name for people. Few types have one.
   String? name;
@@ -92,6 +92,7 @@ class ResourceFacts {
       yield warn('$block is outside the block catalog', <dynamic>['block']);
       return;
     }
+    if (!registries.tellsStates(block)) return;
     final String name = block.split('[').first.replaceFirst(RegExp('^minecraft:'), '');
     for (final MapEntry<String, String> entry in blockStates(block, data).entries) {
       if (states[entry.key]?.contains(entry.value) ?? false) continue;
@@ -181,10 +182,7 @@ extension on PackInspector {
       case 'structures':
         if (doc['layout'] is! Json) facts.setup.add('$path has no layout');
       case 'doors':
-        facts.doors = switch (doc[doorType]) {
-          final List<dynamic> list => list,
-          _ => const <dynamic>[],
-        };
+        facts.doors = DoorFile(doc);
       case 'regions':
         if (empty('landBiomes')) facts.setup.add('$path needs land biomes');
       case 'biomes':

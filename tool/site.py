@@ -51,13 +51,13 @@ def folder(name, entries):
         put(files[name + "/"] + key, data)
 
 
-for name in ("assemblies", "landscapes", "media"):
+for name in ("assemblies", "land", "landscapes", "media"):
     single(name, receive((assets / f"{name}.gz").read_bytes()))
 if not (assets / "iris").is_dir():
     raise SystemExit("Run tool/data.sh for app/lib/assets/iris.")
 loader = (module / "noise.js").read_bytes()
 # Workers start from a Blob, because a page on disk cannot load one.
-for name, variable, before in (("worker", b"irisWorker", loader), ("mesh", b"irisMesh", b"")):
+for name, variable, before in (("worker", b"irisWorker", loader), ("mesh", b"irisMesh", b""), ("mods", b"irisMods", b"")):
     single(name, b"window." + variable + b"=function(){self.scheduleImmediate=queueMicrotask.bind(self);\n"
            + before + (work / f"{name}.js").read_bytes() + b"\n};\n")
 folder("iris", {f"{name}.js": receive((assets / f"iris/{name}.gz").read_bytes()) for name in ("editor", "shapes")})

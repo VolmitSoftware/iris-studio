@@ -149,14 +149,17 @@ module.exports = {
   },
   'structures/doors': async s => {
     await piece(s, 'Cross');
-    await s.click('Door 1'); await s.page.mouse.move(700, 40); await s.wait(.6);
-    const row = async (first, last) => {
-      const a = await s.area(first), b = await s.area(last);
-      return {x: a.x - 4, y: a.y - 4, width: b.x + b.width - a.x + 8, height: b.y + b.height - a.y + 8};
-    };
+    // Only a door in a roof or a floor has every setting.
+    await s.click('Add door'); await s.click('Up'); await s.quiet();
+    await s.page.mouse.move(700, 40); await s.wait(.6);
+    const span = (a, b, pad = 0) => ({x: a.x - pad, y: a.y - pad, width: b.x + b.width - a.x + 2 * pad, height: b.y + b.height - a.y + 2 * pad});
+    const row = async (first, last) => span(await s.area(first), await s.area(last));
+    const fields = async (first, last) => span(await s.area(input('Door 5 ' + first)), await s.area(input('Door 5 ' + last)), 4);
+    const option = async name => span(await s.box(s.app.getByRole('switch', {name, exact: true})), await s.box(s.app.getByText(name, {exact: true})));
     await s.still('structures/doors', [
-      ['Doors', 'Show or hide', 'below'], ['Add door', 'Add', 'below'], [{x: 720, y: 482, width: 98, height: 144}, 'A door', 'right'], [await row('Door 1', 'Door 1'), 'The list', 'left'],
-      [await row('North', 'West'), 'Its side', 'left'], [await row(input('Door 1 x'), input('Door 1 z')), 'Its place', 'left'], [await row(input('Door 1 width'), input('Door 1 kind')), 'Its size and kind', 'left'],
+      ['Doors', 'Show or hide', 'below'], ['Add door', 'Add', 'below'], [{x: 720, y: 482, width: 98, height: 144}, 'A door', 'right'], [await row('Door 1', 'Door 5'), 'The list', 'left'],
+      [await row('North', 'Down'), 'Its side', 'left'], [await fields('x', 'z'), 'Its place', 'left'], [await fields('width', 'kind'), 'Its size and kind', 'left'],
+      [await row('Own kind', 'Add kind'), 'What may join', 'left'], [await option('Turns freely'), 'Turning', 'left'], [await option('Cuts an opening'), 'Its blocks', 'left'],
     ], {crop: {x: 270, y: 76, width: 1010, height: 624}, pad: 0});
   },
   'structures/doors-set': async s => {
@@ -173,6 +176,25 @@ module.exports = {
     await s.say('Doors of the same size and kind join.');
     await s.mark(input('Door 2 kind'), 'Kind', {side: 'below'});
     await s.wait(1.4);
+  },
+  'structures/markers-set': async s => {
+    await piece(s, 'Hall');
+    await s.roll();
+    await s.say('The dead are to guard this hall. Drag Y down until you see the floor.');
+    await s.drag('Object layer', 0, 300, {y: .02});
+    await s.quiet(); await s.wait(.6);
+    await s.click('Add marker');
+    await s.say('Click the block they stand on.');
+    await s.click({x: 577, y: 457, width: 20, height: 20});
+    await s.wait(.6);
+    await s.say('The marker says which creatures come.');
+    await s.type('Choose marker', 'undead');
+    await s.click(app => app.getByRole('option', {name: 'Undead', exact: true}).first());
+    await s.quiet(); await s.wait(.8);
+    await s.say('The block turns to glass. The next marker starts with the same choice.');
+    await s.click('Add marker');
+    await s.click({x: 640, y: 417, width: 20, height: 20});
+    await s.quiet(); await s.wait(2);
   },
   'structures/pieces': async s => {
     await project(s); await make(s, 'Structure', /^Sunken vaults/, 'My vaults');

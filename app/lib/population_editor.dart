@@ -531,7 +531,7 @@ extension _PopulationEditor on _Studio {
       return stack([
         Row(
           children: [
-            if (widget.atlas.blocks.contains(normalizeBlock(id)))
+            if (widget.atlas.knows(normalizeBlock(id)))
               blockIcon(id, 34),
             Expanded(
               child: itemPicker('Item ${i + 1}', id, (s) => row.set('type', s)),

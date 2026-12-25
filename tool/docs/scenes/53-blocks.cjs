@@ -1126,11 +1126,127 @@ Object.assign(module.exports, {
     await s.quiet();
     await s.wait(1.4);
   },
-  'blocks/blocks-mod': async s => {
-    await prepare(s, 'Rolling hills', {'mods/autumn.json': {name: 'Autumn', blockReplacers: [{find: [{block: 'minecraft:oak_leaves'}], replace: {palette: [{block: 'minecraft:orange_terracotta'}]}, exact: false, chance: 1}]}});
-    await open(s, 'Mods', 'Autumn');
-    await s.still('blocks/blocks-mod', [
-      [{x: 280, y: 108, width: 664, height: 142}, 'Rules'], ['Replace blocks', 'Blocks'], [{x: 965, y: 112, width: 308, height: 132}, 'Target'], [{x: 965, y: 252, width: 308, height: 280}, 'Lists'],
+});
+
+// Mods and datapacks
+const tints = {amber: [226, 132, 22], stone: [122, 118, 114], bark: [110, 66, 34], leaf: [232, 160, 44], stem: [78, 132, 52], jet: [44, 38, 48]};
+/** A picture of 16 by 16 pixels. [paint] gives each pixel a color and how bright it is. */
+const texture = paint => {
+  const pixels = [];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const [color, light, solid = true] = paint(x, y, seed => (crc(Buffer.from([x, y, seed])) & 255) / 255);
+    pixels.push(...color.map(part => Math.max(0, Math.min(255, Math.round(part * light)))), solid ? 255 : 0);
+  }
+  return require('sharp')(Buffer.from(pixels), {raw: {width: 16, height: 16, channels: 4}}).png().toBuffer();
+};
+const paints = {
+  amber_ore: (x, y, grain) => [[4, 4], [11, 3], [7, 10], [2, 12], [13, 11]].some(([a, b]) => Math.hypot(x - a, y - b) < 1.9) ? [tints.amber, .85 + grain(1) * .4] : [tints.stone, .85 + grain(2) * .25],
+  jet_ore: (x, y, grain) => [[3, 6], [10, 5], [6, 12], [13, 12]].some(([a, b]) => Math.hypot(x - a, y - b) < 2.2) ? [tints.jet, .8 + grain(1) * .6] : [tints.stone, .85 + grain(2) * .25],
+  amber_tiles: (x, y, grain) => [tints.amber, x % 8 === 7 || y % 8 === 7 ? .5 : ((x >> 3) + (y >> 3)) % 2 ? .92 + grain(3) * .08 : .74 + grain(3) * .08],
+  polished_amber: (x, y, grain) => [tints.amber, x === 0 || y === 0 ? 1.18 : x === 15 || y === 15 ? .62 : .94 + grain(4) * .07],
+  amber_bricks: (x, y, grain) => [tints.amber, y % 4 === 3 || (x + (y >> 2) % 2 * 4) % 8 === 7 ? .5 : .82 + grain(5) * .14],
+  amberwood_log: (x, y, grain) => [tints.bark, .7 + (crc(Buffer.from([x])) & 255) / 510 + grain(6) * .12],
+  amberwood_leaves: (x, y, grain) => [tints.leaf, .62 + grain(7) * .5, grain(8) > .16],
+  amber_bell: (x, y, grain) => y > 6 ? [tints.stem, .8 + grain(9) * .3, Math.abs(x - 7.5) < 1 || y > 10 && Math.abs(Math.abs(x - 7.5) - (y - 10)) < 1] : [tints.amber, .85 + grain(9) * .3, Math.hypot(x - 7.5, (y - 4) * 1.2) < 3.6],
+  amber: (x, y, grain) => [tints.amber, x + y < 13 ? 1.12 : .8 + grain(10) * .1, Math.hypot(x - 7.5, y - 7.5) + grain(11) < 5.8],
+};
+/** Amberworks is made up. It has an ore, flowers, a tree, a biome, blocks and an item. */
+const amberworks = async () => {
+  const id = 'amberworks', of = name => id + ':' + name, files = {};
+  const cubes = ['amber_ore', 'jet_ore', 'amber_tiles', 'polished_amber', 'amber_bricks', 'amberwood_log', 'amberwood_leaves'];
+  const words = name => name.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase());
+  const state = name => ({type: 'minecraft:simple_state_provider', state: {Name: of(name)}});
+  const onLand = count => [{type: 'minecraft:count', count}, {type: 'minecraft:in_square'}, {type: 'minecraft:heightmap', heightmap: 'MOTION_BLOCKING_NO_LEAVES'}, {type: 'minecraft:biome'}];
+  const ore = (name, size, count, top) => [{type: 'minecraft:ore', config: {size, discard_chance_on_air_exposure: 0, targets: [{target: {predicate_type: 'minecraft:tag_match', tag: 'minecraft:stone_ore_replaceables'}, state: {Name: of(name)}}]}},
+    [{type: 'minecraft:count', count}, {type: 'minecraft:in_square'}, {type: 'minecraft:height_range', height: {type: 'minecraft:uniform', min_inclusive: {absolute: 0}, max_inclusive: {absolute: top}}}, {type: 'minecraft:biome'}]];
+  const features = {
+    amber_ore: ore('amber_ore', 9, 14, 70), jet_ore: ore('jet_ore', 17, 8, 40),
+    amber_bells: [{type: 'minecraft:simple_block', config: {to_place: state('amber_bell')}}, onLand(6)],
+    amberwood: [{type: 'minecraft:tree', config: {
+      minimum_size: {type: 'minecraft:two_layers_feature_size', limit: 1, lower_size: 0, upper_size: 1}, decorators: [],
+      trunk_provider: state('amberwood_log'), foliage_provider: state('amberwood_leaves'), dirt_provider: {type: 'minecraft:simple_state_provider', state: {Name: 'minecraft:dirt'}},
+      trunk_placer: {type: 'minecraft:straight_trunk_placer', base_height: 5, height_rand_a: 2, height_rand_b: 0},
+      foliage_placer: {type: 'minecraft:blob_foliage_placer', radius: 2, offset: 0, height: 3},
+    }}, onLand(3)],
+  };
+  const everywhere = {ores: [['amber_ore', 'jet_ore'], 'underground_ores'], bells: [['amber_bells'], 'vegetal_decoration']};
+  const entries = {
+    [`assets/${id}/lang/en_us.json`]: {...Object.fromEntries([...cubes, 'amber_bell'].map(name => [`block.${id}.${name}`, words(name)])), [`item.${id}.amber`]: 'Amber', [`biome.${id}.amber_grove`]: 'Amber grove'},
+    [`data/${id}/worldgen/biome/amber_grove.json`]: {temperature: .7, downfall: .6, has_precipitation: true, spawners: {}, spawn_costs: {}, carvers: [],
+      effects: {sky_color: 0xf2b45c, fog_color: 0xf6d7a4, water_color: 0x3f9f98, water_fog_color: 0x1d4f4b, grass_color: 0xc9a43c, foliage_color: 0xd8942c},
+      features: [[], [], [], [], [], [], [], [], [], [of('amberwood')]]},
+    [`data/minecraft/tags/worldgen/biome/is_overworld.json`]: {values: [of('amber_grove')]},
+  };
+  for (const [name, [feature, placement]] of Object.entries(features)) {
+    entries[`data/${id}/worldgen/configured_feature/${name}.json`] = feature;
+    entries[`data/${id}/worldgen/placed_feature/${name}.json`] = {feature: of(name), placement};
+  }
+  for (const [name, [added, step]] of Object.entries(everywhere)) entries[`data/${id}/neoforge/biome_modifier/${name}.json`] = {type: 'neoforge:add_features', biomes: '#minecraft:is_overworld', features: added.map(of), step};
+  for (const name of [...cubes, 'amber_bell']) {
+    const shape = name === 'amber_bell' ? {parent: 'minecraft:block/cross', textures: {cross: of('block/' + name)}} : {parent: 'minecraft:block/cube_all', textures: {all: of('block/' + name)}};
+    entries[`assets/${id}/blockstates/${name}.json`] = {variants: {'': {model: of('block/' + name)}}};
+    entries[`assets/${id}/models/block/${name}.json`] = shape;
+    entries[`assets/${id}/items/${name}.json`] = {model: {type: 'minecraft:model', model: of('block/' + name)}};
+  }
+  entries[`assets/${id}/items/amber.json`] = {model: {type: 'minecraft:model', model: of('item/amber')}};
+  entries[`assets/${id}/models/item/amber.json`] = {parent: 'minecraft:item/generated', textures: {layer0: of('item/amber')}};
+  for (const [file, entry] of Object.entries(entries)) files[file] = Buffer.from(JSON.stringify(entry));
+  for (const [name, paint] of Object.entries(paints)) files[`assets/${id}/textures/${name === 'amber' ? 'item' : 'block'}/${name}.png`] = await texture(paint);
+  files['META-INF/neoforge.mods.toml'] = Buffer.from(`modLoader="javafml"\nloaderVersion="[1,)"\nlicense="MIT"\n[[mods]]\nmodId="${id}"\nversion="2.1.0"\ndisplayName="Amberworks"\n`);
+  return zipOf(files);
+};
+/** Adds Amberworks to the project, as a person does it. */
+const addAmberworks = async s => {
+  const folder = fs.mkdtempSync(join(tmpdir(), 'mod-')), file = join(folder, 'amberworks-2.1.0.jar');
+  fs.writeFileSync(file, await amberworks());
+  await s.choose('Add mod or datapack', file);
+  await s.find('Remove Amberworks');
+  await s.quiet();
+  fs.rmSync(folder, {recursive: true, force: true});
+};
+Object.assign(module.exports, {
+  'blocks/mods-view': async s => {
+    await s.create('Rolling hills', 'Amber Hills');
+    await list(s, 'Mods and datapacks');
+    await addAmberworks(s);
+    await s.click('Amber ore: Iris');
+    await s.quiet();
+    await s.still('blocks/mods-view', [
+      [{x: 306, y: 82, width: 178, height: 28}, 'Name'], ['Update Amberworks from a file', 'Update', 'left'], ['Remove Amberworks', 'Remove', 'foot'],
+      [await around(s, 'Ores', 'Items'), 'Tabs'], [{x: 276, y: 154, width: 994, height: 28}, 'Search', 'within'], [await around(s, 'Jet ore: Mod', 'Jet ore: Off'), 'Choice', 'left'],
     ]);
+  },
+  'blocks/mods-add': async s => {
+    await s.create('Rolling hills', 'Amber Hills');
+    await list(s, 'Mods and datapacks');
+    await s.roll();
+    await s.say('Choose the jar file of a mod. Studio reads what it has.');
+    await addAmberworks(s);
+    await s.wait(1);
+    await s.say('Click Iris beside an ore. It then grows in the biomes of your pack.');
+    await s.click('Amber ore: Iris');
+    await s.quiet();
+    await s.wait(1);
+    await s.say('A biome of the mod goes into one of your regions.');
+    await s.click('Biomes');
+    await s.click('Add Amber grove to region');
+    await s.wait(.8);
+    await s.click('Add to 1 region');
+    await s.quiet();
+    await s.wait(1);
+    await s.say('Mix in gives blocks of the mod a share of a block that you have.');
+    await s.click('Blocks');
+    await s.click('Select');
+    await s.click('Select Amber tiles');
+    await s.click('Select Polished amber');
+    await s.click('Mix in');
+    await s.wait(1.2);
+    await s.click(app => app.getByRole('button', {name: /^Mix into \d+ files$/}).first());
+    await s.quiet();
+    await s.wait(.5);
+    await s.say('The map has the Amber grove between your own biomes.');
+    await view(s, 'Map');
+    await s.move('Amber grove');
+    await s.wait(1.4);
   },
 });

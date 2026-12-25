@@ -399,7 +399,7 @@ extension _Lab on _Studio {
           tool('Replace object', replaceObject),
           if (models.first.materials.keys.any(isLeaf)) tool('Fix leaves', () => showLeaves(<String>[path])),
         ]),
-        doorEditor(path),
+        doorList(path, edits: true),
         objectPlacements(),
         rule(),
         materialCounts(models.first),

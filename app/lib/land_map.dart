@@ -210,13 +210,14 @@ class LandMap {
           for (final MapSubject subject in subjects.values) subject.path,
         ], _read, (int x, int z) {
           final Map<Ground, TypedData> here = <Ground, TypedData>{
-            for (final Ground ground in const <Ground>[Ground.region, Ground.surface]) ground: Uint16List(1),
+            for (final Ground ground in const <Ground>[Ground.region, Ground.surface, Ground.cave]) ground: Uint16List(1),
           };
           land.world.fill(here, NoiseArea(x: x.toDouble(), z: z.toDouble(), width: 1, height: 1), 0, 1);
           int at(Ground ground) => (here[ground]! as Uint16List)[0];
           return (
             region: subjects[at(Ground.region) + _regions]!.path,
             biome: subjects[at(Ground.surface)]!.path,
+            cave: subjects[at(Ground.cave)]?.path,
           );
         });
 }

@@ -200,8 +200,8 @@
     },
     "doors": {
       "title": "Doors",
-      "short": "The doorways of an object, where structures join it to others",
-      "what": "A door file lists the doorways of one object. It has the key of the object: `doors/cellar/room.json` belongs to `objects/cellar/room.iob`. Assemblies and dungeons join objects at these doors, and in towns, compounds and sites the path to a building leads to the one in its front. In Studio you set doors on the picture of the object, see [Doors](/iris/studio/54b-doors).",
+      "short": "The doorways and markers of an object, where structures join it to others",
+      "what": "A door file lists the doorways of one object, and the markers on its blocks. It has the key of the object: `doors/cellar/room.json` belongs to `objects/cellar/room.iob`. Assemblies and dungeons join objects at these doors, and in towns, compounds and sites the path to a building leads to the one in its front. In Studio you set doors and markers on the picture of the object, see [Doors](/iris/studio/54b-doors).",
       "iris": "21c-generated-structures#object-doors",
       "irisTitle": "Object doors",
       "notes": {
@@ -259,7 +259,7 @@
     "markers": {
       "title": "Markers",
       "short": "Spots inside objects where mobs can spawn",
-      "what": "A marker is a name for certain blocks, for example the hay in a barn. An object placement sets the marker, and this file says which spawners work there. In Studio you change it under **Pack → Markers**, see [Creatures and loot](/iris/studio/61-entities-loot).",
+      "what": "A marker is a name for certain blocks, for example the hay in a barn. An object placement sets the marker, or the object [brings it along](/iris/studio/54b-doors#set-a-marker), and this file says which spawners work there. In Studio you change it under **Pack → Markers**, see [Creatures and loot](/iris/studio/61-entities-loot).",
       "iris": "23c-markers",
       "notes": {
         "spawners": "The spawner for foxes works at these spots.",
@@ -280,22 +280,6 @@
         "backup": "On a Minecraft version without this block an oak log takes its place."
       },
       "one": "Block"
-    },
-    "mods": {
-      "title": "Mods",
-      "short": "A list of changes to the rest of a pack",
-      "what": "A mod file lists changes to a pack in one place: biomes to add or swap, objects to take out, another water level. Studio can write and check these files. You find them under **Pack → Mods**, see [Blocks and mods](/iris/studio/57-blocks-mods).\n\n> Iris reads the files in `mods`, but it does not apply them when it generates a world. Change the biomes, regions and dimensions themselves when you want to see a result.\n{.is-warning}",
-      "iris": "05-concepts-pack-layout",
-      "irisTitle": "Concepts and pack layout",
-      "holds": [
-        "pack-mod-"
-      ],
-      "notes": {
-        "name": "The name that people see.",
-        "forDimension": "It is meant for this dimension.",
-        "overrideFluidHeight": "The water would stand at Y 58.",
-        "biomeReplacers": "The birch grove would take the place of the meadow."
-      }
     },
     "values": {
       "title": "Numbers, ranges and positions",
@@ -791,34 +775,6 @@
       "Terrain from another plugin",
       "An add-on that changes the shape of the ground."
     ],
-    "pack-mod-irismodbiomeinjector": [
-      "Biomes to add",
-      "Biomes that a mod file adds to regions."
-    ],
-    "pack-mod-irismodbiomereplacer": [
-      "Biomes to swap",
-      "Biomes that a mod file swaps for another one."
-    ],
-    "pack-mod-irismodnoisestylereplacer": [
-      "Noise styles to swap",
-      "Noise styles that a mod file swaps for another one."
-    ],
-    "pack-mod-irismodobjectplacementbiomeinjector": [
-      "Objects to add to a biome",
-      "Objects that a mod file adds to a biome."
-    ],
-    "pack-mod-irismodobjectplacementregioninjector": [
-      "Objects to add to a region",
-      "Objects that a mod file adds to a region."
-    ],
-    "pack-mod-irismodobjectreplacer": [
-      "Objects to swap",
-      "Objects that a mod file swaps for another one."
-    ],
-    "pack-mod-irismodregionreplacer": [
-      "Regions to swap",
-      "Regions that a mod file swaps for another one."
-    ],
     "pack-value-irisduration": [
       "Stretch of time",
       "All fields are added up."
@@ -853,6 +809,7 @@
     "structure-layout-irislayoutpiece": "Objects to choose from",
     "structure-layout-irislayoutwall": "Defensive wall",
     "structure-layout-irisobjectdoor": "Door of an object",
+    "structure-object-irisblockmarker": "Marker on a block of an object",
     "structure-layout-irissitelayout": "Site",
     "structure-layout-irisstructurelayout": [
       "Layout",
@@ -1026,7 +983,7 @@
     "Decorators are used for things like tall grass, bisected flowers, and even kelp or cactus (random heights)": "Small things that cover the ground: grass, flowers, cactus, kelp.",
     "Objects define what schematics (iob files) iris will place in this biome": "The objects that Iris places in this biome, such as trees and rocks, with how often and where.",
     "Recipes from the procedural folder that iris scatters in this biome, after the objects list": "Recipes from the procedural folder that Iris scatters in this biome, after the objects list.",
-    "The structures Iris places in this biome": "Structures that Iris places in this biome, from your pack or from Minecraft and its datapacks.",
+    "The structures Iris places in this biome. A cave biome places only those whose anchor starts them underground.": "Structures that Iris places in this biome, from your pack or from Minecraft, mods and datapacks. A cave biome places only those whose anchor starts them underground.",
     "Floating child biomes that procedurally generate above this biome's terrain. Each entry references a target biome whose layers, decorators, and objects drive the floating island's visual design, while the config here drives size, shape, altitude, rarity, and water level. Multiple entries are supported and selected by rarity per column unless mergeFloatingChildBiomes is enabled.": "Floating islands above this biome. Each entry names the biome that covers the island and sets its size, shape, height, rarity and water. At every spot one entry is drawn by rarity, unless mergeFloatingChildBiomes is on.",
     "When true, every floating child entry is sampled independently and their solid masks are unioned, so multiple floating islands can stack, overlap, and collide instead of the picker choosing only one child per column.": "When true, all entries of floatingChildBiomes can make islands at the same spot, stacked or grown into each other, instead of one entry that is drawn per spot.",
     "Generators for this biome. Multiple generators with different interpolation sizes will mix with other biomes how you would expect. This defines your biome height relative to the fluid height. Use negative for oceans.": "The generators that shape the height of this biome, counted from the water level of the dimension. Use negative numbers for the bottom of a sea. Iris blends them into the neighboring biomes.",
@@ -1112,7 +1069,12 @@
     "The dimension fluid block palette used for ocean columns and cave aquifers.": "The blocks that fill the sea and the pools in caves.",
     "Dimension-wide Iris structure placements, independent of biome/region placements": "Structures that Iris places anywhere in the dimension, in addition to those of regions and biomes.",
     "Controls native vanilla, mod, and datapack structure generation for this dimension. Every registered structure is enabled by default; 'disabled' is the sole generation deny list and autocompletes live structure keys.": "Which structures of Minecraft, mods and datapacks generate on their own. All of them do until you turn some off here.",
-    "Controls native vanilla, mod, and datapack PLACED FEATURE generation (ores, trees, plants, springs, geodes) for this dimension. Disabled by default: leaving this out generates exactly the terrain Iris always has. Set 'enabled' true to run the vanilla decoration feature pass over Iris terrain. Carvers are never imported.": "Whether Minecraft's own ores, trees, plants and springs generate in this dimension as well. They are off until you set enabled to true. Caves of Minecraft never generate.",
+    "Generates the features of Minecraft. 'steps' and 'disabledSteps' narrow them down.": "Generates the features of Minecraft. The settings `steps` and disabledSteps narrow them down.",
+    "Features that do not generate. The start of a name counts for all of them: 'minecraft:ore' stops every ore of Minecraft, 'examplemod:' everything of that mod.": "Features that do not generate. The start of a name counts for all names that begin with it: minecraft:ore stops every ore of Minecraft, and `examplemod:` everything of that mod.",
+    "Features that do not generate, by their full names. 'minecraft:ore_iron' leaves 'minecraft:ore_iron_small' alone.": "Features that do not generate, by their full names. minecraft:ore_iron leaves minecraft:ore_iron_small alone.",
+    "Steps in which no feature of Minecraft generates, even when 'steps' lists them.": "Steps in which no feature of Minecraft generates, even when `steps` lists them. VEGETAL_DECORATION is a good choice for a pack with trees of its own.",
+    "The biomes: one of them such as 'minecraft:forest', all of a mod such as 'examplemod:', or a tag such as '#minecraft:is_forest'.": "The biomes to which the rule applies: a name such as minecraft:forest, `examplemod:` for all biomes of a mod, or a tag such as `#minecraft:is_forest`.",
+    "Features that do not generate there. The start of a name counts for all of them, such as 'examplemod:trees'.": "Features that do not generate there. The start of a name counts for all names that begin with it, such as examplemod:trees.",
     "The subterranean fluid (cave lava) layer height, in engine-local Y where 0 is the bottom of the dimension, not world Y. With the default -64..320 height, 8 means world Y -56.": "How high lava stands in caves, counted from the bottom of the world. In a world that starts at -64, 8 means Y -56.",
     "Collection of disabled components": "Parts of the generation to leave out, such as caves or rivers. Mostly for tests.",
     "The namespaced key of the entity type to spawn, such as minecraft:zombie or alexsmobs:grizzly_bear. To spawn a mob from another plugin or provider, set this type to unknown and define the special type.": "The kind of mob, such as `minecraft:zombie`. For a mob of another plugin write `unknown` here and name the mob in specialType.",
@@ -1200,20 +1162,6 @@
     "Remove this marker when the block it's assigned to is changed.": "Removes the marker when a player changes the block that it sits on.",
     "If true, markers will only be placed here if there is 2 air blocks above it.": "Sets a marker only where the two blocks above are free.",
     "If this marker is used, what is the chance it removes itself. For example 25% (0.25) would mean that on average 4 uses will remove a specific marker. Set this below 0 (-1) to never exhaust & set this to 1 or higher to always exhaust on first use.": "The chance that the marker is gone after it was used once, from 0 to 1. With 0.25 a marker lasts about 4 times. -1 keeps it forever.",
-    "The human-readable name of this pack modification": "The name people see for this mod file.",
-    "Override the fluid height. Otherwise set it to -1": "Another water level for the dimension. -1 leaves it as it is.",
-    "A list of biomes to remove": "Biomes to take out of the pack.",
-    "A list of objects to remove": "Objects to take out of the pack.",
-    "A list of regions to remove": "Regions to take out of the dimension.",
-    "A list of regions to inject": "Regions to add to the dimension.",
-    "Inject biomes into existing regions": "Adds biomes to regions that exist.",
-    "Replace biomes with other biomes": "Swaps biomes for others.",
-    "Replace objects with other objects": "Swaps objects for others.",
-    "Inject placers into existing biomes": "Adds objects to biomes that exist.",
-    "Inject placers into existing regions": "Adds objects to regions that exist.",
-    "Replace regions with other regions": "Swaps regions for others.",
-    "Replace blocks with other blocks": "Swaps blocks for others wherever the pack places them.",
-    "Replace noise styles with other styles": "Swaps noise styles for others.",
     "The name of the region": "The name people see for this region.",
     "The rarity of the region": "How rare the region is among the others in the dimension. 1 is the most common, and a higher number makes it rarer.",
     "Effects are ambient effects such as potion effects, random sounds, or even particles around each player. All of these effects are played via packets so two players won't see/hear each others effects.\nDue to performance reasons, effects will play arround the player even if where the effect was played is no longer in the biome the player is in.": "Potion effects, sounds and particles around each player in this area. Every player gets their own, and one that has started can carry on for a moment after the player has left the area.",
@@ -1485,19 +1433,6 @@
     "Maximum positive or negative surface density displacement in blocks.": "How many blocks the rock can stick out or be hollowed.",
     "Maximum additional fissure depth in blocks. Zero disables fissures.": "How many blocks deep the cracks are. 0 leaves them out.",
     "Noise whose zero crossings define tall narrow fissures.": "The noise whose edges become the cracks.",
-    "The region to find": "The region that gets them.",
-    "A biome to inject into the region": "The biomes to add.",
-    "A list of biomes to find": "The biomes to take out.",
-    "A biome to replace it with": "The biome that takes their place.",
-    "A noise style to find": "The noise style to look for.",
-    "A noise style to replace it with": "The noise that takes its place.",
-    "The biome to find": "The biome that gets the objects.",
-    "Object placements to inject into the biome": "The objects to add, with how often and where.",
-    "Object placements to inject into the region": "The objects to add, with how often and where.",
-    "A list of objects to find": "The objects to take out.",
-    "An object to replace it with": "The object that takes their place.",
-    "A list of regions to find": "The regions to take out.",
-    "A region to replace it with": "The region that takes their place.",
     "Milliseconds (1000ms = 1 second)": "Milliseconds. 1000 are one second.",
     "Minecraft Ticks (20 minecraft ticks = 1 second)": "Ticks of the game. 20 are one second.",
     "Seconds (60 seconds = 1 minute)": "Seconds.",
@@ -1564,9 +1499,7 @@
     "The y axis rotation": "Turning around the upright axis.",
     "The z axis rotation": "Tilting around the north to south axis.",
     "The x shift in blocks": "How many blocks to the east.",
-    "The y shift in blocks": "How many blocks up.",
     "The z shift in blocks": "How many blocks to the south.",
-    "Adds an additional amount of height randomly (translateY + rand(0 - yRandom))": "How many more blocks up are added at random.",
     "Fixed scale multiplier for this object. 0.5 shrinks to half size, 2.0 doubles the size. When set to anything other than 1, this overrides minimumScale and maximumScale. Leave at 1 to use the minimumScale/maximumScale range.": "How large the object is. 0.5 is half the size and 2 is double. At 1, minimumScale and maximumScale count.",
     "Iris Objects are scaled and cached to speed up placements. Because of this extra memory is used, so we evenly distribute variations across the defined scale range, then pick one randomly. If the differences is small, use a lower number. For more possibilities on the scale spectrum, increase this at the cost of memory.": "How many sizes Iris prepares between minimumScale and maximumScale. More of them take more memory.",
     "The minimum scale. Used when size is 1 to pick a random scale per placement.": "The smallest size, when size is 1.",
@@ -1655,7 +1588,6 @@
     "Minimum air gap in blocks between the lower terrain surface and the upper terrain surface.": "The fewest blocks of air between the ground and the terrain that hangs above it.",
     "When true, cave carving cuts through the upper dimension terrain. When false, cave carving leaves the upper terrain unchanged, including its biome terrain3D openings.": "When true, caves also cut through the terrain above. When false, it stays whole.",
     "Euclidean raw sRGB distance accepted by tolerant color matching; zero is exact": "How far a color can be from the one in the list and still count. 0 needs the exact color.",
-    "The optional dimension load key this modification targets. An empty value does not restrict the target.": "The dimension that this file is meant for. Empty means every dimension.",
     "How large land biomes are in this region": "The size of the land biomes in this region, on top of the zoom of the dimension.",
     "How large shore biomes are in this region": "The size of the shore biomes in this region, on top of the zoom of the dimension.",
     "How large sea biomes are in this region": "The size of the sea biomes in this region, on top of the zoom of the dimension.",
@@ -1684,7 +1616,6 @@
     "The part of the wall to grow on. Only applies to decorators that are part of WALL.": "Which part of a cave wall the decorator grows on. It only counts when partOf is `WALL`.",
     "The multiplier applied to coordinates when leaving the dimension. Value between 0.00001 and 30000000.0 (both inclusive).": "How far a step in this dimension counts in another one. The nether has 8.",
     "A weight of two is just as if this entry were listed twice in a row, making the region more common. The noise picks along the list in the order it is written.": "How often the region is picked. 2 counts as if it stood in the list twice.",
-    "If replaceTypeOnly is set to true, Iris will keep the existing generator style and only replace the type itself. Otherwise it will use the replace tag for every style using the find type.": "When true, only the kind of noise is swapped, and zoom and the other settings stay. When false, the whole style is swapped.",
     "Minecraft Lunar Cycles (8 minecraft days = 2 real hours and 40 real minutes)": "Full rounds of the moon. One is 8 days of the game, or 2 hours and 40 minutes of real time.",
     "The amount of things. Leave 0 for infinite (meaning always spawn whenever)": "How many in each stretch of time. 0 sets no limit.",
     "The time interval. Leave blank for infinite 0 (meaning always spawn all the time)": "The stretch of time. Left empty, there is no limit.",
@@ -1833,7 +1764,7 @@
     "VACUUM whose falloff radius is perturbed by noise per column, so the terrain meets the object with an irregular organic edge rather than a clean parabolic bowl.": "Like VACUUM, with an uneven edge instead of a clean bowl.",
     "VACUUM whose terrain bend is bent by smooth coherent simplex noise so the surface meets the object with a gently rolling, wavy slope instead of the ragged white-noise edge of VACUUM_ORGANIC or a clean parabolic bowl. The object itself still seats flush; the waves fade to zero under the object and at the outer rim, peaking across the mid-slope. Tune with vacuum-settings (waveAmplitude, waveScale).": "Like VACUUM, with gentle waves in the slope. waveAmplitude and waveScale in vacuumSettings change them.",
     "Samples the height of the terrain at every x,z position of your object and pushes it down to the surface. It's pretty much like a melt function over the terrain.": "Pushes every column of the object down to the ground, as if it melted over the hills.",
-    "Places the object in pure air at an absolute Y driven entirely by translate.y (plus optional translate.yRandom). Terrain height, underwater, and carving anchor checks are skipped. Use this for floating islands, sky structures, clouds, or blimps where the object must not be translated to the ground.": "Places the object in the air. The y and yRandom of translate alone decide how high.",
+    "Places the object at the height translate.y sets, counted from the bottom of the world (plus translate.yRandom). Terrain, water and caves are not looked at. Use this for things in the sky and for shapes inside the rock.": "Places the object at the height that y of translate sets, counted from the bottom of the world. Terrain, water and caves are not looked at. It is meant for things in the sky and for shapes inside the rock.",
     "Raw stamp at the caller-supplied (x, y, z). No terrain sampling, no stilting, no Y recomputation, no underwater or carving anchor guards. Used internally to route native Minecraft structure pieces (villages etc.) through the Iris object placer.": "Used by Iris itself for the buildings of a structure. Do not pick it for objects.",
     "Replays the registered native structure's own authored terrain adaptation (beard surface fitting, BURY/ENCAPSULATE fill, legacy template-air clearing). Does nothing for editable Iris structures, which have no source adaptation to replay.": "Changes the ground the way the structure of Minecraft, a mod or a datapack asks for. It does nothing for structures of your pack.",
     "Disables all terrain integration. Pieces are placed into completely unmodified terrain and may end up embedded in solid rock or floating over dips.": "Leaves the ground as it is. Pieces can end up inside rock or over a dip.",
@@ -1899,15 +1830,6 @@
     "Minimum distance retained above the dimension floor. Null preserves the source value.": "How many blocks stay free above the bottom of the world. When it is left out, the structure keeps its own number.",
     "Minimum distance retained below the dimension ceiling. Null preserves the source value.": "How many blocks stay free below the top of the world. When it is left out, the structure keeps its own number.",
     "Waterlogging override. SOURCE preserves the registered value.": "What happens to water where a piece is placed. SOURCE keeps the choice of the structure.",
-    "Registry biomes this rule applies to: an exact key such as 'minecraft:forest', a namespace such as 'minecraft:', or a biome tag such as '#minecraft:is_forest'.": "The Minecraft biomes to which the rule applies: a name such as minecraft:forest, a namespace such as minecraft:, or a tag such as #minecraft:is_forest.",
-    "Placed feature families denied in the matched biomes, matched like importedFeatures.disabled on namespace, slash, or underscore boundaries.": "The features that these biomes do not get. The start of a name counts for all names that begin with it.",
-    "Exact placed feature keys denied in the matched biomes after trimming and case normalization.": "The features that these biomes do not get, by their exact names.",
-    "Master switch. False (the default) means no native placed feature generates and chunk output is identical to a pack without this block at all. True runs the vanilla decoration feature pass over Iris terrain.": "Whether Minecraft's own features, such as ores, trees and plants, are placed in the world of Iris at all.",
-    "Placed feature keys to deny explicitly, e.g. 'minecraft:ore_diamond'. A namespace:path prefix also matches, so 'minecraft:ore' denies every vanilla ore and 'minecraft:trees' denies every tree placement. Every key not matched here generates while 'enabled' is true.": "Features that are left out. The start of a name counts for all names that begin with it: minecraft:ore leaves out every ore of Minecraft, and minecraft:trees every group of trees.",
-    "Exact placed feature keys to deny after trimming and case normalization. Unlike 'disabled', entries never match key families, so 'minecraft:ore_iron' does not disable 'minecraft:ore_iron_small'.": "Features that are left out by their exact names: minecraft:ore_iron leaves minecraft:ore_iron_small in.",
-    "Per-biome denials applied on top of 'disabled' and 'disabledExact'. Each rule names registry biomes and the placed features it denies in those biomes only, so a mod tree injected into vanilla forests can be denied there while the mod's own biomes keep it.": "Features that are left out in some biomes only, on top of disabled and disabledExact.",
-    "Restrict feature generation to these decoration steps only. Empty (the default) means every step is eligible. Use this to import ores without importing vegetation: set it to UNDERGROUND_ORES.": "Only the features of these steps are placed. UNDERGROUND_ORES gives you ores without plants. An empty list allows all steps.",
-    "Decoration steps to deny. Applied after 'steps', so a step listed here never generates even if 'steps' allows it. VEGETAL_DECORATION is the usual entry for packs that grow their own trees.": "Steps that are left out, even when steps names them. VEGETAL_DECORATION is a good choice for a pack with trees of its own.",
     "Structure keys to deny explicitly, e.g. 'minecraft:stronghold'. A namespace:path prefix also matches, so 'minecraft:village' disables every village variant and 'minecraft:ruined_portal' disables every ruined portal. Every key not matched here remains enabled.": "Structures that are left out. The start of a name counts for all names that begin with it: minecraft:village leaves out every kind of village.",
     "Exact structure keys to deny after trimming and case normalization. Unlike 'disabled', entries never match key families, so 'minecraft:ruined_portal' does not disable 'minecraft:ruined_portal_nether'.": "Structures that are left out by their exact names: minecraft:ruined_portal leaves minecraft:ruined_portal_nether in.",
     "Vertical block offset applied only to UNDERGROUND vanilla structures (the UNDERGROUND_STRUCTURES, UNDERGROUND_DECORATION, and STRONGHOLDS generation steps: strongholds, trial chambers, mineshafts, ancient cities, etc.). Surface structures (villages, outposts, etc.) are never shifted. Use a negative value to push deep structures lower when your dimension's sea/terrain level differs from vanilla's (e.g. -64 if you lowered the fluid height to 0). 0 = no shift.": "Moves Minecraft's structures below the ground up or down, in blocks: strongholds, trial chambers, mineshafts and ancient cities. A negative number moves them down, for example -64 when the sea stands at 0. Villages and other structures on the surface stay where they are.",
@@ -2034,7 +1956,19 @@
     "Carves the full expanded rectangular volume with straight walls, ceiling, and floor.": "A box with straight walls.",
     "Carves a smooth rounded volume around the structure without erosion noise.": "A space with round, smooth walls.",
     "Carves a rounded volume whose outer boundary is eroded by deterministic noise.": "A space with round, rough walls.",
-    "If true leaves get the distances from wood vanilla needs to keep them. Leaves more than 6 blocks from wood are made persistent; this protects distant foliage. If false all leaves are persistent.": "Whether leaves can decay as in Minecraft. Leaves near wood stay, and those more than 6 blocks away from it are set to last. When it is off, all leaves last."
+    "If true leaves get the distances from wood vanilla needs to keep them. Leaves more than 6 blocks from wood are made persistent; this protects distant foliage. If false all leaves are persistent.": "Whether leaves can decay as in Minecraft. Leaves near wood stay, and those more than 6 blocks away from it are set to last. When it is off, all leaves last.",
+    "The lowest block of the doorway, at its western end, or its northern end on the east and west sides. For UP and DOWN it is the north-western corner of the opening. Counted from the object's lowest north-western corner, which is 0, 0, 0.": "The lowest block of the doorway, at its western end, or at its northern end on the east and west sides. For `UP` and `DOWN` it is the north-western corner of the opening. Counted from the lowest north-western corner of the object, which is 0, 0, 0.",
+    "How many blocks wide the doorway is. For UP and DOWN it is counted from west to east.": "How many blocks wide the doorway is. For `UP` and `DOWN` it is counted from west to east.",
+    "How many blocks high the doorway is. For UP and DOWN it is counted from north to south.": "How many blocks high the doorway is. For `UP` and `DOWN` it is counted from north to south.",
+    "What the doorway is called. Another name keeps halls and sewers apart: a door only takes a new piece by a door of the same size whose kind is in its leadsTo.": "What the doorway is called. A new piece joins only by a door of the same size whose kind is in leadsTo, so another name keeps halls and sewers apart.",
+    "The kinds of door a new piece may be joined by here. Empty takes the door's own kind, and none alone lets nothing go on. Only the door of the piece that already stands is asked, never the one of the new piece.": "The kinds of door by which a new piece may join here. An empty list takes the kind of the door itself, and `none` alone lets nothing go on. Only the door of the piece that already stands counts, not the one of the new piece.",
+    "Whether a piece over an UP door or under a DOWN door may be turned any way its own door fits. Off keeps its front on the same side as the front of the piece it goes on from. Only the door of the piece that already stands is asked.": "Whether a piece over an `UP` door or under a `DOWN` door may be turned in any way that its own door fits. When false, its front stays on the same side as the front of the piece it goes on from. Only the door of the piece that already stands counts.",
+    "Whether Iris opens the doorway where something goes on and fills it where nothing does. Off leaves its blocks as saved.": "Whether Iris opens the doorway where something goes on and fills it where nothing does. When false, its blocks stay as saved.",
+    "Whether each of its columns goes up and down with the ground, like a road over a hill, instead of the ground being levelled for it. The sink layers go into the ground in every column. Only the pieces of an assembly can do so, and none with a door in its top or bottom.": "Whether each column of the piece goes up and down with the ground, like a road over a hill, so that Iris does not level the ground for it. Its sink layers go into the ground in every column. Only pieces of an assembly can do so, and none with a door in its top or bottom.",
+    "Saved objects joined door to door: halls, stairs and rooms built by hand. A piece goes on from another where their doors are of one size and the door of the piece that stands leads to the kind of the other. The doors of an object are listed in the doors folder of the pack.": "Saved objects joined door to door: halls, stairs and rooms built by hand. A new piece joins where both doors have the same size and the door that already stands leads to the kind of the other. The doors of an object are listed in the doors folder of the pack.",
+    "One of these is the first piece, and the others go on from its doors. On the surface the door in its front stays open as the way in, unless its cuts is off. With nothing in pieces the objects need no doors.": "One of these is the first piece, and the others go on from its doors. On the surface, the door in its front stays open as the way in, unless `cuts` of that door is `false`. Without pieces, the object needs no doors.",
+    "How many of the four lowest corners of a buried start lie in a cave. A place with fewer or more stays empty, and nothing closes the walls where they meet the cave. At 0 nothing is asked, and caves are kept out.": "How many of the four lowest corners of a buried start lie in a cave. A place with fewer or more stays empty, and nothing closes the walls where they meet the cave. 0 keeps the structure out of caves.",
+    "Whether the land is levelled for the pieces on the surface, which are refused where it lies too high or too low. Off, a piece takes its height from the one it goes on from, whatever the land is like, and the start stands on the ground at its middle. A placement with the anchor HEIGHT_BAND gives the start its own height instead, in the ground, over it or over water. Pieces with followGround keep to the ground either way.": "Whether Iris levels the land for the pieces on the surface, and leaves out pieces where the land is too high or too low. When false, each piece takes its height from the one it goes on from, whatever the land is like, and the start stands on the ground at its middle. With the anchor HEIGHT_BAND, the placement gives the start its height, in the ground, above it or over water. Pieces with followGround keep to the ground either way."
   },
   "examples": {
     "dimensions/amber-hills.json": {
@@ -2517,19 +2451,6 @@
       "backup": {
         "block": "minecraft:oak_log"
       }
-    },
-    "mods/calm-water.json": {
-      "name": "Calm water",
-      "forDimension": "amber-hills",
-      "overrideFluidHeight": 58,
-      "biomeReplacers": [
-        {
-          "find": [
-            "meadow"
-          ],
-          "replace": "birch-grove"
-        }
-      ]
     }
   }
 }

@@ -9,6 +9,7 @@ import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/mojang_assets.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/studio_assets.dart';
+import 'package:iris_studio/vanilla_land.dart';
 
 import 'textures.dart';
 
@@ -30,6 +31,19 @@ class DesktopAssets implements AssetSource {
     final MojangMedia media = await openMojangMedia(cache, MediaIndex.read(readBundle(bytes)));
     return StudioMedia(media.textures, media.models, 'Minecraft $minecraftVersion');
   });
+
+  /// The land of Minecraft that mods refer to, or what is known without Mojang.
+  static Future<VanillaLand> land(Directory cache) => read('land', (Uint8List bytes) async {
+    final Map<String, Uint8List> files = readBundle(bytes);
+    try {
+      return await openVanillaLand(cache, files);
+    } on Exception {
+      return VanillaLand.offline(files);
+    }
+  });
+
+  /// Whether Mojang sent the files of the game.
+  static bool hasLand(VanillaLand land) => land.files.keys.any((String path) => path.startsWith(VanillaLand.root));
 
   @override
   Future<Map<String, Uint8List>> bundle(String name) => open(name);

@@ -4,6 +4,7 @@ extension _Deletion on _Studio {
   /// What the Delete key takes on the Pack side: the selected objects, or the open file.
   bool deleteSelected() {
     if (side != Side.pack) return false;
+    if (tab == 'Resources' && path.startsWith(_modTab)) return deleteMod();
     final List<String> files = wallShown
         ? wallUI.wall(index).filesOf(wallUI.selected)
         : <String>[if (tab == 'Resources' && file != null && path != pack.dimension) path];

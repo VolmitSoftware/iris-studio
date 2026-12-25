@@ -139,7 +139,7 @@ extension _Resume on _Studio {
     try {
       if (state['editors'] case final Json saved) {
         for (final entry in saved.entries) {
-          if (!source.files.containsKey(entry.key)) continue;
+          if (!opens(entry.key)) continue;
           final v = entry.value;
           if (v is Json &&
               v['trail'] is List &&
@@ -155,7 +155,7 @@ extension _Resume on _Studio {
           }
         }
       }
-      if (state['file'] case final String file when source.files.containsKey(file)) packFile = file;
+      if (state['file'] case final String file when opens(file)) packFile = file;
       if (state['part'] case final String part) designPart = part;
       final recent = state['recentEditors'];
       final order = recent is List
@@ -224,7 +224,7 @@ extension _Resume on _Studio {
       if (last != null) view = last.name;
       if (packTab == 'Resources' && editors.containsKey(packFile)) {
         returnToEditor(packFile);
-      } else if (packTab == 'Resources' && source.files.containsKey(packFile)) {
+      } else if (packTab == 'Resources' && opens(packFile)) {
         openResource(
           packFile,
           trail: List<dynamic>.of(state['crumbs']),

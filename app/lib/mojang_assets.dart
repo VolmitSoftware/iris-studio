@@ -46,6 +46,7 @@ class MediaIndex {
     if (url.scheme != 'https' || !url.host.endsWith('.mojang.com')) {
       throw FormatException('Refusing non-Mojang URL $url');
     }
+    final String root = data['root'] as String? ?? MediaIndex.root;
     final List<MediaSpan> spans = <MediaSpan>[];
     final Map<String, _File> textures = <String, _File>{}, models = <String, _File>{};
     for (final Map<String, dynamic> span in (data['spans'] as List<dynamic>).cast<Map<String, dynamic>>()) {
@@ -63,7 +64,7 @@ class MediaIndex {
       }
       spans.add(MediaSpan(span['start'] as int, span['end'] as int, span['sha256'] as String));
     }
-    for (final MapEntry<String, dynamic> alias in (data['aliases'] as Map<String, dynamic>).entries) {
+    for (final MapEntry<String, dynamic> alias in (data['aliases'] as Map<String, dynamic>? ?? const <String, dynamic>{}).entries) {
       textures[root + alias.key] = textures[root + (alias.value as String)]!;
     }
     return MediaIndex._(data['version'] as String, url, spans, textures, models);

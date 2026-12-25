@@ -30,7 +30,7 @@ extension _Editor on _Studio {
     String part = '',
     bool remember = true,
   }) {
-    if (!pack.files.containsKey(file)) {
+    if (!opens(file)) {
       setState(() => message = 'Missing ${called(file)}');
       return;
     }
@@ -126,7 +126,7 @@ extension _Editor on _Studio {
       });
     } else if (backStack.isNotEmpty) {
       final previous = backStack.removeLast();
-      if (pack.files.containsKey(previous.path)) {
+      if (opens(previous.path)) {
         openResource(previous.path, trail: previous.trail, remember: false);
       } else {
         up();
@@ -156,7 +156,7 @@ extension _Editor on _Studio {
 
   Widget resource(double w, double h) {
     final bytes = pack.files[path];
-    if (bytes == null) return overview(w, h);
+    if (bytes == null) return opens(path) ? modPage(w, h) : overview(w, h);
     final _Document? open = path.endsWith('.json') ? document : null;
     final dynamic doc = open?.value;
     final String? parseError = open?.problem;

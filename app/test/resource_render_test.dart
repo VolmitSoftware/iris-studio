@@ -33,11 +33,7 @@ Future<void> main() async {
       .write('markers/night.json',{'spawners':['night']})
       .write('images/map.png',im.encodePng(im.Image(width:4,height:4,numChannels:3)
         ..setPixelRgb(1,1,250,182,41)))
-      .write('image-maps/sample.json',{'type':'RGB_HEIGHT','source':'map','outOfBounds':'MIRROR'})
-      .write('mods/rock.json',{'blockReplacers':[{
-        'find':[{'block':'stone'}],
-        'replace':{'palette':[{'block':'sandstone'}]},
-      }]});
+      .write('image-maps/sample.json',{'type':'RGB_HEIGHT','source':'map','outOfBounds':'MIRROR'});
   final LocalSketches sketches=smoothSketches();
   Future<ResourceImage> render(Pack p, String file)=>ResourceRenderer(p,atlas,sketches,1337,small:true).render(file).result;
   for(final type in [...schemas.types,'objects','images']) {

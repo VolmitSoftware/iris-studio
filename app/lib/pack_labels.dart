@@ -20,7 +20,7 @@ Widget nameLine(String text, {bool bold = false, bool muted = false, double size
 extension _PackLabels on _Studio {
   /// The kind and the name of [file]. A file that the pack does not have gets the name its
   /// key says.
-  PackName nameOf(String file) => history == null ? absentName(file) : index.names.of(file);
+  PackName nameOf(String file) => _modName(file) ?? (history == null ? absentName(file) : index.names.of(file));
 
   /// The name in one line, with a muted suffix.
   Widget nameLabel(String file, {bool bold = false, bool muted = false, double size = 13, Color? color}) {

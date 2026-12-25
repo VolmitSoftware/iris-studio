@@ -1,3 +1,4 @@
+import 'package:iris_studio/iris_values.dart' show IrisObjectTranslate;
 import 'package:test/test.dart';
 
 import 'object_fixture.dart';
@@ -58,7 +59,7 @@ void main() {
       for (final build in [
         () => rule(pack, chance: double.nan),
         () => rule(pack, chance: 1.1),
-        () => rule(pack, shift: 129),
+        () => rule(pack, shift: IrisObjectTranslate.yRange.max.toInt() + 1),
         () => rule(pack, density: 0),
         () => rule(pack, separation: -1),
         () => rule(pack, separation: 129),

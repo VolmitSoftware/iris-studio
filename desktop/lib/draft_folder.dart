@@ -11,6 +11,7 @@ import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/revisions.dart';
 import 'package:iris_studio/zip.dart' show crc32;
 
+import 'disk_room.dart';
 import 'packed_files.dart';
 
 /// Drafts on disk, one folder per draft. A commit writes its files under new
@@ -121,7 +122,7 @@ class DraftFolder implements DraftStore {
       }
       return await _alone(folder, () => _commit(folder, commit));
     } on FileSystemException catch (error) {
-      if (_noRoom(error)) return DraftResult.full;
+      if (noRoom(error)) return DraftResult.full;
       rethrow;
     }
   }
@@ -156,10 +157,6 @@ class DraftFolder implements DraftStore {
     await _sweep(folder, head);
     return DraftResult.saved;
   }
-
-  static bool _noRoom(FileSystemException error) =>
-      (Platform.isWindows ? const <int>[39, 112] : const <int>[28, 69, 122])
-          .contains(error.osError?.errorCode);
 
   static Future<_Head> _write(
     Directory folder,

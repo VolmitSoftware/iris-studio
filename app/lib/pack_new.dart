@@ -27,7 +27,7 @@ extension _PackNew on _Studio {
   /// Asks what the new thing is, unless its [kind] is known.
   void newThing([PackKind? kind]) {
     if (kind != null) return newResource(kind: kind);
-    final List<PackKind> kinds = PackKind.values.where((PackKind kind) => typesOf(kind).isNotEmpty).toList();
+    final List<PackKind> kinds = PackKind.values.where((PackKind kind) => kind == PackKind.mods || typesOf(kind).isNotEmpty).toList();
     panel('New resource', (double w, double h) => scroll(
       stack(<Widget>[
         for (final String name in <String>{for (final PackKind kind in kinds) kind.group})
@@ -66,6 +66,7 @@ extension _PackNew on _Studio {
   }) {
     final PackKind? wanted = kind;
     if (wanted == null && type == null) return newThing();
+    if (wanted == PackKind.mods) return pickMods();
     if (linked == null && (type == 'objects' && !recipes || wanted != null && typesOf(wanted).join() == 'objects')) {
       return importObjects();
     }

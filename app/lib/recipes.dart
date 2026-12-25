@@ -144,6 +144,35 @@ double recipeValue(
   return fallback.toDouble();
 }
 
+/// The ends of a range with its params filled in, or null for a number or a curve.
+(double, double)? _endsOf(Object? value, Map<String, double> params) {
+  double number(Object? end, double usual) => recipeValue(end, 0, fallback: usual, params: params);
+  if (value is Json && value.containsKey('min') && value.containsKey('max')) return (number(value['min'], 0), number(value['max'], 0));
+  if (value is List && value.length == 2 && value.first is! List) return (number(value.first, 0), number(value.last, 0));
+  if (value is! Json) return null;
+  final double? param = params[value['param']];
+  if (param == null) return null;
+  final (double, double)? times = _endsOf(value['times'], params), plus = _endsOf(value['plus'], params);
+  if (times == null && plus == null) return null;
+  final double by = number(value['times'], 1), more = number(value['plus'], 0);
+  return (param * (times?.$1 ?? by) + (plus?.$1 ?? more), param * (times?.$2 ?? by) + (plus?.$2 ?? more));
+}
+
+bool _isCurve(Object? value) =>
+    value is List && value.firstOrNull is List || value is Json && (value['shape'] is String || _isCurve(value['times']) || _isCurve(value['plus']));
+
+/// The number of a param as Iris draws it: a roll goes that far along a range or a curve, and whole numbers are all as likely.
+double _drawn(Object? value, Map<String, double> params, {math.Random? random, required bool whole}) {
+  double roll() => random?.nextDouble() ?? .5;
+  if (_endsOf(value, params) case (final double from, final double to)) {
+    if (!whole) return from + (to - from) * roll();
+    final double least = math.min(from, to).ceilToDouble(), most = math.max(least, math.max(from, to).floorToDouble());
+    return math.min(most, least + (roll() * (most - least + 1)).floorToDouble());
+  }
+  final double number = recipeValue(value, _isCurve(value) ? roll() : 0, fallback: ProceduralParam.value, params: params);
+  return whole ? (number + .5).floorToDouble() : number;
+}
+
 class RecipePart {
   final Json data;
   final List<dynamic> trail;
@@ -276,14 +305,12 @@ class Recipe {
     };
     final Map<String, double> rolled = <String, double>{};
     for (final Json param in params) {
-      final double value = recipeValue(
+      rolled['${param['name']}'] = _drawn(
         (themed[param['name']] ?? param)['value'],
-        0,
-        fallback: ProceduralParam.value,
+        rolled,
         random: random,
-        params: rolled,
+        whole: flagOr(param['whole'], ProceduralParam.whole),
       );
-      rolled['${param['name']}'] = flagOr(param['whole'], ProceduralParam.whole) ? value.roundToDouble() : value;
     }
     return rolled;
   }

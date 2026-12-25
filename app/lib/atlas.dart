@@ -11,6 +11,7 @@ part 'voxel_shape.dart';
 part 'shape_plane.dart';
 part 'entity_models.dart';
 part 'block_models.dart';
+part 'mod_art.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -21,9 +22,12 @@ class Atlas {
   final _IrisShapes _iris;
   final Map<String, Uint8List> _images;
   final Map<String, String> _modelFiles;
+  final _ModArt _modded;
   final String sourceLabel;
   final Map<String, Pixels> _textures = <String, Pixels>{};
   final Map<String, Pixels> _sprites = <String, Pixels>{};
+  final Map<String, Pixels?> _items = <String, Pixels?>{};
+  final Map<String, bool> _drawable = <String, bool>{};
   late final _BlockModels _game = _BlockModels((String path) => _modelFiles[path]);
   final Map<String, _Geometry> _built = <String, _Geometry>{};
 
@@ -32,34 +36,40 @@ class Atlas {
     Map<String, Uint8List> images, {
     required String sourceLabel,
     Map<String, String> modelFiles = const <String, String>{},
-  }) : this._(_IrisShapes(shapes), images, sourceLabel, modelFiles);
+    Map<String, Uint8List> mods = const <String, Uint8List>{},
+  }) : this._(_IrisShapes(shapes), images, sourceLabel, modelFiles, mods);
 
-  Atlas._(this._iris, this._images, this.sourceLabel, this._modelFiles);
+  Atlas._(this._iris, this._images, this.sourceLabel, this._modelFiles, Map<String, Uint8List> mods)
+    : _modded = _ModArt(mods, _modelFiles, _iris);
 
   List<String> get blocks => _iris.blocks;
 
-  /// Whether [blocks] has this name.
-  bool knows(String block) => _iris.knows(block);
+  /// Whether there is a shape for the block that has this [atlasName].
+  bool knows(String block) => !block.contains(':')
+      ? _iris.knows(block)
+      : _drawable[block] ??= _modded.has(block) && _geometry(block, const <String, String>{}).planes.isNotEmpty;
 
-  /// The same geometry with other block images. Anything drawn with this
-  /// atlas stays as it is, so views replace their atlas and draw again.
+  /// The same geometry with other block images, and the files of [mods] by their path in the jar. Anything drawn with
+  /// this atlas stays as it is, so views replace their atlas and draw again.
   Atlas withImages(
     Map<String, Uint8List> images, {
     required String sourceLabel,
     Map<String, String> modelFiles = const <String, String>{},
-  }) => Atlas._(_iris, images, sourceLabel, modelFiles);
+    Map<String, Uint8List> mods = const <String, Uint8List>{},
+  }) => Atlas._(_iris, images, sourceLabel, modelFiles, mods);
 
   /// The same files with nothing decoded and their bytes where [place] says, to
   /// send to another thread. It gets the same blocks in the same order each time.
   Atlas sealed(Uint8List Function(Uint8List block) place) {
     Map<String, V> move<V>(Map<String, V> files) =>
         switch (files) { final Blocks<V> blocks => blocks.placed(place), _ => files };
-    return Atlas(move(_iris.files), move(_images), sourceLabel: sourceLabel, modelFiles: move(_modelFiles));
+    return Atlas(move(_iris.files), move(_images),
+        sourceLabel: sourceLabel, modelFiles: move(_modelFiles), mods: move(_modded.files));
   }
 
   /// What this atlas was made from.
-  ({Map<String, Uint8List> shapes, Map<String, Uint8List> images, Map<String, String> models}) get sources =>
-      (shapes: _iris.files, images: _images, models: _modelFiles);
+  ({Map<String, Uint8List> shapes, Map<String, Uint8List> images, Map<String, String> models, Map<String, Uint8List> mods})
+  get sources => (shapes: _iris.files, images: _images, models: _modelFiles, mods: _modded.files);
 
   /// Usable block images from Mojang's client or a resource pack, keyed by
   /// their vanilla path. Renamed blocks are aliased.
@@ -107,18 +117,24 @@ class Atlas {
   }
 
   Pixels texture(String id) => _textures.putIfAbsent(id, () {
-    final String name = id.split(':').last;
-    final Uint8List? image = _images['assets/minecraft/textures/$name.png'];
+    final String name = _plain(id);
+    if (name.contains(':')) return _modded.texture(name);
+    final Uint8List? image = _images[_assetPath('textures', name, 'png')];
     // A missing image leaves the face transparent instead of failing the preview.
     return image == null ? Pixels(16, 16) : Pixels.decode(image);
   });
 
+  /// Whether the images of the game are missing. A mod has its own in its jar.
+  bool get bare => _images.isEmpty;
+
+  bool _unseen(String block) => bare && !(block.contains(':') && knows(block));
+
   Pixels icon(String block, [Map<String, String> state = const {}]) =>
-      _images.isEmpty ? Model.diagramBlock(block) : render(block, state);
+      _unseen(block) ? Model.diagramBlock(block) : render(block, state);
 
   /// The [icon] when nothing is left to draw for it.
   Pixels? drawnIcon(String block, [Map<String, String> state = const {}]) =>
-      _images.isEmpty ? Model.diagramBlock(block) : _sprites['$block$state'];
+      _unseen(block) ? Model.diagramBlock(block) : _sprites['$block$state'];
 
   // Intrinsic water plants have no waterlogged property in Minecraft. Iris
   // can also omit a property whose value is the block's default.
@@ -146,12 +162,12 @@ class Atlas {
     return _sprites[key] = _render(block, state, 1);
   }
 
-  Pixels _render(String block, Map<String, String> state, int density, [_IconFrame? frame]) {
+  Pixels _render(String block, Map<String, String> state, int density, {_IconFrame? frame, _Geometry? geometry}) {
     final int edge = 68 * density;
-    if (_images.isEmpty) return Pixels(edge, edge);
+    if (geometry == null && _unseen(block)) return Pixels(edge, edge);
     final wet = block != 'water' && block != 'bubble_column' &&
         containsWater(block, state['waterlogged']);
-    final _Geometry geometry = _geometry(block, state);
+    geometry ??= _geometry(block, state);
     final List<_Surface> surfaces = <_Surface>[
       for (final _Surface plane in geometry.planes)
         if (plane.det > 0.00001) plane,
@@ -176,7 +192,7 @@ class Atlas {
     }
     final water = !wet ? null : frame == null
         ? _water.putIfAbsent(density, () => render('water', const {}, density))
-        : _render('water', const {}, density, frame);
+        : _render('water', const {}, density, frame: frame);
     final Pixels target = Pixels(edge, edge);
     if (water != null) target.rgba.setAll(0, water.rgba);
     surfaces.sort((a, b) => a.depth.compareTo(b.depth));
@@ -201,7 +217,7 @@ class Atlas {
 
   Uint32List _face(String block, Map<String,String> state, String direction, bool fillWater) {
     final pixels=Uint32List(256);
-    if(_images.isEmpty || !knows(block)) return pixels;
+    if(_unseen(block) || !knows(block)) return pixels;
     if(fillWater && block!='water' && containsWater(block,state['waterlogged'])) {
       pixels.setAll(0,face('water',const {},direction));
     }

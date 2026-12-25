@@ -15,6 +15,7 @@ import 'natural_blocks.dart';
 import 'navigation.dart' show trailLabel;
 import 'object_doors.dart';
 import 'object_file.dart' show isObjectFile;
+import 'object_markers.dart';
 import 'pack.dart';
 import 'pack_files.dart';
 import 'pack_keys.dart';
@@ -22,12 +23,13 @@ import 'pack_kinds.dart';
 import 'pack_paths.dart';
 import 'population.dart';
 import 'project_search.dart';
-import 'recipes.dart' show Recipe;
+import 'recipes.dart' show Recipe, recipeValue;
 import 'schema.dart';
 import 'setting_options.dart';
 import 'setting_values.dart';
 import 'sketch_codec.dart' show Parcel;
 import 'sketches.dart' show SketchCancelled, SketchJob;
+import 'structure_placement.dart';
 import 'turn.dart';
 import 'water_config.dart';
 import 'word_stream.dart';
@@ -502,6 +504,7 @@ class ResourceIndex {
     for (final String path in _missing.toList()..sort())
       if (usedBy[path]!.every((Link link) => !reachable.contains(link.from)))
         'Unused resources refer to $path': usedBy[path]!.first,
+    ...strandedStructures,
   };
   Iterable<String> get _observations => <String>[
     for (final (_, ResourceFacts facts) in _findings) ...facts.observations,

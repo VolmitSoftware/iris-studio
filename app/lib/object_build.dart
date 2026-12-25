@@ -2,10 +2,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'block_file.dart';
+import 'block_upgrade.dart';
 import 'nbt.dart';
 import 'nbt_file.dart';
 import 'object_file.dart';
 import 'tile_entity.dart';
+import 'tile_upgrade.dart';
 
 /// The files that a build can come in, by their endings.
 const List<String> buildFiles = <String>['iob', 'schem', 'nbt'];
@@ -69,6 +71,9 @@ T _field<T extends Object>(Map<String, Nbt> from, String name) => switch (from[n
 /// What becomes the object. Coordinates count from the lowest corner.
 class _Blocks {
   final int width, height, length;
+
+  /// The version of the data in the file, if it says one.
+  final int? version;
   final bool air;
   final Map<String, int> _palette = <String, int>{};
   final Int16List _cells;
@@ -77,7 +82,8 @@ class _Blocks {
   final Map<String, int> left = <String, int>{};
 
   /// Has room for [most] blocks.
-  _Blocks(this.width, this.height, this.length, int most, {required this.air}) : _cells = Int16List(most * 4) {
+  _Blocks(this.width, this.height, this.length, int most, {required this.air, required Map<String, Nbt> file}) : _cells = Int16List(most * 4),
+      version = switch (file['DataVersion']?.value) { final int version => version, _ => null } {
     if (width < 1 || height < 1 || length < 1 || math.max(width, math.max(height, length)) > 65535) {
       throw const FormatException('The build has no size that an Iris object can have.');
     }
@@ -87,7 +93,7 @@ class _Blocks {
 
   /// The place of [state] in the palette, or -1 for a block that no object holds.
   int state(String state) {
-    final String block = fullBlock(state);
+    final String block = currentBlock(fullBlock(state), version);
     return switch (block.split('[').first) {
       // The mark for a place without a block.
       'minecraft:structure_void' => -1,
@@ -112,7 +118,7 @@ class _Blocks {
   void tile(int x, int y, int z, String state, Map<String, Nbt> fields) {
     final Uint8List? data;
     try {
-      data = tileData(fullBlock(state), fields);
+      data = tileData(fullBlock(state), currentTile(fields, version ?? 0));
     } on FormatException {
       return leave('block entity');
     }
@@ -151,15 +157,15 @@ _Blocks _schematic(Map<String, Nbt> root, bool air) {
   final int width = side('Width'), height = side('Height'), length = side('Length');
   // Each block takes a byte or more.
   if (width * height * length > data.length) throw _unfinished;
-  final _Blocks out = _Blocks(width, height, length, width * height * length, air: air);
+  final _Blocks out = _Blocks(width, height, length, width * height * length, air: air, file: file);
   final Map<int, String> names = <int, String>{for (final String state in palette.keys) _field<int>(palette, state): state};
   final Map<(int, int, int), Map<String, Nbt>> tiles = <(int, int, int), Map<String, Nbt>>{};
-  for (final Nbt entry in _list(blocks[version == 1 ? 'TileEntities' : 'BlockEntities'])) {
-    final Map<String, Nbt> fields = _compound(entry);
-    final List<int> at = _place(fields['Pos']);
+  for (final Nbt entry in tagsOf(blocks[version == 1 ? 'TileEntities' : 'BlockEntities'])) {
+    final Map<String, Nbt> fields = fieldsOf(entry);
+    final List<int> at = placeOf(fields['Pos']);
     tiles[(at[0], at[1], at[2])] = version < 3
         ? (<String, Nbt>{...fields}..remove('Pos')..remove('Id'))
-        : fields['Data'] == null ? const <String, Nbt>{} : _compound(fields['Data']!);
+        : fields['Data'] == null ? const <String, Nbt>{} : fieldsOf(fields['Data']!);
   }
   final Map<int, int> places = <int, int>{};
   int at = 0;
@@ -200,28 +206,28 @@ int _tool(_Blocks out, String name, Map<String, Nbt>? fields) {
 }
 
 void _entities(_Blocks out, Nbt? entities) {
-  final int count = _list(entities).length;
+  final int count = tagsOf(entities).length;
   if (count > 0) out.leave('entity', count);
 }
 
 /// A structure file of the game.
 _Blocks _structure(Map<String, Nbt> root, bool air) {
-  final List<int> size = _place(root['size']);
-  final List<Nbt> blocks = _list(root['blocks']);
+  final List<int> size = placeOf(root['size']);
+  final List<Nbt> blocks = tagsOf(root['blocks']);
   // Some structures come in several materials. Studio takes the first one.
-  final List<Nbt> palette = switch (_list(root['palettes'])) {
-    <Nbt>[final Nbt first, ...] => _list(first),
-    _ => _list(root['palette']),
+  final List<Nbt> palette = switch (tagsOf(root['palettes'])) {
+    <Nbt>[final Nbt first, ...] => tagsOf(first),
+    _ => tagsOf(root['palette']),
   };
-  final List<String> names = <String>[for (final Nbt state in palette) _state(_compound(state))];
-  final _Blocks out = _Blocks(size[0], size[1], size[2], blocks.length, air: air);
+  final List<String> names = <String>[for (final Nbt state in palette) blockOf(fieldsOf(state))];
+  final _Blocks out = _Blocks(size[0], size[1], size[2], blocks.length, air: air, file: root);
   for (final Nbt entry in blocks) {
-    final Map<String, Nbt> block = _compound(entry);
-    final List<int> at = _place(block['pos']);
+    final Map<String, Nbt> block = fieldsOf(entry);
+    final List<int> at = placeOf(block['pos']);
     final int state = _field<int>(block, 'state');
     if (state < 0 || state >= names.length) throw _unfinished;
     final String name = names[state];
-    final Map<String, Nbt>? fields = block['nbt'] == null ? null : _compound(block['nbt']!);
+    final Map<String, Nbt>? fields = block['nbt'] == null ? null : fieldsOf(block['nbt']!);
     final int place;
     if (_Blocks.isTool(name)) {
       place = _tool(out, name, fields);
@@ -236,31 +242,31 @@ _Blocks _structure(Map<String, Nbt> root, bool air) {
 }
 
 /// Minecraft 26.3 renamed both fields.
-String _state(Map<String, Nbt> state) {
+String blockOf(Map<String, Nbt> state) {
   final bool renamed = state.containsKey('id');
   final String name = fullBlock(_field<String>(state, renamed ? 'id' : 'Name'));
   final Nbt? properties = state[renamed ? 'properties' : 'Properties'];
   if (properties == null) return name;
-  final Map<String, Nbt> values = _compound(properties);
+  final Map<String, Nbt> values = fieldsOf(properties);
   return values.isEmpty
       ? name
       : '$name[${<String>[for (final String key in values.keys.toList()..sort()) '$key=${values[key]!.value}'].join(',')}]';
 }
 
-List<Nbt> _list(Nbt? tag) => switch (tag?.value) {
+List<Nbt> tagsOf(Nbt? tag) => switch (tag?.value) {
   null => const <Nbt>[],
   final List<Nbt> entries => entries,
   _ => throw _unfinished,
 };
 
 /// Three numbers, which the game writes as a list and WorldEdit as an array.
-List<int> _place(Nbt? tag) => switch (tag?.value) {
+List<int> placeOf(Nbt? tag) => switch (tag?.value) {
   <int>[final int x, final int y, final int z] => <int>[x, y, z],
   <Nbt>[Nbt(value: final int x), Nbt(value: final int y), Nbt(value: final int z)] => <int>[x, y, z],
   _ => throw _unfinished,
 };
 
-Map<String, Nbt> _compound(Nbt tag) => switch (tag.value) {
+Map<String, Nbt> fieldsOf(Nbt tag) => switch (tag.value) {
   final Map<String, Nbt> fields => fields,
   _ => throw _unfinished,
 };

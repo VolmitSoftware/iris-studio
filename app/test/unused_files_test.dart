@@ -92,7 +92,6 @@ void main() {
   test('keeps what Iris finds without a setting that names the file', () async {
     const List<String> files = <String>[
       'snippet/decorator/moss.json',
-      'mods/extra.json',
       'image-maps/coast.json',
       'images/coast.png',
       'procedural/oak.json',
@@ -135,7 +134,7 @@ void main() {
         .write('biomes/d.json', <String, dynamic>{'name': 'D', 'notes': 'loot/chest'})
         .write('loot/chest.json', <String, dynamic>{'name': 'Chest'})
         .write('loot/other.json', <String, dynamic>{'name': 'Other'});
-    final Pack named = source.write('mods/names.json', <String, dynamic>{
+    final Pack named = source.write('notes/names.json', <String, dynamic>{
       'inject': <Object>[
         'a',
         <String, String>{'b': ''},
@@ -147,8 +146,8 @@ void main() {
     expect(await unused(source), hasLength(7));
     expect(await unused(named), <String>['loot/other.json']);
     final Uint8List escaped = utf8.encode(r'{"inject":["deep\/b","gr\u00f6\u00dfe"]}');
-    expect(await unused(source.write('mods/names.json', escaped)), isNot(contains('biomes/deep/b.json')));
-    expect(await unused(source.write('mods/names.json', escaped)), isNot(contains('biomes/größe.json')));
+    expect(await unused(source.write('notes/names.json', escaped)), isNot(contains('biomes/deep/b.json')));
+    expect(await unused(source.write('notes/names.json', escaped)), isNot(contains('biomes/größe.json')));
   });
 
   test('a change to the pack is counted again', () async {

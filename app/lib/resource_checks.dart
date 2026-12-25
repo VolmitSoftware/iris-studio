@@ -102,8 +102,8 @@ class _Reach {
 }
 
 /// What one file says about the layout of a structure: the pieces that name no
-/// object, the lists of a site and how many entries a list has.
-typedef _LayoutFacts = ({List<List<dynamic>> nameless, Json? site, int entries});
+/// object, the settings of a site or an assembly and how many entries a list has.
+typedef _LayoutFacts = ({List<List<dynamic>> nameless, Json? site, Json? assembly, int entries});
 
 final Expando<_LayoutFacts> _layoutFacts = Expando<_LayoutFacts>();
 
@@ -139,6 +139,7 @@ _LayoutFacts _layoutOf(Pack pack, String path) {
   return _layoutFacts[file] = (
     nameless: nameless,
     site: layout is Json && layout['site'] is Json ? layout['site'] as Json : null,
+    assembly: layout is Json && layout['assembly'] is Json ? layout['assembly'] as Json : null,
     entries: doc is List<dynamic> ? doc.length : 1,
   );
 }
@@ -176,6 +177,11 @@ Map<String, SettingLocation> _layoutProblems(Pack pack, Map<String, ResourceFact
     pieces(path);
     if (_layoutOf(pack, path).site case final Json site when !holds(site['objects']) && !holds(site['center'])) {
       report(path, const <dynamic>['layout', 'site'], 'needs objects or a center');
+    }
+    if (_layoutOf(pack, path).assembly case final Json assembly) {
+      _AssemblyCheck(pack, facts, assembly, (List<dynamic> trail, String text) {
+        report(path, <dynamic>['layout', 'assembly', ...trail], text);
+      });
     }
   }
   return problems;

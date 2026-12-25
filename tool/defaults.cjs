@@ -24,7 +24,6 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     write('caves/noise',noise=dict(enabled=True))
     write('spawners/plain',allowedLightLevels=dict(min=3),spawns=[dict(entity='cow')])
     write('entities/cow',type='COW')
-    write('mods/plain',biomeObjectPlacementInjectors=[dict(biome='plain',place=[dict(place=['a'])])])
     write('procedural/plain',materials=[dict(role='main',block='minecraft:stone')],parts=[dict(stem=dict(length=6))])
 `]);
 
@@ -77,8 +76,6 @@ async function check() {
 
     await file('spawners/plain.json');
     await shows({'Light min':3,'Light max':iris.IrisRange.max});
-    await file('mods/plain.json');
-    await shows({'Biome 1 placement 1 chance':iris.IrisObjectPlacement.chance});
 
     await file('dimensions/plain.json');
     for (const tab of ['Water','Caves']) await page.getByRole('button',{name:tab,exact:true}).first().click();

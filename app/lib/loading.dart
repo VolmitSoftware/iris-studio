@@ -54,7 +54,13 @@ enum _LaterPart {
   noise,
   leaves,
   chests,
-  objects;
+  doors,
+  objects,
+  speed,
+  images,
+  recipes,
+  water,
+  mods;
 
   static final Set<_LaterPart> _here = <_LaterPart>{};
 
@@ -64,7 +70,13 @@ enum _LaterPart {
         noise => noise_desk.loadLibrary(),
         leaves => leaf_desk.loadLibrary(),
         chests => loot_desk.loadLibrary(),
+        doors => door_desk.loadLibrary(),
         objects => area_desk.loadLibrary(),
+        speed => speed_desk.loadLibrary(),
+        images => image_desk.loadLibrary(),
+        recipes => recipe_desk.loadLibrary(),
+        water => water_desk.loadLibrary(),
+        mods => mod_desk.loadLibrary(),
       }.timeout(const Duration(seconds: 20));
       _here.add(this);
     } on Object catch (error) {

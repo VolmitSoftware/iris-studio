@@ -92,7 +92,14 @@ class Desk {
   /** Puts a picture on screen, with its controls. */
   async show(name) {
     await this.picture(name + '.png');
-    await this.places(JSON.parse(fs.readFileSync(join(this.folder, name + '.json'), 'utf8')));
+    this.list = JSON.parse(fs.readFileSync(join(this.folder, name + '.json'), 'utf8'));
+    await this.places(this.list);
+  }
+
+  /** Where a control or text of a window is. The page behind the window can have the same name, and it comes first. */
+  area(name) {
+    const [, , x, y, width, height] = this.list.findLast(item => item[1] === name);
+    return {x, y, width, height};
   }
 
   picture(file) {
@@ -546,6 +553,11 @@ module.exports = {
     await desk.drag({x: 888, y: 360, width: 40, height: 40}, 240, 60, 'turn', 30);
     await s.say('A dungeon opens with the ground cut away above its rooms.');
     await desk.click('Old crypt', 'crypt');
+    await s.wait(1.4);
+    await s.say('Vaults have rooms on several levels. Side shows them from the south.');
+    await desk.click('Old vaults', 'vaults');
+    await s.wait(.8);
+    await desk.click('Side', 'side');
     await s.wait(1.8);
     await s.cut(async () => {
       await desk.show('model');
@@ -561,7 +573,40 @@ module.exports = {
       await s.still('server/plan-crypt', [], {crop: await picture(s), pad: 0});
       await desk.show('outside');
       await s.still('server/plan-crypt-outside', [], {crop: await picture(s), pad: 0});
-      await desk.show('crypt');
+      await desk.show('side');
+      // The land goes down far below the vaults, so the plan is narrow.
+      const all = await picture(s, 'Previous');
+      await s.still('server/plan-side', [], {crop: {...all, x: all.x + all.width / 4, width: all.width / 2}, pad: 0});
+    });
+  },
+  'workspace/speed': async s => {
+    const desk = await Desk.open(s, 'speed', 'pack');
+    const from = (first, last) => { const a = desk.area(first), b = desk.area(last); return {x: a.x, y: a.y, width: b.x + b.width - a.x, height: a.height}; };
+    const cost = () => ({...desk.area('CPU time per chunk'), width: 636});
+    await s.roll();
+    await s.say('The gauge in Pack opens the speed test.');
+    await desk.click('Speed test', 'open');
+    await s.wait(.4);
+    await s.say('Start builds 512 chunks four times, the first time to warm up.');
+    await desk.click('Start', 'begin');
+    await desk.play('begin', 4);
+    await s.say('That takes a minute or more. This film leaves most of it out.');
+    await desk.show('round');
+    await s.wait(1.6);
+    await desk.show('result');
+    await s.say('The result: what a chunk costs, and which work takes the time.');
+    await s.mark(cost(), 'The number to compare', {side: 'above'});
+    await s.wait(1.6);
+    await s.say('Biomes shows the most expensive one first.');
+    await desk.click(desk.area('Biomes'), 'biomes');
+    await s.wait(2.2);
+    await s.cut(async () => {
+      await desk.show('compared');
+      await s.still('workspace/speed', [
+        [from('Choose result', 'Compare with'), 'The two times', 'right'], [cost(), 'What one chunk costs', 'left'],
+        [from('Stages', 'Structures'), 'What the time goes to', 'right'], [from('Before', 'Difference'), 'Before and after', 'left'],
+      ], {crop: slice(34, 662)});
+      await desk.show('biomes');
     });
   },
   'server/build': async s => {

@@ -16,7 +16,7 @@ List<StartChunk> estimateStarts(
   String dimension,
   Iterable<String> files,
   Json Function(String) read,
-  ({String region, String biome}) Function(int, int) scope,
+  ({String region, String biome, String? cave}) Function(int, int) scope,
 ) {
   final target = r.structure;
   if (target == null) return const [];
@@ -66,7 +66,8 @@ List<StartChunk> estimateStarts(
         if (x < left || x >= right || z < top || z >= bottom) return;
         if (file != dimension) {
           final local = scope(x * 16 + 8, z * 16 + 8);
-          if (file != local.region && file != local.biome) return;
+          final bool ofCave = file == local.cave && (p['anchor'] ?? IrisStructurePlacement.anchor) == 'HEIGHT_BAND';
+          if (file != local.region && file != local.biome && !ofCave) return;
         }
         starts.add((x: x, z: z));
       }
