@@ -14,6 +14,7 @@ import 'turn.dart';
 part 'orbit.dart';
 part 'orbit_lens.dart';
 part 'orbit_paint.dart';
+part 'orbit_cast.dart';
 part 'paint_job.dart';
 part 'region_materials.dart';
 part 'sprites.dart';
@@ -507,10 +508,23 @@ class RegionStream {
 class RegionCrop {
   static bool enabled(double zoom, double ratio) =>
       zoom >= 3.5 && zoom * ratio >= 6;
+
+  /// The most pixels a sharp picture has.
+  static const int most = 6500000;
   final int left, top, width, height, scale;
   const RegionCrop(this.left, this.top, this.width, this.height, this.scale);
   int get right => left + width;
   int get bottom => top + height;
+  int get pixels => width * height * scale * scale;
+
+  /// This part in about [budget] pixels. Null when it has too many even with
+  /// one for each unit.
+  RegionCrop? within(int budget) {
+    if (pixels <= budget) return this;
+    if (width * height > 2 * budget) return null;
+    return RegionCrop(left, top, width, height, math.max(1, math.sqrt(budget / (width * height)).floor()));
+  }
+
   bool contains(RegionCrop r) =>
       scale >= r.scale &&
       left <= r.left &&
@@ -552,8 +566,7 @@ class RegionCrop {
       }
     }
     while (scale > (modelScale==null ? 8 : 1) &&
-        math.min(width,sx.ceil() + 2 * mx + 1) * math.min(height,sy.ceil() + 2 * my + 1) * scale * scale >
-            6500000) {
+        math.min(width,sx.ceil() + 2 * mx + 1) * math.min(height,sy.ceil() + 2 * my + 1) * scale * scale > most) {
       scale ~/= 2;
     }
     if(modelScale!=null && scale<=modelScale) return null;
@@ -706,8 +719,8 @@ class RegionRenderer {
   Future<void> solidify() async => _known = await _painter!.ask(PaintBench._shapes);
 
   /// Paints in turns that leave room for input, or on other threads.
-  Future<Pixels?> _paint(PaintJob job, LinePaint Function(Pixels frame) begin, bool Function() active) =>
-      _painter?.paint(job, active) ?? job._inTurns(begin, active);
+  Future<Pixels?> _paint(PaintJob job, LinePaint Function(Pixels frame) begin, bool Function() active, [PaintPace? pace]) =>
+      _painter?.paint(job, active, pace: pace) ?? job._inTurns(begin, active);
 
   late final _Materials _materials = _Materials.of(atlas);
   // Six sides per material, resolved on first sight.

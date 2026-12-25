@@ -71,4 +71,15 @@ void main() {
       expect(drawn.toUint8List(), want.toUint8List(), reason: '$area');
     }
   });
+
+  test('every color is multiplied by every alpha and rounded', () {
+    for (int alpha = 0; alpha < 256; alpha++) {
+      int channel(int value) => (value * alpha + 127) ~/ 255;
+      for (int value = 0; value < 256; value++) {
+        final int green = 255 - value, blue = value * 7 & 255;
+        expect(Pixels.multiply(Pixels.channels(value, green, blue, alpha)),
+            Pixels.channels(channel(value), channel(green), channel(blue), alpha));
+      }
+    }
+  });
 }

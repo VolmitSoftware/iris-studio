@@ -26,7 +26,7 @@ void main() {
     final RegionOrbit view = RegionOrbit(region);
     final Pixels full = (await view.finish(() => true))!;
     expect(view.render(), same(full));
-    expect(view.render(moving: true).width, view.width ~/ 3);
+    expect(view.render(shrink: 3).width, view.width ~/ 3);
   });
 
   test('anything the camera or the highlight changes draws a new frame', () {
@@ -35,6 +35,7 @@ void main() {
     for (final void Function() change in <void Function()>[
       () => view.turn(4, 0),
       () => view.turn(0, 4),
+      () => view.perspective = true,
       () => view.highlight = 'minecraft:dirt',
       () => view.highlight = 'minecraft:stone',
       () => view.pivot = limits.withCut('X', -60),
@@ -47,6 +48,7 @@ void main() {
       final RegionOrbit fresh = RegionOrbit(region)
         ..yaw = view.yaw
         ..pitch = view.pitch
+        ..perspective = view.perspective
         ..highlight = view.highlight
         ..pivot = view.pivot
         ..anchor = view.anchor

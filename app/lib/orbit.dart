@@ -1,11 +1,13 @@
 part of 'region.dart';
 
-typedef TerrainDetail = ({RegionCrop bounds, Pixels pixels});
+/// The part in [bounds] of a frame with [width] by [height] units.
+typedef TerrainDetail = ({int width, int height, RegionCrop bounds, Pixels pixels});
 typedef OrbitAnchor = ({double x, double y, double z, double u, double v});
 
-/// Orthographic voxel camera. Each vertical strip shares one traversal of
-/// the X/Z grid. Project whole material intervals onto that strip, including
-/// their bottom faces, instead of marching one ray per screen pixel.
+/// Voxel camera around one volume. Without [perspective] each vertical strip
+/// shares one traversal of the X/Z grid. Project whole material intervals onto
+/// that strip, including their bottom faces, instead of marching one ray per
+/// screen pixel.
 class RegionOrbit {
   final RegionRenderer region;
   RegionVolume get area => region.area;
@@ -22,11 +24,14 @@ class RegionOrbit {
   /// Where a camera starts.
   static const ({double yaw, double pitch}) rest = (yaw: math.pi * .25, pitch: .58);
   double yaw = rest.yaw, pitch = rest.pitch;
+
+  /// Whether the rays start at an eye instead of running side by side.
+  bool perspective = false;
   String? highlight;
   String axis = 'Y';
   SliceBox? bounds;
-  // Fit uses a fixed pivot until requested again, so dragging either face
-  // cannot make the volume move under the pointer.
+  // Fit uses a fixed pivot until requested again, so dragging either face cannot
+  // make it move under the pointer. An eye steps back from a face that comes near.
   SliceBox? pivot;
 
   /// What the camera is fitted to. As the [pivot] of other land it shows that
@@ -56,40 +61,33 @@ class RegionOrbit {
   /// As [grab], on a thread that knows the region. A camera that moved on
   /// meanwhile keeps its center.
   Future<void> grabShared(double u, double v, double density) async {
-    final Object view = _view(null, false);
+    final Object view = _view(null, 1);
     final OrbitAnchor? hit = await region._painter!.ask(PaintBench._grab(OrbitJob(this, 1, 1), u, v, density));
-    if (_view(null, false) == view) anchor = hit;
+    if (_view(null, 1) == view) anchor = hit;
   }
 
-  /// The part of the frame a moving camera at a close distance draws alone.
-  RegionCrop? movingCrop(double w, double h, double zoom, double dx, double dy) {
-    final RegionCrop? rect = RegionCrop.visible(
-      width,
-      height,
-      w,
-      h,
-      zoom,
-      dx,
-      dy,
-      1,
-      modelScale: 1,
-      pad: false,
-    );
-    if (rect == null) return null;
-    int scale = rect.scale;
-    while (scale > 1 && rect.width * rect.height * scale * scale > 220000) {
-      scale ~/= 2;
-    }
-    if (rect.width * rect.height * scale * scale > 390000) return null;
-    return RegionCrop(rect.left, rect.top, rect.width, rect.height, scale);
+  /// The picture of a moving camera, whole or in [crop], from this thread.
+  Pixels move(RegionCrop? crop, PaintPace pace) {
+    final Pixels? last = _latest?.frame;
+    final Stopwatch clock = Stopwatch()..start();
+    final Pixels frame = crop == null ? render(shrink: _shrink(pace.budget)) : patch(crop);
+    if (!identical(frame, last)) pace.took(clock.elapsedMicroseconds / 1000, frame.rgba.length);
+    return frame;
   }
 
-  TerrainDetail? movingDetail(double w, double h, double zoom, double dx, double dy) {
-    final RegionCrop? crop = movingCrop(w, h, zoom, dx, dy);
-    if (crop == null) return null;
+  Pixels patch(RegionCrop crop) {
     final Pixels frame = Pixels(crop.width * crop.scale, crop.height * crop.scale);
     _OrbitPainter(this, frame, null, crop).paint(0, frame.width);
-    return (bounds: crop, pixels: frame);
+    return frame;
+  }
+
+  /// How many times smaller the sides of the whole frame get for [budget] pixels.
+  int _shrink(int budget) {
+    int times = 1;
+    while ((width ~/ times) * (height ~/ times) > budget) {
+      times++;
+    }
+    return times;
   }
 
   int get width => area.modelSpan == null ? area.width * 2 : _reach.frame.$1;
@@ -103,6 +101,18 @@ class RegionOrbit {
     return known != null && known.pivot == pivot
         ? known
         : _measured = _Reach(area, pivot, area.diagnosticColors == null ? _overhangs : null);
+  }
+
+  /// Shows only [box]. An eye can move with it, which must not swing the picture
+  /// around a block that may be gone.
+  void cut(SliceBox box) {
+    if (perspective && box != bounds) hold();
+    bounds = box;
+  }
+
+  /// Keeps the pivot where it shows now. The next turn goes around it.
+  void hold() {
+    if (anchor != null) anchor = lens().middle;
   }
 
   void reset() {
@@ -145,7 +155,7 @@ class RegionOrbit {
   ({Object view, Pixels frame})? _latest;
 
   /// Everything a frame depends on. A cut above the volume changes nothing.
-  Object _view(int? cut, bool moving) {
+  Object _view(int? cut, int shrink) {
     final SliceBox box = area.local((bounds ?? area.limits).withCut(axis, cut));
     // The overhangs of a shared region are only known to the threads that paint it.
     final int peak = area.modelSpan == null && pivot == null
@@ -154,31 +164,34 @@ class RegionOrbit {
         ? box.y.$2
         : math.max(region._summit, _overhangs.highest);
     return (
-      (yaw, pitch, highlight, anchor, pivot),
+      (yaw, pitch, perspective, highlight, anchor, pivot),
       box.withRange('Y', (box.y.$1, math.min(box.y.$2, peak))),
-      moving,
+      shrink,
     );
   }
 
   /// Returns the previous frame when nothing visible changed, such as a cut
   /// moving through the sky. Callers must not draw on it.
-  Pixels render({int? cut, bool moving = false}) {
-    final Object view = _view(cut, moving);
+  Pixels render({int? cut, int shrink = 1}) {
+    final Object view = _view(cut, shrink);
     if (_latest case (view: final Object last, frame: final Pixels frame) when last == view) {
       return frame;
     }
-    final Pixels frame = Pixels(
-      moving ? width ~/ 3 : width,
-      moving ? height ~/ 3 : height,
-    );
+    final Pixels frame = Pixels(width ~/ shrink, height ~/ shrink);
     _OrbitPainter(this, frame, cut, null).paint(0, frame.width);
     _latest = (view: view, frame: frame);
     return frame;
   }
 
-  /// The small frame of a moving camera, or the part of it in [crop].
-  Future<Pixels?> glance(RegionCrop? crop, bool Function() active) =>
-      crop == null ? _paint(width ~/ 3, height ~/ 3, active) : _part(null, crop, active);
+  /// As [move], on other threads. A whole frame at full size is the settled one.
+  Future<Pixels?> glance(RegionCrop? crop, bool Function() active, [PaintPace? pace]) async {
+    if (crop != null) return _part(null, crop, active, pace);
+    final int shrink = pace == null ? 1 : _shrink(pace.budget);
+    final Object view = _view(null, shrink);
+    final Pixels? frame = await _paint(width ~/ shrink, height ~/ shrink, active, pace: pace);
+    if (frame != null) _latest = (view: view, frame: frame);
+    return frame;
+  }
 
   Future<Pixels?> refine(
     int? cut,
@@ -186,25 +199,25 @@ class RegionOrbit {
     bool Function() active,
   ) async {
     if (!active() ||
-        crop.width * crop.height * crop.scale * crop.scale > 9000000) {
+        crop.pixels > 9000000) {
       return null;
     }
     return _part(cut, crop, active);
   }
 
-  Future<Pixels?> _part(int? cut, RegionCrop crop, bool Function() active) =>
-      _paint(crop.width * crop.scale, crop.height * crop.scale, active, cut: cut, crop: crop);
+  Future<Pixels?> _part(int? cut, RegionCrop crop, bool Function() active, [PaintPace? pace]) =>
+      _paint(crop.width * crop.scale, crop.height * crop.scale, active, cut: cut, crop: crop, pace: pace);
 
-  Future<Pixels?> _paint(int w, int h, bool Function() active, {int? cut, RegionCrop? crop}) => region._paint(
+  Future<Pixels?> _paint(int w, int h, bool Function() active, {int? cut, RegionCrop? crop, PaintPace? pace}) => region._paint(
       OrbitJob(this, w, h, cut: cut, crop: crop),
       (Pixels frame) => _OrbitPainter(this, frame, cut, crop).paint,
-      active);
+      active, pace);
 
   /// The frame [render] draws, without holding up input.
   Future<Pixels?> finish(bool Function() active) async {
     await nextTurn();
     if (!active()) return null;
-    final Object view = _view(null, false);
+    final Object view = _view(null, 1);
     if (_latest case (view: final Object last, frame: final Pixels frame) when last == view) {
       return frame;
     }

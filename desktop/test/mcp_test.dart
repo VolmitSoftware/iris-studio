@@ -252,6 +252,7 @@ void main() {
     expect(inside['floors'], <int>[-20, -40]);
     expect(inside['png'], (await render(<String, dynamic>{'cut': -17}))['png']);
     expect(inside['png'], isNot((await render(<String, dynamic>{'cut': 0}))['png']));
+    expect(inside['png'], isNot((await render(<String, dynamic>{'perspective': true}))['png']));
   });
 
   test(

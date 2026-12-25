@@ -32,6 +32,9 @@ class _WalkState extends State<_WalkView> {
   Timer? ticker, settle;
   final time = Stopwatch();
   final _Glances _glances = _Glances();
+  /// Milliseconds between two steps. Even one late picture makes a walk stutter.
+  static const int _beat = 24;
+  late final PaintPace _pace = PaintPace(_shared ? RegionCrop.most : 40000, aim: _beat.toDouble(), patience: 1);
   double get height => math.max(1, widget.height - 34);
   bool changed = false;
   int _frameId = 0;
@@ -44,7 +47,7 @@ class _WalkState extends State<_WalkView> {
       image = _unpainted;
       unawaited(_glances.ask(_glance));
     } else {
-      image = _render(moving: true);
+      image = _render();
     }
     _finish();
   }
@@ -75,16 +78,23 @@ class _WalkState extends State<_WalkView> {
   }
 
   (int, int) _size(bool moving) {
+    final int most = _shared ? RegionCrop.most : 320000;
+    final int pixels = moving ? math.min(_pace.budget, most) : most;
     final aspect = (widget.width / height).clamp(.5, 4.0);
-    final width = math
-        .min(widget.width, math.sqrt((moving ? 40000 : 320000) * aspect))
-        .round()
-        .clamp(1, 1120);
+    final width = math.max(1, math.min(widget.width, math.sqrt(pixels * aspect)).round());
     return (width, math.max(1, (width / aspect).round()));
   }
 
-  Pixels _render({required bool moving}) {
-    final (int width, int height) = _size(moving);
+  Pixels _render() {
+    final (int width, int height) = _size(true);
+    final Stopwatch clock = Stopwatch()..start();
+    final Pixels frame = player.render(width, height);
+    _pace.took(clock.elapsedMicroseconds / 1000, frame.rgba.length);
+    return frame;
+  }
+
+  Pixels _still() {
+    final (int width, int height) = _size(false);
     return player.render(width, height);
   }
 
@@ -92,7 +102,7 @@ class _WalkState extends State<_WalkView> {
 
   Future<void> _glance(bool Function() active) async {
     final (int width, int height) = _size(true);
-    final Pixels? small = await player.glance(width, height, active);
+    final Pixels? small = await player.glance(width, height, active, _pace);
     if (small == null || !active()) return;
     setState(() {
       _live = null;
@@ -106,7 +116,7 @@ class _WalkState extends State<_WalkView> {
     if (_shared) return unawaited(_glances.ask(_glance));
     setState(() {
       _live = null;
-      image = _render(moving: true);
+      image = _render();
     });
   }
 
@@ -153,7 +163,7 @@ class _WalkState extends State<_WalkView> {
     time
       ..reset()
       ..start();
-    ticker = Timer.periodic(const Duration(milliseconds: 24), (_) {
+    ticker = Timer.periodic(const Duration(milliseconds: _beat), (_) {
       final active = player.step(time.elapsedMicroseconds / 1e6);
       time.reset();
       if (!active && !changed) {
@@ -254,7 +264,7 @@ class _WalkState extends State<_WalkView> {
                 },
               ),
             ),
-            widget.download(() => _render(moving: false)),
+            widget.download(_still),
             ?widget.dock,
           ],
         ),

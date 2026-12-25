@@ -95,16 +95,18 @@ class PaintPool implements PaintHost {
     volume.early.clear();
   }
 
-  Future<Pixels?> _paint(_SharedVolume volume, PaintJob job, bool Function() active) {
+  Future<Pixels?> _paint(_SharedVolume volume, PaintJob job, bool Function() active, PaintPace? pace) {
     _drop();
     final int pieces = (job.length + job.grain - 1) ~/ job.grain;
     final (Uint32List frame, int address) = _allocate(job.width * job.height);
+    final (Uint32List multiplied, int screen) = job.solid ? (frame, address) : _allocate(frame.length);
     final (Uint32List taken, int flags) = _allocate(pieces);
     final int id = ++_last;
-    final _Job pending = _jobs[id] = _Job(volume.id, Pixels.view(job.width, job.height, frame), taken, active);
+    final _Job pending = _jobs[id] = _Job(volume.id, Pixels.view(job.width, job.height, frame)..multiplied = multiplied, taken, active, pace);
     void order() {
-      _leases[id] = _Lease(size, <Object>[frame, taken]);
-      _send(_Paint(id, volume.id, job, address, flags, pieces));
+      pending.clock.start();
+      _leases[id] = _Lease(size, <Object>[frame, multiplied, taken]);
+      _send(_Paint(id, volume.id, job, address, screen, flags, pieces));
     }
 
     volume.unknown > 0 ? volume.early.add(order) : order();
@@ -136,6 +138,7 @@ class PaintPool implements PaintHost {
     job.painted.addAll(pieces);
     if (job.painted.length < job.taken.length) return;
     _jobs.remove(id);
+    job.pace?.took(job.clock.elapsedMicroseconds / 1000, job.frame.rgba.length);
     job.result.complete(job.active() ? job.frame : null);
   }
 }
@@ -152,7 +155,7 @@ class _SharedVolume implements RegionPainter {
   _SharedVolume(this.pool, this.id, this.region);
 
   @override
-  Future<Pixels?> paint(PaintJob job, bool Function() active) => pool._paint(this, job, active);
+  Future<Pixels?> paint(PaintJob job, bool Function() active, {PaintPace? pace}) => pool._paint(this, job, active, pace);
   @override
   Future<T> ask<T>(T Function(PaintBench bench) question) => pool._ask(id, question);
 
@@ -202,9 +205,13 @@ class _Job {
   final Pixels frame;
   final Uint32List taken;
   final bool Function() active;
+  final PaintPace? pace;
+
+  /// Runs once the threads know the colors, which they work out only once.
+  final Stopwatch clock = Stopwatch();
   final Set<int> painted = <int>{};
   final Completer<Pixels?> result = Completer<Pixels?>();
-  _Job(this.volume, this.frame, this.taken, this.active);
+  _Job(this.volume, this.frame, this.taken, this.active, this.pace);
 }
 
 /// Keeps messages until the isolate is up.
@@ -242,9 +249,9 @@ class _Colors {
 }
 
 class _Paint {
-  final int id, volume, frame, taken, pieces;
+  final int id, volume, frame, multiplied, taken, pieces;
   final PaintJob job;
-  _Paint(this.id, this.volume, this.job, this.frame, this.taken, this.pieces);
+  _Paint(this.id, this.volume, this.job, this.frame, this.multiplied, this.taken, this.pieces);
 }
 
 class _Question {
@@ -343,6 +350,12 @@ class _Painting {
   final List<int> done = <int>[];
   LinePaint? lines;
   int _next = 0;
+  late final Pixels _frame = () {
+    final int length = order.job.width * order.job.height;
+    final Uint32List rgba = _view(order.frame, length);
+    return Pixels.view(order.job.width, order.job.height, rgba)
+      ..multiplied = order.multiplied == order.frame ? rgba : _view(order.multiplied, length);
+  }();
   _Painting(this.order, this.bench, this.first) : taken = _view(order.taken, order.pieces);
 
   /// Paints one piece no other thread has taken. False when none is left.
@@ -352,8 +365,7 @@ class _Painting {
       final int piece = (first + _next++) % order.pieces;
       if (taken[piece] != 0) continue;
       taken[piece] = 1;
-      final LinePaint paint = lines ??=
-          bench.begin(job, Pixels.view(job.width, job.height, _view(order.frame, job.width * job.height)));
+      final LinePaint paint = lines ??= bench.begin(job, _frame);
       paint(piece * job.grain, math.min((piece + 1) * job.grain, job.length));
       done.add(piece);
       return true;

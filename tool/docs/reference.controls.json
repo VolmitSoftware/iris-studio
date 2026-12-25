@@ -1595,6 +1595,7 @@
         "Walk around": "Puts you on the ground in the middle of the region. Walk with `W`, `A`, `S` and `D`, drag to look, press `Esc` to leave.",
         "Pick starting block": "Lets you click a block and start walking there. A second click on the button turns this off.",
         "Frame selection": "Centers the part between your cuts and makes it fill the view.",
+        "Perspective": "Shows near blocks larger than far ones, in every 3D view. A second click goes back to the isometric view.",
         "Surface": "Removes the cuts along X, Y and Z, so that you see everything again.",
         "Fit view": "Puts the camera back to its first angle and distance.",
         "Save region PNG": "Saves the region as you see it as a PNG file."

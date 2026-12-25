@@ -166,7 +166,7 @@ Future<void> main() async {
         (x: 13, y: 0, z: 0, block: 'stone'),
         (x: 0, y: 0, z: 13, block: 'stone'),
       ]);
-      return RegionOrbit(RegionVolume.model(model).renderer(atlas)).render(moving: true);
+      return RegionOrbit(RegionVolume.model(model).renderer(atlas)).render(shrink: 3);
     }
 
     final Pixels filled = view(wet), dry = view(slab);

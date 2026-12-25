@@ -2,64 +2,88 @@ import 'package:iris_studio/region_session.dart';
 import 'package:test/test.dart';
 
 void main() {
-  void frames(RegionSession session, int count, double milliseconds) {
+  void frames(RegionPace pace, int count, double milliseconds) {
     for (int i = 0; i < count; i++) {
-      session.frame(milliseconds);
+      pace.frame(milliseconds);
     }
   }
 
   test('a GPU that keeps up stays on the full mesh', () {
-    final RegionSession session = RegionSession();
-    frames(session, 500, 18);
-    expect(session.detail, RegionDetail.full);
+    final RegionPace pace = RegionPace();
+    frames(pace, 500, 18);
+    expect(pace.detail, RegionDetail.full);
   });
 
   test('single slow frames between fast ones change nothing', () {
-    final RegionSession session = RegionSession();
+    final RegionPace pace = RegionPace();
     for (int i = 0; i < 100; i++) {
-      session
+      pace
         ..frame(60)
         ..frame(12)
         ..frame(12);
     }
-    expect(session.detail, RegionDetail.full);
+    expect(pace.detail, RegionDetail.full);
   });
 
   test('slow frames step down to the half mesh, then to software, for good', () {
-    final RegionSession session = RegionSession();
-    frames(session, 8, 45);
-    expect(session.detail, RegionDetail.half);
-    frames(session, 8, 45);
-    expect(session.detail, RegionDetail.software);
-    frames(session, 100, 1);
-    expect(session.detail, RegionDetail.software);
+    final RegionPace pace = RegionPace();
+    frames(pace, 8, 45);
+    expect(pace.detail, RegionDetail.half);
+    frames(pace, 8, 45);
+    expect(pace.detail, RegionDetail.software);
+    frames(pace, 500, 1);
+    expect(pace.detail, RegionDetail.software);
   });
 
   test('two very slow frames are enough for one step', () {
-    final RegionSession session = RegionSession();
-    frames(session, 2, 400);
-    expect(session.detail, RegionDetail.half);
+    final RegionPace pace = RegionPace();
+    frames(pace, 2, 400);
+    expect(pace.detail, RegionDetail.half);
   });
 
-  test('fast frames on the half mesh do not bring the full one back', () {
-    final RegionSession session = RegionSession();
-    frames(session, 8, 45);
-    frames(session, 500, 2);
-    expect(session.detail, RegionDetail.half);
+  test('a second of fast frames brings the full mesh back', () {
+    final RegionPace pace = RegionPace();
+    frames(pace, 8, 45);
+    frames(pace, 59, 12);
+    expect(pace.detail, RegionDetail.half);
+    pace.frame(12);
+    expect(pace.detail, RegionDetail.full);
+  });
+
+  test('frames that are only just in time keep the half mesh', () {
+    final RegionPace pace = RegionPace();
+    frames(pace, 8, 45);
+    for (int i = 0; i < 100; i++) {
+      frames(pace, 6, 12);
+      pace.frame(28);
+    }
+    expect(pace.detail, RegionDetail.half);
+  });
+
+  test('a full mesh that is slow again comes back later each time', () {
+    final RegionPace pace = RegionPace();
+    frames(pace, 8, 45);
+    frames(pace, 60, 12);
+    frames(pace, 8, 45);
+    expect(pace.detail, RegionDetail.half);
+    frames(pace, 239, 12);
+    expect(pace.detail, RegionDetail.half);
+    pace.frame(12);
+    expect(pace.detail, RegionDetail.full);
   });
 
   test('one lost context may be replaced, the second ends the GPU view', () {
     final RegionSession session = RegionSession()..lost();
-    expect(session.detail, RegionDetail.full);
+    expect(session.over, isFalse);
     session.lost();
-    expect(session.detail, RegionDetail.software);
+    expect(session.over, isTrue);
   });
 
   test('a second broken mesh worker ends the GPU view', () {
     final RegionSession session = RegionSession()..broken();
-    expect(session.detail, RegionDetail.full);
+    expect(session.over, isFalse);
     session.broken();
-    expect(session.detail, RegionDetail.software);
+    expect(session.over, isTrue);
   });
 
   group('memory', () {

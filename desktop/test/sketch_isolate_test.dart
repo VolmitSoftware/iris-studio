@@ -158,6 +158,36 @@ void main() {
       expect(broken, 0);
     }
   });
+
+  test('an isolate that waits for a slow Iris is not taken for broken', () async {
+    final _LateWorlds late = _LateWorlds();
+    const Duration beat = Duration(milliseconds: 250);
+    int opened = 0;
+    final RemoteSketches sketches = RemoteSketches(smoothSketches(), () => SketchThread((SketchPost receive, void Function() broken) {
+      opened++;
+      return sketchIsolate(late, sign: beat)(receive, broken);
+    }, beat: beat, onRefused: () => refused++));
+    const MapRequest request = MapRequest('HEIGHT', size: 16, scale: 8, water: false);
+    final Future<WorldMap> map = sketches.map(create(), 3, request).result;
+    await late.asked.future;
+    final int before = opened;
+    await Future<void>.delayed(beat * 10);
+    late.answer.complete();
+    expect((await map).heights, (await local.map(create(), 3, request).result).heights);
+    expect(opened, before);
+    sketches.stop();
+  });
+
+  test('an Iris that never answers ends the job', () async {
+    final _LateWorlds late = _LateWorlds();
+    const Duration beat = Duration(milliseconds: 250);
+    final RemoteSketches sketches = RemoteSketches(smoothSketches(),
+        () => SketchThread(sketchIsolate(late, sign: beat, patience: beat * 4), beat: beat, onRefused: () => refused++));
+    await expectLater(sketches.map(create(), 3, const MapRequest('HEIGHT', size: 16, scale: 8, water: false)).result,
+        throwsA(isA<SketchStopped>()));
+    late.answer.complete();
+    sketches.stop();
+  });
 }
 
 /// Answers once the test allows it.
@@ -174,6 +204,6 @@ class _LateWorlds extends SmoothWorlds {
   @override
   void forget(Iterable<int> packs) {
     super.forget(packs);
-    forgotten.complete();
+    if (!forgotten.isCompleted) forgotten.complete();
   }
 }

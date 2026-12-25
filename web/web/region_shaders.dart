@@ -149,7 +149,7 @@ String shapeVertex(Set<String> flags) => '''$_head${_defines(flags)}
 ${_record}uniform mat4 uView;
 uniform ivec3 uMin, uMax;
 uniform int uLight[6];
-uniform vec3 uToward;
+uniform vec4 uToward;
 uniform bool uBuried;
 uniform sampler2D uPlanes;
 out vec2 vUv;
@@ -177,7 +177,7 @@ void main() {
   vec3 toward = uEye - vec3(cell) - a.xyz;
   if (distance(uEye, vec3(cell) + .5) > 53.) return;
 #else
-  vec3 toward = uToward;
+  vec3 toward = uToward.xyz - uToward.w * (vec3(cell) + a.xyz);
 #endif
   bool facing = dot(normal, toward) > 0.;
   if (!facing && back == 7) return;
@@ -207,7 +207,7 @@ in vec3 vLocal;
 flat in ivec3 vCell;
 flat in ivec2 vFace;
 #ifdef WET
-uniform vec3 uRay;
+uniform vec4 uToward;
 uniform int uFluid;
 #endif
 $_shade
@@ -224,7 +224,7 @@ void main() {
 #ifdef WALK
   vec3 ray = normalize(vEye);
 #else
-  vec3 ray = uRay;
+  vec3 ray = normalize(uToward.w * pos - uToward.xyz);
 #endif
   vec3 inside = clamp(vLocal, 0., 1.);
   vec3 back = (inside - step(ray, vec3(0.))) / mix(ray, vec3(1e-6), lessThan(abs(ray), vec3(1e-6)));

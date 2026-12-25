@@ -37,6 +37,10 @@ class Pixels extends Raster {
   @override
   final int width, height;
   final Uint32List rgba;
+
+  /// The same picture with colors multiplied by their alpha, from a painter that
+  /// draws for a screen. It is [rgba] itself when no pixel is partly clear.
+  Uint32List? multiplied;
   Pixels(this.width, this.height) : rgba = Uint32List(width * height);
   Pixels.view(this.width, this.height, this.rgba) {
     if (rgba.length != width * height) {
@@ -89,6 +93,15 @@ class Pixels extends Raster {
   Pixels pixels() => this;
 
   Uint8List get bytes => Uint8List.sublistView(rgba);
+
+  /// A color multiplied by its alpha, each channel rounded. Two channels share
+  /// a word, and the sum divides by 255.
+  @pragma('vm:prefer-inline')
+  static int multiply(int px) {
+    final int alpha = px >>> 24;
+    final int even = (px & 0xff00ff) * alpha + 0x7f007f, odd = (px >>> 8 & 0xff) * alpha + 0x7f;
+    return (even + 0x10001 + (even >>> 8 & 0xff00ff)) >>> 8 & 0xff00ff | (odd + 1 + (odd >>> 8)) & 0xff00 | alpha << 24;
+  }
 
   bool get blank => !rgba.any((int p) => p >>> 24 != 0);
 

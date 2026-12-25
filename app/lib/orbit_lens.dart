@@ -1,15 +1,23 @@
 part of 'region.dart';
 
-/// The orbit camera as one affine map, shared by the software paint and hosts
+/// What a GPU needs of a camera. The matrix is column major and takes local
+/// blocks to clip space, with the depth of WebGL from -1 to 1. Parallel rays
+/// have no eye.
+typedef OrbitView = ({Float32List matrix, Point? eye});
+
+/// The orbit camera as one projection, shared by the software paint and hosts
 /// that draw on the GPU. Positions are local blocks. U and V are the units of
 /// [RegionOrbit.width] and [RegionOrbit.height].
 class OrbitLens {
-  /// Units per block, the pivot, and how far an anchor moves the picture.
+  /// Units per block at the pivot, the pivot, and how far it is off the middle.
   final double unit, centerX, centerY, centerZ, shiftU, shiftV;
+
+  /// One over the distance from the eye to the pivot, or zero for parallel rays.
+  final double nearness;
   final double sx, sz, tilt, up;
   final SliceBox box;
   final int width, height;
-  OrbitLens._(this.unit, this.centerX, this.centerY, this.centerZ, this.shiftU, this.shiftV,
+  OrbitLens._(this.unit, this.centerX, this.centerY, this.centerZ, this.shiftU, this.shiftV, this.nearness,
       this.sx, this.sz, this.tilt, this.up, this.box, this.width, this.height);
 
   factory OrbitLens._of(RegionOrbit scene, int? cut) {
@@ -18,10 +26,12 @@ class OrbitLens {
     final double sx = math.sin(scene.yaw), sz = math.cos(scene.yaw);
     final double tilt = math.sin(scene.pitch), up = math.cos(scene.pitch);
     final double centerX, centerY, centerZ, across, high;
+    final _Stand Function(double w, double h) stand;
     if (area.modelSpan != null) {
       final _Reach reach = scene._reach;
       (centerX, centerY, centerZ) = (reach.x, reach.y, reach.z);
       (across, high) = (reach.across, reach.high(scene.pitch));
+      stand = (double w, double h) => reach.stand(scene.pitch, w, h);
     } else {
       final SliceBox? fit = scene.pivot == null ? null : area.local(scene.pivot!);
       final int verticalSpan = fit?.y.length ?? scene.region._origin;
@@ -30,42 +40,92 @@ class OrbitLens {
       centerZ = (fit?.z.$1 ?? 0) + (fit?.z.length ?? n) * .5;
       across = (fit == null ? n : math.max(fit.x.length, fit.z.length)) * math.sqrt2;
       high = verticalSpan * up + across * tilt.abs();
+      stand = (double w, double h) => _Stand(
+          <(double, double)>[(across / 2, verticalSpan / 2), (across / 2, -verticalSpan / 2)], tilt, up, w, h);
     }
-    final double unit = math.min((width - 16) / across, (height - 12) / high);
-    double shiftU = 0, shiftV = 0;
+    final SliceBox box = area.local((scene.bounds ?? area.limits).withCut(scene.axis, cut));
+    double unit = math.min((width - 16) / across, (height - 12) / high);
+    double shiftU = 0, shiftV = 0, nearness = 0, front = double.infinity;
+    if (scene.perspective) {
+      final double w = (width - 16) / 2, h = (height - 12) / 2, focus = _focus * math.max(w, h);
+      final _Stand place = stand(w / focus, h / focus);
+      unit = focus / place.distance;
+      shiftV = -place.drop * focus;
+      // What a cut opens around the pivot can come half of the way to the eye, which then steps back.
+      front = math.max((box.x.$1 - centerX) * sx, (box.x.$2 + 1 - centerX) * sx) * up +
+          math.max((box.z.$1 - centerZ) * sz, (box.z.$2 + 1 - centerZ) * sz) * up +
+          math.max((box.y.$1 - centerY) * tilt, (math.min(box.y.$2 + 1, scene.region._summit) - centerY) * tilt);
+      if (scene.pivot == null) front = math.min(front, place.front);
+      nearness = 1 / math.max(place.distance, front + math.max(1.5, (place.distance - place.front) / 2));
+    }
     if (scene.anchor case final OrbitAnchor hit?) {
       final double x = hit.x - centerX, z = hit.z - centerZ, y = centerY - hit.y;
-      shiftU = width / 2 + (x * sz - z * sx) * unit - hit.u;
-      shiftV = height / 2 + (y * up + (x * sx + z * sz) * tilt) * unit - hit.v;
+      // A block that a cut took away can lie behind the eye. It counts as one on the cut.
+      final double seen = unit / (1 - math.min(front + 1, (x * sx + z * sz) * up - y * tilt) * nearness);
+      shiftU = width / 2 + (x * sz - z * sx) * seen - hit.u;
+      shiftV = height / 2 + (y * up + (x * sx + z * sz) * tilt) * seen - hit.v;
     }
-    return OrbitLens._(unit, centerX, centerY, centerZ, shiftU, shiftV, sx, sz, tilt, up,
-        area.local((scene.bounds ?? area.limits).withCut(scene.axis, cut)), width, height);
+    return OrbitLens._(unit, centerX, centerY, centerZ, shiftU, shiftV, nearness, sx, sz, tilt, up,
+        box, width, height);
+  }
+
+  /// The distance of the eye in half pictures, 35 degrees across the longer side.
+  static const double _focus = 3.17;
+
+  /// Where the rays start, or null when they are parallel.
+  Point? get eye => nearness == 0
+      ? null
+      : (x: centerX + sx * up / nearness, y: centerY + tilt / nearness, z: centerZ + sz * up / nearness);
+
+  /// The middle of what the camera is fitted to, and where it shows.
+  OrbitAnchor get middle => (x: centerX, y: centerY, z: centerZ, u: width / 2 - shiftU, v: height / 2 - shiftV);
+
+  /// Whether some ray may go up, so that it can show what lies in the dark.
+  bool get rising => nearness == 0 ? tilt <= 0 : centerY + tilt / nearness < box.y.$2 + 5;
+
+  /// Whether faces of a direction can turn to the camera somewhere between two places on their axis.
+  bool faces(int side, int low, int high) {
+    final Point? at = eye;
+    final double away = side < 2 ? at?.y ?? tilt : side < 4 ? at?.x ?? sx * up : at?.z ?? sz * up;
+    if (at == null) return side.isEven ? away > 1e-9 : away < -1e-9;
+    return side.isEven ? away > low : away < high;
   }
 
   /// U and V of a block position.
   (double, double) project(double x, double y, double z) {
     final double a = x - centerX, c = z - centerZ;
+    final double seen = unit / (1 - ((a * sx + c * sz) * up + (y - centerY) * tilt) * nearness);
     return (
-      width / 2 - shiftU + (a * sz - c * sx) * unit,
-      height / 2 - shiftV + ((centerY - y) * up + (a * sx + c * sz) * tilt) * unit,
+      width / 2 - shiftU + (a * sz - c * sx) * seen,
+      height / 2 - shiftV + ((centerY - y) * up + (a * sx + c * sz) * tilt) * seen,
     );
   }
 
   /// What lies under U and V, in the coordinates of the blocks of the area.
   Sight sight(double u, double v) {
     final double across = (u - width / 2 + shiftU) / unit, down = (v - height / 2 + shiftV) / unit;
+    // Away from the middle a ray leans outwards.
+    final double a = across * nearness, d = down * nearness, long = math.sqrt(1 + a * a + d * d);
     return (
       through: (
         x: centerX + across * sz + down * sx * tilt,
         y: centerY - down * up,
         z: centerZ - across * sx + down * sz * tilt,
       ),
-      along: (x: -sx * up, y: -tilt, z: -sz * up),
+      along: (
+        x: (-sx * up + a * sz + d * sx * tilt) / long,
+        y: (-tilt - d * up) / long,
+        z: (-sz * up - a * sx + d * sz * tilt) / long,
+      ),
     );
   }
 
-  /// Column-major view matrix for a canvas of [w] x [h] pixels that shows
-  /// U, V at (dx + U * scale, dy + V * scale). Depth covers the cut box.
+  /// The camera for a canvas of [w] x [h] pixels that shows U, V at
+  /// (dx + U * scale, dy + V * scale).
+  OrbitView view(double scale, double dx, double dy, int w, int h) =>
+      (matrix: matrix(scale, dx, dy, w, h), eye: eye);
+
+  /// The matrix of [view]. Depth covers the cut box.
   Float32List matrix(double scale, double dx, double dy, int w, int h) {
     double low = double.infinity, high = double.negativeInfinity;
     for (int i = 0; i < 8; i++) {
@@ -80,6 +140,7 @@ class OrbitLens {
     low -= 4;
     high += 4;
     final double a = 2 * unit * scale / w, b = -2 * unit * scale / h, c = 2 / (high - low);
+    if (nearness > 0) return _seen(a, b, low, high, scale, dx, dy, w, h);
     final (double u, double v) = project(0, 0, 0);
     return Float32List.fromList(<double>[
       sz * a, sx * tilt * b, -sx * up * c, 0,
@@ -88,6 +149,74 @@ class OrbitLens {
       2 * (dx + u * scale) / w - 1, 1 - 2 * (dy + v * scale) / h,
       ((centerX * sx + centerZ * sz) * up - low) * c - 1, 1,
     ]);
+  }
+
+  /// The [matrix] of an eye. W is one at the pivot and zero at the eye, and
+  /// [low] and [high] are the depths of parallel rays.
+  Float32List _seen(double a, double b, double low, double high, double scale, double dx, double dy, int w, int h) {
+    final double middle = (centerX * sx + centerZ * sz) * up + centerY * tilt;
+    final double level = centerY * tilt;
+    final double near = math.max(nearness, 1 + (level + low) * nearness), far = math.max(2 * near, 1 + (level + high) * nearness);
+    final double c = (far + near) / (far - near), d = -2 * far * near / (far - near);
+    final double x = 2 * (dx + (width / 2 - shiftU) * scale) / w - 1, y = 1 - 2 * (dy + (height / 2 - shiftV) * scale) / h;
+    final double wx = -sx * up * nearness, wy = -tilt * nearness, wz = -sz * up * nearness, one = 1 + middle * nearness;
+    return Float32List.fromList(<double>[
+      sz * a + x * wx, sx * tilt * b + y * wx, c * wx, wx,
+      x * wy, -up * b + y * wy, c * wy, wy,
+      -sx * a + x * wz, sz * tilt * b + y * wz, c * wz, wz,
+      (centerZ * sx - centerX * sz) * a + x * one,
+      (centerY * up - (centerX * sx + centerZ * sz) * tilt) * b + y * one, c * one + d, one,
+    ]);
+  }
+}
+
+/// Where the eye has to stand so that everything around the pivot is in the
+/// picture, whichever way the camera turns.
+class _Stand {
+  /// In blocks from the pivot.
+  late final double distance;
+
+  /// How far the pivot shows below the middle, by the distance of the eye in the picture.
+  late final double drop;
+
+  /// How far the rims reach towards the eye.
+  late final double front;
+
+  /// The rims are circles around the axis of the pivot, by radius and height. A picture
+  /// reaches [w] and [h] from its middle, by the same distance as [drop].
+  _Stand(List<(double, double)> rims, double tilt, double up, double w, double h) {
+    // Every rim has its nearest and its farthest point on the line to the eye.
+    (double, double) edges(double distance) {
+      double above = double.negativeInfinity, below = double.negativeInfinity;
+      for (final (double radius, double height) in rims) {
+        for (final double out in <double>[radius, -radius]) {
+          final double v = (height * up - out * tilt) / (distance - out * up - height * tilt);
+          above = math.max(above, v);
+          below = math.max(below, -v);
+        }
+      }
+      return (above, below);
+    }
+
+    double near = 0, far = 0, most = 0;
+    for (final (double radius, double height) in rims) {
+      most = math.max(most, height * tilt + radius * up);
+      near = math.max(near, height * tilt + radius * math.sqrt(up * up + 1 / (w * w)));
+      far = math.max(far, height * tilt + radius * (up + tilt.abs() / h) + height.abs() * up / h);
+    }
+    double at = near;
+    (double, double) seen = edges(near);
+    if (seen.$1 + seen.$2 > 2 * h) {
+      for (int i = 0; i < 24; i++) {
+        at = (near + far) / 2;
+        seen = edges(at);
+        seen.$1 + seen.$2 > 2 * h ? near = at : far = at;
+      }
+      seen = edges(at = far);
+    }
+    distance = at;
+    front = most;
+    drop = (seen.$1 - seen.$2) / 2;
   }
 }
 
@@ -99,7 +228,7 @@ class _Reach {
   late final double x, y, z;
   final double _margin, _verticalMargin;
 
-  /// The reach to the side by the distance from [y], in half blocks.
+  /// The reach to the side at each height, in half blocks from as far below [y] as above it.
   late final Float64List _sides;
 
   _Reach(RegionVolume area, this.pivot, _Overhangs? edges)
@@ -138,10 +267,22 @@ class _Reach {
       below = math.max(below, side - low * up);
     }
     y = ((above - below) / up).round() / 2;
-    _sides = Float64List(2 * (y1 - y0 + 1) + 1);
+    final int middle = 2 * (y1 - y0 + 1);
+    _sides = Float64List(2 * middle + 1);
     for (final (int u, int v, int low, int high) in columns) {
-      final int far = (2 * math.max(high + 1 - y, y - low)).round();
-      _sides[far] = math.max(_sides[far], radius(u, v));
+      final double side = radius(u, v);
+      for (final int edge in <int>[low, high + 1]) {
+        final int at = middle + (2 * (edge - y)).round();
+        _sides[at] = math.max(_sides[at], side);
+      }
+    }
+  }
+
+  /// The heights of [_sides] with their distance from [y].
+  Iterable<(double, double)> get _rims sync* {
+    final int middle = _sides.length ~/ 2;
+    for (int i = 0; i < _sides.length; i++) {
+      if (_sides[i] > 0) yield (_sides[i], (i - middle) / 2);
     }
   }
 
@@ -152,14 +293,27 @@ class _Reach {
     if (pitch == _pitch) return _high;
     final double tilt = math.sin(pitch).abs(), up = math.cos(pitch);
     double most = 0;
-    for (int i = 0; i < _sides.length; i++) {
-      if (_sides[i] > 0) most = math.max(most, (_sides[i] + _margin) * tilt + (i / 2 + _verticalMargin) * up);
+    for (final (double side, double height) in _rims) {
+      most = math.max(most, (side + _margin) * tilt + (height.abs() + _verticalMargin) * up);
     }
     _pitch = pitch;
     return _high = 2 * most;
   }
 
   double _pitch = double.nan, _high = 0;
+
+  /// The place of an eye at [pitch], for the picture of [_Stand].
+  _Stand stand(double pitch, double w, double h) {
+    if (_stand case final _Stand known? when pitch == _stood) return known;
+    _stood = pitch;
+    return _stand = _Stand(<(double, double)>[
+      for (final (double side, double height) in _rims)
+        (side + _margin, height < 0 ? height - _verticalMargin : height + _verticalMargin),
+    ], math.sin(pitch), math.cos(pitch), w, h);
+  }
+
+  double _stood = double.nan;
+  _Stand? _stand;
 
   /// The size of a frame that the resting camera fills.
   late final (int, int) frame = () {

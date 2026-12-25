@@ -46,6 +46,16 @@ void main() {
     );
   }
 
+  /// What a view of 700 x 560 shows, at a scale that these digests were made with.
+  RegionCrop close(RegionOrbit camera, double zoom, double dx, double dy) {
+    final RegionCrop seen = RegionCrop.visible(camera.width, camera.height, 700, 560, zoom, dx, dy, 1, pad: false, modelScale: 1)!;
+    int scale = seen.scale;
+    while (scale > 1 && seen.width * seen.height * scale * scale > 220000) {
+      scale ~/= 2;
+    }
+    return RegionCrop(seen.left, seen.top, seen.width, seen.height, scale);
+  }
+
   test('orbit frames at every side, from above and below', () {
     final FrameDigest digest = FrameDigest();
     final RegionOrbit camera = RegionOrbit(terrain.renderer(atlas));
@@ -56,7 +66,7 @@ void main() {
           ..pitch = pitch;
         digest
           ..add(camera.render())
-          ..add(camera.render(moving: true));
+          ..add(camera.render(shrink: 3));
       }
     }
     check(digest, 'orbit');
@@ -93,7 +103,7 @@ void main() {
       ..highlight = 'minecraft:dirt';
     digest
       ..add(camera.render())
-      ..add(camera.render(moving: true));
+      ..add(camera.render(shrink: 3));
     check(digest, 'cuts');
   });
 
@@ -110,14 +120,7 @@ void main() {
           ..pitch = pitches[i % pitches.length];
         for (final double zoom in const <double>[3, 8, 24, 40]) {
           final (double dx, double dy) = middle(camera, zoom, .5, .5);
-          final TerrainDetail detail = camera.movingDetail(
-            700,
-            560,
-            zoom,
-            dx,
-            dy,
-          )!;
-          digest.add(detail.pixels);
+          digest.add(camera.patch(close(camera, zoom, dx, dy)));
         }
         final Pixels fine = (await camera.refine(
           i.isEven ? null : -10,
@@ -131,7 +134,7 @@ void main() {
           for (final double value in <double>[hit.x, hit.y, hit.z])
             (value * 4096).round(),
         ]);
-        digest.add(camera.render(moving: true));
+        digest.add(camera.render(shrink: 3));
         camera.anchor = null;
       }
       expect(digest.filled, greaterThan(4000000));
@@ -152,7 +155,7 @@ void main() {
         ..highlight = i == 5 ? leaves : null;
       digest
         ..add(camera.render())
-        ..add(camera.render(cut: 3, moving: true));
+        ..add(camera.render(cut: 3, shrink: 3));
     }
     for (int turn = 0; turn < 4; turn++) {
       final ModelScene scene = ModelScene(atlas, model, turn);

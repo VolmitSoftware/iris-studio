@@ -90,6 +90,7 @@ class _OrbitPainter {
   final RegionOrbit scene;
   final RegionRenderer region;
   final RegionVolume area;
+  final OrbitLens _lens;
   final Uint32List _data, _runs, _offsets, _colors;
   final Uint16List _coverage;
   final Uint8List _air;
@@ -98,7 +99,7 @@ class _OrbitPainter {
   final Int32List _next;
   final ShapeStrip _strip = ShapeStrip();
 
-  double _left = 0, _scale = 1, _unit = 1, _centerX = 0, _centerZ = 0, _sx = 0, _sz = 0;
+  double _left = 0, _top = 0, _scale = 1, _unit = 1, _centerX = 0, _centerZ = 0, _sx = 0, _sz = 0;
   double _vertical = 0, _depth = 0, _midY = 0, _ax = 0, _az = 0;
   double _enter = 0, _leave = 0;
   int _selected = -1;
@@ -127,6 +128,7 @@ class _OrbitPainter {
   _OrbitPainter(this.scene, Pixels frame, int? cut, RegionCrop? crop, [this._pick])
     : region = scene.region,
       area = scene.area,
+      _lens = scene.lens(cut),
       _data = frame.rgba,
       _runs = scene.area._runs,
       _offsets = scene.area._offsets,
@@ -136,11 +138,11 @@ class _OrbitPainter {
       _w = frame.width,
       _h = frame.height,
       _next = Int32List(frame.height + 1) {
-    final OrbitLens lens = scene.lens(cut);
+    final OrbitLens lens = _lens;
     final (double, double, double)? pick = _pick;
     final double scale = _scale = pick?.$3 ?? crop?.scale.toDouble() ?? _w / lens.width;
     _left = (pick == null ? crop?.left ?? 0 : pick.$1 - .5 / scale) - lens.width / 2 + lens.shiftU;
-    final double top =
+    final double top = _top =
         (pick == null ? crop?.top ?? 0 : pick.$2 - .5 / scale) - lens.height / 2 + lens.shiftV;
     _unit = lens.unit;
     _centerX = lens.centerX;
@@ -178,6 +180,7 @@ class _OrbitPainter {
   }
 
   void paint(int start, int end) {
+    if (_lens.nearness > 0) return _Cast(this).paint(start, end);
     final Int32List next = _next;
     final int h = _h;
     final Float64List ray = scene._ray;

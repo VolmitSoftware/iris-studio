@@ -145,6 +145,9 @@ abstract interface class RegionStage {
   /// False once this stage will never draw again.
   bool get alive;
 
+  /// Whether it ended because its volume took too long to draw.
+  bool get slow;
+
   /// Whether [covers] may still turn true without another [follow].
   bool get busy;
 

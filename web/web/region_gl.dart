@@ -2,7 +2,7 @@ import 'dart:js_interop';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:iris_studio/region_session.dart' show RegionSession;
+import 'package:iris_studio/region_session.dart' show RegionPace;
 import 'package:web/web.dart' as web;
 
 import 'region_shaders.dart';
@@ -154,9 +154,12 @@ class RegionGl {
 
   web.WebGLSync? _sent;
   web.WebGLQuery? _query;
-  bool _counting = false, _open = false;
+  bool _open = false;
   double _sentAt = 0, _late = 0;
-  double? _measured;
+
+  /// Whose frames are the last one, unless it does not count, and the one in [_query].
+  RegionPace? _counting, _timing;
+  final Expando<double> _measured = Expando<double>();
 
   static double get _now => web.window.performance.now();
 
@@ -173,36 +176,37 @@ class RegionGl {
     gl.deleteSync(sync);
     _sent = null;
     // A page that looked too late cannot tell a slow frame from a fast one.
-    if (_counting && !_timed && (_late > RegionSession.slow || since <= RegionSession.slow)) {
-      _report(_late > RegionSession.slow ? _late : since);
+    if (_counting case final RegionPace pace? when !_timed && (_late > RegionPace.slow || since <= RegionPace.slow)) {
+      _report(pace, _late > RegionPace.slow ? _late : since);
     }
     return false;
   }
 
-  void _report(double time) => _measured = math.max(time, _measured ?? 0);
+  void _report(RegionPace pace, double time) => _measured[pace] = math.max(time, _measured[pace] ?? 0);
 
-  /// Milliseconds the GPU took for an earlier frame, once. Without timer
-  /// queries it is the last moment a frame was seen unfinished, which a busy
+  /// Milliseconds the GPU took for an earlier frame of [pace], once. Without
+  /// timer queries it is the last moment a frame was seen unfinished, which a busy
   /// page cannot inflate: the GPU goes on without it.
-  double? takeTime() {
+  double? takeTime(RegionPace pace) {
     if (_query case final web.WebGLQuery query? when !_open) {
       if ((gl.getQueryParameter(query, Gl.QUERY_RESULT_AVAILABLE) as JSBoolean?)?.toDart == true) {
         final bool broken = (gl.getParameter(_disjoint) as JSBoolean?)?.toDart == true;
         final double time = (gl.getQueryParameter(query, Gl.QUERY_RESULT)! as JSNumber).toDartDouble / 1e6;
         gl.deleteQuery(query);
         _query = null;
-        if (!broken) _report(time);
+        if (!broken) _report(_timing!, time);
       }
     }
-    final double? out = _measured;
-    _measured = null;
+    final double? out = _measured[pace];
+    _measured[pace] = null;
     return out;
   }
 
-  /// Starts a frame. Only a [measured] one counts for [takeTime].
-  void begin({required bool measured}) {
+  /// Starts a frame, whose time counts for [measured].
+  void begin(RegionPace? measured) {
     _counting = measured;
-    if (!measured || !_timed || _query != null) return;
+    if (measured == null || !_timed || _query != null) return;
+    _timing = measured;
     gl.beginQuery(_elapsed, _query = gl.createQuery()!);
     _open = true;
   }
@@ -218,7 +222,7 @@ class RegionGl {
     _open = false;
     _late = 0;
     _sentAt = _now;
-    if (_counting && _sentAt - copied > RegionSession.slow) _report(_sentAt - copied);
+    if (_counting case final RegionPace pace? when _sentAt - copied > RegionPace.slow) _report(pace, _sentAt - copied);
     _sent = gl.fenceSync(Gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
   }

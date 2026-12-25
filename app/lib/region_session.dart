@@ -1,6 +1,7 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
-/// How a page draws volumes. It only ever steps down.
+/// How the GPU draws a view.
 enum RegionDetail {
   /// The whole mesh, moving or not.
   full,
@@ -8,30 +9,53 @@ enum RegionDetail {
   /// Half the mesh or half the pixels while the camera moves.
   half,
 
+  /// Not at all.
   software,
 }
 
-/// What the page has learned about its GPU. Every view shares one session, so
-/// the next one does not repeat a mode that was too slow.
-class RegionSession {
+/// What one view has learned from its own moving frames. A large region says
+/// nothing about the small object next to it.
+class RegionPace {
   /// Two display frames at 60 Hz, and a frame nobody can steer by.
   static const double slow = 32, stuck = 96;
+
+  /// One display frame at 60 Hz with some room.
+  static const double _easy = 20;
   static const int _limit = 8;
   RegionDetail _detail = RegionDetail.full;
-  int _debt = 0, _losses = 0, _failures = 0;
+  int _debt = 0, _fast = 0;
+
+  /// How many fast frames bring the full mesh back.
+  int _patience = 60;
   RegionDetail get detail => _detail;
 
   /// The GPU time of a frame drawn while the camera moved.
   void frame(double milliseconds) {
+    if (_detail == RegionDetail.software) return;
+    _fast = milliseconds <= _easy ? _fast + 1 : math.max(0, _fast - _limit);
+    if (_detail == RegionDetail.half && _fast >= _patience) {
+      _fast = _debt = 0;
+      _patience *= 4;
+      _detail = RegionDetail.full;
+    }
     if (milliseconds <= slow) {
       if (_debt > 0) _debt--;
       return;
     }
     _debt += milliseconds > stuck ? _limit ~/ 2 : 1;
-    if (_debt < _limit || _detail == RegionDetail.software) return;
+    if (_debt < _limit) return;
     _debt = 0;
     _detail = RegionDetail.values[_detail.index + 1];
   }
+}
+
+/// What the page has learned about its GPU.
+class RegionSession {
+  int _losses = 0, _failures = 0;
+  bool _over = false;
+
+  /// Whether the page has given up the GPU.
+  bool get over => _over;
 
   void lost() {
     if (++_losses > 1) refuse();
@@ -41,7 +65,7 @@ class RegionSession {
     if (++_failures > 1) refuse();
   }
 
-  void refuse() => _detail = RegionDetail.software;
+  void refuse() => _over = true;
 }
 
 /// One budget for everything the open views keep on the GPU.

@@ -138,11 +138,14 @@ void main() {
     final Model hall = model(house(<(int, int, int)>{...hole(gate), ...hole(side)}));
     final RegionVolume area = RegionVolume.model(hall);
     final RegionOrbit scene = RegionOrbit(area.renderer(sceneAtlas()))..yaw = .7..pitch = .5;
-    for (final (ObjectDoor door, double x, double z) in const <(ObjectDoor, double, double)>[(gate, .5, 5), (side, 4, -.5)]) {
-      final (double u, double v) = scene.lens().project(x - area.startX, -.5 - area.floor, z - area.startZ);
-      expect(doorwayAt(hall, _size, scene.sight(u, v))!.written, door.written);
+    for (final bool perspective in const <bool>[false, true]) {
+      scene.perspective = perspective;
+      for (final (ObjectDoor door, double x, double z) in const <(ObjectDoor, double, double)>[(gate, .5, 5), (side, 4, -.5)]) {
+        final (double u, double v) = scene.lens().project(x - area.startX, -.5 - area.floor, z - area.startZ);
+        expect(doorwayAt(hall, _size, scene.sight(u, v))!.written, door.written);
+      }
+      expect(doorwayAt(hall, _size, scene.sight(1, 1)), isNull);
     }
-    expect(doorwayAt(hall, _size, scene.sight(1, 1)), isNull);
   });
 
   test('the leaf of a door does not close its opening', () {

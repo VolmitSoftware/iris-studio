@@ -21,6 +21,17 @@ class _GalleryState extends _TerrainState {
   }
 
   @override
+  void initState() {
+    super.initState();
+    // The picture it rests on is isometric.
+    if (_resting && _Projection.perspective) {
+      scheduleMicrotask(() {
+        if (mounted) _wake();
+      });
+    }
+  }
+
+  @override
   void didUpdateWidget(_TerrainView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_resting) gpu.close();

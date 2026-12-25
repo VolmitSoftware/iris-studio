@@ -115,7 +115,7 @@ Future<void> main() async {
       final Pixels full = view.render();
       digest
         ..add(full)
-        ..add(view.render(moving: true));
+        ..add(view.render(shrink: 3));
       expect((await view.finish(() => true))!.rgba, full.rgba);
       for (final (int wide, int scale) in <(int, int)>[(150, 4), (36, 16), (9, 40)]) {
         final RegionCrop crop = RegionCrop(
@@ -124,7 +124,7 @@ Future<void> main() async {
         digest.add((await view.refine(null, crop, () => true))!);
       }
       view.bounds = limits.withCut('Y', cut);
-      digest.add(view.render(moving: true));
+      digest.add(view.render(shrink: 3));
       view
         ..bounds = (
           x: (limits.x.$1 + inset, limits.x.$2 - 2 * inset),
@@ -133,7 +133,7 @@ Future<void> main() async {
         )
         ..highlight = highlight;
       digest
-        ..add(view.render(moving: true))
+        ..add(view.render(shrink: 3))
         ..add((await view.refine(
           null, RegionCrop(view.width ~/ 2 - 40, view.height ~/ 2 - 40, 80, 70, 6), () => true,
         ))!);

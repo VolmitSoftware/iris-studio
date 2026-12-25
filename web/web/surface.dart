@@ -602,9 +602,11 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
       canvas.style.removeProperty('clip-path');
       return;
     }
-    final fit = math.min(w / view.widthUnits, h / view.heightUnits);
-    final l = (w - fit * view.widthUnits) / 2 + crop.left * fit;
-    final t = (h - fit * view.heightUnits) / 2 + crop.top * fit;
+    // The camera can wait for a frame of another size already.
+    final (int across, int down) = _live == null ? (_patch!.width, _patch!.height) : (view.widthUnits, view.heightUnits);
+    final fit = math.min(w / across, h / down);
+    final l = (w - fit * across) / 2 + crop.left * fit;
+    final t = (h - fit * down) / 2 + crop.top * fit;
     final r = l + crop.width * fit, b = t + crop.height * fit;
     // Remove the backing pixels under transparent texels in the new patch. The
     // GPU paints one canvas at a time, so the whole of the other one is old.

@@ -112,6 +112,12 @@ void main() {
       final first = view().source;
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyW);
       await tester.pump(const Duration(milliseconds: 60));
+      final int small = view().source.width;
+      expect(small, lessThan(first.width));
+      for (int i = 0; i < 100 && view().source.width == small; i++) {
+        await tester.pump(const Duration(milliseconds: 24));
+      }
+      expect(view().source.width, greaterThan(small), reason: 'steps get sharper while they are in time');
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyW);
       await tester.pump(const Duration(milliseconds: 200));
       expect(view().source, isNot(same(first)));

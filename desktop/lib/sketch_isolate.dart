@@ -27,15 +27,20 @@ class _IsolatePort implements SketchPort {
   static const int _packs = 1 << 8;
   static int _count = 0;
   final IrisWorlds _worlds;
+
+  /// How often a waiting isolate gives a sign of life, and for how long.
+  final Duration _sign, _patience;
+  late final SketchPost _receive;
   final RawReceivePort _in = RawReceivePort();
   final Mailbox _answers = Mailbox();
   final Set<int> _known = <int>{};
   bool _ended = false;
   late final Isolate _isolate;
   late final SendPort _out;
-  _IsolatePort(this._worlds);
+  _IsolatePort(this._worlds, this._sign, this._patience);
 
   Future<void> open(SketchPost receive, void Function() broken) async {
+    _receive = receive;
     final Completer<SendPort> opened = Completer<SendPort>();
     _in.handler = (Object? message) {
       switch (message) {
@@ -57,6 +62,12 @@ class _IsolatePort implements SketchPort {
   }
 
   Future<void> _ask(int pack, Uint8List line) async {
+    // The isolate cannot answer a ping while it waits for Iris.
+    final int most = _patience.inMicroseconds ~/ _sign.inMicroseconds;
+    final Timer signs = Timer.periodic(_sign, (Timer timer) {
+      if (_ended || timer.tick >= most) timer.cancel();
+      if (!_ended) _receive('pong', 0, const Parcel(<String, dynamic>{}));
+    });
     Uint8List answer;
     try {
       final String? found = await _worlds.maps(pack, line);
@@ -64,6 +75,7 @@ class _IsolatePort implements SketchPort {
     } catch (error) {
       answer = utf8.encode(problemText(error));
     }
+    signs.cancel();
     if (!_ended) _answers.put(answer);
   }
 
@@ -99,8 +111,10 @@ Sketches irisSketches(IrisWorlds worlds) => RemoteSketches(
     () => SketchThread(sketchIsolate(worlds)));
 
 /// Opens long-lived isolates that take their noise from the process of [worlds].
-OpenPort sketchIsolate(IrisWorlds worlds) => (SketchPost receive, void Function() broken) async {
-  final _IsolatePort port = _IsolatePort(worlds);
+OpenPort sketchIsolate(IrisWorlds worlds,
+        {Duration sign = const Duration(seconds: 5), Duration patience = const Duration(minutes: 5)}) =>
+    (SketchPost receive, void Function() broken) async {
+  final _IsolatePort port = _IsolatePort(worlds, sign, patience);
   await port.open(receive, broken);
   return port;
 };

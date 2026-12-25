@@ -77,9 +77,11 @@ class ShapeStrip {
   bool layered = false;
 
   // Face, fixed part of the texel index or -1 for a face that is not upright,
-  // texels per step, last step, whether steps run back, light and width.
+  // texels per step, last step, whether steps run back, light and width. The
+  // values of a face that is not upright are the heights that can meet it.
   Int32List _layout = Int32List(0);
   Float64List _values = Float64List(0);
+  double _low = 0, _high = 0;
 
   /// Takes the ray of any row. False when every row passes the shape.
   bool enter(VoxelShape shape, Float64List ray) {
@@ -100,6 +102,9 @@ class ShapeStrip {
       if (d >= -1e-10) continue;
       final int l = count * _facts;
       if (ny != 0 || f[k + 7] != 0) {
+        if (!_reach(f, k, d, ray)) continue;
+        values[count * _stride] = _low;
+        values[count * _stride + 1] = _high;
         layout[l] = face;
         layout[l + 1] = -1;
         count++;
@@ -139,6 +144,34 @@ class ShapeStrip {
     this.count = count;
     this.layered = layered;
     return count > 0;
+  }
+
+  /// Finds the heights from which the ray can meet the face at [k]. The room
+  /// for rounding is wider than in [_Rays.next], which has the last word.
+  bool _reach(Float64List f, int k, double d, Float64List ray) {
+    _low = double.negativeInfinity;
+    _high = double.infinity;
+    if (d > -1e-4) return true;
+    final double dx = ray[3], dy = ray[4], dz = ray[5], ny = f[k + 1];
+    final double x = ray[0] - f[k + 3], y = -f[k + 4], z = ray[2] - f[k + 5];
+    final double t = -(x * f[k] + y * ny + z * f[k + 2]) / d, slope = -ny / d;
+    _between(t, slope, ray[6] - 1e-6, ray[7] + 1e-6);
+    for (int i = k + 6; i < k + 12; i += 3) {
+      final double a = f[i], b = f[i + 1], c = f[i + 2], along = dx * a + dy * b + dz * c;
+      _between(x * a + y * b + z * c + t * along, b + slope * along, -1e-6, 1.000001);
+    }
+    return _low <= _high;
+  }
+
+  /// Keeps the heights at which [at] plus [slope] for each block is in range.
+  @pragma('vm:prefer-inline')
+  @pragma('dart2js:prefer-inline')
+  void _between(double at, double slope, double from, double to) {
+    if (slope.abs() < 1e-9) return;
+    final double a = (from - at) / slope, b = (to - at) / slope;
+    final double low = slope > 0 ? a : b, high = slope > 0 ? b : a;
+    if (low > _low) _low = low;
+    if (high < _high) _high = high;
   }
 
   /// The upright face that is [rank] places behind the nearest.
@@ -195,6 +228,8 @@ class ShapeStrip {
       double t;
       int texel;
       if (layout[i * _facts + 1] < 0) {
+        final int k = i * _stride;
+        if (ray[1] < _values[k] || ray[1] > _values[k + 1]) continue;
         ray[7] = best;
         if (rays.next(face, face + 1, ray, out) < 0) continue;
         t = out.t;

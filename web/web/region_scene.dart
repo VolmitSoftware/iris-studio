@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:iris_studio/mesh_server.dart' show MeshSection;
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/region_mesh.dart';
+import 'package:iris_studio/sight.dart' show Point;
 import 'package:web/web.dart' as web;
 
 import 'region_gl.dart';
@@ -193,17 +194,12 @@ class RegionScene {
       {double dim = 1, bool over = false, bool half = false, required bool textured}) {
     _frame(w, h);
     gl.clear(over ? Gl.DEPTH_BUFFER_BIT : Gl.COLOR_BUFFER_BIT | Gl.DEPTH_BUFFER_BIT);
-    final Float32List view = lens.matrix(scale, dx, dy, w, h);
+    final (matrix: Float32List view, eye: Point? eye) = lens.view(scale, dx, dy, w, h);
     final double pixels = lens.unit * scale;
     final Set<String> flags = info.flat ? const <String>{'CAVES'} : textured ? const <String>{} : const <String>{'FLAT'};
     final double n = area.width.toDouble();
     final Float32List near = Float32List.fromList(<double>[
       -lens.sx / n, 0, -lens.sz / n, (lens.centerX * lens.sx + lens.centerZ * lens.sz) / n + .71]);
-    final List<int> sides = <int>[
-      if (lens.tilt > 0) 0 else 1,
-      if (lens.sx.abs() > 1e-9) lens.sx > 0 ? 2 : 3,
-      if (lens.sz.abs() > 1e-9) lens.sz > 0 ? 4 : 5,
-    ];
     final SliceBox box = lens.box, full = area.local(area.limits);
     void common(GlProgram p, [bool half = false]) {
       if (half) {
@@ -224,7 +220,12 @@ class RegionScene {
     }
 
     // The images add looks, so they come before the tables.
-    final List<int> cuts = <int>[for (final int side in sides) if (_cut(side, box)) side];
+    final List<int> cuts = <int>[
+      for (final (int side, int at) in <(int, int)>[
+        (0, box.y.$2 + 1), (1, box.y.$1), (2, box.x.$2 + 1), (3, box.x.$1), (4, box.z.$2 + 1), (5, box.z.$1),
+      ])
+        if (lens.faces(side, at, at) && _cut(side, box)) side,
+    ];
     _tables();
     // The box sides are nearest and hide the most.
     gl.disable(Gl.CULL_FACE);
@@ -242,16 +243,19 @@ class RegionScene {
     gl.bindVertexArray(host.corners);
     gl.activeTexture(Gl.TEXTURE4);
     // Nothing dark can show from above until a cut opens it.
-    final bool dark = box != full || lens.tilt < 0;
-    final List<_Section> visible = _visible(lens, w, h, scale, dx, dy, half, dark);
+    final bool dark = box != full || lens.rising;
+    final List<_Section> visible = _visible(lens, view, half, dark);
+    final double bleed = .02 / pixels * _farthest(view, box);
     void faces(Set<String> flags, int from, int to) {
       final GlProgram p = host.use('quad', flags);
       common(p, half);
       // Neighbors overlap by a fiftieth of a pixel, or gaps show through.
-      gl.uniform1f(p['uBleed'], .02 / pixels);
+      gl.uniform1f(p['uBleed'], bleed);
       for (final _Section s in visible) {
         gl.bindTexture(Gl.TEXTURE_2D, s.texture);
-        for (final int side in sides) {
+        for (int side = 0; side < 6; side++) {
+          final int low = side < 2 ? 0 : side < 4 ? s.x : s.z;
+          if (!lens.faces(side, low, low + (side < 2 ? area.height : s.size))) continue;
           _draw(p, s, SectionMesh.range(side, from), SectionMesh.range(side, to) + 1);
         }
       }
@@ -268,8 +272,9 @@ class RegionScene {
       final GlProgram p = host.use('shape', wet ? const <String>{'WET'} : const <String>{});
       common(p);
       gl.uniform1i(p['uBuried'], range >= SectionMesh.buried ? 1 : 0);
-      gl.uniform3f(p['uToward'], lens.sx * lens.up, lens.tilt, lens.sz * lens.up);
-      gl.uniform3f(p['uRay'], -lens.sx * lens.up, -lens.tilt, -lens.sz * lens.up);
+      eye == null
+          ? gl.uniform4f(p['uToward'], lens.sx * lens.up, lens.tilt, lens.sz * lens.up, 0)
+          : gl.uniform4f(p['uToward'], eye.x, eye.y, eye.z, 1);
       gl.uniform1i(p['uFluid'], info.fluidLayer);
       int b(bool v) => v ? 1 : 0;
       gl.uniform3i(p['uLowCut'], b(box.x.$1 > full.x.$1), b(box.y.$1 > full.y.$1), b(box.z.$1 > full.z.$1));
@@ -298,9 +303,26 @@ class RegionScene {
   static final JSInt32Array _orbitLight = Int32List.fromList(const <int>[255, 130, 170, 215, 198, 182]).toJS;
   static final JSInt32Array _walkLight = Int32List.fromList(const <int>[255, 132, 178, 215, 198, 182]).toJS;
 
+  /// How many times smaller than at the pivot the farthest corner of the box is.
+  static double _farthest(Float32List view, SliceBox box) =>
+      math.max(view[3] * box.x.$1, view[3] * (box.x.$2 + 1)) + math.max(view[7] * box.y.$1, view[7] * (box.y.$2 + 1)) +
+      math.max(view[11] * box.z.$1, view[11] * (box.z.$2 + 1)) + view[15];
+
+  /// Whether a part of a box can be in the picture.
+  static bool _seen(Float32List view, double x, double y, double z, double wide, double tall) {
+    int outside = 15;
+    for (int i = 0; i < 8 && outside != 0; i++) {
+      final double px = i & 1 == 0 ? x : x + wide, py = i & 2 == 0 ? y : y + tall, pz = i & 4 == 0 ? z : z + wide;
+      double row(int r) => view[r] * px + view[r + 4] * py + view[r + 8] * pz + view[r + 12];
+      final double u = row(0), v = row(1), w = row(3);
+      outside &= (u < -w ? 1 : 0) | (u > w ? 2 : 0) | (v < -w ? 4 : 0) | (v > w ? 8 : 0);
+    }
+    return outside == 0;
+  }
+
   /// Sections inside the picture and the cut box, nearest first.
-  List<_Section> _visible(OrbitLens lens, int w, int h, double scale, double dx, double dy, bool half, bool dark) {
-    final double px = lens.unit * scale;
+  List<_Section> _visible(OrbitLens lens, Float32List view, bool half, bool dark) {
+    final Point? eye = lens.eye;
     final List<(double, _Section)> found = <(double, _Section)>[];
     final double low = lens.box.y.$1 - 1, high = lens.box.y.$2 + 2;
     for (final _Section s in _sections.values) {
@@ -310,13 +332,11 @@ class RegionScene {
         continue;
       }
       final double middle = s.size / 2, x = s.x + middle, z = s.z + middle;
-      final (double u, double top) = lens.project(x, high, z);
-      final double bottom = lens.project(x, low, z).$2;
-      final double reach = (middle + 1) * (lens.sx.abs() + lens.sz.abs()) * px, tall = reach * lens.tilt.abs();
-      final double across = dx + u * scale;
-      if (across + reach < 0 || across - reach > w) continue;
-      if (dy + top * scale - tall > h || dy + bottom * scale + tall < 0) continue;
-      found.add((-(x * lens.sx + z * lens.sz), s));
+      if (!_seen(view, s.x - 1, low, s.z - 1, s.size + 2, high - low)) continue;
+      found.add((
+        eye == null ? -(x * lens.sx + z * lens.sz) : (x - eye.x) * (x - eye.x) + (z - eye.z) * (z - eye.z),
+        s,
+      ));
     }
     found.sort(((double, _Section) a, (double, _Section) b) => a.$1.compareTo(b.$1));
     return <_Section>[for (final (double, _Section) f in found) f.$2];

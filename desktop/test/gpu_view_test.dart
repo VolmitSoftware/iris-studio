@@ -46,6 +46,8 @@ class _Stage implements RegionStage {
   bool alive = true;
   @override
   bool busy = true;
+  @override
+  bool slow = false;
   bool ready = false, disposed = false;
   RegionOrbit? scene;
   @override
@@ -60,10 +62,11 @@ class _Stage implements RegionStage {
     answer(ready: false);
   }
 
-  void answer({required bool ready, bool alive = true}) {
+  void answer({required bool ready, bool alive = true, bool slow = false}) {
     this
       ..ready = ready
       ..alive = alive
+      ..slow = slow
       ..busy = false;
     changed();
   }
@@ -169,12 +172,13 @@ void main() {
     expect(gpu.stage!.disposed, isTrue);
   });
 
-  testWidgets('a coarse frame of a small volume waits for the GPU', (WidgetTester tester) async {
+  testWidgets('a small volume has all of its detail before the GPU has it', (WidgetTester tester) async {
     final _Gpu gpu = _Gpu();
     await _openSmall(tester, gpu);
-    expect(_coarse(_view(tester)), isTrue);
+    final Raster first = _view(tester).source;
+    expect(first.width, _view(tester).widthUnits);
     await tester.pump(const Duration(milliseconds: 100));
-    expect(_coarse(_view(tester)), isTrue);
+    expect(_view(tester).source, same(first));
     gpu.stage!.answer(ready: true);
     await tester.pump();
     expect(_view(tester).live, isNotNull);
@@ -271,6 +275,40 @@ void main() {
     expect((await turned()).anchor, isNull);
     await desk.close();
   });
+
+  /// Ends the stage of an object, and then changes the object.
+  Future<void> edited(WidgetTester tester, {required bool slow}) async {
+    final _Gpu gpu = _Gpu();
+    RegionHost.current = gpu;
+    addTearDown(() => RegionHost.current = null);
+    Map<String, dynamic> cube(int size) => <String, dynamic>{
+      'materials': <dynamic>[<String, dynamic>{'role': 'stone', 'block': 'minecraft:stone'}],
+      'parts': <dynamic>[
+        <String, dynamic>{'role': 'stone', 'box': <String, dynamic>{'width': size, 'depth': size, 'height': size}},
+      ],
+    };
+    final Desk desk = Desk(tester);
+    await desk.open('procedural/sample.json', cube(9));
+    await _shine(tester, gpu);
+    expect(_view(tester).live, isNotNull);
+    final int opened = gpu.opened;
+    gpu.stage!.answer(ready: false, alive: false, slow: slow);
+    await desk.settle();
+    expect(_view(tester).live, isNull);
+    expect(gpu.opened, opened);
+    final Future<String?> changed = desk.host.agent.draft!.edit!(desk.pack, desk.pack.write('procedural/sample.json', cube(5)));
+    await desk.settle();
+    expect(await changed, isNull);
+    expect(gpu.opened, slow ? opened + 1 : opened);
+    if (slow) await _shine(tester, gpu);
+    expect(_view(tester).live, slow ? isNotNull : isNull);
+    await desk.close();
+  }
+
+  testWidgets('an object too much for the GPU gets another try once it changes',
+      (WidgetTester tester) => edited(tester, slow: true));
+  testWidgets('an object the GPU cannot take stays with software',
+      (WidgetTester tester) => edited(tester, slow: false));
 
   testWidgets('land turns around its middle until it is close', (WidgetTester tester) async {
     final _Gpu gpu = _Gpu();

@@ -531,6 +531,8 @@ class _Studio extends State<Studio> {
       ..failed = assetsFailed;
     // Ready before the first project opens, without holding up this screen.
     _prefetch = Timer(const Duration(seconds: 1), () => assets.editor().ignore());
+    _Projection.perspective = false;
+    _Projection.keep = _keepProjection;
     host.onKey = shortcut;
     host.fieldSteps = () => dialog != null && moveSearch != null;
     host.onCheckpoint = checkpoint;
@@ -561,6 +563,11 @@ class _Studio extends State<Studio> {
     });
   }
 
+  void _keepProjection(bool perspective) => unawaited(
+      host.write('projection', perspective ? 'Perspective' : 'Isometric').catchError((Object error) {
+        if (mounted) setState(() => message = 'Could not save the projection. $error');
+      }));
+
   Future<void> restore() async {
     try {
       final theme = await host.read('appearance');
@@ -569,6 +576,8 @@ class _Studio extends State<Studio> {
           ['Match system', 'Light', 'Dark'].contains(theme)) {
         setState(() => look = theme);
       }
+      final String? projection = await host.read('projection');
+      if (mounted) _Projection.show(projection == 'Perspective');
       final library = await host.read('part-library');
       if (library != null && mounted) {
         final data = jsonDecode(library);

@@ -17,7 +17,7 @@ class _GpuView {
   RegionRenderer? _region;
   String? _highlight;
   Timer? _patience;
-  bool _asked = false, _opening = false;
+  bool _asked = false, _opening = false, _slow = false;
 
   /// Whether a picture from the GPU is worth waiting for.
   bool get waits => _patience?.isActive == true && (_opening || _stage?.busy == true);
@@ -74,8 +74,17 @@ class _GpuView {
     changed();
   }
 
+  /// Other content may be less than what took the GPU too long. One that broke
+  /// would count against the whole page again.
+  void retry() {
+    if (_slow) _asked = _slow = false;
+  }
+
   void _changed() {
-    if (_stage?.alive == false) _stage = null;
+    if (_stage case final RegionStage stage? when !stage.alive) {
+      _slow = stage.slow;
+      _stage = null;
+    }
     if (!_opening) changed();
   }
 
@@ -84,7 +93,7 @@ class _GpuView {
     _patience?.cancel();
     _stage?.dispose();
     _stage = _scene = _region = camera = null;
-    _asked = _opening = false;
+    _asked = _opening = _slow = false;
   }
 }
 

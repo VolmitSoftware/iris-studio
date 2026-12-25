@@ -515,6 +515,7 @@ class McpWorkspace {
           ..pivot = (args['fit'] ?? bounds != volume.limits) ? bounds : null
           ..pitch = integer('pitch', 33, -89, 89) * math.pi / 180
           ..yaw = integer('yaw', 45, -360, 360) * math.pi / 180
+          ..perspective = args['perspective'] == true
           ..highlight = args['highlight'];
         if (section &&
             volume.width * (axis == 'Y' ? volume.width : volume.height) >

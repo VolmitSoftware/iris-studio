@@ -19,6 +19,7 @@ const camera = {
   'seed': integer,
   'yaw': integer,
   'pitch': integer,
+  'perspective': flag,
   'axis': {
     'type': 'string',
     'enum': ['X', 'Y', 'Z'],

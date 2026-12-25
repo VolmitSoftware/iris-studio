@@ -22,7 +22,7 @@ final _GpuPage _page = _GpuPage();
 
 RegionStage? openStage(void Function() changed) => _page.open(changed);
 
-/// The context, the budget and the experience all stages of a page share.
+/// The context and the budget all stages of a page share.
 class _GpuPage {
   /// Two or three of the largest regions.
   final RegionMemory<_GlStage> memory = RegionMemory<_GlStage>(limit: 160 << 20);
@@ -32,7 +32,7 @@ class _GpuPage {
   Timer? reopening;
 
   _GlStage? open(void Function() changed) {
-    if (session.detail == RegionDetail.software || gl == null && reopening == null && !_connect()) return null;
+    if (session.over || gl == null && reopening == null && !_connect()) return null;
     final _GlStage stage = _GlStage(this, changed);
     stages.add(stage);
     return stage;
@@ -47,7 +47,7 @@ class _GpuPage {
   void _lost() {
     gl = null;
     session.lost();
-    if (session.detail != RegionDetail.software) {
+    if (!session.over) {
       // Browsers refuse a new context while they still clean up the old one.
       reopening = Timer(const Duration(seconds: 1), () {
         reopening = null;
@@ -67,7 +67,7 @@ class _GpuPage {
 
   /// Ends every stage once the session has given up the GPU.
   void review(String reason) {
-    if (session.detail != RegionDetail.software) return;
+    if (!session.over) return;
     if (stages.isNotEmpty) web.console.warn('Volumes are drawn without the GPU: $reason'.toJS);
     for (final _GlStage stage in <_GlStage>[...stages]) {
       stage.end();
@@ -102,11 +102,14 @@ class _GlStage implements CanvasStage {
   RegionBuild? _whole, _halved, _pick;
   final Set<MeshPart> _parts = <MeshPart>{}, _halfParts = <MeshPart>{}, _pickedParts = <MeshPart>{};
   Timer? _compiling;
+  final RegionPace _pace = RegionPace();
   bool _alive = true;
   _GlStage(this.page, this._changed);
 
   @override
   bool get alive => _alive;
+  @override
+  bool get slow => _pace.detail == RegionDetail.software;
 
   @override
   bool get busy => _alive && _camera != null &&
@@ -120,13 +123,14 @@ class _GlStage implements CanvasStage {
   bool covers(RegionOrbit scene, {bool walk = false}) {
     if (!_alive || page.gl == null || _scene == null || !identical(scene, _camera)) return false;
     // Seen from above and uncut, a volume needs its lit faces only.
-    if (!_parts.contains(MeshPart.dark) &&
-        (!_parts.contains(MeshPart.lit) || walk || scene.pitch <= 0 ||
-            scene.lens().box != scene.area.local(scene.area.limits))) {
-      return false;
+    if (!_parts.contains(MeshPart.dark)) {
+      if (!_parts.contains(MeshPart.lit) || walk) return false;
+      final OrbitLens lens = scene.lens();
+      if (lens.rising || lens.box != scene.area.local(scene.area.limits)) return false;
     }
     try {
-      return _ready(walk ? ShaderSet.walk : _overview) && _highlighted(scene);
+      return (walk ? _ready(ShaderSet.walk) : _ready(_overview) && (!_near || _ready(ShaderSet.close))) &&
+          _highlighted(scene);
     } catch (error) {
       _broken('$error');
       return false;
@@ -134,6 +138,9 @@ class _GlStage implements CanvasStage {
   }
 
   ShaderSet get _overview => _looks!.flat ? ShaderSet.caves : ShaderSet.overview;
+
+  /// Whether the whole volume already shows its textures.
+  bool get _near => !_looks!.flat && _camera!.area.width <= 128;
 
   bool _ready(ShaderSet set) {
     if (page.gl!.ready(set)) return true;
@@ -190,6 +197,7 @@ class _GlStage implements CanvasStage {
     try {
       final RegionGl gl = page.gl!;
       gl.ready(_overview);
+      if (_near) gl.ready(ShaderSet.close);
       final Completer<Parcel> request = Completer<Parcel>();
       _whole = _build(request.future, _parts);
       do {
@@ -199,7 +207,7 @@ class _GlStage implements CanvasStage {
       if (looks.tiles.length > gl.layers) throw StateError('Too many textures');
       _scene = RegionScene(gl, looks);
       request.complete(meshRequest(looks.columns, looks.mesh, half: false));
-      if (page.session.detail == RegionDetail.half) _halve();
+      if (_pace.detail == RegionDetail.half) _halve();
     } catch (error) {
       if (current()) _broken('$error');
     }
@@ -287,14 +295,16 @@ class _GlStage implements CanvasStage {
     final RegionGl? gl = page.gl;
     if (gl == null || !covers(camera.orbit, walk: camera.walk != null)) return Painted.missing;
     if (gl.busy) return Painted.later;
-    final double? time = gl.takeTime();
-    if (time != null) {
-      final RegionDetail before = page.session.detail;
-      page.session.frame(time);
-      page.review('It took ${time.round()} ms for a frame');
-      if (!_alive) return Painted.missing;
-      if (before != page.session.detail) {
-        web.console.info('The GPU draws moving volumes with half the detail'.toJS);
+    if (gl.takeTime(_pace) case final double time?) {
+      final RegionDetail before = _pace.detail;
+      _pace.frame(time);
+      if (slow) {
+        web.console.warn('A volume is drawn without the GPU: It took ${time.round()} ms for a frame'.toJS);
+        end();
+        return Painted.missing;
+      }
+      if (before != _pace.detail) {
+        web.console.info('The GPU draws a moving volume with ${before == RegionDetail.full ? 'half' : 'all of'} the detail'.toJS);
       }
     }
     try {
@@ -308,14 +318,14 @@ class _GlStage implements CanvasStage {
 
   void _draw(RegionGl gl, web.HTMLCanvasElement target, LiveCamera camera, RegionCrop? crop, int width, int height) {
     final RegionScene scene = _scene!;
-    final bool half = camera.moving && page.session.detail == RegionDetail.half;
-    if (page.session.detail == RegionDetail.half) _halve();
+    final bool half = camera.moving && _pace.detail == RegionDetail.half;
+    if (_pace.detail == RegionDetail.half) _halve();
     _use();
-    final bool measured = camera.moving && !scene.fresh;
+    final RegionPace? measured = camera.moving && !scene.fresh ? _pace : null;
     int w = width, h = height;
     if (camera.walk case final RegionWalk player?) {
       if (half) (w, h) = (math.max(1, w >> 1), math.max(1, h >> 1));
-      gl.begin(measured: measured);
+      gl.begin(measured);
       scene.walk(player, w, h);
     } else {
       final RegionOrbit orbit = camera.orbit;
@@ -327,7 +337,7 @@ class _GlStage implements CanvasStage {
       w = (crop?.width ?? width) * scale;
       h = (crop?.height ?? height) * scale;
       final double x = -(crop?.left ?? 0) * scale.toDouble(), y = -(crop?.top ?? 0) * scale.toDouble();
-      gl.begin(measured: measured);
+      gl.begin(measured);
       scene.orbit(lens, w, h, scale.toDouble(), x, y, dim: orbit.highlight == null ? 1 : 40 / 255,
           half: half && !textured && _halfParts.contains(MeshPart.dark), textured: textured);
       if (orbit.highlight != null) {

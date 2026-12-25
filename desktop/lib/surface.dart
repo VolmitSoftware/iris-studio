@@ -297,16 +297,21 @@ void _decode(Raster image, ui.ImageDecoderCallback accept) => switch (image) {
       _premultiplied(image), image.width, image.height, ui.PixelFormat.rgba8888, accept),
 };
 
+Future<ui.Image> _image(Raster image) {
+  final Completer<ui.Image> ready = Completer<ui.Image>();
+  _decode(image, ready.complete);
+  return ready.future;
+}
+
 /// The engine takes colours that are already multiplied with their alpha.
 Uint8List _premultiplied(Pixels image) {
+  if (image.multiplied case final Uint32List ready?) return Uint8List.sublistView(ready);
   final Uint32List rgba = image.rgba;
   Uint32List? out;
   for (int i = 0; i < rgba.length; i++) {
-    final int px = rgba[i], a = px >>> 24;
-    if (a == 255 || px == 0) continue;
-    out ??= Uint32List.fromList(rgba);
-    int channel(int value) => (value * a + 127) ~/ 255;
-    out[i] = Pixels.channels(channel(px & 255), channel(px >>> 8 & 255), channel(px >>> 16 & 255), a);
+    final int px = rgba[i];
+    if (px >>> 24 == 255 || px == 0) continue;
+    (out ??= Uint32List.fromList(rgba))[i] = Pixels.multiply(px);
   }
   return out == null ? image.bytes : Uint8List.sublistView(out);
 }
@@ -422,6 +427,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
   final camera = TransformationController();
   final FocusNode _keys = FocusNode();
   ui.Image? image, detail;
+  Raster? decodedSource;
   TerrainPatch? decodedPatch;
   Size viewport = Size.zero;
   double ratio = 1;
@@ -458,32 +464,6 @@ class _NativeTerrainState extends State<NativeTerrain> {
     camera.addListener(track);
   }
 
-  void decodePatch() {
-    final patch = widget.data.patch;
-    if (patch == null) {
-      decodedPatch = null;
-      detail?.dispose();
-      detail = null;
-      return;
-    }
-    final frame = patch.pixels;
-    _decode(
-      frame,
-      (next) {
-        if (!mounted || widget.data.patch != patch) {
-          next.dispose();
-          return;
-        }
-        final old = detail;
-        setState(() {
-          detail = next;
-          decodedPatch = patch;
-        });
-        old?.dispose();
-      },
-    );
-  }
-
   bool pending = false;
 
   @override
@@ -493,8 +473,7 @@ class _NativeTerrainState extends State<NativeTerrain> {
     if (widget.data.focus) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _keys.requestFocus());
     }
-    decode();
-    decodePatch();
+    unawaited(decode());
   }
 
   @override
@@ -507,27 +486,41 @@ class _NativeTerrainState extends State<NativeTerrain> {
     if(widget.data.model && oldWidget.data.source!=widget.data.source) {
       WidgetsBinding.instance.addPostFrameCallback((_)=>track());
     }
-    if (oldWidget.data.source != widget.data.source) decode();
-    if (oldWidget.data.patch != widget.data.patch) decodePatch();
+    unawaited(decode());
   }
 
-  void decode() {
-    final source = widget.data.source;
-    // Other threads still paint the first picture.
-    if (pending || source.width == 0) return;
+  /// Shows a picture and its patch together. Newer ones that arrive while the
+  /// engine reads these come next, so a fast camera still shows every turn.
+  Future<void> decode() async {
+    if (pending) return;
     pending = true;
-    void accept(ui.Image next) {
-        pending = false;
-        if (!mounted) {
-          next.dispose();
-          return;
+    while (mounted) {
+      final Raster source = widget.data.source;
+      final TerrainPatch? patch = widget.data.patch;
+      // Other threads still paint the first picture.
+      final bool fresh = source != decodedSource && source.width > 0;
+      if (!fresh && patch == decodedPatch) break;
+      final List<ui.Image> next = await Future.wait(<Future<ui.Image>>[
+        if (fresh) _image(source),
+        if (patch != null && patch != decodedPatch) _image(patch.pixels),
+      ]);
+      if (!mounted) {
+        for (final ui.Image picture in next) {
+          picture.dispose();
         }
-        final previous = image;
-        setState(() => image = next);
-        previous?.dispose();
-        if (source != widget.data.source) decode();
+        return;
+      }
+      final ui.Image? whole = image, part = detail;
+      setState(() {
+        if (fresh) image = next.first;
+        if (patch != decodedPatch) detail = patch == null ? null : next.last;
+        decodedSource = source;
+        decodedPatch = patch;
+      });
+      if (whole != image) whole?.dispose();
+      if (part != detail) part?.dispose();
     }
-    _decode(source, accept);
+    pending = false;
   }
 
   void point(bool click, Offset offset) {
@@ -680,7 +673,7 @@ class _TerrainPainter extends CustomPainter {
       width: source.width * fit,
       height: source.height * fit,
     );
-    final bounds = patch?.bounds;
+    final part = patch;
     final overlay = detail;
     final zoom = camera.value.getMaxScaleOnAxis();
     final physicalScale = zoom * ratio;
@@ -688,14 +681,16 @@ class _TerrainPainter extends CustomPainter {
       ..filterQuality = physicalScale * fit >= 1
           ? FilterQuality.none
           : FilterQuality.low;
-    if (bounds == null || overlay == null || !frame.model && !RegionCrop.enabled(zoom, ratio)) {
+    if (part == null || overlay == null || !frame.model && !RegionCrop.enabled(zoom, ratio)) {
       canvas.drawImageRect(source, pixels(source), base, paint);
       return;
     }
-    final unit = base.width / frame.widthUnits;
+    // The camera can wait for a frame of another size already.
+    final double unit = math.min(size.width / part.width, size.height / part.height);
+    final RegionCrop bounds = part.bounds;
     final rect = Rect.fromLTWH(
-      base.left + bounds.left * unit,
-      base.top + bounds.top * unit,
+      (size.width - part.width * unit) / 2 + bounds.left * unit,
+      (size.height - part.height * unit) / 2 + bounds.top * unit,
       bounds.width * unit,
       bounds.height * unit,
     );

@@ -314,8 +314,8 @@ class RegionWalk {
     return active() ? glance(width, height, active) : null;
   }
 
-  Future<Pixels?> glance(int width, int height, bool Function() active) =>
-      scene.region._paint(WalkJob(this, width, height), _begin, active);
+  Future<Pixels?> glance(int width, int height, bool Function() active, [PaintPace? pace]) =>
+      scene.region._paint(WalkJob(this, width, height), _begin, active, pace);
 
   void Function(int from, int to) _begin(Pixels frame) {
     _cache();

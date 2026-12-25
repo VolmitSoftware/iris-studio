@@ -18,7 +18,7 @@ const close=8, near=90, far=40, off=2;
 function disguise({timer,messages}) {
   const gpu=window.gpu={delay:0,copy:0,script:0,contexts:[]};
   const now=performance.now.bind(performance), draw=CanvasRenderingContext2D.prototype.drawImage;
-  // The GPU is fast again once the page has taken a step down.
+  // The GPU is fast again once a view has taken a step.
   const info=console.info.bind(console);
   console.info=(...args)=>{
     gpu.delay=gpu.copy=0;
@@ -245,7 +245,23 @@ async function main() {
       await v.drag('left',150,90);
       await v.drag('right',-30,10);
     });
+    // Two pictures that stay the same would look alike as well.
+    const project=async v=>{
+      const before=await v.pixels();
+      await v.press('Perspective');
+      await until(async()=>{
+        const now=compare(await v.pixels(),before);
+        return !now.size && now.near<near || now;
+      },'The projection does not change the picture');
+    };
+    await both('Shifted blocks in perspective',project);
+    await both('A cut region in perspective',async v=>{
+      await v.press('Fit view');
+      await v.drag('right',-90,20);
+    });
+    await both('A region from below in perspective',v=>v.drag('right',40,-170));
     await both('A walk',async v=>{
+      await project(v);
       await v.press('Surface');
       await v.press('Walk around');
       await v.page.getByRole('slider',{name:'Field of view'}).waitFor();
@@ -274,7 +290,9 @@ async function main() {
       await v.press('Highlight minecraft:'+block);
       await until(async()=>compare(await v.pixels(),before).near<near,'Nothing is highlighted');
     });
+    await both('An object in perspective',project);
     assert.equal((await gpu.paints()).software,known,'the GPU draws highlights');
+    await gpu.press('Perspective');
     await software.close();
     log('looks');
 
@@ -319,11 +337,17 @@ async function main() {
       await slow.drag('right',30,0,12);
       assert((await slow.paints()).gpu>last.gpu,'half the detail still comes from the GPU');
       assert(!slow.said.some(text=>text.includes('without the GPU')));
-      await slow.set(timer ? {delay:200} : {copy:200});
+      // Without a timer SwiftShader never passes for a fast GPU.
+      if(timer) await until(async()=>{
+        await slow.drag('right',20,2,24);
+        return slow.said.some(text=>text.includes('all of the detail')) || slow.said;
+      },'A GPU that is fast again keeps the half mesh');
       await until(async()=>{
+        await slow.set(timer ? {delay:200} : {copy:200});
         await slow.drag('right',20,2,8);
         return slow.said.some(text=>text.includes('without the GPU')) || slow.said;
       },'A GPU that is too slow keeps drawing');
+      assert.equal(slow.said.filter(text=>text.includes('half the detail')).length,timer ? 2 : 1);
       last=await slow.paints();
       await slow.set({delay:0,copy:0});
       await slow.press('Fit view');
@@ -331,7 +355,9 @@ async function main() {
       await slow.drag('right',30,0);
       await slow.press('Fit view');
       await equal(slow,one,'No software picture follows a drag');
-      assert.equal((await slow.paints()).gpu,last.gpu,'the page has given up the GPU');
+      assert.equal((await slow.paints()).gpu,last.gpu,'the view has given up the GPU');
+      await slow.press('Location 2');
+      await live(slow,last.gpu);
       await slow.close();
     }
     log('speed');
