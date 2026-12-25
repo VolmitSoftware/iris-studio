@@ -162,10 +162,10 @@ jobs:
         with:
           name: iris-data
           path: build
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '25'
+      - name: Use the Java 25 of the image
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_25_arm64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_25_arm64/bin" >> "$GITHUB_PATH"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.47.9

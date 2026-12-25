@@ -71,6 +71,9 @@ class MainFlutterWindow: NSWindow {
     // A check draws like the real window, but nobody sees it and it takes no clicks.
     if ProcessInfo.processInfo.environment["IRIS_STUDIO_CHECK"] != nil {
       NSApp.setActivationPolicy(.accessory)
+      // macOS stops the frames of a covered window.
+      self.level = .screenSaver
+      self.collectionBehavior = [.canJoinAllSpaces, .stationary]
       self.alphaValue = 0
       self.ignoresMouseEvents = true
     }
