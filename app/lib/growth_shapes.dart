@@ -10,16 +10,22 @@ class _Brush {
 
   /// How often it is turned clockwise by a quarter, seen from above.
   final int quarters;
+
+  /// Whether left and right are swapped before it is turned.
+  final bool isMirrored;
+
+  /// The sum of the first and the last column of its plan, which a mirrored one stays on.
+  int across = 0;
   final double density, scale, falloff;
   final int seed;
-  _Brush(this.growth, this.node, this.handed, this.key, this.from, this.quarters)
+  _Brush(this.growth, this.node, this.handed, this.key, this.from, this.quarters, {this.isMirrored = false})
     : density = growth._v(node.data['density'], ProceduralPart.density, from.t),
       scale = growth._v(node.data['scale'], ProceduralPart.scale, from.t),
       falloff = growth._v(node.data['falloff'], ProceduralPart.falloff, from.t),
       seed = growth._random.nextInt(_seeds);
 
   Json get part => node.data;
-  Json get shape => node.shape;
+  late final Json shape = node.data[node.kind] is String ? growth._shapeOf(node) : node.shape;
 
   /// The azimuth that a shape without a facing of its own takes from its spot.
   late final double facing = given('facing') ?? from.outward ?? growth._random.nextDouble() * 360;
@@ -56,13 +62,25 @@ class _Brush {
   }
 
   _BlockPoint spot(int x, int y, int z) {
-    final (int east, int south) = Growth._turned(x, z, quarters);
+    final (int east, int south) = Growth._turned(isMirrored ? across - x : x, z, quarters);
     return _moved(from.at.key, (east, y, south));
   }
 
   void put(int x, int y, int z, {String? as, double along = 0, String? block, _Cut? cut}) {
     growth._samples++;
-    growth._place(this, spot(x, y, z), along, 0, as: as, block: block, cut: cut);
+    final _Cut? shown = quarters == 0 && !isMirrored ? cut : cut?.turned(quarters, isMirrored: isMirrored);
+    growth._place(this, spot(x, y, z), along, 0, as: as, block: block, cut: shown);
+  }
+
+  /// The plan of something that stands on the middle of its spot.
+  _Footing standing(int width, int depth, int height) {
+    final int minX = -(width ~/ 2), minZ = -(depth ~/ 2);
+    return on((minX: minX, minZ: minZ, maxX: minX + width - 1, maxZ: minZ + depth - 1, top: height - 1));
+  }
+
+  _Footing on(_Footing plan) {
+    across = plan.minX + plan.maxX;
+    return plan;
   }
 
   void clear(int x, int y, int z) {
@@ -70,9 +88,12 @@ class _Brush {
     growth._cells.remove(at);
     growth._cleared.add(at);
   }
-}
 
-typedef _Wing = ({int minX, int minZ, int maxX, int maxZ, int storeys});
+  void room(int x, int y, int z) {
+    clear(x, y, z);
+    growth._rooms.add(spot(x, y, z));
+  }
+}
 
 extension _GrownShapes on Growth {
   /// Where each copy of a cluster grows.
@@ -203,14 +224,14 @@ extension _GrownShapes on Growth {
       if (_full) break;
       final (int x, int z) = Growth._turned(flipped ? -v.x : v.x, v.z, turns);
       final String block = flipped ? flippedBlock(v.block) : v.block;
-      brush.put(x, v.y - low, z, block: turnedBlock(block, turns + brush.quarters));
+      brush.put(x, v.y - low, z, block: turnedBlock(block, turns));
       minX = math.min(minX, x);
       maxX = math.max(maxX, x);
       minZ = math.min(minZ, z);
       maxZ = math.max(maxZ, z);
       top = math.max(top, v.y - low);
     }
-    return _standing(brush, (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, top: top));
+    return _stand(brush, (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, top: top));
   }
 
   static _Footing _turnedFooting(_Footing plan, int quarters) {
@@ -238,34 +259,18 @@ extension _GrownShapes on Growth {
     for (final Json block in (brush.part['blocks'] as List<dynamic>).whereType<Json>()) {
       int at(String name, int usual) => (block[name] as num? ?? usual).round();
       final int x = at('right', FurnitureBlock.right), y = at('up', FurnitureBlock.up), z = at('out', FurnitureBlock.out);
-      final int own = at('turn', FurnitureBlock.turn) ~/ 90;
-      final Object? fixture = snippetEntry(pack, 'snippet/procedural-fixture', block['fixture']) ?? block['fixture'];
-      final String role = '${block['role'] ?? FurnitureBlock.role}';
-      final String? named = switch (fixture) {
-        final Json held => '${held['block'] ?? ProceduralFixture.block}',
-        final String name => name,
-        _ => null,
-      };
-      final _Cut cut = _Cut(
-        named == null ? '${block['form'] ?? FurnitureBlock.form}' : FurnitureBlock.form,
-        brush.quarters + own,
-        upper: flagOr(block['upper'], FurnitureBlock.upper),
-      );
-      final String? placed = named == null ? null : cut.of(named);
-      brush.put(x, y, z, as: role.isEmpty ? null : role, block: placed, cut: named == null ? cut : null);
       cover(x, y, z);
-      if (placed != null && placed.contains('_bed[')) {
-        final (int aside, int away) = Growth._turned(0, 1, own);
-        brush.put(x + aside, y, z + away, block: placed.replaceFirst('part=head', 'part=foot'));
-        cover(x + aside, y, z + away);
+      if (_putPiece(brush, block, x, y, z, at('turn', FurnitureBlock.turn) ~/ 90) case (final int footX, final int footZ)) {
+        cover(footX, y, footZ);
       }
     }
-    return _standing(brush, (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, top: top));
+    return _stand(brush, (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, top: top));
   }
 
   /// What grows from a part that stands on its spot.
-  _Host _standing(_Brush brush, _Footing plan) {
-    final _Footing own = _turnedFooting(plan, brush.quarters);
+  _Host _stand(_Brush brush, _Footing plan) {
+    final (int left, int right) = brush.isMirrored ? (brush.across - plan.maxX, brush.across - plan.minX) : (plan.minX, plan.maxX);
+    final _Footing own = _turnedFooting((minX: left, minZ: plan.minZ, maxX: right, maxZ: plan.maxZ, top: plan.top), brush.quarters);
     final (int x, int y, int z) = brush.from.at.key;
     final _Vector middle = _Vector(
       x + ((own.minX + own.maxX + 1) / 2).floorToDouble(),
@@ -280,20 +285,15 @@ extension _GrownShapes on Growth {
     );
   }
 
-  static _Footing _centered(int width, int depth, int height) {
-    final int minX = -(width ~/ 2), minZ = -(depth ~/ 2);
-    return (minX: minX, minZ: minZ, maxX: minX + width - 1, maxZ: minZ + depth - 1, top: height - 1);
-  }
-
   /// How far out a column is on a round plan, where 1 is the edge.
-  static double _round(_Footing plan, int x, int z, [double inset = 0]) {
+  static double _round(_Footing plan, num x, num z, [double inset = 0]) {
     final double dx = (x - (plan.minX + plan.maxX) / 2) / math.max(.5, (plan.maxX - plan.minX + 1) / 2 - inset);
     final double dz = (z - (plan.minZ + plan.maxZ) / 2) / math.max(.5, (plan.maxZ - plan.minZ + 1) / 2 - inset);
     return math.sqrt(dx * dx + dz * dz);
   }
 
   _Host _box(_Brush brush) {
-    final _Footing box = _centered(
+    final _Footing box = brush.standing(
       brush.blocks('width', PartBox.width),
       brush.blocks('depth', PartBox.depth),
       brush.blocks('height', PartBox.height),
@@ -329,7 +329,7 @@ extension _GrownShapes on Growth {
         }
       }
     }
-    return _standing(brush, (
+    return _stand(brush, (
       minX: box.minX + narrow,
       minZ: box.minZ + narrow,
       maxX: box.maxX - narrow,
@@ -339,13 +339,12 @@ extension _GrownShapes on Growth {
   }
 
   _Host _wall(_Brush brush) {
-    final _Footing wall = _centered(
+    final _Footing wall = brush.standing(
       brush.blocks('length', PartWall.length),
       brush.blocks('thickness', PartWall.thickness),
       brush.blocks('height', PartWall.height),
     );
     final double broken = brush.read('broken', PartWall.broken);
-    final int length = wall.maxX - wall.minX + 1;
     int crown(int x) => broken <= 0
         ? wall.top
         : (wall.top * (1 - broken * _patches(x + brush.from.at.key.$1, 7, brush.from.at.key.$3, 3, 0) * 1.4)).round().clamp(0, wall.top);
@@ -361,21 +360,7 @@ extension _GrownShapes on Growth {
         brush.put(x, wall.top + 1, wall.maxZ, along: 1);
       }
     }
-    for (final Json gap in brush.entries('openings')) {
-      final int count = _v(gap['count'], WallGaps.count).round().clamp(0, length ~/ 2);
-      final int wide = math.max(1, _v(gap['width'], WallGaps.width).round());
-      final int tall = math.max(1, _v(gap['height'], WallGaps.height).round()), sill = _v(gap['sill'], WallGaps.sill).round();
-      for (int i = 0; i < count; i++) {
-        final int left = wall.minX + ((i + .5) * length / count - wide / 2).round();
-        for (int x = left; x < left + wide; x++) {
-          for (int y = sill; y < sill + tall; y++) {
-            for (int z = wall.minZ; z <= wall.maxZ; z++) {
-              brush.clear(x, y, z);
-            }
-          }
-        }
-      }
-    }
+    _drawGaps(brush, wall, crown);
     if (brush.given('pillars') case final double pillars) {
       final int apart = math.max(1, pillars.round());
       final int tall = brush.flag('sloped', PartWall.sloped) ? wall.top * 2 ~/ 3 : wall.top;
@@ -385,7 +370,7 @@ extension _GrownShapes on Growth {
         }
       }
     }
-    return _standing(brush, wall);
+    return _stand(brush, wall);
   }
 
   _Host _steps(_Brush brush) {
@@ -398,9 +383,10 @@ extension _GrownShapes on Growth {
           brush.put((math.sin(turn) * r).round(), y, (math.cos(turn) * r).round());
         }
       }
-      return _standing(brush, (minX: -width, minZ: -width, maxX: width, maxZ: width, top: height - 1));
+      return _stand(brush, (minX: -width, minZ: -width, maxX: width, maxZ: width, top: height - 1));
     }
     final int left = -(width ~/ 2), right = left + width - 1;
+    final _Footing flight = brush.on((minX: left, minZ: 1 - height, maxX: right, maxZ: 0, top: height - 1));
     for (int y = 0; y < height; y++) {
       for (int x = left; x <= right; x++) {
         for (int below = brush.flag('solid', PartSteps.solid) ? 0 : y; below <= y; below++) {
@@ -414,218 +400,7 @@ extension _GrownShapes on Growth {
         }
       }
     }
-    return _standing(brush, (minX: left, minZ: 1 - height, maxX: right, maxZ: 0, top: height - 1));
-  }
-
-  _Host _roof(_Brush brush, _Footing? parent) {
-    final Json shape = brush.shape;
-    final (int x, int y, int z) = brush.from.at.key;
-    int size(double? given) => (given ?? 1).round().clamp(1, PackLimits.MAX_BUILDING_SIZE);
-    final double? width = brush.given('width'), depth = brush.given('depth');
-    final _Footing own = _centered(size(width), size(depth), 1);
-    // Without a size of its own it covers its parent, and then sits on it.
-    final bool covers = parent != null && width == null && depth == null;
-    final _Footing plan = covers
-        ? _turnedFooting((
-            minX: parent.minX - x,
-            minZ: parent.minZ - z,
-            maxX: parent.maxX - x,
-            maxZ: parent.maxZ - z,
-            top: 0,
-          ), 4 - brush.quarters)
-        : own;
-    final int top = _cover(brush, plan, covers ? parent.top + 1 - y : 0, shape, brush.from.t, brush.flag('round', PartRoof.round));
-    return _standing(brush, (minX: plan.minX, minZ: plan.minZ, maxX: plan.maxX, maxZ: plan.maxZ, top: top));
-  }
-
-  /// Draws a roof over [plan] and gives its highest block.
-  int _cover(_Brush brush, _Footing plan, int base, Json roof, double t, bool round, {bool forward = false}) {
-    final String shape = '${roof['shape'] ?? PartRoof.shape}';
-    final double pitch = math.max(.1, _v(roof['pitch'], PartRoof.pitch, t));
-    final bool flat = shape == 'FLAT';
-    final int over = flat ? 0 : _v(roof['overhang'], PartRoof.overhang, t).round().clamp(0, 8);
-    final int flare = _v(roof['flare'], PartRoof.flare, t).round().clamp(0, 16);
-    final _Footing eaves = (minX: plan.minX - over, minZ: plan.minZ - over, maxX: plan.maxX + over, maxZ: plan.maxZ + over, top: 0);
-    final int width = eaves.maxX - eaves.minX + 1, depth = eaves.maxZ - eaves.minZ + 1;
-    final bool sideways = switch (roof['ridge']) {
-      'SIDEWAYS' => true,
-      'FRONT_TO_BACK' => false,
-      'LONG' || _ => width == depth ? !forward : width > depth,
-    };
-    final double half = math.min(width, depth) / 2;
-    double slope(num blocks) => blocks < flare ? blocks * pitch / 2 : (blocks - flare / 2) * pitch;
-    double rise(int x, int z) {
-      final int dx = math.min(x - eaves.minX, eaves.maxX - x), dz = math.min(z - eaves.minZ, eaves.maxZ - z);
-      final int inward = sideways ? dz : dx;
-      final double out = _round(eaves, x, z);
-      return switch (shape) {
-        'FLAT' => 0,
-        'HIP' => slope(math.min(dx, dz)),
-        'SHED' => slope(sideways ? eaves.maxZ - z : eaves.maxX - x),
-        'GAMBREL' => slope(math.min(inward, half * .4)) * 1.8 + math.max(0, inward - half * .4) * pitch / 2,
-        'CONE' => slope(round ? math.max(0, 1 - out) * half : math.min(dx, dz)) * 1.5,
-        'DOME' => math.sqrt(math.max(0, 1 - out * out)) * half * pitch,
-        'GABLE' || _ => slope(inward),
-      };
-    }
-
-    final bool gabled = !round && !flat && shape != 'HIP' && shape != 'CONE' && shape != 'DOME';
-    // The slope passes over the walls where the eaves begin.
-    final int low = flat || shape == 'DOME' ? base : base - slope(over).round();
-    int highest = base;
-    for (int x = eaves.minX; x <= eaves.maxX && !_full; x++) {
-      for (int z = eaves.minZ; z <= eaves.maxZ; z++) {
-        if (round && _round(eaves, x, z) > 1) continue;
-        final int y = low + rise(x, z).round();
-        final bool edge = x == eaves.minX || x == eaves.maxX || z == eaves.minZ || z == eaves.maxZ;
-        final int thick = math.max(1, (pitch * (shape == 'GAMBREL' ? 1.8 : shape == 'CONE' ? 1.5 : 1)).ceil());
-        for (int below = math.max(low, y - thick + 1); below <= y; below++) {
-          brush.put(x, below, z, as: edge && !flat ? 'trim' : 'roof', along: 1);
-        }
-        highest = math.max(highest, y);
-        final bool inside = x >= plan.minX && x <= plan.maxX && z >= plan.minZ && z <= plan.maxZ;
-        if (gabled && inside && (x == plan.minX || x == plan.maxX || z == plan.minZ || z == plan.maxZ)) {
-          for (int wall = base; wall < y - thick + 1; wall++) {
-            brush.put(x, wall, z, as: 'gable');
-          }
-        }
-        if (!flat) continue;
-        final bool rim = round
-            ? _round(eaves, x + 1, z) > 1 || _round(eaves, x - 1, z) > 1 || _round(eaves, x, z + 1) > 1 || _round(eaves, x, z - 1) > 1
-            : edge;
-        if (!rim) continue;
-        final int parapet = _v(roof['parapet'], PartRoof.parapet, t).round();
-        final int crown = base + parapet + (flagOr(roof['battlements'], PartRoof.battlements) && (x + z).isEven ? 1 : 0);
-        for (int above = base + 1; above <= crown; above++) {
-          brush.put(x, above, z, as: 'upper');
-        }
-        highest = math.max(highest, crown);
-      }
-    }
-    return highest;
-  }
-
-  /// Walls, floors, openings and a roof. Rooms and what stands out of the walls are left out.
-  _Host _building(_Brush brush) {
-    final Json roof = brush.drawn('roofs') ?? const <String, dynamic>{};
-    final int over = roof['shape'] == 'FLAT' ? 0 : _v(roof['overhang'], PartRoof.overhang, brush.from.t).round().clamp(0, 4);
-    final _Footing all = _centered(brush.blocks('width', PartBuilding.width), brush.blocks('depth', PartBuilding.depth), 1);
-    final int edge = math.min(over, (math.min(all.maxX - all.minX, all.maxZ - all.minZ) - 2) ~/ 2).clamp(0, 4);
-    final int left = all.minX + edge, right = all.maxX - edge, back = all.minZ + edge, front = all.maxZ - edge;
-    final int width = right - left + 1, depth = front - back + 1;
-    final List<dynamic> footprints = brush.shape['footprints'] as List<dynamic>? ?? const <dynamic>[];
-    final Object? footprint = footprints.isEmpty ? null : footprints[_random.nextInt(footprints.length)];
-    final int storeys = brush.blocks('storeys', PartBuilding.storeys);
-    final int wings = math.max(1, brush.given('wingStoreys')?.round() ?? storeys - _random.nextInt(2));
-    final int tall = math.max(2, brush.blocks('storeyHeight', PartBuilding.storeyHeight));
-    final int raised = brush.read('raised', PartBuilding.raised).round().clamp(0, 16);
-    final int third = math.max(3, width * 2 ~/ 5), deep = math.max(3, depth ~/ 2);
-    _Wing wing(int minX, int minZ, int maxX, int maxZ, [int? high]) =>
-        (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, storeys: high ?? wings);
-    final int middle = left + (width - third) ~/ 2;
-    final List<_Wing> legs = <_Wing>[
-      wing(left, back + deep - 1, left + third - 1, front),
-      wing(right - third + 1, back + deep - 1, right, front),
-    ];
-    final List<_Wing> added = switch (footprint) {
-      'L' => <_Wing>[legs.last],
-      'T' => <_Wing>[wing(middle, back + deep - 1, middle + third - 1, front)],
-      'U' => legs,
-      'COURTYARD' => <_Wing>[...legs, wing(left, math.max(back + deep + 1, front - 2), right, front)],
-      'RECTANGLE' || 'OCTAGON' || 'ROUND' || _ => const <_Wing>[],
-    };
-    final List<_Wing> plan = <_Wing>[
-      wing(left, back, right, added.isEmpty ? front : back + deep - 1, storeys),
-      ...added,
-    ];
-    final bool single = plan.length == 1;
-    final bool angled = footprint == 'ROUND' || footprint == 'OCTAGON';
-    final double taper = single ? brush.read('taper', PartBuilding.taper) : 0;
-    final int crown = single ? brush.read('crown', PartBuilding.crown).round() : 0;
-    final int jetty = brush.read('jetty', PartBuilding.jetty).round();
-    final bool windows = brush.entries('windows').isNotEmpty;
-    final Json? door = brush.drawn('doors');
-    final int bay = brush.blocks('bay', PartBuilding.bay) + 1;
-    final Object? frame = switch (brush.shape['frames']) {
-      final List<dynamic> frames when frames.isNotEmpty => frames[_random.nextInt(frames.length)],
-      _ => null,
-    };
-    int highest = 0;
-    for (final _Wing wing in plan) {
-      _Footing outline = (minX: wing.minX, minZ: wing.minZ, maxX: wing.maxX, maxZ: wing.maxZ, top: 0);
-      bool inside(_Footing at, int x, int z) {
-        if (x < at.minX || x > at.maxX || z < at.minZ || z > at.maxZ) return false;
-        if (footprint == 'ROUND') return _round(at, x, z) <= 1;
-        final int corner = (math.min(at.maxX - at.minX, at.maxZ - at.minZ) + 1) * 3 ~/ 10;
-        return footprint != 'OCTAGON' ||
-            math.min(x - at.minX, at.maxX - x) + math.min(z - at.minZ, at.maxZ - z) >= corner;
-      }
-
-      for (int storey = 0; storey < wing.storeys && !_full; storey++) {
-        final int inset = (taper * storey).round() - (storey == wing.storeys - 1 && storey > 0 ? crown : 0);
-        outline = (
-          minX: wing.minX + inset,
-          minZ: wing.minZ + inset,
-          maxX: wing.maxX - inset,
-          maxZ: wing.maxZ - inset + (storey > 0 ? jetty : 0),
-          top: 0,
-        );
-        final int floor = raised + storey * tall;
-        for (int x = outline.minX; x <= outline.maxX; x++) {
-          for (int z = outline.minZ; z <= outline.maxZ; z++) {
-            if (!inside(outline, x, z)) continue;
-            final bool wall = !inside(outline, x + 1, z) || !inside(outline, x - 1, z) || !inside(outline, x, z + 1) || !inside(outline, x, z - 1);
-            if (storey == 0) {
-              for (int y = 0; y < raised; y++) {
-                brush.put(x, y, z, as: 'foundation');
-              }
-            }
-            brush.put(x, floor, z, as: wall ? (storey == 0 ? 'foundation' : 'trim') : 'floor');
-            if (!wall) {
-              for (int y = 1; y < tall; y++) {
-                brush.clear(x, floor + y, z);
-              }
-              continue;
-            }
-            final bool alongX = z == outline.minZ || z == outline.maxZ;
-            final int place = alongX ? x - outline.minX : z - outline.minZ, far = alongX ? outline.maxX - x : outline.maxZ - z;
-            final bool post = frame != null && frame != 'NONE' && (place % bay == 0 || far == 0);
-            final bool window = windows && place % bay == bay ~/ 2 && place > 0 && far > 0;
-            for (int y = 1; y < tall; y++) {
-              if (window && y > 1 && y < tall - (tall > 3 ? 1 : 0)) {
-                brush.clear(x, floor + y, z);
-                brush.put(x, floor + y, z, as: 'window');
-              } else {
-                brush.put(x, floor + y, z, as: post ? 'frame' : storey == 0 ? 'wall' : 'upper', along: y / tall);
-              }
-            }
-          }
-        }
-      }
-      final int eaves = raised + wing.storeys * tall;
-      highest = math.max(highest, _cover(brush, outline, eaves, roof, brush.from.t, angled, forward: !identical(wing, plan.first)));
-    }
-    if (door != null) {
-      final int wide = (door['width'] as int? ?? BuildingDoor.width).clamp(BuildingDoor.widthRange.min, BuildingDoor.widthRange.max).toInt();
-      final _Wing at = footprint == 'T' ? plan.last : plan.first;
-      final int from = (at.minX + at.maxX - wide + 1) ~/ 2;
-      for (int x = from; x < from + wide; x++) {
-        for (int y = 1; y < math.min(3, tall); y++) {
-          brush.clear(x, raised + y, at.maxZ);
-        }
-      }
-    }
-    if (single && !angled && brush.rolls('turret', PartBuilding.turret)) {
-      for (int y = 0; y <= raised + (storeys + 1) * tall; y++) {
-        for (int x = -1; x <= 1; x++) {
-          for (int z = -1; z <= 1; z++) {
-            brush.put(right + x, y, back + z, as: 'upper');
-          }
-        }
-      }
-      highest = math.max(highest, raised + (storeys + 1) * tall);
-    }
-    return _standing(brush, (minX: left, minZ: back, maxX: right, maxZ: front, top: highest));
+    return _stand(brush, flight);
   }
 
   /// What the ground carries, by blocks that touch.

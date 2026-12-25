@@ -182,9 +182,11 @@ async function check() {
     await click('Defaults of Entrance');
     await click('Choose Entrance way');
     await click('SHAFT');
-    await click('Defaults of Corridor');
-    await enter('Corridor width','2');
-    await enter('Corridor doors','0.5');
+    await click('Add Corridors');
+    await click('Choose Corridors 1 style');
+    await click('CANAL');
+    await enter('Corridors 1 doors','0.5');
+    await click('Close Corridors');
     await click('Add Chambers');
     await click('Choose Chambers 1 shape');
     await click('HALL');
@@ -198,12 +200,12 @@ async function check() {
     await click('Choose Contents 1 area');
     await click('END');
     await shots('layout-dungeon-form');
-    assert.deepEqual((await source()).dungeon,{levels:2,entrance:{way:'SHAFT'},corridor:{width:2,doors:.5},
+    assert.deepEqual((await source()).dungeon,{levels:2,entrance:{way:'SHAFT'},corridors:[{style:'CANAL',doors:.5}],
       chambers:[{shape:'HALL',furniture:[{blocks:[{}],at:'CORNER'}],zone:[0,.5]}],contents:[{area:'END'}]});
 
-    await page.getByText('Needs Iris',{exact:true}).waitFor();
+    for (const name of ['Hall','Canal']) await drawn(name).waitFor();
     assert.equal(await button('Connect Iris').count(),0);
-    await page.screenshot({path:'build/layout-empty.png'});
+    await page.screenshot({path:'build/layout-rooms.png'});
 
     await open('structures/village.json');
     await page.getByText('Sketch · 7 objects',{exact:true}).waitFor();

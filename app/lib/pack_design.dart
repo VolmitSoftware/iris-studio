@@ -18,7 +18,10 @@ extension _PackDesign on _Studio {
   bool canDesign(String file) {
     final String type = Schemas.forPath(file);
     if (!file.endsWith('.json')) return file.endsWith('.iob') || type == 'images' && file.endsWith('.png');
-    return widget.schemas.types.contains(type) || _paletteSnippets.contains(type) || type.startsWith('snippet/cave-');
+    return widget.schemas.types.contains(type) ||
+        _paletteSnippets.contains(type) ||
+        type == 'snippet/procedural-drawing' ||
+        type.startsWith('snippet/cave-');
   }
 
   /// Opens [file] on the side that shows the link.
@@ -90,6 +93,7 @@ extension _PackDesign on _Studio {
       'jigsaw-pools' => poolDesign(w, h),
       'image-maps' => imageDesign(w, h),
       'procedural' => recipeDesign(w, h),
+      'snippet/procedural-drawing' => drawingDesigner(w, h, pack.read(path)),
       'generators' || 'expressions' => noiseDesk(w, h),
       final String type when _paletteSnippets.contains(type) => paletteDesign(w, h),
       final String type when type == 'caves' || type.startsWith('snippet/cave-') => caveDesign(w, h),

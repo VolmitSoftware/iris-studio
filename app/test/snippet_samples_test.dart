@@ -55,6 +55,9 @@ final Map<String, Doc> snippets = <String, Doc>{
     'height': 5,
     'furniture': <Doc>[<String, dynamic>{'at': 'FAR_WALL', 'blocks': <Doc>[<String, dynamic>{'fixture': block('chest')}]}],
   },
+  'dungeon-basin/pool': <String, dynamic>{'fluid': 'minecraft:water'},
+  'dungeon-corridor/canal': <String, dynamic>{'style': 'CANAL', 'width': 5},
+  'layout-wall/fort': <String, dynamic>{'battlements': 'POINTED', 'towers': <String, dynamic>{'width': 5}},
   'dungeon-content/webs': <String, dynamic>{
     'furniture': <Doc>[<String, dynamic>{'at': 'CORNER', 'blocks': <Doc>[<String, dynamic>{'fixture': block('cobweb')}]}],
   },
@@ -95,7 +98,7 @@ Future<void> main() async {
           'stem': <String, dynamic>{'length': 5, 'radius': .4},
           'branches': <String, dynamic>{'count': 1, 'part': 'snippet/procedural-part/knot'},
         });
-    expect(sample('procedural-part/knot', nested).values, <String>['birch_log']);
+    expect(sample('procedural-part/knot', nested).values, <String>['birch_log[axis=z]']);
   });
 
   test('a part file with several entries shows all of them', () {

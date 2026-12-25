@@ -48,6 +48,7 @@ allowed = <(String, Set<String>, String)>[
   ('app/jigsaw', <String>{'key'}, 'a step of a replay'),
   // Iris has null here and exports no meaning for it.
   ('app/caves', <String>{'seed'}, 'null in Iris'),
+  ('app/layout_sketches', <String>{'fluid'}, 'null in Iris'),
   // The name that the renderer registers for the default block.
   (
     'app/live_region',
@@ -97,11 +98,17 @@ allowed = <(String, Set<String>, String)>[
     'app/building_templates',
     <String>{
       'BuildingFootprint without T U COURTYARD OCTAGON ROUND',
-      'BuildingFootprint without RECTANGLE L T U COURTYARD',
+      'BuildingFootprint, DungeonRoomShape without RECTANGLE L T U COURTYARD',
       'BuildingFootprint without U COURTYARD OCTAGON ROUND',
     },
     'the footprints of a template',
   ),
+  (
+    'app/storybook_templates',
+    <String>{'BuildingFootprint, DungeonRoomShape without L T U COURTYARD ROUND', 'BuildingFrame without NONE COURSES QUOINS PILASTERS BUTTRESSES'},
+    'the footprints and frames of a template',
+  ),
+  ('app/growth_spires', <String>{'RoofShape no case for GABLE HIP GAMBREL MANSARD SHED FLAT DOME'}, 'the roofs that are round'),
   ('app/growth_furniture', <String>{'BlockForm no case for FULL STAIRS SLAB'}, 'the forms that end like their name'),
   ('app/snippet_samples', <String>{"role 'furniture'"}, 'the role that Iris gives furniture without one'),
 ];
@@ -133,8 +140,9 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/materials', <String>{'podzol', 'dirt', 'andesite', 'stone', 'clay', 'gravel', 'calcite', 'diorite', 'tuff', 'sand', 'sandstone', 'basalt', 'blackstone', 'deepslate'}, 'the blocks of a palette'),
   ('app/materials', <String>{'east', 'west', 'left'}, 'the states of a block'),
   ('app/growth_decorations', <String>{'berries', 'axis'}, 'the states of a block'),
-  ('app/growth_furniture', <String>{'half'}, 'the states of a block'),
+  ('app/growth_furniture', <String>{'half', 'hanging', 'axis'}, 'the states of a block'),
   ('app/building_templates', <String>{'foundation', 'frame', 'chimney'}, 'the roles of a building'),
+  ('app/storybook_templates', <String>{'foundation', 'frame', 'chimney', 'spot', 'gill'}, 'the roles of a building'),
   ('app/snippet_samples', <String>{'grass', 'dirt'}, 'the roles of the ground in a sample'),
   ('app/region', <String>{'air'}, 'a block'),
   ('app/tile_entity', <String>{'messages', 'patterns', 'UUID'}, 'the data of a block entity'),
@@ -196,7 +204,6 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/compare', <String>{'IOB'}, 'the kind of a file'),
   ('app/distribution', <String>{'PACK'}, 'the kind of a file'),
   ('app/preview', <String>{'IRISDUMP'}, 'the kind of a file'),
-  ('app/tile_entity', <String>{'messages', 'patterns', 'UUID'}, 'a block entity of Minecraft'),
   ('*', <String>{'IRIS_STUDIO_CHECK', 'IRIS_STUDIO_ENGINE', 'IRIS_STUDIO_TRACE', 'IRIS_STUDIO_VIEW'}, 'the environment'),
   ('desktop/engine', <String>{'STUDIO_CAPTURE', 'STUDIO_READY'}, 'a message of the engine'),
   ('desktop/iris_worlds', <String>{'STUDIO_STARTED', 'STUDIO_LOADED', 'STUDIO_PROGRESS', 'STUDIO_READY', 'STUDIO_UNCHANGED', 'STUDIO_STOPPED', 'STUDIO_FAILED'}, 'a message of the engine'),

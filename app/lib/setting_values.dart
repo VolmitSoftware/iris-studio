@@ -301,7 +301,7 @@ class SettingValues {
   Choices? _paintedRoles(String file, Json structure, ResourceIndex index) {
     final Set<String> roles = <String>{
       for (final LayoutRoles painted in layoutRoles)
-        if (_layoutSetting(painted.setting, structure) case final Object setting)
+        if (_layoutSetting(painted.setting, structure) case final Object setting when setting is! List || setting.isNotEmpty)
           for (final String role in painted.roles) setting is String ? '$setting$role' : role,
       for (final Link link in index.uses[file] ?? const <Link>[])
         if (link.to.startsWith('procedural/')) ..._recipeRoles(index.pack, link.to),

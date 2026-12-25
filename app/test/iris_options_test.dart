@@ -162,7 +162,7 @@ void main() {
     distinct(
       'RoofShape',
       (String shape) => part(<String, dynamic>{
-        'roof': <String, dynamic>{'width': 11, 'depth': 15, 'shape': shape},
+        'roof': <String, dynamic>{'width': 11, 'depth': 15, 'shape': shape, 'pitch': 3},
       }),
     );
     distinct(

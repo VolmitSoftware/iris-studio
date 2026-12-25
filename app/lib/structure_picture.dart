@@ -365,9 +365,11 @@ extension _StructurePicture on _Studio {
   List<Widget> layoutSketch(JigGraph graph, Json layout) {
     final _JigsawState ui = jigUI;
     final List<String> keys = graph.layoutObjects(layout);
+    final Widget? built = layoutPictures(layout);
     if (keys.isEmpty) {
       return <Widget>[
-        if (!canSampleTools) SizedBox(height: 218, child: Center(child: hint('Needs Iris'))),
+        ?built,
+        if (built == null && !canSampleTools) SizedBox(height: 218, child: Center(child: hint('Needs Iris'))),
       ];
     }
     final double? decay =
@@ -412,6 +414,7 @@ extension _StructurePicture on _Studio {
           ], gap: 3);
         },
       ),
+      ?built,
     ];
   }
 

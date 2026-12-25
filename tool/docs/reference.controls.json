@@ -604,6 +604,22 @@
         "Close after backup": "Closes the project. It appears when the ZIP is saved."
       }
     },
+    "drawing_editor.dart": {
+      "Object designer": {
+        "Pick symbol": "Your next click in the layer chooses the symbol that is there and does not draw.",
+        "Add layer": "Puts an empty layer on top of the one you see.",
+        "Duplicate layer": "Puts a copy of this layer on top of it.",
+        "Remove layer": "Takes this layer out. The ones above it move down.",
+        "Layer below": "Goes one layer down.",
+        "Layer": "The layer you see and draw in. The lowest one is number 1.",
+        "Layer above": "Goes one layer up.",
+        "Erase": "Your next clicks empty the cells. The part leaves what is there as it is.",
+        "Add symbol": "Adds a symbol to the legend and chooses it. Then set its role and its form below.",
+        "Change character": "Gives the symbol another character, in the legend and in every row.",
+        "Character": "The character that stands for the symbol in the rows.",
+        "Remove symbol": "Takes the symbol out of the legend and empties its cells in every layer."
+      }
+    },
     "editor.dart": {
       "Settings tab": {
         "Full file": "Shows the text of the whole file.",

@@ -203,13 +203,34 @@ void main() {
     await desk.close();
   });
 
+  testWidgets('without Iris a layout shows the wall, rooms and corridors it builds', (WidgetTester tester) async {
+    for (final (Json layout, List<String> names) in <(Json, List<String>)>[
+      (<String, dynamic>{'town': <String, dynamic>{'wall': <String, dynamic>{}}}, <String>['Wall']),
+      (<String, dynamic>{
+        'dungeon': <String, dynamic>{
+          'chambers': <Json>[<String, dynamic>{'shape': 'OCTAGON'}],
+          'corridors': <Json>[<String, dynamic>{'style': 'CANAL'}],
+        },
+      }, <String>['Octagon', 'Canal']),
+    ]) {
+      final Desk desk = Desk(tester, engine: false);
+      await desk.openStructure(<String, dynamic>{'layout': layout});
+      expect(desk.text('No objects'), findsNothing);
+      for (final String name in names) {
+        expect(desk.text(name), findsWidgets);
+      }
+      expect(tester.takeException(), isNull);
+      await desk.close();
+    }
+  });
+
   testWidgets('a dungeon has a form for its rooms and what they hold', (WidgetTester tester) async {
     final Desk desk = Desk(tester);
     await desk.openStructure(<String, dynamic>{'layout': <String, dynamic>{'dungeon': <String, dynamic>{}}}, size: const Size(1500, 3000));
     await desk.press('Defaults of Entrance');
     await desk.press('Choose Entrance way');
     await desk.press('SHAFT');
-    await desk.press('Defaults of Corridor');
+    await desk.press('Add Corridors');
     await desk.type('Doors', '0.5');
     await desk.press('Add Chambers');
     await desk.type('Zone', '0.4');
@@ -229,7 +250,7 @@ void main() {
     };
     expect(dungeon, <String, dynamic>{
       'entrance': <String, dynamic>{'way': 'SHAFT'},
-      'corridor': <String, dynamic>{'doors': .5},
+      'corridors': <Json>[<String, dynamic>{'doors': .5}],
       'chambers': <Json>[chamber, chamber],
       'contents': <Json>[<String, dynamic>{'area': 'END'}],
     });

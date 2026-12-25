@@ -3,14 +3,19 @@ part of 'recipes.dart';
 final Map<String, Model Function(_Samples samples)> _sampled = <String, Model Function(_Samples samples)>{
   'procedural-part': (_Samples samples) =>
       samples.grown(<Json>[for (final Json part in samples.held) Json.of(part)..remove('when')..remove('chance')]),
+  'procedural-drawing': (_Samples samples) => samples.grown(<Json>[<String, dynamic>{'drawing': samples.first}]),
   'procedural-material': (_Samples samples) => samples.block(),
   'procedural-theme': (_Samples samples) => samples.themed(),
   'procedural-room': (_Samples samples) => samples.room(samples.first),
   'procedural-furniture': (_Samples samples) => samples.room(<String, dynamic>{'furniture': samples.held}),
-  'dungeon-room': (_Samples samples) => samples.chamber(samples.first),
+  'dungeon-room': (_Samples samples) => samples._layout.chamber(samples.first),
+  'dungeon-corridor': (_Samples samples) => samples._layout.corridor(samples.first),
+  'dungeon-basin': (_Samples samples) =>
+      samples._layout.chamber(<String, dynamic>{'width': 17, 'length': 17, 'basin': samples.first}),
   'dungeon-content': (_Samples samples) => samples.room(<String, dynamic>{'furniture': samples.first['furniture']}),
   'layout-piece': (_Samples samples) => samples.piece(),
   'layout-fence': (_Samples samples) => samples.fence(samples.first),
+  'layout-wall': (_Samples samples) => samples._layout.wall(samples.first),
   'town-road': (_Samples samples) => samples.road(samples.first),
   'town-field': (_Samples samples) => samples.field(samples.first),
 };
@@ -22,38 +27,51 @@ bool isSampled(String type) => type.startsWith('snippet/') && _sampled.containsK
 Model? snippetSample(Pack pack, String path, int seed) =>
     _sampled[path.split('/').take(2).last]?.call(_Samples(pack, path, seed));
 
+/// The materials, themes and params that [snippetSample] paints the file at [path] with.
+Json snippetPaint(Pack pack, String path) => _Samples(pack, path, 0)._paint;
+
 /// A spot in a room: where a piece goes and which way it looks.
 typedef _RoomSpot = ({int x, int z, int quarters});
 
 /// A room without its front and right wall, that fills with furniture.
 class _Furnished {
-  final int width, depth, height;
+  final _RoomPlan plan;
+  final int height;
   final Set<_BlockPoint> _taken = <_BlockPoint>{};
   final Set<(int, int)> _walked = <(int, int)>{};
   final List<Json> parts = <Json>[];
   final Set<_BlockPoint> hanging = <_BlockPoint>{};
   bool full = false;
-  _Furnished(this.width, this.depth, this.height) {
+  _Furnished(this.plan, this.height) {
     parts.add(<String, dynamic>{
       'blocks': <Json>[
         for (int x = -1; x < width; x++)
-          for (int z = -1; z < depth; z++) ...<Json>[
-            _at(x, -1, z, 'floor'),
-            if (x < 0 || z < 0)
-              for (int y = 0; y < height; y++) _at(x, y, z, 'wall'),
-          ],
+          for (int z = -1; z < depth; z++)
+            if (plan.isWall(x, z))
+              for (int y = -1; y < height; y++) _at(x, y, z, y < 0 ? 'floor' : 'wall')
+            else if (plan.open.contains((x, z)) || plan.maze.contains((x, z)))
+              for (int y = plan.lowAt(x, z); y < plan.groundAt(x, z); y++)
+                _at(x, y, z, y < plan.groundAt(x, z) - 1 && y < -1 ? 'wall' : plan.isInlaid(x, z) ? 'trim' : 'floor'),
       ],
     });
   }
+  int get width => plan.width;
+  int get depth => plan.depth;
 
   static Json _at(int x, int y, int z, String role) => <String, dynamic>{'right': x, 'up': y, 'out': z, 'role': role};
 
-  Iterable<_RoomSpot> _walls() sync* {
+  Iterable<_RoomSpot> _back() sync* {
     for (int x = 0; x < width; x++) {
-      yield (x: x, z: 0, quarters: 0);
+      final int z = Iterable<int>.generate(depth).firstWhere((int z) => plan.open.contains((x, z)), orElse: () => -1);
+      if (z >= 0) yield (x: x, z: z, quarters: 0);
     }
+  }
+
+  Iterable<_RoomSpot> _walls() sync* {
+    yield* _back();
     for (int z = depth - 1; z >= 0; z--) {
-      yield (x: 0, z: z, quarters: 3);
+      final int x = Iterable<int>.generate(width).firstWhere((int x) => plan.open.contains((x, z)), orElse: () => -1);
+      if (x >= 0) yield (x: x, z: z, quarters: 3);
     }
   }
 
@@ -62,17 +80,14 @@ class _Furnished {
     double off(_RoomSpot spot) => math.max((spot.x - (width - 1) / 2).abs(), (spot.z - (depth - 1) / 2).abs());
     return <_RoomSpot>[
       for (int z = 0; z < depth; z++)
-        for (int x = 0; x < width; x++) (x: x, z: z, quarters: quarters),
+        for (int x = 0; x < width; x++)
+          if (plan.open.contains((x, z))) (x: x, z: z, quarters: quarters),
     ]..sort((_RoomSpot a, _RoomSpot b) => off(a).compareTo(off(b)));
   }
 
   Iterable<_RoomSpot> _spots(String at) => switch (at) {
-    'CORNER' => <_RoomSpot>[
-      (x: 0, z: 0, quarters: 0),
-      (x: width - 1, z: 0, quarters: 0),
-      (x: 0, z: depth - 1, quarters: 3),
-    ],
-    'FAR_WALL' => _walls().take(width).toList()
+    'CORNER' => <_RoomSpot>[_back().first, _back().last, _walls().skip(_back().length).first],
+    'FAR_WALL' => _back().toList()
       ..sort((_RoomSpot a, _RoomSpot b) => (2 * a.x - width + 1).abs().compareTo((2 * b.x - width + 1).abs())),
     'MIDDLE' || 'FLOOR' || 'CEILING' => _floor(0),
     'ROWS' => _floor(2).where((_RoomSpot spot) => spot.z > 1),
@@ -105,7 +120,8 @@ class _Furnished {
     final Iterable<int> across = blocks.map((Json block) => of(block, 'right'));
     final int wide = across.reduce(math.max) - across.reduce(math.min) + 1;
     final bool hangs = at == 'CEILING';
-    final int base = hangs ? height - 1 : at == 'HIGH_ON_WALL' ? math.min(2, height - 1) : 0;
+    final int ground = plan.groundAt(spot.x, spot.z);
+    final int base = hangs ? height - 1 : at == 'HIGH_ON_WALL' ? math.min(ground + 2, height - 1) : ground;
     final List<Json> copies = <Json>[
       for (int copy = 0; copy < row; copy++)
         for (final Json block in blocks)
@@ -128,11 +144,11 @@ class _Furnished {
     }
     final bool stands = at != 'CEILING' && at != 'FLOOR';
     for (final (int x, int y, int z) in cells) {
-      if (x < 0 || x >= width || z < 0 || z >= depth || y >= height || y < 0) return false;
-      if (_taken.contains((x, y, z)) || stands && y < 2 && _walked.contains((x, z))) return false;
+      if (!plan.isFree(x, z, hangs: hangs) || y >= height || y < plan.groundAt(x, z)) return false;
+      if (_taken.contains((x, y, z)) || stands && y < ground + 2 && _walked.contains((x, z))) return false;
     }
     _taken.addAll(cells);
-    if (stands) _walked.addAll(<(int, int)>[for (final (int x, int y, int z) in cells) if (y < 2) (x, z)]);
+    if (stands) _walked.addAll(<(int, int)>[for (final (int x, int y, int z) in cells) if (y < ground + 2) (x, z)]);
     if (hangs) hanging.addAll(cells);
     parts.add(<String, dynamic>{
       'when': ?piece['when'],
@@ -142,6 +158,10 @@ class _Furnished {
     });
     return true;
   }
+
+  /// Hangs what is under the ceiling from it.
+  Model hung(Model model) =>
+      _Samples._changed(model, (Voxel v) => hanging.contains((v.x, v.y, v.z)) ? _Hung(v.block).on(_Side.up).key : v.block);
 }
 
 class _Samples {
@@ -197,6 +217,8 @@ class _Samples {
     };
   }
 
+  late final _LayoutSketch _layout = _LayoutSketch(pack, seed, _paint);
+
   Model _model(Json recipe) => Growth(pack, Recipe(Schemas.copy(recipe) as Json), seed, 0).model();
 
   Model grown(List<Json> parts) => _model(<String, dynamic>{..._paint, 'parts': parts});
@@ -226,13 +248,6 @@ class _Samples {
     return _furnished(room, (area / depth).round().clamp(2, 20), depth, PartBuilding.storeyHeight.round() - 1, grows: most == 0);
   }
 
-  Model chamber(Json room) {
-    int size(String name, List<num> usual) =>
-        recipeValue(room[name] ?? usual, 0, fallback: usual.first, random: _random).round().clamp(3, 48);
-    return _furnished(room, size('width', IrisDungeonRoom.width), size('length', IrisDungeonRoom.length),
-        size('height', IrisDungeonRoom.height));
-  }
-
   /// A room that [grows] gets larger until all of its furniture has space.
   Model _furnished(Json room, int width, int depth, int height, {bool grows = false}) {
     final List<Json> pieces = <Json>[
@@ -241,14 +256,13 @@ class _Samples {
     ];
     late _Furnished shown;
     for (int step = 0; step == 0 || grows && shown.full && step < 5; step++) {
-      shown = _Furnished(width + step, depth + step, height);
+      shown = _Furnished(_RoomPlan.plain(width + step, depth + step), height);
       final math.Random random = math.Random(seed);
       for (final Json piece in pieces) {
         shown.add(piece, random);
       }
     }
-    final Model model = grown(shown.parts);
-    return _changed(model, (Voxel v) => shown.hanging.contains((v.x, v.y, v.z)) ? _Hung(v.block).on(_Side.up).key : v.block);
+    return shown.hung(grown(shown.parts));
   }
 
   static Model _changed(Model model, String Function(Voxel v) block) => Model()

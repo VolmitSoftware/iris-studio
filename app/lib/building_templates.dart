@@ -1,7 +1,14 @@
 part of 'recipes.dart';
 
 /// The buildings a recipe can start from. Those of [recipeTemplates] grow in biomes.
-const List<String> buildingTemplates = <String>['Cottage', 'Stone tower', 'Ruined house'];
+const List<String> buildingTemplates = <String>[
+  'Cottage',
+  'Crooked house',
+  'Mushroom house',
+  'Pagoda',
+  'Stone tower',
+  'Ruined house',
+];
 
 const List<String> _villageLoot = <String>['minecraft:chests/village/village_plains_house'];
 
@@ -154,7 +161,7 @@ Json _tower() => <String, dynamic>{
           <String, dynamic>{'width': 1, 'height': 2, 'chance': .6, 'sills': false},
         ],
         'doors': <Json>[
-          <String, dynamic>{'arched': true},
+          <String, dynamic>{'shape': 'ARCHED'},
         ],
         'roofs': <Json>[
           <String, dynamic>{'shape': 'CONE', 'pitch': 2},

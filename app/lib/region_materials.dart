@@ -19,6 +19,9 @@ class _Materials {
   }
 }
 
+/// The average color of what a block shows of itself, as [Pixels] keep it.
+int blockColor(Atlas atlas, String block) => _Materials.of(atlas)[block].color;
+
 class _Material {
   final Atlas atlas;
   final String block, name;

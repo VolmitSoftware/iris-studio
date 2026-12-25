@@ -142,6 +142,9 @@ class Growth {
 
   /// Where built parts keep the space open.
   final Set<_BlockPoint> _cleared = <_BlockPoint>{};
+
+  /// The open space in the rooms of buildings.
+  final Set<_BlockPoint> _rooms = <_BlockPoint>{};
   int _ground = 0;
   int _remaining = PackLimits.MAX_PROCEDURAL_PARTS, _samples = 0;
   bool clipped = false;
@@ -213,6 +216,14 @@ class Growth {
   /// The part at a place that takes only one.
   Json? _part(Object? entry) =>
       entry is Json ? entry : _alone.putIfAbsent(entry, () => snippetEntry(pack, 'snippet/procedural-part', entry));
+
+  /// The settings of a shape that a file of the pack holds.
+  Json _shapeOf(RecipePart node) =>
+      _alone.putIfAbsent(
+        (node.kind, node.data[node.kind]),
+        () => snippetEntry(pack, 'snippet/procedural-${node.kind}', node.data[node.kind]),
+      ) ??
+      const <String, dynamic>{};
 
   Map<String, Json> _byRole(List<dynamic> materials) => <String, Json>{
     for (final Object? entry in materials)
@@ -447,7 +458,8 @@ class Growth {
     );
     final RecipePart node = RecipePart(part, const <dynamic>[], null, depth);
     final int quarters = node.isBuilt ? (_v(part['turn'], ProceduralPart.turn) / 90).round() % 4 : 0;
-    final _Brush brush = _Brush(this, node, handed, key, spot, quarters);
+    final bool isMirrored = node.isBuilt && flagOr(part['mirror'], ProceduralPart.mirror);
+    final _Brush brush = _Brush(this, node, handed, key, spot, quarters, isMirrored: isMirrored);
     _Host? host = place.isOwn ? _Host.spot(spot) : place.parent;
     switch (node.kind) {
       case 'stem':
@@ -472,6 +484,8 @@ class Growth {
         host = _building(brush);
       case 'blocks':
         host = _single(brush);
+      case 'drawing':
+        host = _drawing(brush);
       case 'branches':
         final int times = brush.read('depth', PartBranches.depth).round();
         _branch(

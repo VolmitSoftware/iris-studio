@@ -53,7 +53,7 @@ files = {
         "partlyWhole": [{"usual": {"half": "bottom", "side": "up"}, "sides": {"bottom up": ["down"], "top up": []},
                          "blocks": ["minecraft:step"]}],
         "fastenedBlocks": ["minecraft:vine", "minecraft:hook"], "clingingBlocks": ["minecraft:vine"],
-        "standingBlocks": ["minecraft:hook"], "postBlocks": ["minecraft:wall"],
+        "standingBlocks": ["minecraft:hook"], "postBlocks": ["minecraft:wall"], "axisBlocks": ["minecraft:log"],
         "looseBlocks": ["minecraft:vine"],
         "resourceTypes": [{"folder": "images", "extension": "png", "class": "IrisImage"}],
     },
@@ -223,6 +223,7 @@ void main() {
     expect(options, contains("const List<String> wholeBlocks = <String>[\n  'minecraft:stone',\n];"));
     expect(options, contains("const List<String> unjoinedBlocks = <String>[\n  'minecraft:vine',\n];"));
     expect(options, contains("const List<String> postBlocks = <String>[\n  'minecraft:wall',\n];"));
+    expect(options, contains("const List<String> axisBlocks = <String>[\n  'minecraft:log',\n];"));
     expect(
       options,
       contains(

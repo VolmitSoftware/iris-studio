@@ -188,7 +188,13 @@ Json _lampPost() => <String, dynamic>{
           'center': <Json>[_entry(key, 'well')],
           'wall': <String, dynamic>{
             'height': 6,
-            'towers': <String, dynamic>{'shape': 'SQUARE', 'width': 5, 'roof': _paving(<String>['deepslate_tiles'])},
+            'towers': <String, dynamic>{
+              'shape': 'SQUARE',
+              'width': 5,
+              'roofs': <Json>[
+                <String, dynamic>{'shape': 'HIP', 'pitch': 1.5},
+              ],
+            },
           },
           'path': _paving(<String>['gravel', 'dirt_path']),
         },

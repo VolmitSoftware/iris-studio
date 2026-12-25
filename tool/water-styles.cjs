@@ -65,7 +65,7 @@ async function check() {
     await click('Show surface materials');
     await restored(samples,materials);
     await click('3D');
-    await wait(/Region 0, 0(?!.*Updating).*512 × 512 blocks(?!.*Updating)/);
+    await wait(/^Iris ground(?!.*Updating)/);
     const mixed = await pixels('Water region');
     await shot('mixed');
     await choose('Pond fluid','lava');
@@ -78,7 +78,7 @@ async function check() {
     await click('Underground');
     await click('Winding passages');
     await click('Review');
-    await wait(/Region 0, 0(?!.*Updating).*512 × 512 blocks(?!.*Updating)/);
+    await wait(/^Iris ground(?!.*Updating)/);
     const final = await pixels('Review region');
     await shot('review');
     await click('Create project');
@@ -110,7 +110,7 @@ async function check() {
     assert.equal(await page.locator('input[name="Valley reach"]').first().inputValue(),'30');
     assert.equal(await page.locator('input[name="Tier bankBand"]').count(),0);
     await click('3D');
-    await wait(/Region 0, 0(?!.*Updating).*512 × 512 blocks(?!.*Updating)/);
+    await wait(/^Iris ground(?!.*Updating)/);
     assert.equal((await pixels('Hydrology terrain'))===final,true,'Reopened terrain differs from Review');
     await shot('reopened');
     await click('major');

@@ -262,7 +262,8 @@ def options(document, blocks):
             ("The blocks that need something to hold on to.", "fastenedBlocks"),
             ("Those of them that leaves carry.", "clingingBlocks"),
             ("Those of them that the end of a post carries.", "standingBlocks"),
-            ("The posts.", "postBlocks")):
+            ("The posts.", "postBlocks"),
+            ("The blocks that stand or lie along an axis.", "axisBlocks")):
         add(doc, "String", name, map(dart, document[name]))
 
     def words(names):

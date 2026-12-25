@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'creation.dart';
+import 'drawings.dart';
 import 'iob.dart';
 import 'iris_data.dart' show BuildRole, PartShape, PartlyWhole, RestingBlocks;
 import 'iris_options.dart';
@@ -16,18 +17,29 @@ import 'schema.dart';
 import 'setting_options.dart' show Setting;
 import 'water_config.dart' show flagOr;
 
+part 'basin_sketch.dart';
 part 'building_templates.dart';
 part 'growth.dart';
+part 'gallery_sketch.dart';
+part 'growth_buildings.dart';
+part 'growth_chimneys.dart';
 part 'growth_colony.dart';
 part 'growth_decorations.dart';
+part 'growth_drawings.dart';
+part 'growth_facades.dart';
 part 'growth_field.dart';
 part 'growth_furniture.dart';
 part 'growth_joins.dart';
 part 'growth_noise.dart';
+part 'growth_openings.dart';
+part 'growth_roofs.dart';
 part 'growth_shapes.dart';
 part 'growth_solids.dart';
+part 'growth_spires.dart';
+part 'layout_sketches.dart';
 part 'layout_templates.dart';
 part 'snippet_samples.dart';
+part 'storybook_templates.dart';
 
 /// The shapes by their name. A part has one of them at most.
 final Map<String, PartShape> shapesByName = <String, PartShape>{for (final PartShape shape in partShapes) shape.id: shape};
@@ -301,8 +313,13 @@ class Recipe {
         if (part.option == null && empty && '${part.data['anchor'] ?? ProceduralPart.anchor}'.isEmpty) {
           issues.add('${part.key} · add a shape or a child.');
         }
-      } else if (part.data[part.kind] is! Json && part.data[part.kind] is! List) {
+      } else if (part.data[part.kind] is! Json && part.data[part.kind] is! List && !_isFile(part.data[part.kind])) {
         issues.add('${part.key} · ${part.kind} is not an object.');
+      }
+      if (part.kind == 'drawing') {
+        for (final String character in Drawing(part.shape).strangers) {
+          issues.add('${part.key} · the legend has no $character.');
+        }
       }
       if (part.kind == 'object' && (part.shape['place'] as List<dynamic>? ?? const <dynamic>[]).isEmpty) {
         issues.add('${part.key} · choose an object to place.');
@@ -434,6 +451,16 @@ class Recipe {
     },
     'blocks' => {
       'blocks': <dynamic>[<String, dynamic>{}],
+    },
+    'drawing' => {
+      'drawing': {
+        'legend': <dynamic>[
+          <String, dynamic>{'symbol': '#'},
+        ],
+        'layers': <dynamic>[
+          <String, dynamic>{'rows': <dynamic>['###', '# #', '###']},
+        ],
+      },
     },
     'choose' => {
       'choose': <dynamic>[
@@ -837,6 +864,9 @@ Json recipeTemplate(String name) {
   };
   return switch (name) {
     'Cottage' => _cottage(),
+    'Crooked house' => _crookedHouse(),
+    'Mushroom house' => _mushroomHouse(),
+    'Pagoda' => _pagoda(),
     'Stone tower' => _tower(),
     'Ruined house' => _ruin(),
     'Bush' => single('azalea_leaves', {

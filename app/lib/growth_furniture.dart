@@ -7,10 +7,22 @@ final Set<String> _listed = <String>{..._whole, ..._fastened, ..._posts, ..._par
 class _Cut {
   final String form;
 
+  /// The end of the name of a block that is whole without it.
+  static const String _pane = '_pane';
+
   /// How often it is turned clockwise by a quarter from looking to the front.
   final int quarters;
-  final bool upper;
-  const _Cut(this.form, this.quarters, {this.upper = false});
+  final bool upper, hangs, isFoot, isMirrored;
+  const _Cut(this.form, this.quarters, {this.upper = false}) : hangs = false, isFoot = false, isMirrored = false;
+  const _Cut.hanging() : this._(FurnitureBlock.form, 0, hangs: true);
+  const _Cut._(this.form, this.quarters, {this.upper = false, this.hangs = false, this.isFoot = false, this.isMirrored = false});
+
+  /// The same on a part that is turned, and mirrored before that.
+  _Cut turned(int by, {required bool isMirrored}) =>
+      _Cut._(form, by + (isMirrored ? -quarters : quarters), upper: upper, hangs: hangs, isFoot: isFoot, isMirrored: isMirrored);
+
+  /// The other half of a bed.
+  _Cut get foot => _Cut._(form, quarters, upper: upper, isFoot: true);
 
   /// The names that a relative of [name] can start with, those that keep the most of it first.
   static Iterable<String> _stems(String name) sync* {
@@ -28,7 +40,8 @@ class _Cut {
   static (List<String>, String?) _endings(String form) => switch (form) {
     'WALL' => (const <String>['_wall', '_fence'], null),
     'FENCE' => (const <String>['_fence', '_wall'], null),
-    'PANE' => (const <String>['_pane', '_bars'], null),
+    'PANE' => (const <String>[_pane, '_bars'], null),
+    'WHOLE' => (const <String>[], null),
     'BUTTON' || 'PRESSURE_PLATE' => (const <String>['_button'], 'stone'),
     'FENCE_GATE' || 'DOOR' || 'TRAPDOOR' => (<String>['_${form.toLowerCase()}'], 'oak'),
     _ => (<String>['_${form.toLowerCase()}'], null),
@@ -39,6 +52,7 @@ class _Cut {
     if (form == FurnitureBlock.form) return block;
     final String id = block.split('[').first, space = id.contains(':') ? id.split(':').first : 'minecraft';
     final (List<String> endings, String? common) = _endings(form);
+    if (endings.isEmpty) return id.endsWith(_pane) ? id.substring(0, id.length - _pane.length) : block;
     for (final String stem in <String>[..._stems(id.split(':').last), ?common]) {
       for (final String ending in endings) {
         if (!_listed.contains('$space:$stem$ending')) continue;
@@ -50,9 +64,10 @@ class _Cut {
   }
 
   /// [block] in this shape. Stairs and beds have their back to the wall, and the rest looks away from it.
+  /// A log lies along the way it looks.
   /// A direction that [block] names itself counts with its front to the south.
   String of(String block) {
-    final String cut = _member(block);
+    final String member = _member(block), cut = isMirrored ? flippedBlock(member) : member;
     final _Hung made = _Hung(cut);
     final bool backed = made.name.endsWith('_stairs') || made.name.endsWith('_bed');
     final bool turns = made.takes.contains('facing=south') && !made.states.containsKey('facing');
@@ -60,7 +75,10 @@ class _Cut {
       'block': turnedBlock(cut, quarters),
       'data': <String, String>{
         if (turns) 'facing': _compassAt((backed ? 0 : 2) + quarters),
-        if (made.name.endsWith('_bed')) 'part': 'head',
+        if (form == FurnitureBlock.form && !hangs && _axial.contains(made.name) && !made.states.containsKey('axis'))
+          'axis': quarters.isOdd ? 'x' : 'z',
+        if (made.name.endsWith('_bed')) 'part': isFoot ? 'foot' : 'head',
+        if (hangs && made.takes.contains('hanging')) 'hanging': 'true',
         if (upper) ...switch (made.name) {
           final String slab when slab.endsWith('_slab') => const <String, String>{'type': 'top'},
           final String door when door.endsWith('_door') => const <String, String>{'half': 'upper'},

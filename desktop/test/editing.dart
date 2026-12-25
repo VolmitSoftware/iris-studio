@@ -245,6 +245,10 @@ Map<String, Object> editingPack() => <String, Object>{
       },
     ],
   },
+  'snippet/procedural-drawing/hut.json': const <String, dynamic>{
+    'legend': <Json>[<String, dynamic>{'symbol': '#', 'role': 'wall', 'block': 'minecraft:stone'}],
+    'layers': <Json>[<String, dynamic>{'rows': <String>['###', '# #', '###'], 'count': 2}],
+  },
   'structures/vault.json': const <String, dynamic>{
     'startPool': 'rooms',
     'maxDepth': 4,
@@ -301,6 +305,9 @@ const List<Editing> editings = <Editing>[
   (name: 'Object', part: '', file: 'objects/box.iob', steps: <String>['Highlight minecraft:stone']),
   (name: 'Recipe', part: '', file: 'procedural/oak.json', steps: <String>[
     'Materials', 'Params', 'Themes', 'Variants', 'Placement', 'Parts', 'Subtree', 'Whole model', 'Variant 2', 'Next variants', 'Generate variants',
+  ]),
+  (name: 'Drawing', part: '', file: 'snippet/procedural-drawing/hut.json', steps: <String>[
+    'Add layer', 'Layer below', 'Layer above', 'Duplicate layer', 'Remove layer', 'Add symbol', 'Change character', 'Pick symbol', 'Erase',
   ]),
   (name: 'Pool structure', part: '', file: 'structures/vault.json', steps: <String>[
     'Graph', 'Themes', 'Structure', 'Textured model', 'Cutaway', 'Previous', 'Footprint', 'Placement',

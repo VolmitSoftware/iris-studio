@@ -20,7 +20,8 @@ final Set<String> _whole = wholeBlocks.toSet(),
     _fastened = fastenedBlocks.toSet(),
     _clinging = clingingBlocks.toSet(),
     _standing = standingBlocks.toSet(),
-    _posts = postBlocks.toSet();
+    _posts = postBlocks.toSet(),
+    _axial = axisBlocks.toSet();
 final Map<String, PartlyWhole> _partly = <String, PartlyWhole>{
   for (final PartlyWhole kind in partlyWhole)
     for (final String block in kind.blocks) block: kind,
@@ -198,12 +199,14 @@ extension _GrownDecorations on Growth {
       final Json material = _themed[decoration['takes']] ?? decoration;
       final String at = '${decoration['at'] ?? ProceduralDecoration.at}';
       final List<(_BlockPoint, _Side)> spots = _spots(decoration, at);
+      final bool outdoors = decay == null && (at == 'GROUND' || at == 'SIDE');
       final int most = decoration['max'] as int? ?? ProceduralDecoration.max;
       if (most > 0) spots.shuffle(_random);
       int placed = 0;
       for (final (_BlockPoint spot, _Side support) in spots) {
         if (_full || most > 0 && placed == most) break;
         if (spot.$2 < _ground ||
+            outdoors && _rooms.contains(spot) ||
             decay != null && !(_beside(spot, support)?._isWhole(support.across) ?? true) ||
             !_passes(
               decoration['pattern'],

@@ -14,6 +14,7 @@ IconData partIcon(String kind) => switch (kind) {
   'steps' => ArcaneIcon.signal,
   'building' => ArcaneIcon.house,
   'blocks' => ArcaneIcon.blocks,
+  'drawing' => ArcaneIcon.grid3x3,
   'choose' => ArcaneIcon.shuffle,
   partFile => ArcaneIcon.link,
   _ => ArcaneIcon.group,
@@ -50,6 +51,16 @@ extension _RecipeControls on _Studio {
         group(part.name),
         if (part.kind == 'blocks')
           settingForm(doc, part.trail, names: const <String>['blocks'])
+        else if (part.kind == 'drawing' && part.shape.isEmpty)
+          settingForm(doc, part.trail, names: const <String>['drawing'])
+        else if (part.kind == 'drawing')
+          _DrawingEditor(
+            this,
+            doc,
+            <dynamic>[...part.trail, 'drawing'],
+            part: part.data,
+            key: ValueKey<String>('drawing/$path/${part.key}'),
+          )
         else
           settingForm(doc, <dynamic>[...part.trail, part.kind]),
       ],
@@ -57,7 +68,7 @@ extension _RecipeControls on _Studio {
       settingForm(
         doc,
         part.trail,
-        without: <String>{'role', if (!part.isBuilt) 'turn', if (part.parent == null || part.isCopy || part.option != null) 'at', ...shapesByName.keys},
+        without: <String>{'role', if (!part.isBuilt) ...<String>{'turn', 'mirror'}, if (part.parent == null || part.isCopy || part.option != null) 'at', ...shapesByName.keys},
       ),
     ], gap: 5);
   }

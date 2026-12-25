@@ -208,8 +208,8 @@ void main() {
       'object': <String, Object>{'facing': 'outward'},
       'box': <String, Object>{'walls': 'none'},
       'wall': <String, Object>{'pillars': 'none'},
-      'roof': <String, Object>{'width': 'parent', 'depth': 'parent'},
-      'building': <String, Object>{'wingStoreys': 'random'},
+      'roof': <String, Object>{'width': 'parent', 'depth': 'parent', 'finial': 'fitted'},
+      'building': <String, Object>{'wingStoreys': 'random', 'leanSide': 'random'},
     });
     List<Voxel> of(Json part) => grown(doc(stem(6, <String, dynamic>{'children': <Json>[part]})));
     for (final (String kind, Json given, Json written) in <(String, Json, Json)>[
@@ -446,7 +446,7 @@ void main() {
         },
       ],
     }, <String, dynamic>{
-      'materials': <Json>[_stone, <String, dynamic>{'role': 'roof', 'block': 'minecraft:oak_planks'}],
+      'materials': <Json>[_stone, <String, dynamic>{'role': 'trim', 'block': 'minecraft:oak_planks'}],
     }));
     Set<(int, int)> plan(bool top) => <(int, int)>{
       for (final Voxel v in model)
@@ -497,7 +497,7 @@ void main() {
       'storeyHeight': 5,
       'roofs': <Json>[<String, dynamic>{'shape': 'FLAT', 'parapet': 0}],
     });
-    expect(flat.where((Voxel v) => v.block.endsWith('roof')).map((Voxel v) => v.y).toSet(), <int>{15});
+    expect(<int>{for (final Voxel v in flat) if (v.x == 0 && v.z == 0) v.y}, <int>{0, 5, 10, 15});
   });
 
   test('a building only draws the roofs whose condition holds', () {
@@ -584,6 +584,111 @@ void main() {
     expect(blocks(0, fixture('red_bed', 90)), <Voxel>{
       at(0, 0, 'red_bed[facing=east,part=head]'), at(-1, 0, 'red_bed[facing=east,part=foot]'), //
     });
+  });
+
+  test('a drawing stands centered, its characters turn blocks and clear what was there', () {
+    Json drawing(List<Json> legend, List<Json> layers, [Json rest = const <String, dynamic>{}]) => <String, dynamic>{
+      'drawing': <String, dynamic>{'legend': legend, 'layers': layers},
+      ...rest,
+    };
+    Json symbol(String symbol, [Json rest = const <String, dynamic>{}]) => <String, dynamic>{'symbol': symbol, ...rest};
+    Json layer(List<String> rows, [Json rest = const <String, dynamic>{}]) => <String, dynamic>{'rows': rows, ...rest};
+    Voxel at(int x, int y, int z, String block) => (x: x, y: y, z: z, block: 'minecraft:$block');
+
+    final Json stairs = symbol('^>v<', <String, dynamic>{'fixture': <String, dynamic>{'block': 'minecraft:oak_stairs'}});
+    final List<Json> legend = <Json>[symbol('#'), stairs];
+    final List<Json> layers = <Json>[
+      layer(<String>['# ^', '  >']),
+      layer(<String>['#'], <String, dynamic>{'height': 2, 'right': 1, 'out': 1}),
+    ];
+    expect(grown(doc(drawing(legend, layers))).toSet(), <Voxel>{
+      at(-1, 0, -1, 'stone'),
+      at(1, 0, -1, 'oak_stairs[facing=north]'),
+      at(1, 0, 0, 'oak_stairs[facing=east]'),
+      at(0, 1, 0, 'stone'),
+      at(0, 2, 0, 'stone'),
+    });
+    expect(
+      grown(doc(drawing(legend, <Json>[layer(<String>['^'])], const <String, dynamic>{'turn': 90}))).single.block,
+      'minecraft:oak_stairs[facing=east]',
+    );
+
+    final Json bed = symbol('b', <String, dynamic>{'fixture': <String, dynamic>{'block': 'minecraft:red_bed'}});
+    final List<Object> room = <Object>[
+      <String, dynamic>{
+        'box': <String, dynamic>{'width': 3, 'height': 1, 'depth': 3},
+      },
+      drawing(<Json>[symbol('.', <String, dynamic>{'clear': true}), bed], <Json>[
+        layer(<String>['', ' b', ' .']),
+      ]),
+    ];
+    final Set<Voxel> furnished = grown(doc(room)).toSet();
+    expect(furnished, hasLength(9));
+    expect(furnished, containsAll(<Voxel>[
+      at(0, 0, 0, 'red_bed[facing=north,part=head]'), at(0, 0, 1, 'red_bed[facing=north,part=foot]'), //
+    ]));
+  });
+
+  test('a drawing can come from a file that several parts share', () {
+    final Pack source = pack.write('snippet/procedural-drawing/post.json', <String, dynamic>{
+      'legend': <Json>[<String, dynamic>{'symbol': '#'}],
+      'layers': <Json>[<String, dynamic>{'height': 3, 'rows': <String>['#']}],
+    });
+    final List<Voxel> model = grown(doc(<Json>[
+      <String, dynamic>{'drawing': 'snippet/procedural-drawing/post'},
+      <String, dynamic>{'drawing': 'snippet/procedural-drawing/post', 'offset': <String, dynamic>{'x': 4}},
+    ]), source: source);
+    expect(<(int, int)>[for (final Voxel voxel in model) (voxel.x, voxel.y)], unorderedEquals(<(int, int)>[
+      (0, 0), (0, 1), (0, 2), (4, 0), (4, 1), (4, 2), //
+    ]));
+    expect(snippetSample(source, 'snippet/procedural-drawing/post.json', 0)!.voxels, hasLength(3));
+  });
+
+  test('a mirrored part swaps left and right before it is turned', () {
+    final Json lamp = doc(<String, dynamic>{
+      'mirror': true,
+      'blocks': <Json>[
+        const <String, dynamic>{},
+        <String, dynamic>{'right': 2, 'fixture': <String, dynamic>{'block': 'minecraft:red_bed'}, 'turn': 90},
+        <String, dynamic>{'right': 3, 'form': 'STAIRS', 'turn': 270},
+      ],
+    }, <String, dynamic>{
+      'materials': <Json>[<String, dynamic>{'role': 'stone', 'block': 'minecraft:oak_planks'}],
+    });
+    Voxel at(int x, int z, String block) => (x: x, y: 0, z: z, block: 'minecraft:$block');
+    expect(grown(lamp).toSet(), <Voxel>{
+      at(0, 0, 'oak_planks'),
+      at(-2, 0, 'red_bed[facing=west,part=head]'),
+      at(-1, 0, 'red_bed[facing=west,part=foot]'),
+      at(-3, 0, 'oak_stairs[facing=east]'),
+    });
+    // An even width has no middle column, and stays on its plot.
+    final Json drawing = <String, dynamic>{
+      'legend': <Json>[<String, dynamic>{'symbol': '#'}],
+      'layers': <Json>[
+        <String, dynamic>{'rows': <String>['##  ', '#']},
+      ],
+    };
+    Set<(int, int)> spots(Json rest) => <(int, int)>{
+      for (final Voxel voxel in grown(doc(<String, dynamic>{'drawing': drawing, ...rest}))) (voxel.x, voxel.z),
+    };
+    expect(spots(const <String, dynamic>{}), <(int, int)>{(-2, -1), (-1, -1), (-2, 0)});
+    expect(spots(const <String, dynamic>{'mirror': true}), <(int, int)>{(1, -1), (0, -1), (1, 0)});
+    expect(spots(const <String, dynamic>{'mirror': true, 'turn': 90}), <(int, int)>{(1, 1), (1, 0), (0, 1)});
+  });
+
+  test('a turned building turns its doors and stairs', () {
+    List<String> doors(Json rest) => <String>[
+      for (final Voxel voxel in grown(doc(<String, dynamic>{
+        ...Recipe.newPart('building'),
+        ...rest,
+      }, <String, dynamic>{
+        'materials': <Json>[_stone, <String, dynamic>{'role': 'door', 'block': 'minecraft:oak_planks'}],
+      })))
+        if (voxel.block.contains('_door')) voxel.block,
+    ];
+    expect(doors(const <String, dynamic>{}), everyElement(contains('facing=south')));
+    expect(doors(const <String, dynamic>{'turn': 90}), allOf(isNotEmpty, everyElement(contains('facing=west'))));
   });
 
   test('a block cut from a role takes the shape that its form names', () {
@@ -743,7 +848,7 @@ void main() {
       'building': <String, dynamic>{
         'width': 21,
         'wingStoreys': 3,
-        'windows': <Json>[<String, dynamic>{'width': 2, 'arched': true}],
+        'windows': <Json>[<String, dynamic>{'width': 2, 'shape': 'ARCHED'}],
       },
       'children': <Json>[
         <String, dynamic>{
@@ -758,7 +863,7 @@ void main() {
       expect(recipe.nodes.first.data['offset'], isNot(<String, dynamic>{'x': 10, 'z': 20}));
       expect(building['width'], isNot(21));
       expect(building['wingStoreys'], isNot(3));
-      expect(building['windows'], <Json>[<String, dynamic>{'width': 2, 'arched': true}]);
+      expect(building['windows'], <Json>[<String, dynamic>{'width': 2, 'shape': 'ARCHED'}]);
       expect(field['radius'], 9);
       expect(field['erosion'], allOf(isNot(.95), inInclusiveRange(0, 1)));
       expect(field['ledges'], everyElement(inInclusiveRange(0, 1)));

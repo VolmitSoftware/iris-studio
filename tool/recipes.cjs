@@ -23,6 +23,12 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     write('snippet/procedural-part/yard',[
         dict(role='wall',offset=dict(x=8),box=dict(width=3,depth=3,height=1)),
         dict(role='roof',offset=dict(x=8,y=1),blocks=[{},dict(up=1,fixture=dict(block='minecraft:lantern'))])])
+    write('snippet/procedural-drawing/hut',dict(
+        legend=[dict(symbol='#',role='wall'),dict(symbol='^>v<',role='roof',form='STAIRS')],
+        layers=[dict(height=3,rows=['#####','#   #','#   #','## ##']),dict(rows=['vvvvv','#####','#####','^^^^^'])]))
+    write('procedural/hut',dict(
+        materials=[dict(role='wall',block='minecraft:white_terracotta'),dict(role='roof',block='minecraft:spruce_planks')],
+        parts=[dict(drawing='snippet/procedural-drawing/hut')]))
     write('structures/hamlet',dict(startPool='none'))
 `]);
 
@@ -178,6 +184,25 @@ async function check() {
     await page.getByText('Part sketch',{exact:true}).waitFor();
     await page.getByText(/^3 × 3 × 3 blocks/).waitFor();
 
+    await open('procedural/hut.json');
+    assert(await blocks()>40,'The drawing in a file is not drawn');
+    await click('Open Shared procedural drawing Hut');
+    await click('Design');
+    const cell = 24;
+    const grid = async layer => (await page.getByLabel(`Layer ${layer}`,{exact:true}).last().boundingBox());
+    const ground = await grid(1);
+    await page.mouse.click(ground.x+cell*3.5,ground.y+cell*2.5);
+    await click('Layer above');
+    await click('Erase');
+    const roof = await grid(2);
+    await page.mouse.move(roof.x+cell*1.5,roof.y+cell*1.5);
+    await page.mouse.down();
+    await page.mouse.move(roof.x+cell*3.5,roof.y+cell*1.5,{steps:4});
+    await page.mouse.up();
+    await shots('drawing-design',2000,page.getByRole('button',{name:'Add symbol',exact:true}).last());
+    const layers = (await source()).layers.map(layer=>layer.rows);
+    assert.deepEqual(layers,[['#####','# # #','#   #','## ##'],['   vv','#####','#####','^^^^^']]);
+
     await open('structures/hamlet.json');
     await click('Structure');
     for (const kind of ['Site','Compound','Dungeon','Town']) {
@@ -189,7 +214,7 @@ async function check() {
     }
     await shots('structure-town',3000);
     assert.deepEqual(errors,[]);
-    console.log('Recipes take params, themes, wear and snippets, their parts are joined, and structures take a layout, at 1500, 1360 and 390 px.');
+    console.log('Recipes take params, themes, wear and snippets, their parts are joined, a drawing is edited cell by cell, and structures take a layout, at 1500, 1360 and 390 px.');
   } catch (error) {
     await page.screenshot({path:'build/recipes-failed.png'});
     console.error(trace.slice(-6),errors);

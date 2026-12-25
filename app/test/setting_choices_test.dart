@@ -291,6 +291,22 @@ void main() {
     const List<String> rampart = <String>['rampart', 'rampart-trim', 'rampart-floor'];
     expect(painted({'town': <String, dynamic>{}}), isNull);
     expect(keys(painted({'town': {'wall': <String, dynamic>{}}})), rampart);
+    // The roofs of its towers paint by their plain names.
+    expect(
+      keys(painted({
+        'town': {
+          'wall': {
+            'towers': {
+              'roofs': [
+                {'shape': 'CONE'},
+              ],
+            },
+          },
+        },
+      })),
+      <String>[...rampart, 'gable', 'trim', 'frame', 'roof', 'spot', 'gill', 'finial', 'light'],
+    );
+    expect(keys(painted({'town': {'wall': {'towers': <String, dynamic>{}}}})), rampart);
     // A compound has a wall unless it says otherwise.
     expect(keys(painted({'compound': <String, dynamic>{}})), rampart);
     expect(
