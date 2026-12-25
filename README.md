@@ -37,12 +37,12 @@ app=$(cat build/app-path)
 IRIS_STUDIO_CHECK=1 "$app/Contents/MacOS/iris_studio_desktop"
 ```
 
-The self-check launches the app, draws a frame, generates a chunk and loads an object gallery. Set `IRIS_STUDIO_CHECK=ui` for a disposable visual check, or `IRIS_STUDIO_CHECK=pack` with a pack ZIP on stdin. The app prints the temporary folder containing its captured frames. Use `IRIS_STUDIO_CHECK=window` with a pack ZIP on stdin to verify the original Studio window and resource selection at a nonzero position. Set `IRIS_STUDIO_VIEW` to a Studio view label for this check. The web check uses Node with Playwright and Chromium installed. Set `BROWSER` to a Chromium executable if Playwright has no matching installation. It opens the file URL offline and creates a test ZIP.
+The self-check launches the app, draws a frame, generates a chunk and loads an object gallery. Set `IRIS_STUDIO_CHECK=ui` for a disposable visual check, or `IRIS_STUDIO_CHECK=pack` with a pack ZIP on stdin. Both visit every view, layer, Iris page and Pack list in light and dark at two window sizes, write the pictures and downloads as a tar archive to stdout, and write the time of each picture and every problem to stderr. Use `IRIS_STUDIO_CHECK=window` with a pack ZIP on stdin to verify the original Studio window and resource selection at a nonzero position. Set `IRIS_STUDIO_VIEW` to a Studio view label for this check. The web check uses Node with Playwright and Chromium installed. Set `BROWSER` to a Chromium executable if Playwright has no matching installation. It opens the file URL offline and creates a test ZIP.
 
-For a pack with surface water in region (0, 0) at seed 1337, run the packaged check below. It waits for the Rivers plan and all 1,024 chunks of the matching 3D region, then reports the folder containing `rivers.png` and `world.png`.
+For a pack with surface water in region (0, 0) at seed 1337, run the packaged check below. It waits for the Rivers plan and all 1,024 chunks of the matching 3D region, then writes `rivers.png` and `world.png` as a tar archive to stdout.
 
 ```sh
-IRIS_STUDIO_CHECK=water "$app/Contents/MacOS/iris_studio_desktop" < build/browser.zip
+IRIS_STUDIO_CHECK=water "$app/Contents/MacOS/iris_studio_desktop" < build/browser.zip > build/water.tar
 ```
 
 ```sh

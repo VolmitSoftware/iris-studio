@@ -85,7 +85,7 @@ extension _IrisSide on _Studio {
     final PreviewLink? link = previewLink;
     return stack(<Widget>[
       heading(connectionPage),
-      group('Iris'),
+      group('Iris', flush: true),
       if (host.hasEngine) ...<Widget>[
         label('Iris $irisVersion on this computer'),
         ...shareControls(),
@@ -96,7 +96,7 @@ extension _IrisSide on _Studio {
         bar(<Widget>[action('End preview link', disconnectPreview)]),
       ],
       rule(),
-      group('Server'),
+      group('Server', flush: true),
       if (server == null)
         bar(<Widget>[action('Connect to server', busy || dirty ? null : _connectServer)])
       else ...<Widget>[

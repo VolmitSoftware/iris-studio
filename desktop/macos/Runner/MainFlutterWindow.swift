@@ -68,6 +68,12 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setContentSize(NSSize(width:min(1440,available.width), height:min(880,available.height - 40)))
     self.center()
+    // A check draws like the real window, but nobody sees it and it takes no clicks.
+    if ProcessInfo.processInfo.environment["IRIS_STUDIO_CHECK"] != nil {
+      NSApp.setActivationPolicy(.accessory)
+      self.alphaValue = 0
+      self.ignoresMouseEvents = true
+    }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     let registrar = flutterViewController.registrar(forPlugin: "StudioPairing")

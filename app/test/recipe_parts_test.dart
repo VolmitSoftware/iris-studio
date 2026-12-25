@@ -500,6 +500,32 @@ void main() {
     expect(flat.where((Voxel v) => v.block.endsWith('roof')).map((Voxel v) => v.y).toSet(), <int>{15});
   });
 
+  test('a building only draws the roofs whose condition holds', () {
+    final Json recipe = doc(<String, dynamic>{
+      'building': <String, dynamic>{
+        'width': 9,
+        'depth': 9,
+        'storeys': 1,
+        'storeyHeight': 4,
+        'roofs': <Json>[
+          <String, dynamic>{'shape': 'HIP', 'pitch': 1, 'when': <String, dynamic>{'param': 'flat', 'max': 0}},
+          <String, dynamic>{'shape': 'FLAT', 'parapet': 0, 'when': <String, dynamic>{'param': 'flat', 'min': 1}},
+        ],
+      },
+    }, <String, dynamic>{
+      'materials': <Json>[
+        for (final String role in <String>['wall', 'roof']) <String, dynamic>{'role': role, 'block': 'minecraft:$role'},
+      ],
+    });
+    for (final (int flat, bool level) in <(int, bool)>[(0, false), (1, true)]) {
+      recipe['params'] = <Json>[<String, dynamic>{'name': 'flat', 'value': flat}];
+      for (int seed = 0; seed < 6; seed++) {
+        final Set<int> heights = grown(recipe, seed: seed).where((Voxel v) => v.block.endsWith('roof')).map((Voxel v) => v.y).toSet();
+        expect(heights.length == 1, level, reason: 'flat $flat, seed $seed');
+      }
+    }
+  });
+
   test('a roof without a size covers the part it is on', () {
     final Json box = <String, dynamic>{
       'box': <String, dynamic>{'width': 7, 'depth': 9, 'height': 3},

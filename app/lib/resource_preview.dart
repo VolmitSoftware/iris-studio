@@ -201,7 +201,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
             Expanded(
               child: label(
                 detached
-                    ? widget.path
+                    ? app.nameOf(widget.path).full
                     : current?.title ?? 'Preview',
                 bold: true,
                 size: 12,
@@ -281,6 +281,8 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                 height,
                 failed: problem != null,
               )
+            : current.table != null
+            ? app.ruleTable(current.table!, height)
             : current.object != null || current.volume != null
             ? _TerrainView(
                 area: current.volume,
@@ -327,7 +329,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                     : null,
               ).widget(),
       ),
-      if (current != null && !detached)
+      if (current != null && current.table == null && !detached)
         inset(
           Tooltip(
             message: current.caption,

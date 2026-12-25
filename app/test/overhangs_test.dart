@@ -71,10 +71,9 @@ Future<void> main() async {
       ..yaw = 0
       ..pitch = 0;
     final image = camera.render();
-    final unit = 624 / math.sqrt2;
-    final row = (320 - unit * (.5 + .03)).floor();
-    final col = image.rgba.indexWhere((v) => v != 0, row * 640) - row * 640;
-    expect(col, inInclusiveRange(0, 639));
+    final row = camera.lens().project(0, 1.03, 0).$2.floor();
+    final col = image.rgba.indexWhere((v) => v != 0, row * image.width) - row * image.width;
+    expect(col, inInclusiveRange(0, image.width - 1));
     camera.grab(col + .5, row + .5, 1);
     final point = camera.anchor!;
     expect(point.y, greaterThan(1));
@@ -87,14 +86,21 @@ Future<void> main() async {
     final camera = single('stone');
     final frame = camera.render();
     final wet = single('stone[waterlogged=true]').render();
-    const index = 320 * 640 + 485;
+    int at(RegionOrbit view, double x, double y) {
+      final (double u, double v) = view.lens().project(x, y, .75);
+      return v.floor() * view.width + u.floor();
+    }
+
+    final index = at(camera, 1.25, .5);
     expect(frame.rgba[index], isNot(0));
     expect(wet.rgba[index], frame.rgba[index]);
-    expect(wet.rgba[240 * 640 + 485], 0);
-    camera.grab(485, 320, 1);
+    expect(wet.rgba[at(camera, 1.25, .86)], 0);
+    final (double u, double v) = camera.lens().project(1.25, .5, .75);
+    camera.grab(u, v, 1);
     expect(camera.anchor!.x, closeTo(1.25, .01));
     expect(camera.anchor!.z, .75);
-    expect(single('dirt').render().rgba[485 * 640 + 320], isNot(0));
+    final hanging = single('dirt');
+    expect(hanging.render().rgba[at(hanging, .5, -.25)], isNot(0));
   });
 
   test(
@@ -106,7 +112,7 @@ Future<void> main() async {
             (x: 0, y: 0, z: 0, block: 'air'),
             for (int y = 1; y <= 3; y++) (x: 0, y: y, z: 0, block: 'stone'),
             (x: 1, y: 2, z: 0, block: neighbor),
-            (x: 3, y: 0, z: 3, block: 'air'),
+            (x: 3, y: 0, z: 3, block: 'stone'),
           ]),
       );
       int walk(RegionOrbit camera) =>
@@ -122,12 +128,11 @@ Future<void> main() async {
       final camera = make('air');
       expect(camera.area.block(1, 0, 2), 'air');
       final frame = camera.render();
-      final unit = 624 / (4 * math.sqrt2);
-      final u = 320 - unit * .75, v = 320 - unit * .5;
-      final index = v.floor() * 640 + u.floor();
+      final (double u, double v) = camera.lens().project(1.25, 2.5, .75);
+      final index = v.floor() * frame.width + u.floor();
       for (int y = 1; y <= 3; y++) {
         expect(
-          frame.rgba[(320 - (y - 1.5) * unit).floor() * 640 + u.floor()],
+          frame.rgba[camera.lens().project(1.25, y + .5, .75).$2.floor() * frame.width + u.floor()],
           isNot(0),
         );
       }

@@ -3,6 +3,7 @@
 library;
 
 import 'pack_kinds.dart';
+import 'pack_paths.dart' show isResource;
 import 'schema.dart';
 
 /// The sides of the sidebar.
@@ -22,7 +23,7 @@ class StudioView {
   final List<String> types;
   const StudioView(this.group, this.name, this.icon, this.key, [this.types = const <String>[]]);
 
-  bool shows(String file) => types.contains(Schemas.forPath(file));
+  bool shows(String file) => isResource(file) && types.contains(Schemas.forPath(file));
 }
 
 const String mapView = 'Map', regionView = '3D world', cavesView = 'Caves', noiseView = 'Noise atlas';
@@ -42,7 +43,7 @@ StudioView? viewNamed(String name) => studioViews.where((StudioView view) => vie
 
 /// The view that shows [file], or null for a thing that has no picture of its own.
 StudioView? viewOf(String file) => switch (Schemas.forPath(file)) {
-  'dimensions' || 'regions' => viewNamed(mapView),
+  'dimensions' || 'regions' when isResource(file) => viewNamed(mapView),
   _ => studioViews.where((StudioView view) => view.shows(file)).firstOrNull,
 };
 

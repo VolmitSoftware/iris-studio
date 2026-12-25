@@ -263,7 +263,7 @@ extension _WaterEditor on _Studio {
         'climateZones',
         f.toggle('climateZones', v['climateZones'] == true),
       ),
-      inherit('wetness', group('Wetness bounds')),
+      inherit('wetness', group('Wetness bounds', flush: true)),
       w.number('min', numberOr(bounds['min'], IrisHydrologyWetness.min), title: 'Minimum'),
       w.number('max', numberOr(bounds['max'], IrisHydrologyWetness.max), title: 'Maximum'),
       for (final key in ['streams', 'ponds'])

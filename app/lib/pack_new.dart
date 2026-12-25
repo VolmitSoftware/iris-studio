@@ -91,7 +91,6 @@ extension _PackNew on _Studio {
         closePanel();
         if (linked != null) return linked(next, referenceKey(type ?? folder, dest));
         change(() => history!.edit(next));
-        packUI.open(nameOf(dest).kind);
         openResource(dest, section: file || (chosen?.design ?? false) ? 'Design' : 'Settings');
       }
 
@@ -106,63 +105,61 @@ extension _PackNew on _Studio {
         });
       }
 
-      return scroll(
-        stack(<Widget>[
-          if (types.length > 4)
-            choiceButton(
-              'type',
-              typeTitle(folder),
-              () => pickChoice(
-                'Shared settings',
-                folder,
-                Choices.of(<Choice>[for (final String each in types) Choice(each, '', null, typeTitle(each))]),
-                (String each) => newResource(kind: wanted, type: each, name: name, initial: initial, linked: linked),
-              ),
-            )
-          else if (types.length > 1)
-            bar(<Widget>[
-              for (final String each in types)
-                tool(capital(typeNoun(each)), () => setPanel(() => folder = each), active: each == folder, tab: true),
-            ], gap: 2),
-          TextInput(
-            label: 'Name',
-            value: name,
-            autofocus: true,
-            size: ComponentSize.sm,
-            onChanged: (String text) => setPanel(() => name = text),
-            onSubmitted: (_) => create(),
-          ),
-          if (starts.length > 1)
-            choiceButton(
-              'start',
-              starts.containsKey(start) ? start : starts.keys.first,
-              () {
-                final Widget Function(double, double)? back = dialog;
-                final String title = dialogName;
-                pickChoice(
-                  'Start with',
-                  starts.containsKey(start) ? start : starts.keys.first,
-                  Choices.values(starts.keys),
-                  (String choice) {
-                    start = choice;
-                    panel(title, back!);
-                  },
-                );
-              },
-              title: 'Start with',
+      return stack(<Widget>[
+        if (types.length > 4)
+          choiceField(
+            'type',
+            'Setting',
+            typeTitle(folder),
+            () => pickChoice(
+              'Shared settings',
+              folder,
+              Choices.of(<Choice>[for (final String each in types) Choice(each, '', null, typeTitle(each))]),
+              (String each) => newResource(kind: wanted, type: each, name: name, initial: initial, linked: linked),
             ),
-          for (final MapEntry<String, String> entry in branch.entries)
-            hint('Also creates the ${typeNoun(entry.key)} ${words(entry.value)}'),
+          )
+        else if (types.length > 1)
           bar(<Widget>[
-            action(file ? importName(folder) : 'Create', ready ? create : null, primary: true),
-            if (linked == null && folder == 'spawners') action('Spawn templates', newPopulation),
-            action('My templates', () => templateLibrary(type: type, linked: linked)),
-            action('Cancel', closePanel, quiet: true),
-          ]),
+            for (final String each in types)
+              tool(capital(typeNoun(each)), () => setPanel(() => folder = each), active: each == folder, tab: true),
+          ], gap: 2),
+        TextInput(
+          label: 'Name',
+          value: name,
+          autofocus: true,
+          size: ComponentSize.sm,
+          onChanged: (String text) => setPanel(() => name = text),
+          onSubmitted: (_) => create(),
+        ),
+        if (starts.length > 1)
+          choiceField(
+            'start',
+            'Start with',
+            starts.containsKey(start) ? start : starts.keys.first,
+            () {
+              final Widget Function(double, double)? back = dialog;
+              final String title = dialogName;
+              pickChoice(
+                'Start with',
+                starts.containsKey(start) ? start : starts.keys.first,
+                Choices.values(starts.keys),
+                (String choice) {
+                  start = choice;
+                  panel(title, back!, fits: true);
+                },
+              );
+            },
+          ),
+        for (final MapEntry<String, String> entry in branch.entries)
+          hint('Also creates the ${typeNoun(entry.key)} ${words(entry.value)}'),
+        bar(<Widget>[
+          action(file ? importName(folder) : 'Create', ready ? create : null, primary: true),
+          if (linked == null && folder == 'spawners') action('Spawn templates', newPopulation),
+          action('My templates', () => templateLibrary(type: type, linked: linked)),
+          action('Cancel', closePanel, quiet: true),
         ]),
-        h,
-      );
-    }, height: 330);
+      ]);
+    }, fits: true);
   }
 
   /// Makes the missing [file], so that everything that refers to it works again.
@@ -229,7 +226,8 @@ extension _PackNew on _Studio {
           for (final MapEntry<String, String> template in expressionTemplates.entries)
             template.key: plain(() => <String, dynamic>{'expression': template.value}),
       },
-      if (!PackKind.plans.containsValue(kind))
+      // Who comes with a template has chosen already.
+      if (!PackKind.plans.containsValue(kind) && (initial == null || type.startsWith('snippet/')))
         _required: plain(() {
           final Object fields = widget.schemas.initial(widget.schemas.root(type), reference: index.firstKey)!;
           return type == 'procedural' ? <String, dynamic>{...fields as Json, 'parts': <dynamic>[]} : fields;
@@ -378,23 +376,20 @@ extension _PackNew on _Studio {
         openResource(dest);
       }
 
-      return scroll(
-        stack(<Widget>[
-          TextInput(
-            label: 'Name',
-            value: name,
-            autofocus: true,
-            size: ComponentSize.sm,
-            onChanged: (String text) => setPanel(() => name = text),
-            onSubmitted: (_) => copy(),
-          ),
-          bar(<Widget>[
-            action('Duplicate', name.trim().isEmpty ? null : copy, primary: true),
-            action('Cancel', closePanel, quiet: true),
-          ]),
+      return stack(<Widget>[
+        TextInput(
+          label: 'Name',
+          value: name,
+          autofocus: true,
+          size: ComponentSize.sm,
+          onChanged: (String text) => setPanel(() => name = text),
+          onSubmitted: (_) => copy(),
+        ),
+        bar(<Widget>[
+          action('Duplicate', name.trim().isEmpty ? null : copy, primary: true),
+          action('Cancel', closePanel, quiet: true),
         ]),
-        h,
-      );
-    }, height: 200);
+      ]);
+    }, fits: true);
   }
 }

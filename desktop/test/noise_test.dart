@@ -8,6 +8,7 @@ import 'editing.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/live_noise.dart';
+import 'package:iris_studio/noise_designer_layout.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
@@ -116,6 +117,17 @@ void main() {
       await settle();
     },
   );
+
+  testWidgets('a node has room for the longest name, the zoom and the octaves of its style', (WidgetTester tester) async {
+    final EditingDesk desk = EditingDesk(tester, engine: false);
+    await desk.openAll(editingPack(), size: const Size(1480, 940));
+    await desk.design('expressions/swell.json');
+    final Rect name = tester.getRect(find.textContaining('FRACTAL_', findRichText: true).first);
+    final Rect octaves = tester.getRect(find.text('12 octaves', findRichText: true).first);
+    expect(octaves.top, greaterThan(name.bottom));
+    expect(octaves.bottom - name.top, lessThanOrEqualTo(NodeBox.picture));
+    await desk.close();
+  });
 
   testWidgets('the noise atlas and the designs fit a phone', (WidgetTester tester) async {
     final EditingDesk desk = EditingDesk(tester, engine: false);

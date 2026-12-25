@@ -123,6 +123,52 @@ void main() {
     await desk.close();
   });
 
+  testWidgets('the list of Pack leads to the open file', (WidgetTester tester) async {
+    final _SideDesk desk = _SideDesk(tester);
+    final Map<String, Object> files = <String, Object>{
+      ...editingPack(),
+      for (int i = 10; i < 60; i++) 'biomes/plain-$i.json': <String, dynamic>{'name': 'Plain $i'},
+    };
+    await desk.openAll(files, size: const Size(1500, 1000));
+    Decoration? box(String name) => tester
+        .widgetList<Container>(find.descendant(of: desk.named(name).last, matching: find.byType(Container)))
+        .map((Container it) => it.decoration)
+        .nonNulls
+        .first;
+    void leads(String heading, String entry, String other) {
+      expect(desk.has('Search ${heading.toLowerCase()}'), isTrue, reason: '$heading for $entry');
+      expect(desk.named('Open $entry').hitTestable(), findsOneWidget, reason: entry);
+      expect(box('Open $entry'), isNot(box('Open $other')), reason: '$entry is marked');
+    }
+
+    await desk.design('caves/hall.json');
+    leads('Caves', 'Hall', 'Web');
+    await desk.press('Show in Views');
+    await desk.press('Edit in Pack');
+    leads('Caves', 'Hall', 'Web');
+    await desk.design('biomes/plain-55.json');
+    leads('Biomes', 'Plain 55', 'Plain 54');
+    await desk.pressHere('Switch to Cave Hall');
+    leads('Caves', 'Hall', 'Web');
+    await desk.pressHere('Switch to Biome Plain 55');
+    leads('Biomes', 'Plain 55', 'Plain 54');
+
+    // A list that has the file stays as it is.
+    await tester.enterText(desk.named('Search biomes'), 'plain 1');
+    await desk.settle();
+    await desk.press('Open Plain 17');
+    expect(desk.at.$2, 'biomes/plain-17.json');
+    expect(desk.named('Open Plain 55'), findsNothing);
+    expect(desk.named('Open Plain 12'), findsOneWidget);
+
+    // One thing has no list of its own.
+    await desk.design('dimensions/test.json', 'Water');
+    expect(desk.has('Search pack'), isTrue);
+    expect(box('Water'), isNot(box('Regions')));
+    expect(box('Dimension'), box('Regions'));
+    await desk.close();
+  });
+
   testWidgets('a click on the map says what Edit in Pack opens', (WidgetTester tester) async {
     final _SideDesk desk = _SideDesk(tester);
     await desk.begin();

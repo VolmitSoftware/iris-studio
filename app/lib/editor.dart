@@ -57,6 +57,7 @@ extension _Editor on _Studio {
       branchOffset = 0;
       pane = section;
       if (part.isNotEmpty) designPart = part;
+      leadToFile();
       allKeys = true;
       referenceQuery = '';
       mobileMenu = false;

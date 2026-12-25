@@ -315,11 +315,34 @@ String summary(dynamic value, {String? Function(List<Object> at, String text)? n
     if (value['min'] != null && value['max'] != null) {
       return '${value["min"]} to ${value["max"]}';
     }
-    return value.isEmpty
-        ? 'Defaults'
-        : value.keys.take(3).map((k) => words('$k')).join(', ');
+    if (value.isEmpty) return 'Defaults';
+    if (value.length <= 3 && value.values.every((Object? each) => each is num)) {
+      return value.entries.map((MapEntry<dynamic, dynamic> each) => '${words('${each.key}')} ${each.value}').join('  ·  ');
+    }
+    return value.keys.take(3).map((dynamic key) => '$key'.contains(':') ? '$key'.replaceFirst('minecraft:', '') : words('$key')).join(', ');
   }
   return value is String ? named?.call(at, value) ?? value : '$value';
+}
+
+/// What tells those of [blocks] apart that are the same block with other states.
+Map<String, String> stateDifferences(Iterable<String> blocks) {
+  final Map<String, List<String>> same = <String, List<String>>{};
+  for (final String block in blocks) {
+    same.putIfAbsent(block.split('[').first, () => <String>[]).add(block);
+  }
+  final Map<String, String> result = <String, String>{};
+  for (final List<String> group in same.values.where((List<String> group) => group.length > 1)) {
+    final List<Map<String, String>> states = <Map<String, String>>[for (final String block in group) inlineStates(block)];
+    final Set<String> keys = <String>{for (final Map<String, String> state in states) ...state.keys};
+    keys.removeWhere((String key) => states.every((Map<String, String> state) => state[key] == states.first[key]));
+    for (final (int i, String block) in group.indexed) {
+      result[block] = <String>[
+        for (final String key in keys)
+          if (states[i][key] case final String value) '$key=$value',
+      ].join(', ');
+    }
+  }
+  return result;
 }
 
 final _icons = <String, PngImage>{};
@@ -408,9 +431,10 @@ extension _Chrome on _Studio {
         padding: EdgeInsets.fromLTRB(dividerLeft ? 1 : 6, 6, dividerRight ? 1 : 6, 6),
         child: island(scroll(child, height - 20, id: id)),
       );
-  Widget group(String text) => Container(
+  /// A heading in line with the names of rows, or with fields when it is [flush].
+  Widget group(String text, {bool flush = false}) => Container(
     height: 28,
-    padding: const EdgeInsets.only(left: 8, top: 6),
+    padding: EdgeInsets.only(left: flush ? 0 : 8, top: 6),
     alignment: Alignment.centerLeft,
     child: label(text, size: 13, bold: true),
   );

@@ -41,7 +41,9 @@ with ZipFile(Path(__file__).resolve().parent.parent / 'build/tools.zip') as arch
     assert fracture['style']['style'] == 'CLOUDS'
     assert (fracture['octaves'], fracture['opacity']) == (3, 0.68)
     assert second['style']['expression'] == 'island'
-    assert read('expressions/island')['variables'] == [{'name': 'radius', 'staticValue': 240}]
+    island = read('expressions/island')
+    assert [variable['name'] for variable in island['variables']] == ['coast', 'bays', 'hills']
+    assert all(variable['styleValue']['style'] and variable['name'] in island['expression'] for variable in island['variables'])
     mapped = read('image-maps/coast')
     assert mapped['blocksPerPixel'] == 4 and mapped['rotation'] == 'DEG_90'
     assert mapped['minimumHeight'] == 67 and mapped['maximumHeight'] == 124

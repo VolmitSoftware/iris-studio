@@ -61,12 +61,14 @@ Future<void> main() async {
   );
   test('crossed flowers leave gaps and submerged plants leave water', () {
     final flower = cube('poppy').render();
-    final plant = cube('seagrass').render();
+    final scene = cube('seagrass');
+    final plant = scene.render();
     final water = cube('water').render();
     int holes = 0, petals = 0, visibleWater = 0, blades = 0;
-    for (var y = 110; y < 530; y += 4) {
-      for (var x = 110; x < 530; x += 4) {
-        final i = y * plant.width + x;
+    for (double y = .02; y < .85; y += .01) {
+      for (double x = .02; x < .99; x += .01) {
+        final (double u, double v) = scene.lens().project(x, y, 1);
+        final i = v.floor() * plant.width + u.floor();
         if (flower.rgba[i] == 0) {
           holes++;
         } else {
@@ -157,9 +159,13 @@ Future<void> main() async {
     Pixels view(String block) {
       final Model model = Model();
       for (int i = 0; i < 14; i++) {
-        model.voxels.add((x: i, y: 0, z: i, block: 'air'));
         if (i > 0) model.voxels.add((x: i - 1, y: 0, z: i, block: block));
       }
+      // Holds the diagonal in the middle of the picture.
+      model.voxels.addAll(<Voxel>[
+        (x: 13, y: 0, z: 0, block: 'stone'),
+        (x: 0, y: 0, z: 13, block: 'stone'),
+      ]);
       return RegionOrbit(RegionVolume.model(model).renderer(atlas)).render(moving: true);
     }
 

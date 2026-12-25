@@ -477,7 +477,7 @@ extension _Properties on _Studio {
           ),
         ]),
       ]);
-    }, height: 220);
+    }, fits: true);
   }
 
   Widget properties(

@@ -1,8 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as im;
-
 import 'atlas.dart';
 import 'cave_look.dart';
 import 'cave_scene.dart';
@@ -19,12 +17,12 @@ import 'materials.dart';
 import 'noise.dart';
 import 'noise_grid.dart';
 import 'pack.dart';
-import 'population.dart';
 import 'preview.dart';
 import 'recipes.dart';
 import 'pixels.dart';
 import 'region.dart';
 import 'resources.dart';
+import 'rule_table.dart';
 import 'schema.dart';
 import 'sketch.dart';
 import 'water.dart';
@@ -44,6 +42,9 @@ class ResourceImage {
 
   /// The highest layer of [volume] to show.
   final int? cut;
+
+  /// The values that [image] is a picture of.
+  final RuleTable? table;
   ResourceImage(
     this._image,
     this.title,
@@ -57,6 +58,7 @@ class ResourceImage {
     this.field,
     this.samples,
     this.cut,
+    this.table,
   });
 }
 
@@ -96,8 +98,6 @@ class ResourceRenderer {
     this.home,
   });
 
-  Json? _linked(String path) =>
-      pack.files.containsKey(path) ? pack.read(path) : null;
   List<Json> _rows(dynamic items) => items is List
       ? [for (final row in items) ?resolveMaterial(pack, row)]
       : [];
@@ -433,183 +433,9 @@ class ResourceRenderer {
   }
 
   ResourceImage _rules(String type, Json doc) {
-    final rows = <(String, String, double?)>[];
-    Json? clock;
-    var title = 'Settings', caption = 'Configured values';
-    String clean(dynamic v) =>
-        '$v'.replaceAll('minecraft:', '').replaceAll('_', ' ');
-    void add(String label, dynamic value, [double? fraction]) =>
-        rows.add((clean(label), clean(value), fraction));
-    void drops(Json table) {
-      for (final item in _rows(table['loot'])) {
-        final rarity = math.max(1, numberOr(item['rarity'], IrisLoot.rarity));
-        add(
-          '${item['type']}',
-          '${item["minAmount"] ?? IrisLoot.minAmount}-${item["maxAmount"] ?? IrisLoot.maxAmount}   1/$rarity',
-          1 / rarity,
-        );
-      }
-    }
-
-    void spawns(Json source) {
-      clock ??= resolveMaterial(pack, source['timeBlock']);
-      for (final group in ['initialSpawns', 'spawns']) {
-        for (final item in _rows(source[group])) {
-          final entity = _linked('entities/${item['entity']}.json');
-          final rarity = math.max(
-            1,
-            numberOr(item['rarity'], IrisEntitySpawn.rarity),
-          );
-          add(
-            '${entity?['type'] ?? item['entity']}',
-            '${item["minSpawns"] ?? IrisEntitySpawn.minSpawns}-${item["maxSpawns"] ?? IrisEntitySpawn.maxSpawns}   ${group == 'spawns' ? '1/$rarity' : 'initial'}',
-            1 / rarity,
-          );
-        }
-      }
-    }
-
-    switch (type) {
-      case 'markers':
-        title = 'Marker spawns';
-        final keys = doc['spawners'];
-        if (keys is List) {
-          for (final id in keys) {
-            final source = _linked('spawners/$id.json');
-            add('Spawner', id);
-            if (source != null) spawns(source);
-          }
-        }
-        clock = null;
-        caption = 'Group sizes and rarity';
-      case 'spawners':
-        title = 'Spawn schedule';
-        spawns(doc);
-        if (doc['spawns'] is List) clock ??= {};
-        caption = 'Group sizes and rarity';
-      case 'snippet/time-block':
-        title = 'Active hours';
-        clock = doc;
-        caption = 'Highlighted hours are active';
-      case 'entities':
-        title = 'Entity loadout';
-        add('Entity', doc['type'] ?? 'Unset');
-        add('Surface', doc['surface'] ?? IrisEntity.surface);
-        for (final key in [
-          'helmet',
-          'chestplate',
-          'leggings',
-          'boots',
-          'mainHand',
-          'offHand',
-        ]) {
-          final item = resolveMaterial(pack, doc[key]);
-          if (item != null) {
-            add(
-              key,
-              item['type'],
-              1 / math.max(1, numberOr(item['rarity'], IrisLoot.rarity)),
-            );
-          }
-        }
-        final tables = resolveMaterial(pack, doc['loot'])?['tables'];
-        if (tables is List) {
-          for (final id in tables) {
-            add('Drop table', id);
-            drops(_linked('loot/$id.json') ?? {});
-          }
-        }
-        caption = 'Equipment and linked drops';
-      case 'loot':
-      case 'snippet/loot':
-        title = 'Drop rolls';
-        drops(
-          type == 'loot'
-              ? doc
-              : {
-                  'loot': [doc],
-                },
-        );
-        caption = 'Amount and rarity per attempt';
-    }
-    if (rows.isEmpty && clock == null) {
-      void visit(dynamic value, String label) {
-        if (rows.length >= 24) return;
-        if (value is Map) {
-          for (final e in value.entries) {
-            if (e.key != r'$schema') visit(e.value, '${e.key}');
-          }
-        } else if (value is List) {
-          for (final child in value.take(24)) {
-            visit(child, label);
-          }
-        } else {
-          add(
-            label,
-            value,
-            value is bool
-                ? (value ? 1 : 0)
-                : value is num && value >= 0 && value <= 1
-                ? value.toDouble()
-                : null,
-          );
-        }
-      }
-
-      visit(doc, '');
-      if (rows.isEmpty) {
-        throw const FormatException('Add a setting to preview this resource.');
-      }
-    }
-    final visible = rows.take(small ? 5 : 24).toList();
-    final header = clock == null ? 0 : 88;
-    final canvas = im.Image(
-      width: 600,
-      height: header + visible.length * 54 + 16,
-      numChannels: 4,
-    );
-    im.ColorRgb8 color(int rgb) =>
-        im.ColorRgb8(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
-    void rect(int x, int y, int w, int h, int rgb) =>
-        fillOpaque(canvas, x, y, x + w - 1, y + h - 1, rgb);
-    void text(String s, int x, int y, int rgb) => im.drawString(
-      canvas,
-      s.length > 18 ? '${s.substring(0, 16)}..' : s,
-      x: x,
-      y: y,
-      font: im.arial24,
-      color: color(rgb),
-    );
-    if (clock case final time?) {
-      final start = numberOr(time['startHour'], IrisTimeBlock.startHour),
-          end = numberOr(time['endHour'], IrisTimeBlock.endHour);
-      for (int h = 0; h < 24; h++) {
-        final x = 12 + h * 24;
-        if (h % 6 == 0) text('$h:00', x, 8, 0xc7d4e0);
-        rect(x, 45, 21, 29, activeHour(start, end, h) ? 0x64b8ab : 0x404754);
-      }
-    }
-    for (final (i, row) in visible.indexed) {
-      final y = header + 8 + i * 54;
-      rect(0, y, 600, 52, i.isEven ? 0x292d33 : 0x22262c);
-      text(row.$1, 14, y + 7, 0xdde3ed);
-      text(row.$2, 320, y + 7, 0x9cc2ff);
-      if (row.$3 case final fraction? when fraction > 0) {
-        rect(
-          14,
-          y + 43,
-          math.max(1, (572 * fraction.clamp(0, 1)).round()),
-          5,
-          0x62afa8,
-        );
-      }
-    }
-    return ResourceImage(
-      Pixels.of(canvas),
-      title,
-      rows.length > visible.length
-          ? 'First ${visible.length} of ${rows.length}'
-          : caption,
-    );
+    const int most = 24;
+    final RuleTable table = RuleTable.of(pack, type, doc);
+    final int count = table.rows.length;
+    return ResourceImage(table.picture(most), table.title, count > most ? 'First $most of $count' : '', table: table);
   }
 }

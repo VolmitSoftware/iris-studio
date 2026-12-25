@@ -13,7 +13,7 @@ extension _ChoicePicker on _Studio {
     Widget Function(Choice)? art,
     double? artHeight,
   }) {
-    final back = (dialogName, dialogHeight, dialog);
+    final back = (dialogName, dialogHeight, dialogFits, dialog);
     final ChoiceCursor cursor = choiceCursor(choices, value);
     final Widget Function(double, double) list = choiceList(
       title,
@@ -35,11 +35,12 @@ extension _ChoicePicker on _Studio {
           ChoiceBox.frame(footer: choices.open || other != null) +
           row * math.max(2, cursor.rows.length),
     );
-    if (back.$3 != null) {
+    if (back.$4 != null) {
       dismiss = () {
         dialogName = back.$1;
         dialogHeight = back.$2;
-        dialog = back.$3;
+        dialogFits = back.$3;
+        dialog = back.$4;
       };
     }
   }
@@ -189,6 +190,20 @@ extension _ChoicePicker on _Studio {
     void Function(String) update, {
     String? title,
   }) => choiceRow(name, value, Choices.values(choices), update, title: title);
+
+  /// A choice in a dialog, in line with the text fields above it.
+  Widget choiceField(String name, String title, String value, void Function() open) => Row(children: <Widget>[
+    Expanded(child: label(title)),
+    _Press(
+      'Choose $name',
+      open,
+      outlined: true,
+      child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: <Widget>[
+        Container(constraints: const BoxConstraints(maxWidth: 260), child: label(value)),
+        ArcaneIcon.chevronDown(size: IconSize.xs),
+      ]),
+    ),
+  ]);
 
   Widget choiceButton(
     String name,

@@ -82,32 +82,34 @@ extension _GeographyEditor on _Studio {
         }
       }
 
-      return scroll(
-        stack(<Widget>[
-          TextInput(
-            label: 'Name',
-            value: name,
-            autofocus: true,
-            onChanged: (String s) => setState(() => name = s),
-            onSubmitted: (_) => create(),
-          ),
-          fileRow('First land biome', biome, index.targets('biomes'), (String s) {
+      return stack(<Widget>[
+        TextInput(
+          label: 'Name',
+          value: name,
+          autofocus: true,
+          onChanged: (String s) => setState(() => name = s),
+          onSubmitted: (_) => create(),
+        ),
+        choiceField(
+          'land biome',
+          'First land biome',
+          biome.isEmpty ? 'Choose' : nameOf(biome).full,
+          () => pickChoice('First land biome', biome, fileChoices(index.targets('biomes')), (String s) {
             biome = s;
             show();
           }),
-          group('Rainfall and ponds'),
-          bar(<Widget>[
-            for (final String s in climates.keys)
-              tool(s, () => setState(() => weather = s), active: weather == s),
-          ]),
-          bar(<Widget>[
-            action('Create region', name.trim().length < 2 || biome.isEmpty ? null : create, primary: true),
-            action('Cancel', closePanel),
-          ]),
+        ),
+        group('Rainfall and ponds', flush: true),
+        bar(<Widget>[
+          for (final String s in climates.keys)
+            tool(s, () => setState(() => weather = s), active: weather == s),
         ]),
-        h,
-      );
-    }, height: 330);
+        bar(<Widget>[
+          action('Create region', name.trim().length < 2 || biome.isEmpty ? null : create, primary: true),
+          action('Cancel', closePanel),
+        ]),
+      ]);
+    }, fits: true);
     show();
   }
 

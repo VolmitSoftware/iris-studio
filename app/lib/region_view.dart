@@ -91,8 +91,9 @@ extension _Regions on _Studio {
       int value,
       void Function(int) write, {
       bool world = false,
-    }) => SizedBox(
-      width: world ? 176 : 112,
+    }) => Container(
+      width: world ? 184 : 120,
+      padding: const EdgeInsets.only(right: 8),
       child: inspectorField(
         name,
         value,
@@ -631,6 +632,8 @@ class _TerrainState extends State<_TerrainView> {
         pivot = saved.pivot?.adapt(saved.limits, next);
       } else {
         _lens?.fit();
+        // The first look at a cut model is at what is left of it.
+        if (widget.model != null && bounds != next) pivot = bounds;
       }
     }
     limits = next;
@@ -640,7 +643,16 @@ class _TerrainState extends State<_TerrainView> {
       ..highlight = widget.highlight
       ..pivot = pivot;
     if (hold && orbit != null) {
-      scene.anchor = orbit!.anchor;
+      // The frame of other content can have another size around the same middle.
+      if (orbit!.anchor case final OrbitAnchor hit?) {
+        scene.anchor = (
+          x: hit.x,
+          y: hit.y,
+          z: hit.z,
+          u: hit.u + (scene.width - orbit!.width) / 2,
+          v: hit.v + (scene.height - orbit!.height) / 2,
+        );
+      }
       scene.yaw = orbit!.yaw;
       scene.pitch = orbit!.pitch;
     } else if (saved != null) {
@@ -1408,17 +1420,25 @@ class _TerrainState extends State<_TerrainView> {
               padding: 5,
             ),
         ],
-        if (!detached) const Spacer(),
-        if (!detached && !caves)
-          _Part(_parts, () => label('$axis $level', mono: true, size: 11)),
-        if (!section && clipped && !detached)
-          Flexible(
-            child: _Part(_parts, () => label(
-              '${bounds.x.length} × ${bounds.y.length} × ${bounds.z.length}',
-              mono: true,
-              size: 11,
-              muted: true,
-            )),
+        if (!detached)
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: 6,
+              children: [
+                if (!caves)
+                  _Part(_parts, () => label('$axis $level', mono: true, size: 11)),
+                if (!section && clipped)
+                  Flexible(
+                    child: _Part(_parts, () => label(
+                      '${bounds.x.length} × ${bounds.y.length} × ${bounds.z.length}',
+                      mono: true,
+                      size: 11,
+                      muted: true,
+                    )),
+                  ),
+              ],
+            ),
           ),
         download(saveVisible),
         ?widget.dock,

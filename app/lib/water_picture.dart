@@ -241,7 +241,7 @@ extension _WaterPicture on _Studio {
         : '${a.toStringAsFixed(2)}–${b.toStringAsFixed(2)}';
     return stack([
       rule(),
-      group('Effective policy'),
+      group('Effective policy', flush: true),
       bar([
         for (final resource in policy.path.reversed)
           tool(

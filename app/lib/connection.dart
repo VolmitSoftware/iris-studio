@@ -36,7 +36,7 @@ extension _Connection on _Studio {
       'Connect to server',
       (w, h) => scroll(
         stack([
-          group('Direct connection'),
+          group('Direct connection', flush: true),
           hint(
             'Run this command on a Bukkit server with the folder name of your pack.',
           ),

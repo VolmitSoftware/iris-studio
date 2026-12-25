@@ -4,16 +4,13 @@ import 'package:flutter/widgets.dart';
 import 'desktop_widgets.dart';
 import 'package:iris_studio/agent_port.dart';
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
-import 'package:iris_studio/surface.dart';
-import 'package:iris_studio_desktop/choice_box.dart';
-import 'package:iris_studio_desktop/surface.dart';
+import 'package:iris_studio_desktop/studio_slots.dart';
 
 import 'repository_assets.dart';
 
@@ -120,10 +117,7 @@ class Desk {
     await tester.runAsync(() => _letters);
     final StudioAssets assets = (await tester.runAsync(RepositoryAssets.open))!;
     await tester.pumpWidget(ArcaneApp(
-      slots: nativeSlots()
-        ..register(surfaceSlot, desktopSurface)
-        ..registerLayout(choiceSlot, nativeChoices)
-        ..register(terrainSlot, NativeTerrain.new),
+      slots: studioSlots(),
       child: Studio(assets, host, initialPack: pack),
     ));
     await settle();

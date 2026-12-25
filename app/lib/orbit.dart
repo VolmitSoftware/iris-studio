@@ -18,7 +18,10 @@ class RegionOrbit {
   late final Uint32List _fluid = region._fluid;
   _Peaks? _marked;
   RegionOrbit(this.region);
-  double yaw = math.pi * .25, pitch = .58;
+
+  /// Where a camera starts.
+  static const ({double yaw, double pitch}) rest = (yaw: math.pi * .25, pitch: .58);
+  double yaw = rest.yaw, pitch = rest.pitch;
   String? highlight;
   String axis = 'Y';
   SliceBox? bounds;
@@ -89,14 +92,23 @@ class RegionOrbit {
     return (bounds: crop, pixels: frame);
   }
 
-  int get width => area.modelSpan == null ? area.width * 2 : 640;
+  int get width => area.modelSpan == null ? area.width * 2 : _reach.frame.$1;
   int get height => area.modelSpan == null
       ? math.max((width * .68).round(), (region._origin * 1.5).ceil())
-      : 640;
+      : _reach.frame.$2;
+
+  _Reach? _measured;
+  _Reach get _reach {
+    final _Reach? known = _measured;
+    return known != null && known.pivot == pivot
+        ? known
+        : _measured = _Reach(area, pivot, area.diagnosticColors == null ? _overhangs : null);
+  }
+
   void reset() {
     anchor = null;
-    yaw = math.pi * .25;
-    pitch = .58;
+    yaw = rest.yaw;
+    pitch = rest.pitch;
   }
 
   void turn(double dx, double dy, {double zoom = 1}) {

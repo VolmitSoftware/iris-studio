@@ -51,7 +51,7 @@ class _Brush {
     ...(shape[name] as List<dynamic>? ?? const <dynamic>[]).whereType<Json>(),
   ];
   Json? drawn(String name) {
-    final List<Json> choices = entries(name);
+    final List<Json> choices = entries(name).where((Json choice) => growth._holds(choice['when'])).toList();
     return choices.isEmpty ? null : choices[growth._random.nextInt(choices.length)];
   }
 

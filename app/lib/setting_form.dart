@@ -51,7 +51,7 @@ extension _SettingForms on _Studio {
           ),
         ]),
       ]);
-    }, height: 220);
+    }, fits: true);
   }
 }
 

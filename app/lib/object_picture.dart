@@ -49,18 +49,21 @@ extension _ObjectPicture on _Studio {
     return <Widget>[
       heading(nameOf(path).title),
       label('${fixed.width} × ${fixed.height} × ${fixed.depth} blocks', muted: true),
-      hint('${counted(models.first.voxels.length, 'visible block')} · ${counted(fixed.tiles, 'tile record')}'),
+      hint(<String>[
+        counted(models.first.voxels.length, 'visible block'),
+        if (fixed.tiles > 0) counted(fixed.tiles, 'tile record'),
+      ].join('  ·  ')),
     ];
   }
 
   Widget recipePicture(double w, double h) {
     if (comparison.on) return objectCompare(w, h);
-    final (Recipe recipe, RecipePart? selected) = openRecipe();
+    final (Recipe recipe, _) = openRecipe();
     final ({int width, int height, int depth})? size = models.isEmpty || models[modelIndex].voxels.isEmpty ? null : models[modelIndex].size;
     return splitView(
       w,
       h,
-      recipeScene(recipe, selected, h, tools: <Widget>[compareSwitch()]),
+      recipeScene(recipe, h, tools: <Widget>[compareSwitch()]),
       stack(<Widget>[
         heading(nameOf(path).title),
         if (size != null) label('${size.width} × ${size.height} × ${size.depth} blocks', muted: true),
@@ -210,7 +213,7 @@ extension _ObjectPicture on _Studio {
     );
   }
 
-  Widget recipeScene(Recipe recipe, RecipePart? selected, double h, {List<Widget> tools = const <Widget>[]}) {
+  Widget recipeScene(Recipe recipe, double h, {List<Widget> tools = const <Widget>[]}) {
     final ui = designer;
     final ready = recipe.issues.isEmpty && models.isNotEmpty;
     return inset(
@@ -243,20 +246,10 @@ extension _ObjectPicture on _Studio {
             variant: modelIndex,
             highlight: objectUI.material.isEmpty ? null : objectUI.material,
           ),
-          Row(
-            children: [
-              Expanded(
-                child: label(
-                  '${counted(models[modelIndex].voxels.length, 'block')} · #$modelIndex',
-                  size: 12,
-                  muted: true,
-                ),
-              ),
-              if (selected != null)
-                Expanded(
-                  child: label(selected.key, mono: true, size: 11, muted: true),
-                ),
-            ],
+          label(
+            '${counted(models[modelIndex].voxels.length, 'block')} · #$modelIndex',
+            size: 12,
+            muted: true,
           ),
           decaySlider(
             recipeValue(

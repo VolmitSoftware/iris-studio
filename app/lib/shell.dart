@@ -195,10 +195,12 @@ extension _Shell on _Studio {
     String name,
     Widget Function(double, double) builder, {
     double? height,
+    bool fits = false,
   }) => setState(() {
     drawer = '';
     dialogName = name;
     dialogHeight = height;
+    dialogFits = fits;
     dialog = builder;
     dismiss = null;
     message = '';
@@ -235,25 +237,30 @@ extension _Shell on _Studio {
           : searching ? 626.0
           : math.min(dialogHeight ?? 664.0, 664.0),
     );
+    // As high as what it shows, and in a place that does not depend on that.
+    final bool fits = drawer.isEmpty && dialogFits;
     final inner = width - 26;
-    final available = height - 54 - (message.isEmpty ? 0 : 46);
+    final double top = small
+        ? 38
+        : fits
+        ? h * .2
+        : searching
+        ? math.min(h * .12, (h - height) / 2)
+        : (h - height) / 2;
+    final double available = (fits ? h - top - 24 : height) - 54 - (message.isEmpty ? 0 : 46);
     return Positioned(
       key: ValueKey((drawer,dialogName)),
-      top: small
-          ? 38
-          : searching
-          ? math.min(h * .12, (h - height) / 2)
-          : (h - height) / 2,
+      top: top,
       left: small ? w - width - 9 : (w - width) / 2,
       width: width,
-      height: height,
+      height: fits ? null : height,
       child: island(
         stack([
           Row(
             children: [
               Expanded(
                 child: inset(
-                  drawer.isEmpty && dialogHeight != null
+                  drawer.isEmpty && (fits || dialogHeight != null)
                       ? label(dialogName, size: 14, bold: true)
                       : heading(drawer.isEmpty ? dialogName : drawer),
                   x: 8,
@@ -297,6 +304,7 @@ extension _Shell on _Studio {
                   ),
               ], gap: 0),
               'Shortcuts' => scroll(_shortcutList(), available),
+              _ when fits => ArcaneScrollArea(maxHeight: math.max(1, available), child: dialog!(inner, available)),
               _ => dialog!(inner, available),
             },
             x: 8,

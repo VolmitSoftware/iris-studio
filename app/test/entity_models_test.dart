@@ -202,7 +202,7 @@ void main() {
     final frame = orbit.render();
     final top = frame.rgba.indexWhere((v) => v != 0);
     expect(top, greaterThanOrEqualTo(0));
-    orbit.grab(top % 640 + .5, top ~/ 640 + .5, 1);
+    orbit.grab(top % frame.width + .5, top ~/ frame.width + .5, 1);
     expect(orbit.anchor!.y, greaterThan(1.4));
   });
 

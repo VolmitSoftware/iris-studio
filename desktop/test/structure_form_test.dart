@@ -171,8 +171,10 @@ void main() {
       };
       await desk.openStructure(<String, dynamic>{'layout': layout});
       expect(desk.text('Footprint'), engine ? findsOneWidget : findsNothing);
-      expect(desk.text('1 / 1'), engine ? findsOneWidget : findsNothing);
-      expect(desk.text('PLACE   House'), engine ? findsOneWidget : findsNothing);
+      // One object is there at once, so there is nothing to step through.
+      expect(desk.text('1 / 1'), findsNothing);
+      expect(desk.named('Open step resource'), engine ? findsOneWidget : findsNothing);
+      expect(desk.text('PLACE   House'), findsNothing);
       expect(desk.text('Sketch · 2 objects'), engine ? findsNothing : findsOneWidget);
       expect(desk.text('Decay'), findsWidgets);
       expect(desk.text('Assemble'), engine ? findsOneWidget : findsNothing);

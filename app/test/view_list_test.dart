@@ -40,7 +40,7 @@ void main() {
     expect(viewOf('procedural/oak.json')?.name, 'Objects');
     expect(viewOf('structures/castle.json')?.name, 'Structures');
     expect(viewOf('jigsaw-pools/castle.json')?.name, 'Structures');
-    for (final String file in <String>['loot/chest.json', 'entities/pig.json', 'mods/ores.json', 'snippet/decorator/moss.json']) {
+    for (final String file in <String>['loot/chest.json', 'entities/pig.json', 'mods/ores.json', 'snippet/decorator/moss.json', 'objects/spire.iob.bak']) {
       expect(viewOf(file), isNull, reason: file);
     }
   });

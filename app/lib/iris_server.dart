@@ -273,17 +273,17 @@ class _ServerMonitorState extends State<_ServerMonitor> {
     return stack(<Widget>[
       heading(monitorPage),
       label('${widget.client.key}   ·   Iris ${status.version}'),
-      app.group('Pack'),
+      app.group('Pack', flush: true),
       label(status.active ? 'In use by a running engine' : 'Not in use', wrap: true),
       label(status.studio ? 'In-game Studio open' : 'In-game Studio closed'),
       if (status.busy) label('Server operation in progress'),
-      app.group('Last server validation'),
+      app.group('Last server validation', flush: true),
       label(switch (status.validated) {
         final DateTime checked? =>
           '${counted(status.errors, 'error')}   ·   ${counted(status.warnings, 'warning')}   ·   ${checked.toString().substring(0, 16)}',
         null => 'None',
       }),
-      app.group('Pregeneration'),
+      app.group('Pregeneration', flush: true),
       if (status.pregen case final PregenStatus task?) ..._task(task) else label('No job'),
       if (_refused.isNotEmpty) hint(_refused),
     ], gap: 8);

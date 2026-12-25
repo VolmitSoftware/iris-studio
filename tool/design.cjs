@@ -447,7 +447,8 @@ async function check() {
     await click('Empty end');
     await enter('Member 5 weight','2');
     await click('Select member 2');
-    await click('Edit member piece');
+    await page.getByRole('button',{name:/^Open Piece /}).last().click();
+    await click('Design');
     await click('Connector 2');
     await enter('Connector 2 selectionPriority','5');
     await click('Snap to face');
@@ -466,7 +467,7 @@ async function check() {
     await shot('jigsaw-final');
     await openEntry(page,'Building parts','Garden turn');
     await click('Show in Views');
-    await page.getByRole('button',{name:'Connector 4',exact:true}).first().waitFor();
+    await page.getByRole('button',{name:'Connector 2',exact:true}).first().waitFor();
     await click('Export dimension');
     const archive = page.waitForEvent('download');
     await click('Save ZIP');

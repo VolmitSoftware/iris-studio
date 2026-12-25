@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter/gestures.dart';
@@ -14,6 +16,24 @@ import 'package:iris_studio_desktop/surface.dart';
 import 'package:image/image.dart' as image;
 
 void main() {
+  testWidgets('pixels that are partly clear keep their colour', (WidgetTester tester) async {
+    final Pixels line = Pixels(3, 1)
+      ..rgba[0] = Pixels.channels(200, 100, 40, 51)
+      ..rgba[1] = Pixels.channels(200, 100, 40);
+    final List<int> before = List<int>.of(line.rgba);
+    final ByteData? drawn = await tester.runAsync(() async {
+      final Completer<ImageInfo> ready = Completer<ImageInfo>();
+      PixelImage(line).resolve(ImageConfiguration.empty).addListener(ImageStreamListener((ImageInfo info, _) => ready.complete(info)));
+      final ByteData? data = await (await ready.future).image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+      return data!;
+    });
+    final List<int> bytes = drawn!.buffer.asUint8List();
+    for (final (int i, int value) in const <int>[200, 100, 40, 51].indexed) {
+      expect(bytes[i], closeTo(value, 3));
+    }
+    expect(bytes.sublist(4), const <int>[200, 100, 40, 255, 0, 0, 0, 0]);
+    expect(line.rgba, before);
+  });
   testWidgets('MCP captures only the visible preview, including field overlays', (tester) async {
     final slots = nativeSlots()
       ..registerLayout(previewCanvasSlot, (canvas, render) =>

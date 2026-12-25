@@ -1,10 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show ImageByteFormat;
-
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
-
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -20,20 +16,17 @@ import 'surface.dart';
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/block_cut.dart';
 import 'package:iris_studio/block_file_io.dart';
-import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/noise_designer_sheet.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/view_list.dart';
 import 'package:iris_studio/zip.dart';
 import 'package:iris_studio/distribution.dart';
 import 'package:iris_studio/direct.dart' show StudioCode;
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart' show PaintHost, RegionCut, RegionVolume, SliceBox;
 import 'package:iris_studio/caves.dart';
-import 'package:iris_studio/screen_part.dart';
-import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/sketch_thread.dart';
@@ -42,12 +35,12 @@ import 'package:iris_studio/noise.dart' show NoiseAtlas;
 import 'package:path_provider/path_provider.dart';
 
 import 'assets.dart';
-import 'choice_box.dart';
+import 'check_tour.dart';
+import 'check_walk.dart';
 import 'direct_client.dart';
 import 'draft_folder.dart';
 import 'engine.dart';
 import 'mcp_port.dart';
-import 'noise_sheet.dart';
 import 'pack_reader.dart';
 import 'packed_files.dart';
 import 'paint_pool.dart';
@@ -55,9 +48,8 @@ import 'pairing_launch.dart';
 import 'preview_share.dart';
 import 'region_window.dart';
 import 'river_jobs.dart';
-import 'screen_part.dart';
 import 'sketch_isolate.dart';
-import 'still.dart';
+import 'studio_slots.dart';
 import 'textures.dart';
 
 Future<void> main() async {
@@ -108,21 +100,8 @@ Future<void> main() async {
       exit(1);
     }
   }
-  final slots = nativeSlots()
-    ..registerLayout(paneSlot,(pane,render)=>nativePane(pane,render(pane.child)))
-    ..registerLayout(editorTabSlot, (tab, render) =>
-        nativeEditorTab(tab, render(tab.child)))
-    ..registerLayout(previewCanvasSlot, (canvas, render) =>
-        NativePreviewCanvas(canvas.label, child: render(canvas.child)))
-    ..registerLayout(choiceSlot, nativeChoices)
-    ..registerLayout(settingsSlot, (settings, render) =>
-        KeyArea(KeyArea.plain, render(settings)))
-    ..registerLayout(partSlot, NativePart.new)
-    ..registerLayout(noiseSheetSlot, (sheet, render) => nativeNoiseSheet(sheet, render(sheet.child)))
-    ..register(surfaceSlot, desktopSurface)
-    ..register(pictureSlot, nativePicture)
-    ..register(stillSlot, NativeStill.new)
-    ..register(terrainSlot, NativeTerrain.new);
+  final slots = studioSlots()
+    ..registerLayout(paneSlot, (pane, render) => nativePane(pane, render(pane.child)));
   WidgetsBinding.instance.addObserver(host);
   HardwareKeyboard.instance.addHandler((event) {
     if (event is! KeyDownEvent) return false;
@@ -142,6 +121,7 @@ Future<void> main() async {
     return host.onKey?.call(key, command, keyboard.isShiftPressed) ?? false;
   });
   final capture = GlobalKey();
+  final stage = ValueNotifier<Size>(CheckWalk.sizes.first);
   final visual = check == 'ui' || check == 'pack' || check == 'gallery' || check == 'water';
   final sample = checking
       ? (Creation(Foundation.overworld)
@@ -167,7 +147,7 @@ Future<void> main() async {
   );
   runApp(nativeMouseNavigation(
     (key) => host.onKey?.call(key, false, false),
-    visual ? RepaintBoundary(key: capture, child: app) : app,
+    visual ? CheckStage(size: stage, capture: capture, child: app) : app,
   ));
   if (checking) {
     await WidgetsBinding.instance.endOfFrame;
@@ -192,14 +172,15 @@ Future<void> main() async {
         exit(0);
       }
       if (visual) {
-        await (host as _CheckedDesktop).frames(
-          capture,
-          gallery: check == 'gallery',
-          water: check == 'water',
-        );
+        final _CheckedDesktop checked = host as _CheckedDesktop;
+        final CheckWalk walk = CheckWalk(checked, stage, capture, checked.output);
+        CheckTour tour() => CheckTour(walk, assets.schemas, initial!);
+        await checked.pictures(walk, check!, tour);
+        await checked.output.close();
         await host._live.close();
         await host.engine.close();
-        exit(0);
+        await host.support.delete(recursive: true);
+        exit(walk.problems.isEmpty ? 0 : 1);
       }
       final chunk = await host.generate(sample!, 1337, 0, 0);
       final models = await host.models(sample, 'procedural/trees/canopy');
@@ -518,7 +499,7 @@ class _CheckedDesktop extends Desktop {
 
   @override
   void mapReady(WorldMap map) {
-    stdout.writeln('Map ready ${map.request.layer} (${map.shares.length} features)');
+    stderr.writeln('Map ready ${map.request.layer} (${map.shares.length} features)');
     if (!ready.isCompleted) ready.complete(map);
     if (map.request.layer != 'RIVER') return;
     final pending = regionReady.isCompleted ? waterAfterTerrain : waterReady;
@@ -571,76 +552,57 @@ class _CheckedDesktop extends Desktop {
     stdout.writeln('Iris Studio window and resource selection passed');
   }
 
-  Future<void> frames(GlobalKey capture, {required bool gallery, required bool water}) async {
-    Future<void> saveFrame(String name) async {
-      await Future<void>.delayed(const Duration(milliseconds: 420));
-      await WidgetsBinding.instance.endOfFrame;
-      final boundary =
-          capture.currentContext!.findRenderObject() as RenderRepaintBoundary;
-      final image = await boundary.toImage();
-      final bytes = await image.toByteData(format: ImageByteFormat.png);
-      image.dispose();
-      await File('${support.path}/$name.png')
-          .writeAsBytes(bytes!.buffer.asUint8List());
-      stdout.writeln('Captured $name');
-    }
+  final CheckOutput output = CheckOutput();
 
-    stdout.writeln('Frames in ${support.path}');
-    if (gallery) return saveFrame('gallery');
-    final map = await ready.future.timeout(const Duration(minutes: 6));
+  /// Downloads go where the pictures go.
+  @override
+  Future<bool> save(String name, Uint8List data) async {
+    output.add('saved/$name', data);
+    stderr.writeln('Saved $name');
+    return true;
+  }
+
+  Future<void> pictures(CheckWalk walk, String check, CheckTour Function() tour) async {
+    await walk.look(check == 'gallery' ? 'gallery' : 'open');
+    if (check == 'gallery') return;
+    final WorldMap map = await ready.future.timeout(const Duration(minutes: 6));
     if (map.subjects.isEmpty) throw StateError('No biome labels');
-    if (water) {
-      onKey!('4', false, false);
-      final rivers = await waterReady.future.timeout(const Duration(minutes: 5));
-      if (rivers.shares.isEmpty || rivers.regionAt(null) != (0, 0)) {
-        throw StateError('Expected a wet starting region');
+    if (check == 'water') return _water(walk);
+    for (final String theme in <String>['Light', 'Dark']) {
+      await walk.press('Theme');
+      await walk.press(theme);
+      for (final Size size in CheckWalk.sizes) {
+        walk.stage.value = size;
+        final String folder = '${theme.toLowerCase()}-${size.width.round()}';
+        await walk.everything(folder);
+        await tour().run('$folder/tour');
       }
-      await saveFrame('rivers');
-      onKey!('5', false, false);
-      await regionReady.future.timeout(const Duration(minutes: 5));
-      await saveFrame('world');
-      onKey!('4', false, false);
-      final refreshed = await waterAfterTerrain.future.timeout(const Duration(minutes: 2));
-      if (!refreshed.request.matches(rivers.request)) {
-        throw StateError('Lost the starting region on return to Rivers');
-      }
-      for (int i = 0; i < rivers.labels.lengthInBytes; i += 2) {
-        final id = rivers.labels.getInt16(i);
-        if (id >= 0 && refreshed.labels.getInt16(i) != id) {
-          throw StateError('Lost a planned feature on return to Rivers');
-        }
-      }
-      await saveFrame('rivers-return');
-      stdout.writeln('Captured ${rivers.shares.length} water features and ${_tiles.length} region tiles');
-      return;
     }
-    await saveFrame('biomes');
-    onKey!('E', true, false);
-    await saveFrame('settings');
-    onKey!('S', true, false);
-    await saveFrame('export');
-    onKey!('/', false, false);
-    await saveFrame('shortcuts');
-    onKey!('ESCAPE', false, false);
-    onKey!('F5', false, false);
-    await saveFrame('references');
-    for (final view in const {
-      '9': 'geography',
-      'U': 'blocks-and-mods',
-      'E': 'entities-and-loot',
-      'P': 'palette',
-      'O': 'object',
-      'D': 'designer',
-      'F2': 'comparison',
-      'N': 'noise',
-      'I': 'images',
-      'F1': 'cave',
-      'H': 'hydrology',
-      'J': 'jigsaw',
-      'F4': 'connections',
-    }.entries) {
-      onKey!(view.key, false, false);
-      await saveFrame(view.value);
+  }
+
+  Future<void> _water(CheckWalk walk) async {
+    final String water = layerNamed('RIVER')!.key;
+    walk.key(water);
+    final WorldMap rivers = await waterReady.future.timeout(const Duration(minutes: 5));
+    if (rivers.shares.isEmpty || rivers.regionAt(null) != (0, 0)) {
+      throw StateError('Expected a wet starting region');
     }
+    await walk.look('rivers');
+    walk.key(viewNamed(regionView)!.key);
+    await regionReady.future.timeout(const Duration(minutes: 5));
+    await walk.look('world');
+    walk.key(water);
+    final WorldMap refreshed = await waterAfterTerrain.future.timeout(const Duration(minutes: 2));
+    if (!refreshed.request.matches(rivers.request)) {
+      throw StateError('Lost the starting region on return to Rivers');
+    }
+    for (int i = 0; i < rivers.labels.lengthInBytes; i += 2) {
+      final int id = rivers.labels.getInt16(i);
+      if (id >= 0 && refreshed.labels.getInt16(i) != id) {
+        throw StateError('Lost a planned feature on return to Rivers');
+      }
+    }
+    await walk.look('rivers-return');
+    stderr.writeln('${rivers.shares.length} water features and ${_tiles.length} region tiles');
   }
 }

@@ -341,6 +341,21 @@ class RegionVolume {
     return (_chunkColumns?[chunk] ?? (chunk << 8)) + ((u & 15) << 4) + (v & 15);
   }
 
+  /// The lowest and the highest block of a column from [low] to [high]. An empty one
+  /// ends below its start.
+  (int, int) _occupied(int column, int low, int high) {
+    int first = high + 1, last = low - 1;
+    for (int i = _offsets[column], stop = _offsets[column + 1]; i < stop; i++) {
+      if (_air[_runs[i] >>> 16] != 0) continue;
+      final int from = math.max(low, _runs[i] & 65535);
+      final int to = math.min(high, (i + 1 < stop ? _runs[i + 1] & 65535 : height) - 1);
+      if (to < from) continue;
+      first = math.min(first, from);
+      last = math.max(last, to);
+    }
+    return (first, last);
+  }
+
   /// Whether the chunk of this column has yet to arrive.
   bool missing(int u, int v) => _chunkColumns?[(u >> 4) * chunks + (v >> 4)] == 0;
 

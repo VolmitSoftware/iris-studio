@@ -109,11 +109,14 @@ extension _Panes on _Studio {
     if (mounted) setState(() {});
   }
 
-  /// Windows are kept by file, by the water of a file or by the view of the world.
+  /// Windows are kept by file, by one side of a file such as its water, or by the view of
+  /// the world.
   String _windowTitle(String key) {
-    final String file = key.startsWith(waterWindow('')) ? key.substring(waterWindow('').length) : key;
-    if (!pack.files.containsKey(file)) return key;
-    return file == key ? nameOf(file).full : 'Water · ${nameOf(file).full}';
+    if (pack.files.containsKey(key)) return nameOf(key).full;
+    final int side = key.indexOf('/');
+    if (side < 0) return key;
+    final String title = _windowTitle(key.substring(side + 1));
+    return key.startsWith(waterWindow('')) ? 'Water · $title' : title;
   }
 
   Widget detachTool(String name, {String? region}) => !host.canDetachRegion

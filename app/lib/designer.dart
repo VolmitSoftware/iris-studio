@@ -436,7 +436,7 @@ extension _Designer on _Studio {
               : partInspector(recipe, selected),
       },
     ], gap: 7);
-    final Widget scene = recipeScene(recipe, selected, h, tools: <Widget>[
+    final Widget scene = recipeScene(recipe, h, tools: <Widget>[
       tool('New template', createRecipe),
       tool(
         'Vary seed',

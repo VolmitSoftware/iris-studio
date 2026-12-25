@@ -11,21 +11,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/region.dart' show PaintHost;
-import 'package:iris_studio/screen_part.dart';
-import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
-import 'package:iris_studio/surface.dart';
 import 'package:iris_studio_desktop/assets.dart';
-import 'package:iris_studio_desktop/choice_box.dart';
 import 'package:iris_studio_desktop/main.dart' show Desktop;
 import 'package:iris_studio_desktop/mcp_port.dart';
 import 'package:iris_studio_desktop/paint_pool.dart';
-import 'package:iris_studio_desktop/screen_part.dart';
-import 'package:iris_studio_desktop/still.dart';
+import 'package:iris_studio_desktop/studio_slots.dart';
 import 'package:iris_studio_desktop/surface.dart';
 import 'package:iris_studio_desktop/textures.dart';
 
@@ -230,22 +224,12 @@ void _film(String scene, String? pack, _Play play) => testWidgets(
     final StudioAssets assets = StudioAssets(source);
     await Future.wait(<Future<void>>[assets.media(), assets.shapes(), assets.editor()]);
     PaintHost.current = PaintPool();
-    final slots = nativeSlots()
-      ..registerLayout(editorTabSlot, (tab, render) => nativeEditorTab(tab, render(tab.child)))
-      ..registerLayout(previewCanvasSlot, (canvas, render) => NativePreviewCanvas(canvas.label, child: render(canvas.child)))
-      ..registerLayout(choiceSlot, nativeChoices)
-      ..registerLayout(settingsSlot, (settings, render) => KeyArea(KeyArea.plain, render(settings)))
-      ..registerLayout(partSlot, NativePart.new)
-      ..register(surfaceSlot, desktopSurface)
-      ..register(pictureSlot, nativePicture)
-      ..register(stillSlot, NativeStill.new)
-      ..register(terrainSlot, NativeTerrain.new);
     final GlobalKey view = GlobalKey();
     await tester.pumpWidget(
       RepaintBoundary(
         key: view,
         child: ArcaneApp(
-          slots: slots,
+          slots: studioSlots(),
           child: Studio(assets, host, initialPack: pack == null ? null : Pack.unzip(_packFile(pack).readAsBytesSync())),
         ),
       ),

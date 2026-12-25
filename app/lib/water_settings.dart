@@ -9,20 +9,20 @@ extension _WaterSettings on _Studio {
     return stack([
       f.toggle('enabled', IrisHydrology.enabled, 'Enable hydrology'),
       f.number('density', IrisHydrology.density, title: 'Water density'),
-      group('Wet and dry zones'),
+      group('Wet and dry zones', flush: true),
       c.toggle('enabled', IrisHydrologyClimate.enabled, 'Climate zones'),
       c.style('style', IrisHydrologyClimate.style, title: 'Climate'),
       c.number('dryness', IrisHydrologyClimate.dryness),
       c.number('transition', IrisHydrologyClimate.transition),
       c.number('dryRainfall', IrisHydrologyClimate.dryRainfall),
-      group('Drainage'),
+      group('Drainage', flush: true),
       d.number('breachDepth', IrisHydrologyDrainage.breachDepth),
       d.number('headRelief', IrisHydrologyDrainage.headRelief),
       d.toggle('wetnessThinning', IrisHydrologyDrainage.wetnessThinning),
       d.number('minHeadKeep', IrisHydrologyDrainage.minHeadKeep),
       d.number('fillEpsilon', IrisHydrologyDrainage.fillEpsilon),
       d.number('saturationCatchment', IrisHydrologyDrainage.saturationCatchment, title: 'Flow limit'),
-      group('Terrain shaping'),
+      group('Terrain shaping', flush: true),
       b.number('maxFill', IrisHydrologyDeformation.maxFill),
       b.number('bankSlope', IrisHydrologyDeformation.bankSlope),
       b.number('bankSteepFactor', IrisHydrologyDeformation.bankSteepFactor, title: 'Steepness'),
@@ -59,7 +59,7 @@ extension _WaterSettings on _Studio {
   Widget waterPlantsEditor(_Fields f, {bool allowEmpty = false}) {
     final plants = f.get('decorators');
     return stack([
-      group('Water plants'),
+      group('Water plants', flush: true),
       bar([
         action(
           'Add water plant',
@@ -172,10 +172,10 @@ extension _WaterSettings on _Studio {
         fallback: IrisHydrologyTier.fluid,
       ),
       ...waterShape(f, tiers[i]),
-      group('Estuary'),
+      group('Estuary', flush: true),
       estuary.number('length', IrisHydrologyEstuary.length),
       estuary.number('flare', IrisHydrologyEstuary.flare),
-      group('Delta'),
+      group('Delta', flush: true),
       enumRow(
         'Delta channels',
         '${delta.get("channels", IrisHydrologyDelta.channels)}',
@@ -203,7 +203,7 @@ extension _WaterSettings on _Studio {
     }
 
     return [
-      group('Bends'),
+      group('Bends', flush: true),
       meander.options('shape', IrisHydrologyMeander.shape),
       if (curve != 'SINE') ...[
         meander.number('angle', IrisHydrologyMeander.angle),
@@ -223,14 +223,14 @@ extension _WaterSettings on _Studio {
           max: HydrologySettings.MAX_BEND_LENGTH,
         ),
       ],
-      group('Bed'),
+      group('Bed', flush: true),
       bed.options('shape', IrisHydrologyBed.shape),
       bed.number('noise', IrisHydrologyBed.noise),
-      group('Source'),
+      group('Source', flush: true),
       source.number('growth', IrisHydrologySource.growth),
       source.number('minLength', IrisHydrologySource.minLength),
       if (contoured(tier)) ...[
-        group('Contour'),
+        group('Contour', flush: true),
         for (final (String key, num usual) in const <(String, num)>[
           ('spread', IrisHydrologyContour.spread),
           ('wobble', IrisHydrologyContour.wobble),
@@ -303,13 +303,13 @@ extension _WaterSettings on _Studio {
         shore = p.child('shore');
     final lakes = hydro.child('lakes', prefix: 'Lakes');
     return stack([
-      group('Natural ponds'),
+      group('Natural ponds', flush: true),
       n.toggle('enabled', IrisPondNatural.enabled, 'Fill hollows'),
       n.number('keep', IrisPondNatural.keep),
       n.number('minArea', IrisPondNatural.minArea),
       n.number('maxArea', IrisPondNatural.maxArea),
       n.number('minDepth', IrisPondNatural.minDepth),
-      group('Seeded ponds'),
+      group('Seeded ponds', flush: true),
       s.toggle('enabled', IrisPondSeeded.enabled, 'Cut new ponds'),
       s.number('density', IrisPondSeeded.density),
       s.pair('radius', IrisPondSeeded.radius, min: 1),
@@ -317,16 +317,16 @@ extension _WaterSettings on _Studio {
       s.number('maxSlope', IrisPondSeeded.maxSlope),
       s.toggle('alongChannels', IrisPondSeeded.alongChannels),
       s.pair('channelSpacing', IrisPondSeeded.channelSpacing, min: 1),
-      group('Lakes'),
+      group('Lakes', flush: true),
       lakes.toggle('enabled', IrisHydrologyLakes.enabled, 'Fill lakes'),
       lakes.number('minArea', IrisHydrologyLakes.minArea),
       lakes.number('maxArea', IrisHydrologyLakes.maxArea),
-      group('Water level'),
+      group('Water level', flush: true),
       p.pair('freeboard', IrisHydrologyPonds.freeboard, min: 0),
       p.number('dryDrawdown', IrisHydrologyPonds.dryDrawdown),
       d.toggle('enabled', IrisPondDams.enabled, 'Raise dams'),
       d.number('maxRaise', IrisPondDams.maxRaise),
-      group('Shore shape'),
+      group('Shore shape', flush: true),
       shore.number('roundness', IrisPondShore.roundness),
       shore.number('shelf', IrisPondShore.shelf),
       shore.number('taper', IrisPondShore.taper),
@@ -346,7 +346,7 @@ extension _WaterSettings on _Studio {
         inlet = u.child('seaInlets', prefix: 'Inlet'),
         g = u.child('grottos', prefix: 'Grotto');
     return stack([
-      group('Sea inlets'),
+      group('Sea inlets', flush: true),
       inlet.toggle('enabled', IrisSeaInlets.enabled, 'Carve sea inlets'),
       inlet.number('spacing', IrisSeaInlets.spacing),
       inlet.pair('length', IrisSeaInlets.length, min: 1),
@@ -359,7 +359,7 @@ extension _WaterSettings on _Studio {
       inlet.pair('depth', IrisSeaInlets.depth, min: HydrologySettings.MIN_INLET_DEPTH, max: HydrologySettings.MAX_INLET_DEPTH),
       inlet.number('bankBand', IrisSeaInlets.bankBand),
       inlet.options('bankStyle', IrisSeaInlets.bankStyle),
-      group('Grottos'),
+      group('Grottos', flush: true),
       g.toggle('enabled', IrisGrottos.enabled, 'Carve grottos'),
       g.number('spacing', IrisGrottos.spacing),
       g.pair('radius', IrisGrottos.radius, decimal: true, min: HydrologySettings.MIN_GROTTO_RADIUS, max: HydrologySettings.MAX_GROTTO_RADIUS),
@@ -387,7 +387,7 @@ extension _WaterSettings on _Studio {
     final floor = world.floor, top = world.ceiling - 1;
     final cutoff = (floor + 24).clamp(floor, math.max(top, floor));
     return stack([
-      group('Sinking rivers'),
+      group('Sinking rivers', flush: true),
       sink.toggle('enabled', IrisSinkingRivers.enabled, 'Sink side rivers'),
       sink.number('chance', IrisSinkingRivers.chance),
       sink.pair('length', IrisSinkingRivers.length, min: HydrologySettings.MIN_SINK_LENGTH, max: HydrologySettings.MAX_SINK_LENGTH),
@@ -401,7 +401,7 @@ extension _WaterSettings on _Studio {
       sink.number('linkChance', IrisSinkingRivers.linkChance),
       waterPassages(u),
       sink.reference('biome', 'biomes'),
-      group('Cave pools'),
+      group('Cave pools', flush: true),
       if (!flagOr(dimension['carvingEnabled'], IrisDimension.carvingEnabled))
         hint('Carving is off in ${nameOf(pack.dimension).title}.'),
       pool.toggle('enabled', IrisCavePools.enabled, 'Fill cave pools'),
@@ -441,7 +441,7 @@ extension _WaterSettings on _Studio {
           ),
         ),
       ],
-      group('Wall springs'),
+      group('Wall springs', flush: true),
       _switch(
         label: 'Generate springs',
         value: spring.get('enabled', IrisCaveSprings.enabled) == true,

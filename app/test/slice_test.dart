@@ -89,13 +89,13 @@ void main() {
             ..yaw = yaw
             ..pitch = pitch;
           final frame = camera.render();
-          expect(frame.rgba[320 * 640 + 320] & 255, greaterThan(0));
+          expect(frame.rgba[frame.height ~/ 2 * frame.width + frame.width ~/ 2] & 255, greaterThan(0));
           expect(frame.rgba.any((p) => p & 0xff0000 != 0), isFalse);
         }
       }
       final detail = await camera.refine(
         null,
-        const RegionCrop(300, 300, 40, 40, 4),
+        RegionCrop(camera.width ~/ 2 - 20, camera.height ~/ 2 - 20, 40, 40, 4),
         () => true,
       );
       expect(

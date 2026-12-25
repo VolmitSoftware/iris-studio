@@ -114,7 +114,7 @@ Future<void> _openSmall(WidgetTester tester, _Gpu gpu) async {
 
 Future<void> _small(WidgetTester tester) async {
   await tester.pump();
-  for (int i = 0; i < 300 && (_terrain.evaluate().isEmpty || _view(tester).widthUnits != 640); i++) {
+  for (int i = 0; i < 300 && (_terrain.evaluate().isEmpty || _view(tester).widthUnits >= 1024); i++) {
     await tester.pump(const Duration(milliseconds: 1));
   }
 }

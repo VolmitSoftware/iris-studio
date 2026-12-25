@@ -20,9 +20,9 @@ const Map<String, String> recorded = <String, String>{
   'skylands': 'a1b6be7c3a03683116fb',
   'cavernous': '55358bbd9ad74b6ab442',
   'cavities': 'd78316c92d7ed2449886',
-  'object': '63369bcbe98621249273',
-  'wide': '22b3b760682c70629433',
-  'tall': '61c0fc5145b4ada8fe86',
+  'object': 'b5114b86e5761105ff76',
+  'wide': 'f3ab5c9162b6568f1822',
+  'tall': 'fd5f7b64271725cef633',
 };
 
 /// A made-up image for every block, so a new client changes no pixel.

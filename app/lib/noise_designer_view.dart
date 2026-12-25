@@ -212,17 +212,20 @@ extension _NoiseDesignView on _Studio {
         color: paint.editor,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         child: Row(spacing: 3, children: <Widget>[
-          Flexible(child: label(title, bold: true, size: 12)),
+          Container(constraints: BoxConstraints(maxWidth: w * .25), child: label(title, bold: true, size: 12)),
           if (solo != null) tool('Show the result', () => _solo(solo), icon: ArcaneIcon.x),
           const SizedBox(width: 4),
           ..._resultTools(wide: w > 640),
-          const Spacer(),
-          ..._rangeWarning(),
-          tool(
-            ui.large ? 'Show the nodes' : 'Enlarge the result',
-            () => ui.view?.setState(() => ui.large = !ui.large),
-            icon: ArcaneIcon.maximize2,
-            active: ui.large,
+          Expanded(
+            child: Row(mainAxisAlignment: MainAxisAlignment.end, spacing: 3, children: <Widget>[
+              ..._rangeWarning(),
+              tool(
+                ui.large ? 'Show the nodes' : 'Enlarge the result',
+                () => ui.view?.setState(() => ui.large = !ui.large),
+                icon: ArcaneIcon.maximize2,
+                active: ui.large,
+              ),
+            ]),
           ),
         ]),
       )),
@@ -295,7 +298,7 @@ extension _NoiseDesignView on _Studio {
           Container(
             height: _editorHeader,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: Row(spacing: 3, children: <Widget>[..._resultTools(wide: false), const Spacer(), ..._rangeWarning()]),
+            child: Row(spacing: 3, children: <Widget>[..._resultTools(wide: false), Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end, spacing: 3, children: _rangeWarning()))]),
           ),
           rule(),
           _resultPicture(w, picture),

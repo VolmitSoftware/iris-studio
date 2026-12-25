@@ -13,12 +13,22 @@ class _PackSideState {
   bool byUse = false;
   final Map<PackKind?, double> _tops = <PackKind?, double>{};
   int _mounts = 0;
+
+  /// Whether the list still has to scroll to the open file.
+  bool _seeks = false;
   _PackList? _list;
 
   void open(PackKind? next) {
     kind = next;
     type = query = '';
+    _seeks = false;
     _mounts++;
+  }
+
+  /// Leads to the open [file] on the list of its [kind]. A list that already has it stays.
+  void lead(String file, PackKind? kind, ResourceIndex index) {
+    if ((kind != null || this.kind != null) && !files(index).contains(file)) open(kind);
+    _seeks = true;
   }
 
   /// Another list starts at its top.
@@ -60,7 +70,7 @@ const double _entryRow = 44, _entryPicture = 36;
 
 extension _PackSide on _Studio {
   Widget packSide(double w, double h) => part(
-    (index, packUI._mounts, tab == 'Resources' ? path : '', narrow, w, h, widget.atlas, noiseAtlas.revision),
+    (index, packUI._mounts, packUI._seeks, tab == 'Resources' ? path : '', _shownKind, narrow, w, h, widget.atlas, noiseAtlas.revision),
     () => switch (packUI.kind) {
       final PackKind kind => _kindList(kind, w, h),
       null => _kinds(w, h),
@@ -89,7 +99,7 @@ extension _PackSide on _Studio {
 
   Widget _kindRows(double h) {
     final Map<PackKind, List<String>> files = index.names.files;
-    final PackKind? open = tab == 'Resources' && file != null ? nameOf(path).kind : null;
+    final PackKind? open = _shownKind;
     final List<PackKind> kinds = <PackKind>[
       for (final PackKind kind in PackKind.values)
         if (kind == PackKind.water || files.containsKey(kind)) kind,
@@ -112,6 +122,19 @@ extension _PackSide on _Studio {
       id: 'kinds',
       name: 'Pack',
     );
+  }
+
+  /// The kind of the open file. Water is a part of the dimension.
+  PackKind? get _shownKind => tab != 'Resources' || file == null
+      ? null
+      : path == pack.dimension && pane == 'Design' && shownPart == 'Water'
+      ? PackKind.water
+      : nameOf(path).kind;
+
+  /// Shows the open file on its list. A kind that is one thing is on the list of kinds.
+  void leadToFile() {
+    final PackKind kind = nameOf(path).kind;
+    packUI.lead(path, _isOne(kind) ? null : kind, index);
   }
 
   /// Whether [kind] is one thing and not a list.
@@ -179,22 +202,27 @@ extension _PackSide on _Studio {
     if (files.isEmpty) return inset(hint('No matches.'));
     final double height = math.max(1, h);
     final PackKind? kind = packUI.kind;
+    double top = packUI._tops[kind] ??= _reveal(files, height);
+    if (packUI._seeks) {
+      packUI._seeks = false;
+      top = packUI._tops[kind] = _reveal(files, height, top);
+    }
     return ListView.builder(
       key: ValueKey<int>(packUI._mounts),
       height: height,
       itemExtent: _entryRow,
       itemCount: files.length,
-      scrollTop: packUI._tops[kind] ??= _reveal(files, height),
+      scrollTop: top,
       onScroll: (double top) => packUI._tops[kind] = top,
       itemBuilder: (_, int i) => _entry(files[i], w),
     );
   }
 
-  /// Where a list opens that shows the open file.
-  double _reveal(List<String> files, double height) {
+  /// Where a list that is at [top] shows the open file.
+  double _reveal(List<String> files, double height, [double top = 0]) {
     final int at = tab == 'Resources' ? files.indexOf(path) : -1;
-    if (at < 0) return 0;
-    return revealRows(0, height: height, extent: _entryRow, branch: at, from: at, to: at);
+    if (at < 0) return top;
+    return revealRows(top, height: height, extent: _entryRow, branch: at, from: at, to: at);
   }
 
   Widget _entry(String file, double w) {

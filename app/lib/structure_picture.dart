@@ -161,6 +161,9 @@ extension _StructurePicture on _Studio {
     final last = steps.length - 1;
     final active = steps.isEmpty ? null : steps[ui.step];
     final monitor = toolModel;
+    // A plan that is placed at once has nothing to step through.
+    final bool stepped = last > 0 || active != null && !active.placed;
+    final double room = math.max(218, h - (layout ? 142 : 108) - (stepped ? 158 : active?.path == null ? 8 : 38));
     final bool underground = trace != null && trace.floors.isNotEmpty;
     final int? level = underground ? ui.level : null;
     final pictureKey = (trace, ui.step, textured, level);
@@ -203,12 +206,14 @@ extension _StructurePicture on _Studio {
               generating ? null : sampleJigsaw,
               primary: canSampleTools,
             ),
-            SizedBox(
-              width: 188,
+            Container(
+              width: 195,
+              padding: const EdgeInsets.only(left: 9),
               child: inspectorField(
                 'Assembly seed',
                 ui.layoutSeed,
                 (value) => setState(() => ui.layoutSeed = value),
+                width: 96,
               ),
             ),
             tool(
@@ -225,7 +230,7 @@ extension _StructurePicture on _Studio {
         if (viewError.isNotEmpty) hint(viewError),
         if (modelError.isNotEmpty) hint(modelError),
         if (planning && trace == null)
-          _RegionLoader(generating ? activity : 'Preparing preview', math.max(218, h - 300))
+          _RegionLoader(generating ? activity : 'Preparing preview', room)
         else if (layout && trace == null)
           ...layoutSketch(graph, doc['layout'] as Json),
         if (trace != null) ...[
@@ -265,23 +270,23 @@ extension _StructurePicture on _Studio {
             ]),
             if (textured && ui.volume != null) ...[
               if (!modelWindows.containsKey(modelKey))
-                monitor.preview(this, math.max(218, h - 300)),
+                monitor.preview(this, room),
             ] else if (ui.image != null)
               jigPicture(
                 'Jigsaw footprint',
                 ui.image!,
-                h - 300,
+                room,
                 select: (x, z) => seek(trace.pick(x, z, ui.step)),
               ),
-            Row(
-              spacing: 6,
-              children: [
-                tool(
-                  'Previous',
-                  ui.step > 0 ? () => seek(ui.step - 1) : null,
-                  icon: ArcaneIcon.chevronLeft,
-                ),
-                if (last > 0)
+            if (last > 0) ...[
+              Row(
+                spacing: 6,
+                children: [
+                  tool(
+                    'Previous',
+                    ui.step > 0 ? () => seek(ui.step - 1) : null,
+                    icon: ArcaneIcon.chevronLeft,
+                  ),
                   Expanded(
                     child: Slider(
                       label: 'Assembly timeline',
@@ -290,44 +295,43 @@ extension _StructurePicture on _Studio {
                       max: last.toDouble(),
                       onChanged: (v) => seek(v.round()),
                     ),
-                  )
-                else
-                  const Spacer(),
-                tool(
-                  'Next',
-                  ui.step < last ? () => seek(ui.step + 1) : null,
-                  icon: ArcaneIcon.chevronRight,
-                ),
-                label('${ui.step + 1} / ${steps.length}', size: 12, mono: true),
-              ],
-            ),
-            bar([
-              tool('Start', () => seek(0)),
-              if (!layout) ...[
-                tool('Next piece', () => seek(trace.seek(ui.step, 'PLACE'))),
-                tool(
-                  'Next rejection',
-                  trace.seek(ui.step, 'REJECT') != null
-                      ? () => seek(trace.seek(ui.step, 'REJECT'))
-                      : null,
-                ),
-              ],
-              tool('Final layout', () => seek(last)),
-            ], gap: 3),
+                  ),
+                  tool(
+                    'Next',
+                    ui.step < last ? () => seek(ui.step + 1) : null,
+                    icon: ArcaneIcon.chevronRight,
+                  ),
+                  label('${ui.step + 1} / ${steps.length}', size: 12, mono: true),
+                ],
+              ),
+              bar([
+                tool('Start', () => seek(0)),
+                if (!layout) ...[
+                  tool('Next piece', () => seek(trace.seek(ui.step, 'PLACE'))),
+                  tool(
+                    'Next rejection',
+                    trace.seek(ui.step, 'REJECT') != null
+                        ? () => seek(trace.seek(ui.step, 'REJECT'))
+                        : null,
+                  ),
+                ],
+                tool('Final layout', () => seek(last)),
+              ], gap: 3),
+            ],
             if (active.path != null)
               jigLink(
                 active.path!,
                 title: 'Open step resource',
-                before: '${active.action}   ',
+                before: stepped ? '${active.action}   ' : '',
                 trailing: ArcaneIcon.externalLink(size: IconSize.xs),
               )
-            else
+            else if (stepped)
               label(
                 active.placement?.drawn == true ? active.action : '${active.action}   ${active.key}',
                 bold: true,
                 wrap: true,
               ),
-            if (active.reason.isNotEmpty)
+            if (stepped && active.reason.isNotEmpty)
               label(
                 doc['startPool'] is String
                     ? active.reason.replaceFirst(
@@ -345,7 +349,7 @@ extension _StructurePicture on _Studio {
                   if (focus['pool'] case final String pool) nameOf('jigsaw-pools/$pool.json').title,
                 ].join('   ·   '),
               ),
-            if (active.bounds != null)
+            if (stepped && active.bounds != null)
               label(active.bounds!.caption, mono: true, size: 12, wrap: true),
           ],
         ],

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/rendering.dart' show PipelineOwner, RenderRepaintBoundary;
@@ -254,8 +255,22 @@ Widget desktopSurface(Surface surface) {
 void _decode(Raster image, ui.ImageDecoderCallback accept) => switch (image) {
   PngImage() => ui.decodeImageFromList(image.bytes, accept),
   Pixels() => ui.decodeImageFromPixels(
-      image.bytes, image.width, image.height, ui.PixelFormat.rgba8888, accept),
+      _premultiplied(image), image.width, image.height, ui.PixelFormat.rgba8888, accept),
 };
+
+/// The engine takes colours that are already multiplied with their alpha.
+Uint8List _premultiplied(Pixels image) {
+  final Uint32List rgba = image.rgba;
+  Uint32List? out;
+  for (int i = 0; i < rgba.length; i++) {
+    final int px = rgba[i], a = px >>> 24;
+    if (a == 255 || px == 0) continue;
+    out ??= Uint32List.fromList(rgba);
+    int channel(int value) => (value * a + 127) ~/ 255;
+    out[i] = Pixels.channels(channel(px & 255), channel(px >>> 8 & 255), channel(px >>> 16 & 255), a);
+  }
+  return out == null ? image.bytes : Uint8List.sublistView(out);
+}
 
 /// Raw pixels in Flutter's image cache, keyed by the frame itself.
 class PixelImage extends ImageProvider<PixelImage> {

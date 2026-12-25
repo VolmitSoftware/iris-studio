@@ -266,24 +266,30 @@ class _DesignCanvasState extends State<_DesignCanvas> {
     };
     return Stack(clipOverflow: true, children: <Widget>[
       Container(width: widget.width, height: widget.height, color: colors.inset),
-      PlatformSlot(
-        noiseSheetSlot,
-        NoiseSheet(ui.x, ui.y, ui.zoom, <SheetLine>[
-          for (final MapEntry<(int, int), (Spot, Spot, List<Spot>)>(:(int, int) key, :(Spot, Spot, List<Spot>) value) in _wires.entries)
-            if (key != lifted && _wireSeen(value.$3, seen)) _line(key, value.$3, colors),
-          ?wire,
-        ], Stack(clipOverflow: false, children: <Widget>[
-          for (final int id in visible)
-            Positioned(
-              key: ValueKey<int>(id),
-              left: ui.places[id]!.x,
-              top: ui.places[id]!.y,
-              width: NodeBox.width,
-              height: NodeBox.heightOf(design, id),
-              child: _node(id),
-            ),
-        ])),
-        fallback: const SizedBox.shrink(),
+      Positioned(
+        left: 0,
+        top: 0,
+        width: widget.width,
+        height: widget.height,
+        child: PlatformSlot(
+          noiseSheetSlot,
+          NoiseSheet(ui.x, ui.y, ui.zoom, <SheetLine>[
+            for (final MapEntry<(int, int), (Spot, Spot, List<Spot>)>(:(int, int) key, :(Spot, Spot, List<Spot>) value) in _wires.entries)
+              if (key != lifted && _wireSeen(value.$3, seen)) _line(key, value.$3, colors),
+            ?wire,
+          ], Stack(clipOverflow: false, children: <Widget>[
+            for (final int id in visible)
+              Positioned(
+                key: ValueKey<int>(id),
+                left: ui.places[id]!.x,
+                top: ui.places[id]!.y,
+                width: NodeBox.width,
+                height: NodeBox.heightOf(design, id),
+                child: _node(id),
+              ),
+          ])),
+          fallback: const SizedBox.shrink(),
+        ),
       ),
       Positioned(
         left: 0,

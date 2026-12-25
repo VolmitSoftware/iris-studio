@@ -48,6 +48,28 @@ void main() {
     );
   });
 
+  test('a map of numbers says them, and a map of blocks names the blocks', () {
+    expect(summary(<String, Object>{'x': 4, 'y': -2}), 'X 4  ·  Y -2');
+    expect(summary(<String, Object>{'startHour': 20, 'endHour': 5}), 'Start hour 20  ·  End hour 5');
+    expect(summary(<String, Object>{'minecraft:oak_log': 'moss', 'create:brass_block': 'dirt'}), 'oak_log, create:brass_block');
+    expect(summary(<String, Object>{'x': 1, 'y': 2, 'z': 3, 'w': 4}), 'X, Y, Z');
+  });
+
+  test('blocks of one name are told apart by the states that differ', () {
+    expect(
+      stateDifferences(<String>[
+        'minecraft:oak_log[axis=x]', 'minecraft:oak_log[axis=y]', 'minecraft:stone', 'minecraft:oak_stairs[facing=north,half=top]',
+        'minecraft:oak_leaves[distance=1,persistent=true]', 'minecraft:oak_leaves[distance=2,persistent=true]',
+      ]),
+      <String, String>{
+        'minecraft:oak_log[axis=x]': 'axis=x',
+        'minecraft:oak_log[axis=y]': 'axis=y',
+        'minecraft:oak_leaves[distance=1,persistent=true]': 'distance=1',
+        'minecraft:oak_leaves[distance=2,persistent=true]': 'distance=2',
+      },
+    );
+  });
+
   test('the first entry of a list is number one in every problem', () {
     final Pack pack = (Creation(Foundation.blank)..key = 'coast'..name = 'Coast').build().write('regions/starter.json', <String, Object>{
       'landBiomes': <Object>['starter', <String, Object>{'biome': 'gone'}],

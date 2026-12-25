@@ -14,7 +14,7 @@ const Map<String, String> recorded = <String, String>{
   'cuts': 'c6a2c4dab11308797508',
   'close': 'c9df95ca57a7be840bdb',
   'overhangs': '977d7a130ba24d1cecb5',
-  'objects': '8969ea750be8bb57cf93',
+  'objects': '5f06e02c739a399f9424',
   'walk': '398fa2880c4c35c49eca',
   'slices': '5254772defc5389567fd',
 };

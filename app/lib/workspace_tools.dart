@@ -187,7 +187,12 @@ class _FileTabState extends State<_FileTab> {
                     spacing: 7,
                     children: [
                       app.fileIcon(file),
-                      Expanded(child: app.nameLabel(file, muted: !active && !hovered)),
+                      Expanded(
+                        child: Tooltip(
+                          message: app.called(file),
+                          child: label(app.nameOf(file).full, muted: !active && !hovered),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -277,7 +282,7 @@ extension _WorkspaceTools on _Studio {
   }
 
   void returnToEditor(String target) {
-    if (tab == 'Resources' && target == path) return;
+    if (tab == 'Resources' && target == path) return setState(leadToFile);
     final saved = editors[target];
     if (saved == null) {
       openResource(target);

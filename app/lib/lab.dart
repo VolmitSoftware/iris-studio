@@ -262,6 +262,7 @@ extension _Lab on _Studio {
       ..sort((a, b) => b.value.compareTo(a.value));
     final q = objectUI.materialQuery.toLowerCase();
     final matches = blocks.where((e) => e.key.toLowerCase().contains(q));
+    final Map<String, String> states = stateDifferences(model.materials.keys);
     return stack([
       group(counted(blocks.length, 'block state')),
       if (blocks.length > 8)
@@ -277,7 +278,7 @@ extension _Lab on _Studio {
             objectUI.material = objectUI.material == e.key ? '' : e.key;
           }),
           leading: blockIcon(e.key, 30),
-          text: blockName(e.key),
+          text: <String>[blockName(e.key), ?states[e.key]].join('  ·  '),
           active: objectUI.material == e.key,
           height: 34,
           tip: e.key,

@@ -78,6 +78,7 @@ import 'setting_options.dart';
 import 'setting_values.dart';
 import 'setting_guide.dart';
 import 'resources.dart';
+import 'rule_table.dart';
 import 'ruler.dart';
 import 'resource_render.dart';
 import 'structure_layouts.dart';
@@ -385,6 +386,7 @@ class _Studio extends State<Studio> {
   Widget Function(double, double)? dialog;
   String dialogName = '';
   double? dialogHeight;
+  bool dialogFits = false;
   void Function()? dismiss;
   final Map<String, List<String>> recentChoices = <String, List<String>>{};
   String referenceQuery = '';
