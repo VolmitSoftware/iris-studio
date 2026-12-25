@@ -29,7 +29,7 @@ extension _Designer on _Studio {
       'Object templates',
       '',
       Choices.of([
-        for (final name in recipeTemplates)
+        for (final String name in <String>[...recipeTemplates, ...buildingTemplates])
           Choice(name, counted(recipeTemplate(name)['variants'], 'variation')),
       ]),
       (name) => newResource(type: 'procedural', initial: recipeTemplate(name)),

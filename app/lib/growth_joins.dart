@@ -116,6 +116,7 @@ extension _GrownJoins on Growth {
           block: null,
           fixed: false,
           middle: source.middle ?? start,
+          cut: null,
         );
         added.add(block);
         open.add(block);

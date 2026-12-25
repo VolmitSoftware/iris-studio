@@ -94,6 +94,17 @@ allowed = <(String, Set<String>, String)>[
     <String>{'expressionFunctions without abs atan2 if max min pow sigmoid'},
     'the functions of one value',
   ),
+  (
+    'app/building_templates',
+    <String>{
+      'BuildingFootprint without T U COURTYARD OCTAGON ROUND',
+      'BuildingFootprint without RECTANGLE L T U COURTYARD',
+      'BuildingFootprint without U COURTYARD OCTAGON ROUND',
+    },
+    'the footprints of a template',
+  ),
+  ('app/growth_furniture', <String>{'BlockForm no case for FULL STAIRS SLAB'}, 'the forms that end like their name'),
+  ('app/snippet_samples', <String>{"role 'furniture'"}, 'the role that Iris gives furniture without one'),
 ];
 
 /// The keys and values that are not of a pack: the file, the names and what they belong to. A * stands for all.
@@ -123,6 +134,9 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/materials', <String>{'podzol', 'dirt', 'andesite', 'stone', 'clay', 'gravel', 'calcite', 'diorite', 'tuff', 'sand', 'sandstone', 'basalt', 'blackstone', 'deepslate'}, 'the blocks of a palette'),
   ('app/materials', <String>{'east', 'west', 'left'}, 'the states of a block'),
   ('app/growth_decorations', <String>{'berries', 'axis'}, 'the states of a block'),
+  ('app/growth_furniture', <String>{'half'}, 'the states of a block'),
+  ('app/building_templates', <String>{'foundation', 'frame', 'chimney'}, 'the roles of a building'),
+  ('app/snippet_samples', <String>{'grass', 'dirt'}, 'the roles of the ground in a sample'),
   ('app/region', <String>{'air'}, 'a block'),
   ('app/direct', <String>{'*'}, 'an answer of Iris'),
   ('app/distribution', <String>{'*'}, 'an answer of Iris'),
@@ -165,6 +179,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/noise_designer_fields', <String>{'f'}, 'a node of the noise canvas'),
   ('app/creation', <String>{'starter'}, 'a name in a new pack'),
   ('app/jigsaw_kits', <String>{'start', 'hall', 'fork'}, 'a name in a new pack'),
+  ('app/layout_templates', <String>{'stone', 'altar', 'post', 'cottage', 'tower', 'well', 'lamp'}, 'a name in a new pack'),
   ('web/choice_box', <String>{'*'}, 'the page'),
   ('web/key_focus', <String>{'*'}, 'the page'),
   ('web/noise_sheet', <String>{'*'}, 'the page'),

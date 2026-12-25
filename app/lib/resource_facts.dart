@@ -54,7 +54,11 @@ class ResourceFacts {
       observations.isNotEmpty ||
       unrecognized.isNotEmpty ||
       setup.isNotEmpty ||
-      design.isNotEmpty;
+      design.isNotEmpty ||
+      links.any(_named);
+
+  /// Whether the setting of [link] takes a file or a name of the pack.
+  static bool _named(Link link) => link.optional && link.type != 'blocks';
 
   /// The placed blocks and states that [registries] does not list.
   List<_Finding> _unlistedIn(Registries registries, String path) {

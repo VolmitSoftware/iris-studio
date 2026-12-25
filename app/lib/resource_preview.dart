@@ -357,7 +357,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
   }
 }
 
-bool _varies(String path) => const {
+bool _varies(String path) => isSampled(Schemas.forPath(path)) || const {
   'generators',
   'procedural',
   'jigsaw-pools',

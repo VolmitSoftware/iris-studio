@@ -161,6 +161,23 @@ async function check() {
     await click('Add blob');
     assert(await blocks()>0,'The first part of an empty recipe is not drawn');
 
+    await click('Pack');
+    if (await page.getByRole('button',{name:'Back to Pack',exact:true}).count()) await click('Back to Pack');
+    await click('New');
+    await click('Recipe');
+    await page.getByLabel('Name',{exact:true}).last().fill('Home');
+    await click('Choose start');
+    await click('Cottage');
+    assert.equal(await page.getByLabel('Name',{exact:true}).last().inputValue(),'Home');
+    await click('Create');
+    assert(await blocks()>200,'The cottage is not drawn');
+    assert.deepEqual(Object.keys((await source()).parts[0]),['building']);
+
+    await click('Search everywhere');
+    await enter('Search pack, settings and actions','snippet/procedural-part/yard.json');
+    await page.getByText('Part sketch',{exact:true}).waitFor();
+    await page.getByText(/^3 × 3 × 3 blocks/).waitFor();
+
     await open('structures/hamlet.json');
     await click('Structure');
     for (const kind of ['Site','Compound','Dungeon','Town']) {

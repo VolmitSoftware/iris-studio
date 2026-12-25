@@ -159,8 +159,8 @@ extension _Editor on _Studio {
     final String? parseError = open?.problem;
     final isJson = path.endsWith('.json') && parseError == null;
     final isModel = path.endsWith('.iob');
-    final preview = isModel || path.endsWith('.png') || isJson && doc is Json &&
-        (widget.schemas.types.contains(fileType) || fileType.startsWith('snippet/'));
+    final preview = isModel || path.endsWith('.png') || isJson && (doc is Json &&
+        (widget.schemas.types.contains(fileType) || fileType.startsWith('snippet/')) || isSampled(fileType));
     final compact = w < (preview ? 709 : 615);
     final sections = [
       if (isJson) 'Settings',

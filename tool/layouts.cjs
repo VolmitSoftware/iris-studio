@@ -227,19 +227,33 @@ async function check() {
     await page.getByRole('option',{name:'Village',exact:true}).click();
     await page.getByText('Sketch · 7 objects',{exact:true}).waitFor();
 
-    // A new structure begins with something that Iris can plan.
-    for (const [kind,layout] of [['Town',{town:{buildings:[{place:['procedural/barn']}]}}],['Structure',{site:{center:[{place:['procedural/barn']}]}}],
-      ['Castle',{compound:{main:[{place:['procedural/barn']}]}}],['Dungeon',{dungeon:{}}]]) {
+    const begin = async kind => {
       await click('Pack');
       if (await button('Back to Pack').count()) await click('Back to Pack');
       await click('New');
       await click(kind);
+    };
+    const named = name => page.getByLabel('Name',{exact:true}).last().fill(name);
+    // A new structure begins with something that Iris can plan.
+    for (const [kind,layout] of [['Town',{town:{buildings:[{place:['procedural/barn']}]}}],['Structure',{site:{center:[{place:['procedural/barn']}]}}],
+      ['Castle',{compound:{main:[{place:['procedural/barn']}]}}],['Dungeon',{dungeon:{}}]]) {
+      await begin(kind);
       assert.equal(await button('Required fields only').count(),0);
-      await page.getByLabel('Name',{exact:true}).last().fill('New '+kind.toLowerCase());
+      await named('New '+kind.toLowerCase());
       await click('Create');
       await click('Design');
       await button('Connect Iris').waitFor();
       assert.deepEqual(await source(),layout);
+    }
+    // A template brings the recipes of what it places.
+    for (const [kind,template,layout,objects] of [['Structure','Stone circle','site',2],['Town','Hamlet','town',4],['Castle','Border fort','compound',3],['Dungeon','Crypt','dungeon',0]]) {
+      await begin(kind);
+      await click('Choose start');
+      await click(template);
+      await named('My '+template.toLowerCase());
+      await click('Create');
+      await (objects ? page.getByText(`Sketch · ${objects} objects`,{exact:true}) : page.locator('input[name="Levels"]')).waitFor();
+      assert((await source())[layout],template+' has no '+layout);
     }
 
     // The view shows every layout by what it is, and changes none.

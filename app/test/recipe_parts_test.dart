@@ -539,6 +539,46 @@ void main() {
     expect(blocks(90, fixture('oak_fence[east=true,north=false]')), <String>['minecraft:oak_fence[south=true,east=false]']);
   });
 
+  test('a block without a direction of its own looks to the front, and stairs and beds have their back there', () {
+    Set<Voxel> blocks(int turn, Json block) =>
+        grown(doc(<String, dynamic>{'turn': turn, 'blocks': <Json>[block]})).toSet();
+    Json fixture(String block, [int turn = 0]) => <String, dynamic>{
+      'turn': turn,
+      'fixture': <String, dynamic>{'block': 'minecraft:$block'},
+    };
+    Voxel at(int x, int z, String block) => (x: x, y: 0, z: z, block: 'minecraft:$block');
+    expect(blocks(0, fixture('chest')), <Voxel>{at(0, 0, 'chest[facing=south]')});
+    expect(blocks(90, fixture('chest')), <Voxel>{at(0, 0, 'chest[facing=west]')});
+    expect(blocks(0, fixture('wall_torch', 90)), <Voxel>{at(0, 0, 'wall_torch[facing=west]')});
+    expect(blocks(0, fixture('oak_stairs')), <Voxel>{at(0, 0, 'oak_stairs[facing=north]')});
+    expect(blocks(0, fixture('crafting_table')), <Voxel>{at(0, 0, 'crafting_table')});
+    expect(blocks(0, fixture('red_bed')), <Voxel>{
+      at(0, 0, 'red_bed[facing=north,part=head]'), at(0, 1, 'red_bed[facing=north,part=foot]'), //
+    });
+    expect(blocks(0, fixture('red_bed', 90)), <Voxel>{
+      at(0, 0, 'red_bed[facing=east,part=head]'), at(-1, 0, 'red_bed[facing=east,part=foot]'), //
+    });
+  });
+
+  test('a block cut from a role takes the shape that its form names', () {
+    String cut(String block, Json settings) => grown(doc(<String, dynamic>{
+      'blocks': <Json>[settings],
+    }, <String, dynamic>{
+      'materials': <Json>[<String, dynamic>{'role': 'wood', 'block': 'minecraft:$block'}],
+    })).single.block.replaceFirst('minecraft:', '');
+    expect(cut('oak_planks', <String, dynamic>{'form': 'STAIRS'}), 'oak_stairs[facing=north]');
+    expect(cut('oak_planks', <String, dynamic>{'form': 'STAIRS', 'turn': 180, 'upper': true}), 'oak_stairs[facing=south,half=top]');
+    expect(cut('stripped_spruce_log', <String, dynamic>{'form': 'SLAB', 'upper': true}), 'spruce_slab[type=top]');
+    expect(cut('cracked_stone_bricks', <String, dynamic>{'form': 'WALL'}), 'stone_brick_wall');
+    expect(cut('oak_planks', <String, dynamic>{'form': 'WALL'}), 'oak_fence');
+    expect(cut('cobblestone', <String, dynamic>{'form': 'FENCE'}), 'cobblestone_wall');
+    expect(cut('oak_planks', <String, dynamic>{'form': 'PRESSURE_PLATE'}), 'oak_pressure_plate');
+    expect(cut('oak_planks', <String, dynamic>{'form': 'TRAPDOOR'}), 'oak_trapdoor[facing=south]');
+    // Terracotta has no stairs.
+    expect(cut('white_terracotta', <String, dynamic>{'form': 'STAIRS'}), 'white_terracotta');
+    expect(cut('oak_planks', <String, dynamic>{'form': 'FULL'}), 'oak_planks');
+  });
+
   test('an embedded object is mirrored in about half of its places', () {
     final Pack source = pack.write('procedural/seat.json', doc(<String, dynamic>{
       'blocks': <Json>[

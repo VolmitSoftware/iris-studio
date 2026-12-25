@@ -159,7 +159,20 @@ class SettingValues {
     if (at.trail case ['layout', 'themes', int(), 'materials', int(), 'role'] when at.file.startsWith('structures/')) {
       return _paintedRoles(at.file, objectOrEmpty(document), index);
     }
+    if (at.trail case ['layout', 'dungeon', 'overgrowth', int(), 'on', int()]) return _drawnRoles;
     return _choices(node.options, node.details, at, document, index);
+  }
+
+  /// What Iris draws in a dungeon.
+  late final Choices _drawnRoles = Choices.values(<String>[
+    for (final LayoutRoles drawn in layoutRoles)
+      if (drawn.setting == 'dungeon') ...drawn.roles,
+  ]);
+
+  /// Whether the setting at [at] takes nothing outside its lists, and [value] is not in them.
+  bool refuses(String value, SettingLocation at, Object? document, ResourceIndex index) {
+    final Setting setting = _schemas.resolve(_schemas.at(Schemas.forPath(at.file), document, at.trail), value);
+    return !(setting.options?.open ?? true) && !(choicesFor(setting, at, document, index)?.has(value) ?? true);
   }
 
   /// The same for the keys of a map.

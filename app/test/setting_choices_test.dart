@@ -309,6 +309,42 @@ void main() {
     );
   });
 
+  test('the overgrowth of a dungeon grows on what the dungeon draws', () {
+    final Pack pack = base.write('structures/a.json', {
+      'layout': {
+        'dungeon': {
+          'overgrowth': [
+            {'block': 'minecraft:cobweb', 'on': <String>['wall']},
+          ],
+        },
+      },
+    });
+    final Choices roles = at(pack, 'structures/a.json', ['layout', 'dungeon', 'overgrowth', 0, 'on', 0])!;
+    expect(keys(roles), containsAll(<String>['wall', 'floor', 'ceiling']));
+    expect(roles.has('roof'), isFalse);
+  });
+
+  test('a condition in a dungeon is offered the themes of its layout', () {
+    final Pack pack = base.write('structures/a.json', {
+      'layout': {
+        'themes': [
+          {'name': 'crypt', 'materials': <Json>[]},
+        ],
+        'dungeon': {
+          'contents': [
+            {
+              'furniture': [
+                {'when': <String, dynamic>{}},
+              ],
+            },
+          ],
+        },
+      },
+    });
+    final Choices themes = at(pack, 'structures/a.json', ['layout', 'dungeon', 'contents', 0, 'furniture', 0, 'when', 'theme'])!;
+    expect(keys(themes), <String>['crypt']);
+  });
+
   test('the wall of a layout is offered the roles of its themes', () {
     final Pack pack = base.write('structures/a.json', {
       'layout': {

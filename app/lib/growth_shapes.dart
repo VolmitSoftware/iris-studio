@@ -60,9 +60,9 @@ class _Brush {
     return _moved(from.at.key, (east, y, south));
   }
 
-  void put(int x, int y, int z, {String? as, double along = 0, String? block}) {
+  void put(int x, int y, int z, {String? as, double along = 0, String? block, _Cut? cut}) {
     growth._samples++;
-    growth._place(this, spot(x, y, z), along, 0, as: as, block: block);
+    growth._place(this, spot(x, y, z), along, 0, as: as, block: block, cut: cut);
   }
 
   void clear(int x, int y, int z) {
@@ -227,23 +227,38 @@ extension _GrownShapes on Growth {
 
   _Host _single(_Brush brush) {
     int minX = 0, minZ = 0, maxX = 0, maxZ = 0, top = 0;
-    for (final Json block in (brush.part['blocks'] as List<dynamic>).whereType<Json>()) {
-      int at(String name, int usual) => (block[name] as num? ?? usual).round();
-      final int x = at('right', FurnitureBlock.right), y = at('up', FurnitureBlock.up), z = at('out', FurnitureBlock.out);
-      final Object? fixture = snippetEntry(pack, 'snippet/procedural-fixture', block['fixture']) ?? block['fixture'];
-      final String role = '${block['role'] ?? FurnitureBlock.role}';
-      final String? placed = switch (fixture) {
-        final Json held => '${held['block'] ?? ProceduralFixture.block}',
-        final String name => name,
-        _ => null,
-      };
-      final int turns = brush.quarters + at('turn', FurnitureBlock.turn) ~/ 90;
-      brush.put(x, y, z, as: role.isEmpty ? null : role, block: placed == null ? null : turnedBlock(placed, turns));
+    void cover(int x, int y, int z) {
       minX = math.min(minX, x);
       maxX = math.max(maxX, x);
       minZ = math.min(minZ, z);
       maxZ = math.max(maxZ, z);
       top = math.max(top, y);
+    }
+
+    for (final Json block in (brush.part['blocks'] as List<dynamic>).whereType<Json>()) {
+      int at(String name, int usual) => (block[name] as num? ?? usual).round();
+      final int x = at('right', FurnitureBlock.right), y = at('up', FurnitureBlock.up), z = at('out', FurnitureBlock.out);
+      final int own = at('turn', FurnitureBlock.turn) ~/ 90;
+      final Object? fixture = snippetEntry(pack, 'snippet/procedural-fixture', block['fixture']) ?? block['fixture'];
+      final String role = '${block['role'] ?? FurnitureBlock.role}';
+      final String? named = switch (fixture) {
+        final Json held => '${held['block'] ?? ProceduralFixture.block}',
+        final String name => name,
+        _ => null,
+      };
+      final _Cut cut = _Cut(
+        named == null ? '${block['form'] ?? FurnitureBlock.form}' : FurnitureBlock.form,
+        brush.quarters + own,
+        upper: flagOr(block['upper'], FurnitureBlock.upper),
+      );
+      final String? placed = named == null ? null : cut.of(named);
+      brush.put(x, y, z, as: role.isEmpty ? null : role, block: placed, cut: named == null ? cut : null);
+      cover(x, y, z);
+      if (placed != null && placed.contains('_bed[')) {
+        final (int aside, int away) = Growth._turned(0, 1, own);
+        brush.put(x + aside, y, z + away, block: placed.replaceFirst('part=head', 'part=foot'));
+        cover(x + aside, y, z + away);
+      }
     }
     return _standing(brush, (minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ, top: top));
   }

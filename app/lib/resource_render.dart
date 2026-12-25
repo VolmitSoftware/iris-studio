@@ -113,6 +113,10 @@ class ResourceRenderer {
         '${png.width} × ${png.height}   ·   ${png.layout}   ·   ${png.depth} bit',
       );
     }
+    if (snippetSample(pack, path, seed) case final Model sample) {
+      final String kind = type.split('-').last;
+      return _model(sample, '${kind[0].toUpperCase()}${kind.substring(1)} sketch');
+    }
     final doc = pack.read(path);
     switch (type) {
       case 'dimensions':

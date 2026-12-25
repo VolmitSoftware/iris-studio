@@ -32,10 +32,7 @@ import 'watched_pack.dart';
 const Set<String> shared = <String>{
   'regions generators',
   'spawners palette', 'loot palette', 'entities palette',
-  'markers palette', 'snippet/procedural-theme palette', 'snippet/procedural-part palette',
-  'snippet/procedural-room palette', 'snippet/procedural-furniture palette',
-  'snippet/layout-fence palette', 'snippet/layout-piece palette',
-  'snippet/town-road palette', 'snippet/town-field palette',
+  'markers palette',
   'irisstructurelayout place', 'irissitelayout place',
   'irismaterialpalette minHeight', 'irismaterialpalette maxHeight',
   'proceduralmaterial data', 'proceduraldecoration data', 'materialrule data',
@@ -86,7 +83,7 @@ Future<void> main() async {
       }
       pack = pack.edit(<String, Uint8List?>{
         for (final (int i, Json cave) in caveTemplates.values.indexed) 'caves/template-$i.json': encodeDocument(cave),
-        for (final (int i, String name) in recipeTemplates.indexed)
+        for (final (int i, String name) in <String>[...recipeTemplates, ...buildingTemplates].indexed)
           'procedural/template-$i.json': encodeDocument(recipeTemplate(name)),
         for (final (int i, Json water) in waterTemplates.values.indexed)
           'dimensions/water-$i.json': encodeDocument(<String, dynamic>{'hydrology': water}),
@@ -96,6 +93,9 @@ Future<void> main() async {
           'hydrologyPolicy': <String, dynamic>{'decorators': waterPlants.values.toList()},
         }),
       });
+      for (final String name in layoutTemplates.keys) {
+        layoutTemplate(name, 'made/${name.split(' ').first.toLowerCase()}').forEach((String path, Json doc) => pack = pack.write(path, doc));
+      }
       for (final PopulationPreset preset in PopulationPreset.values) {
         pack = (Population('biomes/starter.json')
               ..key = 'animals/${preset.name}'

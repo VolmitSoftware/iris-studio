@@ -299,7 +299,7 @@ class _FormRow {
   Widget get caption {
     final String text = key is int ? '${(key as int) + 1}' : _title(key);
     if (!nested) return inset(label(text, size: 12, muted: !has), x: 17, y: 0);
-    final String about = value is List ? '${items.length}' : summary(value);
+    final String about = value is List ? '${items.length}' : app.describe(c.path, trail, value);
     return _Press(
       '${open ? 'Close' : 'Open'} $name',
       () => app.toggleSetting(pointer),

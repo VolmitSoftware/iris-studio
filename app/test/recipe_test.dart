@@ -9,8 +9,10 @@ import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart';
 import 'package:iris_studio/iris_values.dart';
+import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/recipes.dart';
+import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:test/test.dart';
 
@@ -23,7 +25,7 @@ void main() {
           .build();
   Recipe from(String name) => Recipe(Schemas.copy(recipeTemplate(name)));
   test('object templates and isolated subtree previews are repeatable', () {
-    for (final name in recipeTemplates) {
+    for (final String name in <String>[...recipeTemplates, ...buildingTemplates]) {
       final recipe = from(name);
       expect(recipe.issues, isEmpty, reason: name);
       final growth = Growth(pack, recipe, 42, 0);
@@ -39,6 +41,24 @@ void main() {
     final leaves = growth.model('parts.0.children.1').voxels;
     expect(leaves, isNotEmpty);
     expect(leaves.every((v) => v.block.endsWith('leaves')), isTrue);
+  });
+  test('a building template has rooms, a door and the size of its plot', () {
+    for (final String name in buildingTemplates) {
+      final Json doc = Schemas.copy(recipeTemplate(name)) as Json;
+      final Pack draft = pack.write('procedural/house.json', doc).write('biomes/starter.json', <String, dynamic>{
+        'objects': <Json>[<String, dynamic>{'place': <String>['procedural/house']}],
+      });
+      final ResourceIndex index = PackInspector(schemas).index(draft);
+      expect(<Object>[...index.exportErrors, ...index.unrecognized.keys, ...index.compatibility], isEmpty, reason: name);
+      final Json building = doc['parts'][0]['building'] as Json;
+      expect(building['rooms'], isNotEmpty, reason: name);
+      expect(building['doors'], isNotEmpty, reason: name);
+      expect(<Object?>[for (final Json param in Recipe(doc).params) param['name']], containsAll(<String>['width', 'depth']), reason: name);
+      expect(building['width'], <String, dynamic>{'param': 'width'}, reason: name);
+      expect(building['depth'], <String, dynamic>{'param': 'depth'}, reason: name);
+      final Set<Object?> roles = <Object?>{for (final Object? material in doc['materials'] as List<dynamic>) (material! as Json)['role']};
+      expect(roles, containsAll(<String>['wall', 'floor', 'roof']), reason: name);
+    }
   });
   test('a part that names no block has the block of its class', () {
     Set<String> blocks(Json material, [List<Json> decorations = const <Json>[]]) => <String>{

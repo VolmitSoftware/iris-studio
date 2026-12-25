@@ -36,6 +36,18 @@ void main() {
     );
   });
 
+  test('a row of furniture says its spot, and a material its role', () {
+    const Map<String, Object> chest = <String, Object>{'fixture': <String, Object>{'block': 'minecraft:chest'}};
+    expect(summary(<String, Object>{'at': 'CORNER', 'blocks': <Object>[chest]}), 'CORNER  ·  minecraft:chest');
+    expect(summary(<String, Object>{'at': 'MIDDLE', 'blocks': <Object>[<String, Object>{'form': 'FENCE', 'up': 1}]}), 'MIDDLE  ·  FENCE');
+    expect(summary(<String, Object>{'role': 'roof', 'block': 'minecraft:spruce_planks'}), 'roof  ·  spruce_planks');
+    // Blocks of the pack have names.
+    expect(
+      summary(<String, Object>{'role': 'roof', 'block': 'moss'}, named: (List<Object> at, String text) => at.last == 'block' ? 'Moss' : null),
+      'roof  ·  Moss',
+    );
+  });
+
   test('the first entry of a list is number one in every problem', () {
     final Pack pack = (Creation(Foundation.blank)..key = 'coast'..name = 'Coast').build().write('regions/starter.json', <String, Object>{
       'landBiomes': <Object>['starter', <String, Object>{'biome': 'gone'}],

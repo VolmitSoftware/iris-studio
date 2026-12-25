@@ -2,8 +2,9 @@ part of 'studio.dart';
 
 typedef _LinkFile = void Function(Pack next, String key);
 
-/// What a new file starts with. A noise and a structure that is planned open on their Design tab.
-typedef _Start = ({Object Function() make, bool design});
+/// What a new file starts with. [files] are the contents by path when it goes to the given
+/// path, with the files it brings. Noises, recipes and buildings open on their Design tab.
+typedef _Start = ({Map<String, Object> Function(String file) files, bool design});
 
 /// New files, and what can be done with a file as a whole. People choose what it is and type
 /// a name; the key follows from both.
@@ -78,9 +79,15 @@ extension _PackNew on _Studio {
       final Map<String, String> branch = initial == null && start != _required ? _missingBranch(folder) : const <String, String>{};
       final bool ready = name.trim().isNotEmpty && !busy;
 
-      void add(Object data) {
-        final String dest = freeFile(index.paths, folder, name, tree: wanted == PackKind.trees);
-        final Pack next = _withBranch(pack.write(dest, data is Json ? _titled(data, folder, name.trim()) : data), branch);
+      void add(Map<String, Object> Function(String file) make) {
+        String unused(String name) => freeFile(index.paths, folder, name, tree: wanted == PackKind.trees);
+        String dest = unused(name);
+        Map<String, Object> files = make(dest);
+        for (int n = 2; files.keys.any(pack.files.containsKey); n++) {
+          dest = unused('$name $n');
+          files = make(dest);
+        }
+        final Pack next = _withBranch(_written(pack, files, dest, name.trim()), branch);
         closePanel();
         if (linked != null) return linked(next, referenceKey(type ?? folder, dest));
         change(() => history!.edit(next));
@@ -90,12 +97,12 @@ extension _PackNew on _Studio {
 
       void create() {
         if (!ready) return;
-        if (!file) return add(chosen!.make());
+        if (!file) return add(chosen!.files);
         run(() async {
           final Uint8List? data = await host.pick(extensionFor(folder));
           if (data == null) return;
           if (folder == 'objects') objectUI.fixed(data);
-          add(data);
+          add((String file) => <String, Object>{file: data});
         });
       }
 
@@ -148,7 +155,6 @@ extension _PackNew on _Studio {
             hint('Also creates the ${typeNoun(entry.key)} ${words(entry.value)}'),
           bar(<Widget>[
             action(file ? importName(folder) : 'Create', ready ? create : null, primary: true),
-            if (linked == null && folder == 'structures') action('Structure templates', createKit),
             if (linked == null && folder == 'spawners') action('Spawn templates', newPopulation),
             action('My templates', () => templateLibrary(type: type, linked: linked)),
             action('Cancel', closePanel, quiet: true),
@@ -163,12 +169,22 @@ extension _PackNew on _Studio {
   void restoreFile(String file) => run(() async {
     final String type = Schemas.forPath(file);
     final Object? data = extensionFor(type) == 'json'
-        ? _titled(_starts(nameOf(file).kind, type, null, every: true).values.first.make() as Json, type, nameOf(file).title)
+        ? _starts(nameOf(file).kind, type, null, every: true).values.first.files(file)[file]
         : await host.pick(extensionFor(type));
     if (data == null) return;
     closePanel();
-    change(() => history!.edit(_withBranch(pack.write(file, data), _missingBranch(type))));
+    change(() => history!.edit(_withBranch(_written(pack, <String, Object>{file: data}, file, nameOf(file).title), _missingBranch(type))));
     openResource(file);
+  });
+
+  /// [into] with [files], of which [main] gets [name] where files of its type keep one.
+  Pack _written(Pack into, Map<String, Object> files, String main, String name) => into.edit(<String, Uint8List?>{
+    for (final MapEntry<String, Object> file in files.entries)
+      file.key: switch (file.value) {
+        final Uint8List data => data,
+        final Json document when file.key == main => encodeDocument(_titled(document, Schemas.forPath(main), name)),
+        final Object document => encodeDocument(document),
+      },
   });
 
   /// [next] with defaults for the [branch] of files that starter settings refer to.
@@ -184,18 +200,25 @@ extension _PackNew on _Studio {
 
   /// What a new file of [type] can start with, the usual first.
   Map<String, _Start> _starts(PackKind kind, String type, Json? initial, {required bool every}) {
-    final bool drawn = kind == PackKind.terrain || kind == PackKind.noise;
-    _Start plain(Object Function() make) => (make: make, design: drawn);
+    final bool drawn = kind == PackKind.terrain || kind == PackKind.noise || type == 'procedural';
+    _Start plain(Object Function() make) => (files: (String file) => <String, Object>{file: make()}, design: drawn);
+    bool planned(String plan) => every || (PackKind.plans[plan] ?? PackKind.structures) == kind;
     return <String, _Start>{
       if (initial != null)
         type.startsWith('snippet/') ? 'Current settings' : 'Template': plain(() => Schemas.copy(initial) as Json)
       else ...<String, _Start>{
-        if (type == 'structures')
+        if (type == 'structures') ...<String, _Start>{
           for (final String plan in layoutKinds(widget.schemas))
-            if (every || (PackKind.plans[plan] ?? PackKind.structures) == kind)
-              words(plan): (make: () => layoutStructure(plan), design: true),
+            if (planned(plan)) words(plan): (files: (String file) => <String, Object>{file: layoutStructure(plan)}, design: true),
+          for (final MapEntry<String, String> template in layoutTemplates.entries)
+            if (planned(template.value))
+              template.key: (files: (String file) => layoutTemplate(template.key, loadKey(file)), design: true),
+          if (every || kind == PackKind.structures)
+            for (final String kit in jigsawTemplates)
+              kit: (files: (String file) => Pack(pack.key, const <String, Uint8List>{}).insertKit(loadKey(file), kit).files, design: true),
+        },
         if (type == 'procedural')
-          for (final String template in recipeTemplates)
+          for (final String template in <String>[...recipeTemplates, ...buildingTemplates])
             if (every || (recipeTemplate(template)['rootRole'] != null) == (kind == PackKind.trees))
               template: plain(() => recipeTemplate(template)),
         if (type != 'procedural' && !PackKind.plans.containsValue(kind)) 'Starter settings': plain(() => starter(type)),

@@ -25,11 +25,13 @@ void main(List<String> args) {
       }
     }
     final pack = Pack.open(files);
-    final Set<String> errors = inspector.index(pack).exportErrors;
+    final ResourceIndex index = inspector.index(pack);
+    final Set<String> errors = index.exportErrors, warnings = index.warnings;
     stdout.writeln(
-      '${pack.key} · ${files.length} files, ${errors.length} errors',
+      '${pack.key} · ${files.length} files, ${errors.length} errors, '
+      '${warnings.length} warnings, ${index.detached.length} unused files',
     );
-    stdout.writeln(errors.take(14).join('\n'));
+    stdout.writeln(errors.followedBy(warnings).followedBy(index.detached.map((String path) => '$path   Unused')).join('\n'));
     final roundTrip = Pack.unzip(pack.zip());
     for (final entry in files.entries) {
       final data = roundTrip.files[entry.key]!;

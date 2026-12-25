@@ -101,6 +101,84 @@ class _Reach {
   }
 }
 
+/// What one file says about the layout of a structure: the pieces that name no
+/// object, the lists of a site and how many entries a list has.
+typedef _LayoutFacts = ({List<List<dynamic>> nameless, Json? site, int entries});
+
+final Expando<_LayoutFacts> _layoutFacts = Expando<_LayoutFacts>();
+
+_LayoutFacts _layoutOf(Pack pack, String path) {
+  final Uint8List file = pack.files[path]!;
+  if (_layoutFacts[file] case final _LayoutFacts known) return known;
+  Object? doc;
+  try {
+    doc = jsonDecode(utf8.decode(file));
+  } on FormatException {
+    // The facts of the damaged file already report it.
+  }
+  final List<List<dynamic>> nameless = <List<dynamic>>[];
+  void scan(Object? value, List<dynamic> trail) {
+    if (value is List<dynamic>) {
+      for (final (int i, Object? item) in value.indexed) {
+        scan(item, <dynamic>[...trail, i]);
+      }
+    } else if (value is Json) {
+      value.forEach((String key, Object? item) {
+        final List<dynamic> at = <dynamic>[...trail, key];
+        if (key == 'place' && item is List<dynamic>) {
+          if (item.isEmpty || item.any((Object? name) => name is String && name.trim().isEmpty)) nameless.add(at);
+        } else {
+          scan(item, at);
+        }
+      });
+    }
+  }
+
+  final Object? layout = doc is Json ? doc['layout'] : null;
+  path.startsWith('structures/') ? scan(layout, const <dynamic>['layout']) : scan(doc, const <dynamic>[]);
+  return _layoutFacts[file] = (
+    nameless: nameless,
+    site: layout is Json && layout['site'] is Json ? layout['site'] as Json : null,
+    entries: doc is List<dynamic> ? doc.length : 1,
+  );
+}
+
+/// The layouts among [files] that make Iris refuse the whole pack: a site with
+/// nothing on it, and pieces without an object.
+Map<String, SettingLocation> _layoutProblems(Pack pack, Map<String, List<Link>> uses, Iterable<String> files) {
+  final Map<String, SettingLocation> problems = <String, SettingLocation>{};
+  void report(String path, List<dynamic> trail, String text) =>
+      problems['$path  /  ${trailLabel(trail)}   $text'] = (file: path, trail: trail);
+
+  final Set<String> seen = <String>{};
+  void pieces(String path) {
+    if (!seen.add(path) || !pack.files.containsKey(path)) return;
+    for (final List<dynamic> trail in _layoutOf(pack, path).nameless) {
+      report(path, trail, 'needs an object');
+    }
+    for (final Link link in uses[path] ?? const <Link>[]) {
+      if (link.type.startsWith('snippet/')) pieces(link.to);
+    }
+  }
+
+  bool holds(Object? list) =>
+      list is List<dynamic> &&
+      list.any((Object? entry) {
+        final String? file = entry is String ? targetPath('snippet/layout-piece', entry) : null;
+        // A missing file is reported by its link.
+        return file == null || !pack.files.containsKey(file) || _layoutOf(pack, file).entries > 0;
+      });
+
+  for (final String path in files) {
+    if (!path.startsWith('structures/')) continue;
+    pieces(path);
+    if (_layoutOf(pack, path).site case final Json site when !holds(site['objects']) && !holds(site['center'])) {
+      report(path, const <dynamic>['layout', 'site'], 'needs objects or a center');
+    }
+  }
+  return problems;
+}
+
 bool _sameWater(ResourceFacts? a, ResourceFacts? b) =>
     a == null || b == null
     ? identical(a, b)

@@ -409,6 +409,10 @@ async function check() {
     await click('Channels');
     await shot('water');
     await make('Structure');
+    await click('Choose start');
+    await click('Stone circle');
+    await fill('Name','Ring');
+    await click('Create');
     await click('Structure templates');
     await click('Modular settlement');
     await fill('Name','Hearth');

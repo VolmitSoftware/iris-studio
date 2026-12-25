@@ -455,7 +455,7 @@ class ResourceIndex {
   }
 
   Set<String> get reachable => _reach.files;
-  Map<String, Link> get broken => _reach.broken;
+  late final Map<String, Link> broken = <String, Link>{..._reach.broken, ..._nameless};
 
   Iterable<(String, ResourceFacts)> get _findings => _flagged.map(
     (String path) => (path, _facts[path]!),
@@ -480,6 +480,8 @@ class ResourceIndex {
     ..._looseWater.keys,
     ..._blindPassages.keys,
     ..._reach.errors,
+    ..._layouts.keys,
+    ..._nameless.keys,
   ];
   late final Map<String, Link> _unused = <String, Link>{
     for (final String path in _missing.toList()..sort())
@@ -573,6 +575,17 @@ class ResourceIndex {
             trail: const <String>['hydrology', 'underground', 'passages'],
           ),
   };
+  late final Map<String, SettingLocation> _layouts = _layoutProblems(pack, uses, reachable);
+
+  /// The settings that take a file or a name of the pack, and hold neither.
+  late final Map<String, Link> _nameless = <String, Link>{
+    for (final (String path, ResourceFacts facts) in _findings)
+      if (reachable.contains(path))
+        for (final Link link in facts.links.where(ResourceFacts._named))
+          if (!pack.files.containsKey(link.to) &&
+              _values.refuses(link.key, (file: path, trail: link.trail), jsonDecode(utf8.decode(pack.files[path]!)), this))
+            '$path  /  ${trailLabel(link.trail)} needs ${link.to}': link,
+  };
   late final Set<String> layoutErrors = <String>{
     for (final (_, ResourceFacts facts) in _findings) ...facts.setup,
     ...heightIssues.keys,
@@ -598,6 +611,7 @@ class ResourceIndex {
         ..._looseWater,
         ..._blindPassages,
         ..._reach.locations,
+        ..._layouts,
         for (final MapEntry<String, Link> entry in _unused.entries)
           entry.key: (file: entry.value.from, trail: entry.value.trail),
       };

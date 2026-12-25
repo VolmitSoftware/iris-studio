@@ -3,9 +3,10 @@ part of 'recipes.dart';
 typedef _BlockPoint = (int, int, int);
 
 /// [block] is set for what an embedded object brings along. The blocks of built
-/// parts and objects are [fixed]. Those of joined parts know the point on the
-/// [middle] of their part that they were drawn from.
-typedef _Cell = ({String role, String part, double along, String? block, bool fixed, _Vector? middle});
+/// parts and objects are [fixed], and [cut] shapes one of a piece. Those of
+/// joined parts know the point on the [middle] of their part that they were
+/// drawn from.
+typedef _Cell = ({String role, String part, double along, String? block, bool fixed, _Vector? middle, _Cut? cut});
 
 /// What a part takes over from the one it grows on.
 typedef _Handed = ({String role, bool joined});
@@ -260,6 +261,7 @@ class Growth {
     _Vector? middle,
     String? as,
     String? block,
+    _Cut? cut,
   }) {
     final double chance = brush.falloff > 0
         ? brush.density * math.pow(math.max(0, 1 - edge), brush.falloff)
@@ -277,6 +279,7 @@ class Growth {
       block: block,
       fixed: block != null || brush.node.isBuilt,
       middle: brush.handed.joined ? middle : null,
+      cut: cut,
     );
     _cleared.remove(at);
   }
@@ -347,8 +350,9 @@ class Growth {
         _random = math.Random(seed + x * 73856093 + y * 19349663 + z * 83492791);
       }
       final (Json? material, String? stand) = paints[entry.value.role] ??= _paintOf(entry.value.role);
+      final _Cut? cut = entry.value.cut;
       if (entry.value.block ?? stand case final String block) {
-        _blocks[entry.key] = (block: block, role: entry.value.role, part: entry.value.part);
+        _blocks[entry.key] = (block: cut?.of(block) ?? block, role: entry.value.role, part: entry.value.part);
         continue;
       }
       final double height = (entry.key.$2 - low) / math.max(1, high - low);
@@ -373,7 +377,7 @@ class Growth {
       final String block = _material(chosen, identical(chosen, material) ? ProceduralMaterial.block : missingBlock);
       if (!isAir(block)) {
         _blocks[entry.key] = (
-          block: block,
+          block: cut?.of(block) ?? block,
           role: entry.value.role,
           part: entry.value.part,
         );

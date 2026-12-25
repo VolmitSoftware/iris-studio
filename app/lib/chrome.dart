@@ -286,6 +286,13 @@ String summary(dynamic value, {String? Function(List<Object> at, String text)? n
   }
   if (value is Map) {
     if (value['param'] is String) return valueText(value);
+    // A piece of furniture by its spot, and a material by its role.
+    if (value case {'at': final String spot, 'blocks': [final Map<dynamic, dynamic> first, ...]}) {
+      return '${words(spot)}  ·  ${summary(first, named: named, at: <Object>[...at, 'blocks', 0])}';
+    }
+    if (value case {'role': final String role, 'block': final String block}) {
+      return '$role  ·  ${named?.call(<Object>[...at, 'block'], block) ?? block.replaceFirst('minecraft:', '')}';
+    }
     for (final key in [
       'block',
       'name',
@@ -300,6 +307,8 @@ String summary(dynamic value, {String? Function(List<Object> at, String text)? n
       'palette',
       'id',
       'shape',
+      'fixture',
+      'form',
     ]) {
       if (value[key] != null) return summary(value[key], named: named, at: <Object>[...at, key]);
     }

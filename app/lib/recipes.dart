@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -15,14 +16,18 @@ import 'schema.dart';
 import 'setting_options.dart' show Setting;
 import 'water_config.dart' show flagOr;
 
+part 'building_templates.dart';
 part 'growth.dart';
 part 'growth_colony.dart';
 part 'growth_decorations.dart';
 part 'growth_field.dart';
+part 'growth_furniture.dart';
 part 'growth_joins.dart';
 part 'growth_noise.dart';
 part 'growth_shapes.dart';
 part 'growth_solids.dart';
+part 'layout_templates.dart';
+part 'snippet_samples.dart';
 
 /// The shapes by their name. A part has one of them at most.
 final Map<String, PartShape> shapesByName = <String, PartShape>{for (final PartShape shape in partShapes) shape.id: shape};
@@ -743,6 +748,7 @@ const recipeTemplates = [
   'Basalt spires',
   'Giant mushroom',
 ];
+/// The recipe of a name in [recipeTemplates] or [buildingTemplates].
 Json recipeTemplate(String name) {
   final draft = Creation(Foundation.overworld);
   if (name == 'Tall spruce') {
@@ -830,6 +836,9 @@ Json recipeTemplate(String name) {
     ],
   };
   return switch (name) {
+    'Cottage' => _cottage(),
+    'Stone tower' => _tower(),
+    'Ruined house' => _ruin(),
     'Bush' => single('azalea_leaves', {
       'blob': {
         'radius': [1.5, 3],
