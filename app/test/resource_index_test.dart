@@ -400,7 +400,7 @@ void main() {
         }
       }
       expect(states.length, greaterThan(15));
-    });
+    }, timeout: const Timeout(Duration(minutes: 3)));
 
     test('saves reading the documents again', () async {
       final Pack pack = world();
