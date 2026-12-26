@@ -43,7 +43,7 @@ const regions = {
   'marsh': (
     'Willow floodplain',
     'swamp',
-    'swamp/marsh swamp/handy-willow-forest swamp/swamp-mangrove-lake estranged/stiltroot-shallows',
+    'swamp/marsh swamp/willow-forest swamp/swamp-mangrove-lake estranged/stiltroot-shallows',
     'swamp/sea/lake',
     'swamp/shore/beach',
     'swamp moss',
@@ -143,6 +143,14 @@ const regions = {
     'ocean/deep',
     'tundra/shore/beach',
     'amethyst travertine-gardens',
+  ),
+  'fallen': (
+    'The Fallen Lands',
+    'fallen-lands',
+    'fallen/sweeping-arms fallen/finger-forest fallen/pouring-hands fallen/valley-of-skulls',
+    'fallen/sea/sunken-hands',
+    'fallen/shore/fingertip-beach',
+    'fallen/carving/ossuary fallen/carving/reaching-dark',
   ),
   'embers': (
     'Emberbark wastes',
@@ -416,7 +424,7 @@ void main(List<String> args) {
         'landBiomes': land.split(' '),
         'seaBiomes': [sea],
         'shoreBiomes': [shore],
-        'caveBiomes': [for (final id in caves.split(' ')) 'carving/$id'],
+        'caveBiomes': [for (final id in caves.split(' ')) id.contains('carving/') ? id : 'carving/$id'],
       };
       collect('regions/wild/${e.key}.json', data);
     }
@@ -446,8 +454,8 @@ void main(List<String> args) {
       final (name, variants) = entry.value;
       final Map<String, Uint8List> objects = <String, Uint8List>{};
       final prefix = source == 'overworld' ? 'structures' : 'underworld';
-      // The Overworld itself no longer has these models.
-      final from = source == 'overworld' ? '$root/landmarks' : dir;
+      // The packs themselves no longer have these models.
+      final from = '$root/landmarks/$source';
       for (final variant in variants.split(' ')) {
         final Uint8List model = File('$from/objects/$prefix/$variant.iob').readAsBytesSync();
         fitLandmark(model);

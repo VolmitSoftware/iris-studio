@@ -112,7 +112,12 @@ void main() {
           if (d.caves) expect(index.targets('caves').length, greaterThan(1));
         }
       }
-      expect(seen, containsAll(catalog.regions.keys));
+      final Set<String> others = catalog.regions.keys.toSet().difference(seen);
+      expect(others, {'fallen'});
+      final Pack extended = Pack.unzip((start(Foundation.standard)..habitats.addAll(others)).build().zip());
+      final ResourceIndex index = inspector.index(extended);
+      expect(index.exportErrors, isEmpty);
+      expect(index.reachable, containsAll(extended.files.keys));
     },
   );
   test(
@@ -191,8 +196,12 @@ void main() {
       expect(light.read(light.dimension), isNot(contains('loot')));
       final index = inspector.index(light);
       expect(index.exportErrors, isEmpty);
-      for (final kind in ['entities', 'spawners', 'loot']) {
+      for (final kind in ['entities', 'spawners']) {
         expect(index.targets(kind), isEmpty);
+      }
+      // Chests that belong to a camp or a tomb of a biome keep what they hold.
+      for (final String path in light.files.keys.where((String path) => path.startsWith('biomes/') || path.startsWith('regions/'))) {
+        expect(light.read(path), isNot(contains('loot')), reason: path);
       }
       expect(index.reachable, containsAll(light.files.keys));
       d.caves = false;

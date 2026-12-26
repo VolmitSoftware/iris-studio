@@ -481,7 +481,7 @@ module.exports = {
   'wizard/region-pictures': {play: s => regionPictures(s, 'Rolling hills', ['Golden orchards', 'Redwood foothills', 'Alpine divide', 'Willow floodplain',
     'Oasis country', 'Painted mesas', 'Blue ice fields', 'Winter pines'])},
   'wizard/more-regions': {play: s => regionPictures(s, 'Rolling hills', ['Cinder highlands', 'Coral keys', 'Bamboo headwaters', 'Bloomspire groves',
-    'Windcut spires', 'Magnetic badlands', 'Giant mushroom beds', 'Amethyst terraces'])},
+    'Windcut spires', 'Magnetic badlands', 'Giant mushroom beds', 'Amethyst terraces', 'The Fallen Lands'])},
   'wizard/underworld-regions': {play: s => regionPictures(s, 'Underworld', ['Emberbark wastes', 'Soul glass barrens', 'Warped canopy', 'Basalt rift'])},
   'wizard/region-pairs': async s => {
     await design(s, 'Rolling hills', 'Regions');
