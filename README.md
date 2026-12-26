@@ -8,7 +8,7 @@ It edits local Iris packs in a shared Arcane UI application. The Jaspr client ru
 
 Use Dart 3.13, Flutter 3.47.9 and a Java 25 JDK. For the Mac bundle, use a standalone Temurin 25 JDK. The engine script selects a cached Gradle Temurin toolchain when available, or accepts an explicit path to its `jlink` via `IRIS_JLINK`. Dependencies are locked per host.
 
-[Iris](https://github.com/VolmitSoftware/Iris) is the submodule `iris/`. Fetch it with `git submodule update --init` and keep a VolmLib checkout in a folder above it, for example beside this one. Every build script takes the version, the data and the engine from that Iris:
+[Iris](https://github.com/VolmitSoftware/Iris) is the submodule `iris/`. Fetch it with `git submodule update --init`. Iris takes the VolmLib version named in its `gradle.properties` from JitPack. A VolmLib checkout in a folder above it, for example beside this one, is used instead when it has the same version, and stops the build when it has another. Set `ORG_GRADLE_PROJECT_useLocalVolmLib=false` to ignore the checkout. Every build script takes the version, the data and the engine from that Iris:
 
 - `IRIS_HOME` selects another Iris checkout.
 - `IRIS_DATA` names a finished `iris.zip`, so the data needs no Gradle build.
@@ -280,11 +280,11 @@ The tests run with all others and say what to do when a view, a design step, a g
 
 Every push builds the website and the macOS, Windows and Linux applications. Put `[dont build]` in the commit message to skip it. `[skip build]` and `[no build]` work too. Only the last commit of a push counts.
 
-After the builds, the browser checks and the engine check pass, a draft GitHub release receives all five files. Its tag is `<Iris version>-<run>.<attempt>`. Its notes name the Iris and VolmLib commits. Firebase Hosting then deploys the website archive from that release. `master` goes to the live site. Other branches get a preview channel that expires after seven days.
+After the builds, the browser checks and the engine check pass, a draft GitHub release receives all five files. Its tag is `<Iris version>-<run>.<attempt>`. Its notes name the Iris commit and the VolmLib version. Firebase Hosting then deploys the website archive from that release. `master` goes to the live site. Other branches get a preview channel that expires after seven days.
 
 A build of `master` always runs to the end. The next push waits for it, and a later one takes the waiting place. On other branches a push stops the build before it.
 
-The engine job builds the Iris of the submodule with VolmLib `master`. The other jobs use its engine and its `iris.zip`. The deployment signs in with the `FIREBASE_SERVICE_ACCOUNT` repository secret. The applications have no platform certificate, so macOS and Windows warn on first launch.
+The engine job builds the Iris of the submodule with the published VolmLib version that Iris names. The other jobs use its engine and its `iris.zip`. The deployment signs in with the `FIREBASE_SERVICE_ACCOUNT` repository secret. The applications have no platform certificate, so macOS and Windows warn on first launch.
 
 Set `IRIS_MODEL` to a local `.iob` path when running the browser check to import a fixed model and place it as a structure. The ordinary check includes terrain, additional regions and biomes, block states, caves, trees, hydrology, entities, spawners and loot.
 

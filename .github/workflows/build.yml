@@ -52,13 +52,6 @@ jobs:
           path: iris-studio
           submodules: true
           persist-credentials: false
-      # Iris looks for VolmLib in the folders above its own.
-      - uses: actions/checkout@v7
-        with:
-          repository: VolmitSoftware/VolmLib
-          ref: master
-          path: VolmLib
-          persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -71,13 +64,18 @@ jobs:
         id: engine
         working-directory: iris-studio
         run: |
+          volmlib=$(sed -n 's/^volmLibVersion=//p' iris/gradle.properties)
+          if [ -z "$volmlib" ]; then
+            echo "::error::iris/gradle.properties has no volmLibVersion."
+            exit 1
+          fi
           tool/engine.sh
           mv "$(cat build/engine-path)/lib" build/engine-lib
           . tool/release.sh
           {
             echo "version=$(release irisVersion)"
             echo "iris=$(release irisCommit)"
-            echo "volmlib=$(git -C ../VolmLib rev-parse HEAD)"
+            echo "volmlib=$volmlib"
           } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
@@ -308,7 +306,7 @@ jobs:
           tag="$VERSION-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
           printf '%s\n\nIris: %s\nVolmLib: %s\n' "$COMMIT" \
             "https://github.com/VolmitSoftware/Iris/commit/$IRIS" \
-            "https://github.com/VolmitSoftware/VolmLib/commit/$VOLMLIB" > notes.txt
+            "$VOLMLIB" > notes.txt
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Iris Studio $VERSION" --notes-file notes.txt \
             iris-studio-web.zip iris-studio-macos.zip iris-studio-macos.dmg \
