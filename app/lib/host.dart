@@ -23,6 +23,7 @@ import 'folder_link.dart';
 import 'preview.dart';
 import 'sketches.dart';
 import 'studio_assets.dart' show StudioMedia;
+import 'land_source.dart';
 import 'vanilla_land.dart';
 import 'caves.dart';
 import 'region.dart' show RegionVolume, SliceBox;
@@ -222,6 +223,7 @@ class _Tally {
 String gapName(String gap) => switch (gap) {
   'terrain3D' => 'no 3D terrain',
   'terrainTransform' => 'no terrain transform',
+  'bend' => 'no bend at borders',
   _ => 'no $gap',
 };
 
@@ -244,13 +246,18 @@ class WorldMap {
     final String layer = request.layer;
     final bool heights = layer == 'HEIGHT', biomes = layer == 'BIOME' || layer == 'SURFACE_BLOCK';
     final bool rivers = layer == 'RIVER' || heights || biomes && request.water && request.display == 'PICKS';
+    // The height of the ground decides where a biome gives way to a shore.
+    bool shows(String gap) => switch (gap) { 'rivers' => rivers, 'bend' => heights || biomes, _ => heights };
     return <String>[
       for (final String gap in missing ?? const <String>[])
-        if (gap == 'rivers' ? rivers : heights) gap == 'rivers' ? 'sketched rivers' : gapName(gap),
+        if (shows(gap)) gap == 'rivers' ? 'sketched rivers' : gapName(gap),
     ];
   }
 
   String get source => gaps.isEmpty ? 'Exact' : <String>['Estimate', ...gaps].join('  ·  ');
+
+  /// The [source] of a finished map.
+  String get progress => complete ? source : 'Partial coverage';
 
   String describe(int x, int z) {
     final cell = at(x, z);
@@ -493,6 +500,9 @@ abstract class StudioHost implements RegionWorker {
   @override
   void cancelLiveRegion() {}
   void releaseInputs() {}
+
+  /// Hands over the land that regions take from other dimensions. After a change of it comes [releaseInputs].
+  set lands(LandSource? source) {}
 
   /// The project is on screen, or an edit changed it. Its previews may get ready.
   void warm(Pack pack, int seed) {}

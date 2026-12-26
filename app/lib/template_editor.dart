@@ -502,7 +502,7 @@ extension _Templates on _Studio {
                           );
                           Raster? preview;
                           try {
-                            if (kind == 'biomes' || kind == 'regions') {
+                            if (kind == 'biomes' || kind == 'regions' && !hasLand(item.source, file)) {
                               final biome = kind == 'regions'
                                   ? 'biomes/${item.source.read(file)["landBiomes"].first}.json'
                                   : file;
@@ -633,7 +633,8 @@ extension _Templates on _Studio {
               'caves' => ['dimensions', 'regions', 'biomes'],
               _ => <String>[],
             })
-              ...index.targets(kind),
+              for (final String file in index.targets(kind))
+                if (item.type != 'biomes' && item.type != 'caves' || !hasLand(target, file)) file,
           ];
     void show() => panel(item.name, (w, h) {
       String error = '';

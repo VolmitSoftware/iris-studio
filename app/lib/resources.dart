@@ -8,8 +8,10 @@ import 'choices.dart';
 import 'image_map.dart';
 import 'iob.dart' show objectBlocks;
 import 'iris_data.dart' show Registries;
+import 'iris_options.dart' show refusedBesideLand;
 import 'iris_values.dart';
 import 'issue_text.dart';
+import 'land_choice.dart' show landProblems, withoutLand;
 import 'materials.dart' show blockStates;
 import 'natural_blocks.dart';
 import 'navigation.dart' show trailLabel;
@@ -495,6 +497,7 @@ class ResourceIndex {
     ..._looseWater.keys,
     ..._blindPassages.keys,
     ..._reach.errors,
+    ..._besideLand.keys,
     ..._layouts.keys,
     ..._doors.keys,
     ..._unloadable.keys,
@@ -596,6 +599,7 @@ class ResourceIndex {
           ),
   };
   late final Map<String, SettingLocation> _layouts = _layoutProblems(pack, _facts, uses, byType['structures'] ?? const <String>[]);
+  late final Map<String, SettingLocation> _besideLand = _landProblemsOf(_facts, uses, byType['dimensions'] ?? const <String>[]);
   late final Map<String, SettingLocation> _doors = _doorErrors(pack, paths, _facts);
   late final Map<String, SettingLocation> _unloadable = <String, SettingLocation>{
     for (final String path in byType['objects'] ?? const <String>[])
@@ -651,6 +655,7 @@ class ResourceIndex {
         ..._looseWater,
         ..._blindPassages,
         ..._reach.locations,
+        ..._besideLand,
         ..._layouts,
         ..._doors,
         ..._unloadable,

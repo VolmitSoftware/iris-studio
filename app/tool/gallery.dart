@@ -128,7 +128,7 @@ Future<void> main() async {
       thumbnails.add(_image(area.renderer(atlas).render(cut: row.cut)));
       final (Pixels frame, Pixels sharp) = await still(area, atlas, row.cut);
       // The start page waits for this one.
-      _webp(_image(frame), type.name, work, quality: 78);
+      _webp(_image(frame), type.name, work, quality: 77);
       _webp(_image(sharp), '${type.name}-2x', work);
       _webp(strip(<im.Image>[
         for (int i = 0; i < math.max(1, row.places); i++) _image(landscape.surface(samples.chunk(i), cut: row.cut)),

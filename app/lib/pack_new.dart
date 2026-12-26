@@ -344,7 +344,7 @@ extension _PackNew on _Studio {
             if (type == 'dimensions' && source != pack.dimension)
               action('Use for preview', () {
                 closePanel();
-                change(() => history!.edit(Pack(loadKey(source), pack.files)));
+                change(() => history!.edit(pack.edit(const <String, Uint8List?>{}, key: loadKey(source))));
                 showLayer('BIOME');
               }),
           ]),

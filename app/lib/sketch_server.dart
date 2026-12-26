@@ -54,6 +54,7 @@ class SketchServer {
   final Queue<_Work> _queue = Queue<_Work>();
   final LocalSketches _sketches;
   Completer<Map<String, Uint8List>>? _fetch;
+  Completer<Parcel>? _land;
   void Function()? _cancel;
   _Work? _running;
   Atlas? _atlas;
@@ -61,7 +62,9 @@ class SketchServer {
   /// Another start of the noise code. How fast a browser runs it depends on what it ran before.
   final OpenNoise? _fresh;
   SketchServer(this._send, OpenNoise open, {this._fresh}) : _sketches = LocalSketches(open) {
-    _sketches.models = _need;
+    _sketches
+      ..models = _need
+      ..lands = _borrow;
   }
 
   void receive(String op, int id, Parcel parcel) {
@@ -77,6 +80,8 @@ class SketchServer {
       case 'models':
         _fetch?.complete(parcel.toFiles());
         _fetch = null;
+      case 'lands':
+        _land?.complete(parcel);
       case 'cancel':
         if (id == _running?.id) {
           _cancel?.call();
@@ -99,7 +104,7 @@ class SketchServer {
     files.addAll(parcel.toFiles());
     _revisions.remove(parcel.meta['drop']);
     _revisions[id] = (
-      pack: Pack(parcel.meta['key'], files),
+      pack: Pack(parcel.meta['key'], files, lands: parcel.meta['lands']),
       edits: <String, int>{...?base?.edits, for (final String name in List<String>.from(parcel.meta['stale'])) name: id},
     );
   }
@@ -126,6 +131,13 @@ class SketchServer {
       _objects.add(path, edits[path] ?? 0, file);
     });
     return out;
+  }
+
+  Future<Uint8List?> _borrow(String file) async {
+    final Completer<Parcel> land = _land = Completer<Parcel>();
+    _send('lands', _running!.id, Parcel(<String, dynamic>{'name': file}));
+    final Parcel answer = await land.future;
+    return answer.arrays.isEmpty ? throw answer.toFailure() : answer.toFiles()[file];
   }
 
   Future<Parcel> _do<T>(SketchJob<T> job, Parcel Function(T) pack) async {

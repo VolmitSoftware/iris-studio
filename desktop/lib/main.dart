@@ -22,6 +22,7 @@ import 'package:iris_studio/code_editor.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/land_source.dart';
 import 'package:iris_studio/live_water.dart';
 import 'package:iris_studio/mod_build.dart';
 import 'package:iris_studio/mod_captured.dart' show CapturedLand;
@@ -349,7 +350,7 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   @override
   MapWorker? createMapWorker() => hasEngine ? _WaterWorker(engine) : null;
   @override
-  SpeedWorker? createSpeedWorker() => hasEngine ? SpeedProcess(engine.worlds.java) : null;
+  SpeedWorker? createSpeedWorker() => hasEngine ? SpeedProcess(engine.worlds.java, lands: engine.worlds.lands) : null;
   @override
   NoiseWorker? createNoiseWorker() =>
       hasEngine ? Engine.beside(engine) : null;
@@ -363,6 +364,8 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
     // Typing changes the pack with every key.
     _warming = Timer(const Duration(milliseconds: 800), () => engine.warm(pack, seed));
   }
+  @override
+  set lands(LandSource? source) => engine.worlds.lands = source;
   @override
   void releaseInputs() {
     _warming?.cancel();

@@ -19,17 +19,24 @@ class LandLoss {
 
   /// The class, and the mod it is from where that is known.
   final String type, mod;
-  const LandLoss(this.part, this.type, this.mod);
+
+  /// Whether Iris refuses the land without this part.
+  final bool ground;
+  const LandLoss(this.part, this.type, this.mod, {required this.ground});
 
   factory LandLoss.read(Object? loss) => switch (loss) {
-    {'part': final String part, 'class': final String type, 'mod': final String mod} => LandLoss(part, type, mod),
+    {'part': final String part, 'class': final String type, 'mod': final String mod, 'ground': final bool ground} =>
+      LandLoss(part, type, mod, ground: ground),
     _ => throw CapturedLand._damaged,
   };
 
   static final RegExp _rules = RegExp('^worldgen/(?:noise_settings|material_rule|material_condition)(?:/|\$)');
 
-  /// Whether the ground can miss something by it. In noise settings it may be the shape of the land too.
+  /// Whether the blocks of the ground can miss something by it.
   bool get ofRules => _rules.hasMatch(part);
+
+  /// The mod that keeps it in its code, or the class when nobody claims it.
+  String get owner => mod.isEmpty ? type.split('.').last : mod;
 }
 
 typedef _Dimension = ({Set<String> biomes, List<LandLoss> missing});
@@ -111,11 +118,15 @@ class CapturedLand {
   String? dimensionOf(String biome) =>
       _dimensions.keys.where((String each) => _dimensions[each]!.biomes.contains(biome)).firstOrNull;
 
-  /// The mods that keep a part of a dimension in their code, or the classes of those that nobody claims.
-  List<String> gapsOf(String dimension) => <String>{
-    for (final LandLoss loss in _dimensions[dimension]?.missing ?? const <LandLoss>[])
-      if (loss.ofRules) loss.mod.isEmpty ? loss.type.split('.').last : loss.mod,
-  }.toList();
+  List<LandLoss> _missingOf(String dimension) => _dimensions[dimension]?.missing ?? const <LandLoss>[];
+
+  /// Who keeps rules for the ground of a dimension in code.
+  List<String> gapsOf(String dimension) =>
+      _missingOf(dimension).where((LandLoss loss) => loss.ofRules).map((LandLoss loss) => loss.owner).toSet().toList();
+
+  /// Who keeps a part in code without which Iris refuses the land of a dimension.
+  List<String> obstaclesOf(String dimension) =>
+      _missingOf(dimension).where((LandLoss loss) => loss.ground).map((LandLoss loss) => loss.owner).toSet().toList();
 
   /// The climate of every biome whose place is known. The [tags] of its biomes tell shores and rivers from the land,
   /// and the archives only have those that a rule names. It takes a while.

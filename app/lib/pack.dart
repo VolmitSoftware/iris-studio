@@ -16,7 +16,10 @@ Uint8List encodeDocument(Object data) =>
 class Pack {
   final String key;
   final PackFiles files;
-  Pack(this.key, Map<String, Uint8List> source) : files = PackFiles(source) {
+
+  /// Another number once the land that regions take from other dimensions is another. No file of the pack holds it.
+  final int lands;
+  Pack(this.key, Map<String, Uint8List> source, {this.lands = 0}) : files = PackFiles(source) {
     if (!identifier.hasMatch(key)) {
       throw const FormatException('Invalid pack identifier');
     }
@@ -72,7 +75,7 @@ class Pack {
 
   /// Writes the given files in one step. A null removes one.
   Pack edit(Map<String, Uint8List?> changes, {String? key}) =>
-      Pack(key ?? this.key, files.change(changes));
+      Pack(key ?? this.key, files.change(changes), lands: lands);
   Pack write(String path, Object data) =>
       edit(<String, Uint8List?>{path: data is Uint8List ? data : encodeDocument(data)});
   Pack remove(String path) => edit(<String, Uint8List?>{path: null});
@@ -170,6 +173,16 @@ class History {
       }
     }
     if (step.isNotEmpty) next.edit(next.current.edit(step));
+    return (next, moved);
+  }
+
+  /// The same steps with other land from other dimensions, and what stands for each version.
+  (History, Map<Pack, Pack>) reland(int lands) {
+    final History next = copy();
+    final Map<Pack, Pack> moved = Map<Pack, Pack>.identity();
+    for (final (int i, Pack version) in versions.indexed) {
+      next.versions[i] = moved[version] = Pack(version.key, version.files, lands: lands);
+    }
     return (next, moved);
   }
 

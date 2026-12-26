@@ -1,6 +1,5 @@
 import 'atlas.dart' show Json;
 import 'host.dart' show MapSubject;
-import 'map_colours.dart' show readOrEmpty;
 import 'pack.dart';
 import 'pack_noise.dart';
 import 'water_config.dart' show objectOrEmpty;
@@ -28,7 +27,7 @@ class LandDocs {
   /// The subject of the first region.
   int get regions => land.world.biomes.length;
   String path(int id) => _paths[id];
-  Json doc(int id) => _docs[id] ??= readOrEmpty(pack, _paths[id]);
+  Json doc(int id) => _docs[id] ??= land.read(pack, _paths[id]);
 
   /// The subject of the biome [key], or null when the pack has none.
   int? biome(String key) {
@@ -43,10 +42,15 @@ class LandDocs {
     for (final (int id, String path) in _paths.indexed) id: MapSubject(id, 0, path, ''),
   };
 
+  /// The water settings of land from another dimension, where Iris makes no water.
+  static const Json borrowed = <String, dynamic>{'streams': 'BLOCK'};
+
   /// The water settings of the subject [biome] in the subject [region].
-  Json policy(int region, int biome) => _policies[region << 16 | biome] ??= <String, dynamic>{
-    ...objectOrEmpty(dimension['hydrologyPolicy']),
-    ...objectOrEmpty(doc(region)['hydrologyPolicy']),
-    ...objectOrEmpty(doc(biome)['hydrologyPolicy']),
-  };
+  Json policy(int region, int biome) => _policies[region << 16 | biome] ??= doc(region).containsKey('land')
+      ? borrowed
+      : <String, dynamic>{
+          ...objectOrEmpty(dimension['hydrologyPolicy']),
+          ...objectOrEmpty(doc(region)['hydrologyPolicy']),
+          ...objectOrEmpty(doc(biome)['hydrologyPolicy']),
+        };
 }

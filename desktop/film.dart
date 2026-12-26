@@ -530,7 +530,7 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.tap('Biomes');
     await f.tap('Tundra Autumn');
     await f.tap('Design');
-    await f.tap(f.named('Settings of object 2'));
+    await f.tap(f.named('Settings of recipe 1'));
     await f.type(f.field('1').first, '32');
     await f.tap(f.named('Back to Pack'));
     await f.tap(f.named('Speed test'));

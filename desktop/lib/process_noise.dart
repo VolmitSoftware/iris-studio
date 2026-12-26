@@ -46,7 +46,8 @@ enum _Operation {
   read(10),
   chests(11),
   cave(12),
-  fillCave(13);
+  fillCave(13),
+  ground(14);
 
   /// Its number in Iris.
   final int number;
@@ -233,9 +234,9 @@ class _ProcessWorld extends _Opened implements IrisWorld {
   // The next process counts its revisions from the start.
   static const int _lives = 1 << 32;
   @override
-  late int revision, bottom, top, fluid;
+  late int revision, bottom, top, fluid, bendStep;
   @override
-  late List<String> regions, biomes, missing;
+  late List<String> regions, biomes, colors, missing;
   _ProcessWorld(super._pack, super._source);
   @override
   _Operation get _operation => _Operation.world;
@@ -245,10 +246,17 @@ class _ProcessWorld extends _Opened implements IrisWorld {
     bottom = answer.int32();
     top = answer.int32();
     fluid = answer.int32();
+    bendStep = answer.int32();
     regions = answer.strings();
     biomes = answer.strings();
+    colors = answer.strings();
     missing = answer.strings();
   }
+
+  @override
+  List<String> ground(int x, int z) => _Answer(_fill(_Operation.ground, (_Request request) => request
+    ..int32(x)
+    ..int32(z))).strings();
 
   @override
   void fill(Map<Ground, TypedData> targets, NoiseArea area, int from, int to) {

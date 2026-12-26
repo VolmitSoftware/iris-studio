@@ -124,10 +124,11 @@ class WaterCourses {
     for (int j = 1; j < _size - 1; j++) {
       for (int i = 1; i < _size - 1; i++) {
         final int at = j * _size + i;
-        if (land.sea(at)) continue;
+        if (land.sea(at) || land.borrowed(at)) continue;
         double steepest = 0;
         for (final (int di, int dj) in _around) {
           final int to = at + dj * _size + di;
+          if (land.borrowed(to)) continue;
           final double fall = (_height[at] - _height[to]) * (di != 0 && dj != 0 ? math.sqrt1_2 : 1);
           if (fall <= steepest) continue;
           steepest = fall;
@@ -174,7 +175,7 @@ class WaterCourses {
       seen.add(at);
       for (final (int di, int dj) in _around) {
         final int to = at + dj * _size + di;
-        if (from.containsKey(to)) continue;
+        if (from.containsKey(to) || land.borrowed(to)) continue;
         from[to] = at;
         edge.add(to);
       }
@@ -549,7 +550,7 @@ class WaterCourses {
         for (int dj = -2; dj <= 2 && free; dj++) {
           for (int di = -2; di <= 2 && free; di++) {
             final int near = at + dj * _size + di;
-            free = !_ponded.contains(near) && (math.max(di.abs(), dj.abs()) > 1 || !land.sea(near) && !_wet.containsKey(near));
+            free = !land.borrowed(near) && !_ponded.contains(near) && (math.max(di.abs(), dj.abs()) > 1 || !land.sea(near) && !_wet.containsKey(near));
           }
         }
         if (!free) continue;

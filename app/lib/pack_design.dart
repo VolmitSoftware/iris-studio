@@ -2,16 +2,16 @@ part of 'studio.dart';
 
 /// The Design tab of Pack: the editor of the open file with its picture beside it.
 extension _PackDesign on _Studio {
-  /// The editors of [type] that share the tab.
-  List<String> designParts(String type) => switch (type) {
+  /// The editors of the open file that share the tab.
+  List<String> get designParts => switch (fileType) {
     'dimensions' || 'biomes' => const <String>['Geography', 'Materials', 'Water'],
-    'regions' => const <String>['Geography', 'Water'],
+    'regions' => <String>['Geography', if (!hasLand(pack, path)) 'Water'],
     _ => const <String>[],
   };
 
   /// The editor on screen. A file without the one chosen last shows its first.
   String get shownPart {
-    final List<String> parts = designParts(fileType);
+    final List<String> parts = designParts;
     return parts.contains(designPart) ? designPart : parts.firstOrNull ?? '';
   }
 
@@ -60,7 +60,7 @@ extension _PackDesign on _Studio {
   );
 
   Widget design(double w, double h) {
-    final List<String> parts = designParts(fileType);
+    final List<String> parts = designParts;
     if (parts.isEmpty) return _editorOf(w, h);
     return stack(<Widget>[
       inset(

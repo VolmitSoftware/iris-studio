@@ -62,9 +62,12 @@ extension type _World._(JSObject _) implements JSObject {
   external int get bottom;
   external int get top;
   external int get fluid;
+  external int get bendStep;
   external JSArray<JSString> get regions;
   external JSArray<JSString> get biomes;
+  external JSArray<JSString> get colors;
   external JSArray<JSString> get missing;
+  external JSArray<JSString> ground(int x, int z);
   external void fill(JSObject targets, _Grid grid, int from, int to);
 }
 
@@ -203,17 +206,22 @@ class _ModuleField implements IrisField {
 class _ModuleWorld implements IrisWorld {
   final _World _world;
   @override
-  final int revision, bottom, top, fluid;
+  final int revision, bottom, top, fluid, bendStep;
   @override
-  final List<String> regions, biomes, missing;
+  final List<String> regions, biomes, colors, missing;
   _ModuleWorld(this._world)
       : revision = _world.revision,
         bottom = _world.bottom,
         top = _world.top,
         fluid = _world.fluid,
+        bendStep = _world.bendStep,
         regions = _names(_world.regions),
         biomes = _names(_world.biomes),
+        colors = _names(_world.colors),
         missing = _names(_world.missing);
+
+  @override
+  List<String> ground(int x, int z) => _names(_ask(() => _world.ground(x, z)));
 
   @override
   void fill(Map<Ground, TypedData> targets, NoiseArea area, int from, int to) {

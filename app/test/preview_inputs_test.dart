@@ -53,6 +53,15 @@ void main() {
       expect(inputs.matches(Pack('other', pack.files)), isFalse);
     });
 
+    test('new land from other dimensions counts for a preview of the land alone', () {
+      final (History next, _) = History(pack).reland(1);
+      final PackTrace all = PackTrace(pack)..useLand(), some = PackTrace(pack)..read(pack.dimension);
+      expect(all.inputs.matches(pack), isTrue);
+      expect(all.inputs.matches(next.current), isFalse);
+      expect(some.inputs.matches(next.current), isTrue);
+      expect(PreviewInputs.read(all.inputs.toJson(), pack).matches(next.current), isFalse);
+    });
+
     test('a field that was absent counts once it appears', () {
       final PackTrace trace = PackTrace(pack);
       expect(trace.read(trace.dimension).containsKey('dimensionHeight'), isFalse);

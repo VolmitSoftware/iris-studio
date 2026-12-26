@@ -55,6 +55,7 @@ files = {
                          "blocks": ["minecraft:step"]}],
         "fastenedBlocks": ["minecraft:vine", "minecraft:hook"], "clingingBlocks": ["minecraft:vine"],
         "standingBlocks": ["minecraft:hook"], "postBlocks": ["minecraft:wall"], "axisBlocks": ["minecraft:log"],
+        "replacedByLand": ["landBiomes", "caves"], "refusedBesideLand": ["upperDimension"],
         "looseBlocks": ["minecraft:vine"], "nowhereKind": "none", "renamedBlocks": {"minecraft:grass": "minecraft:short_grass"},
         "resourceTypes": [{"folder": "images", "extension": "png", "class": "IrisImage"}],
     },
@@ -227,6 +228,8 @@ void main() {
     expect(options, contains("const List<String> wholeBlocks = <String>[\n  'minecraft:stone',\n];"));
     expect(options, contains("const List<String> unjoinedBlocks = <String>[\n  'minecraft:vine',\n];"));
     expect(options, contains("const Map<String, String> renamedBlocks = <String, String>{\n  'minecraft:grass': 'minecraft:short_grass',\n};"));
+    expect(options, contains("const Set<String> replacedByLand = <String>{'landBiomes', 'caves'};"));
+    expect(options, contains("const Set<String> refusedBesideLand = <String>{'upperDimension'};"));
     expect(options, contains("const String nowhereKind = 'none';"));
     expect(options, contains("const List<String> postBlocks = <String>[\n  'minecraft:wall',\n];"));
     expect(options, contains("const List<String> axisBlocks = <String>[\n  'minecraft:log',\n];"));

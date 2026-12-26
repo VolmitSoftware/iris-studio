@@ -159,5 +159,5 @@ Future<WorldMap> estimateRiverMap(
     }
   }
   return WorldMap(request, pixels, labels, waterFeatures, waterMaterials: materials, exact: false,
-      missing: noise.land(pack, seed, region: request.region).world.missing);
+      missing: noise.land(pack, seed, region: request.region).world.missingAt(request.scale));
 }

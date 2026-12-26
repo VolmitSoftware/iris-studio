@@ -8,6 +8,12 @@ import 'package:test/test.dart';
 
 import 'smooth_iris.dart';
 
+/// [pack] with the land of the overworld in its first region.
+Pack _borrowing(Pack pack) {
+  final String region = pack.files.keys.firstWhere((String path) => path.startsWith('regions/'));
+  return pack.write(region, <String, dynamic>{'name': 'Borrowed', 'land': <String, dynamic>{'dimension': 'minecraft:overworld'}});
+}
+
 void main() {
   late SmoothIris iris;
   late PackNoise noise;
@@ -64,6 +70,59 @@ void main() {
     expect(noise.field(edited, NoiseKind.generator, key, 5), isNot(same(field)));
   });
 
+  test('land from another dimension comes once, before Iris opens the world', () async {
+    final Pack borrowing = _borrowing(pack);
+    expect(() => noise.land(borrowing, 1), throwsA(isA<NoiseProblem>()));
+    final List<String> asked = <String>[];
+    Future<Uint8List?> source(String file) async {
+      asked.add(file);
+      return landFile(<String>['minecraft:snowy_plains', 'sky:deep/isle']);
+    }
+
+    await noise.borrow(pack, source);
+    expect(asked, isEmpty);
+    await noise.borrow(borrowing, source);
+    await noise.borrow(borrowing, source);
+    expect(asked, <String>['land/minecraft/overworld.land']);
+    final Land land = noise.land(borrowing, 1);
+    expect(land.world.biomes, contains('minecraft:snowy_plains'));
+    expect(land.read(borrowing, 'biomes/minecraft:snowy_plains.json')['name'], 'Snowy plains');
+    expect(land.read(borrowing, 'biomes/sky:deep/isle.json')['name'], 'Deep isle');
+    expect(land.read(borrowing, 'biomes/minecraft:snowy_plains.json')['color'], startsWith('#'));
+    final String own = first('biomes/');
+    expect(land.read(borrowing, own), pack.read(own));
+  });
+
+  test('land that changed comes again, and land that is gone goes', () async {
+    List<String> biomes = <String>['minecraft:plains'];
+    Future<Uint8List?> source(String file) async => biomes.isEmpty ? null : landFile(biomes);
+    Pack borrowing = _borrowing(pack);
+    await noise.borrow(borrowing, source);
+    expect(noise.land(borrowing, 1).world.biomes, contains('minecraft:plains'));
+
+    biomes = <String>['minecraft:desert'];
+    borrowing = History(borrowing).reland(1).$1.current;
+    await noise.borrow(borrowing, source);
+    expect(noise.land(borrowing, 1).world.biomes, contains('minecraft:desert'));
+
+    biomes = const <String>[];
+    borrowing = History(borrowing).reland(2).$1.current;
+    await noise.borrow(borrowing, source);
+    expect(() => noise.land(borrowing, 1), throwsA(isA<NoiseProblem>()));
+  });
+
+  test('land that nobody has is asked for again', () async {
+    int asked = 0;
+    Future<Uint8List?> nothing(String file) async {
+      asked++;
+      return null;
+    }
+
+    await noise.borrow(_borrowing(pack), nothing);
+    await noise.borrow(_borrowing(pack), nothing);
+    expect(asked, 2);
+  });
+
   test('Iris gets a loot table for its chests, without a change to the land', () async {
     final Land land = noise.land(pack, 1);
     iris.put.clear();
@@ -94,6 +153,17 @@ void main() {
     expect(one.world.regions, <String>[region]);
     expect(noise.land(pack, 1), same(all));
     expect(noise.land(pack, 1, region: region), same(one));
+  });
+
+  test('a region alone that Iris refuses names the dimension of the pack', () {
+    final Pack borrowing = _borrowing(pack);
+    final String region = borrowing.files.keys.firstWhere((String path) => path.startsWith('regions/')).split(RegExp('[/.]'))[1];
+    final Matcher named = throwsA(isA<NoiseProblem>()
+        .having((NoiseProblem problem) => problem.message, 'message', 'The dimension test has no land of minecraft:overworld')
+        .having((NoiseProblem problem) => problem.file, 'file', 'regions/$region.json')
+        .having((NoiseProblem problem) => problem.at, 'at', r'$.land.dimension'));
+    expect(() => noise.land(borrowing, 1), named);
+    expect(() => noise.land(borrowing, 1, region: region), named);
   });
 
   test('neighbouring cells of land are read once', () async {

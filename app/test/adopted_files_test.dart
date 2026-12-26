@@ -63,6 +63,18 @@ void main() {
     expect(back.current.files.keys, contains(tree));
   });
 
+  test('new land from other dimensions reaches every version and changes no file', () {
+    final History history = edited()..undo();
+    final (History next, Map<Pack, Pack> moved) = history.reland(7);
+    expect((next.versions.length, next.index, next.dropped), (3, 1, 0));
+    for (final (int i, Pack version) in history.versions.indexed) {
+      expect((version.lands, next.versions[i].lands), (0, 7));
+      expect(moved[version], same(next.versions[i]));
+      expect(next.versions[i].files, same(version.files));
+    }
+    expect(next.current.write(biome, text('fog')).edit(const <String, Uint8List?>{}, key: 'other').lands, 7);
+  });
+
   test('the old history stays as it was', () {
     final History history = edited();
     final List<Pack> versions = List<Pack>.of(history.versions);

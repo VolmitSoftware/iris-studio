@@ -14,7 +14,7 @@ import 'packed_files.dart';
 class PreviewInputs {
   Future<void> _available = Future.value();
   Directory? _root;
-  Pack? _previous;
+  Map<String, Uint8List> _previous = const <String, Uint8List>{};
   final _originals = Expando<String>();
   final Map<String, _Link> _linked = <String, _Link>{};
 
@@ -22,13 +22,15 @@ class PreviewInputs {
     if (!Platform.isWindows) _originals[data] = path;
   }
 
+  /// [lands] are files of land that only this copy of the pack gets.
   Future<void> prepare(
     Pack pack,
     String target,
     Future<void> released,
     void Function() check,
-    Report? report,
-  ) async {
+    Report? report, {
+    Map<String, Uint8List> lands = const <String, Uint8List>{},
+  }) async {
     final prior = _available;
     final done = Completer<void>();
     _available = done.future;
@@ -38,14 +40,15 @@ class PreviewInputs {
       final root = _root ??= await Directory.systemTemp.createTemp(
         'iris-input-',
       );
-      final old = _previous?.files ?? const <String, Uint8List>{};
+      final Map<String, Uint8List> old = _previous;
+      final Map<String, Uint8List> files = lands.isEmpty ? pack.files : <String, Uint8List>{...pack.files, ...lands};
       final removed = old.keys
-          .where((k) => !pack.files.containsKey(k))
+          .where((k) => !files.containsKey(k))
           .toList();
       final changes = <String, Uint8List>{};
       final sources = <String, String>{};
       final Set<String> suspects = _linked.isEmpty ? const <String>{} : await _suspects(Map<String, _Link>.of(_linked));
-      for (final entry in pack.files.entries) {
+      for (final entry in files.entries) {
         final key = entry.key;
         if (identical(old[key], entry.value) && !suspects.contains(key)) {
           continue;
@@ -70,23 +73,23 @@ class PreviewInputs {
           linked,
           removed,
         );
-        _previous = pack;
+        _previous = files;
         _linked
           ..clear()
           ..addAll(result.links);
         report?.call(
-          'Wrote ${result.written} · Referenced ${pack.files.length - result.written}',
+          'Wrote ${result.written} · Referenced ${files.length - result.written}',
           1,
         );
       } else {
-        report?.call('Reusing ${pack.files.length} files', 1);
+        report?.call('Reusing ${files.length} files', 1);
       }
       check();
       if (Platform.isWindows) {
         // Directory links can require elevated privileges on Windows.
         await Directory(root.path).rename(target);
         _root = null;
-        _previous = null;
+        _previous = const <String, Uint8List>{};
       } else {
         await Link(target).create(root.path);
       }
@@ -102,7 +105,7 @@ class PreviewInputs {
   Future<void> _clear() async {
     final root = _root;
     _root = null;
-    _previous = null;
+    _previous = const <String, Uint8List>{};
     _linked.clear();
     if (root != null && await root.exists()) await root.delete(recursive: true);
   }

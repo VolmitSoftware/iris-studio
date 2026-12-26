@@ -95,4 +95,33 @@ void main() {
     source.setLastModifiedSync(written);
     expect(await prepare(), ('Wrote 1 · Referenced 0', FileSystemEntityType.file, 'data'));
   }, skip: Platform.isWindows);
+
+  test('land from other dimensions is only in the copy that Iris reads', () async {
+    final Directory scratch = await Directory.systemTemp.createTemp('iris-input-test-');
+    final PreviewInputs inputs = PreviewInputs();
+    addTearDown(() async {
+      await inputs.clear();
+      await scratch.delete(recursive: true);
+    });
+    const String hills = 'land/hills/world.land';
+    final Directory author = await Directory('${scratch.path}/author/dimensions').create(recursive: true);
+    final File source = File('${author.path}/test.json')..writeAsStringSync('{}');
+    final Uint8List bytes = source.readAsBytesSync();
+    inputs.reference(bytes, source.resolveSymbolicLinksSync());
+    final Pack pack = Pack('test', <String, Uint8List>{'dimensions/test.json': bytes});
+    int count = 0;
+    Future<Uint8List?> prepare(Map<String, Uint8List> lands) async {
+      final String target = '${scratch.path}/${++count}';
+      await inputs.prepare(pack, target, Future<void>.value(), () {}, null, lands: lands);
+      final File land = File('$target/$hills');
+      return land.existsSync() ? land.readAsBytesSync() : null;
+    }
+
+    expect(await prepare(<String, Uint8List>{hills: Uint8List(2)}), Uint8List(2));
+    expect(await prepare(<String, Uint8List>{hills: Uint8List(3)}), Uint8List(3));
+    expect(await prepare(const <String, Uint8List>{}), isNull);
+    expect(Directory('${scratch.path}/$count/land').existsSync(), isFalse);
+    expect(pack.files.keys, <String>['dimensions/test.json']);
+    expect(author.parent.listSync(recursive: true).map((FileSystemEntity each) => each.path), <String>[author.path, source.path]);
+  });
 }

@@ -143,6 +143,39 @@ void main() {
     expect(ponds, greaterThan(300));
   });
 
+  test('rivers and ponds stay out of land from another dimension', () async {
+    Pack pack = hills(surface);
+    pack = pack
+        .write('regions/borrowed.json', <String, dynamic>{'name': 'Borrowed', 'land': <String, dynamic>{'dimension': 'minecraft:overworld'}})
+        .write(pack.dimension, <String, dynamic>{
+      ...pack.read(pack.dimension),
+      'regions': <dynamic>[...pack.read(pack.dimension)['regions'] as List<dynamic>, 'borrowed'],
+    });
+    await noise.borrow(pack, (String file) async => landFile(<String>['minecraft:plains', 'minecraft:taiga']));
+    int inland = 0, wet = 0;
+    for (final int x in const <int>[256, 768, 1280]) {
+      final TerrainGrid grid = await land(pack, x: x);
+      final int borrowed = grid.subjects.values.firstWhere((MapSubject subject) => subject.path == 'regions/borrowed.json').id;
+      for (int i = 0; i < n * n; i++) {
+        final bool water = grid.courses[i] != null;
+        if (grid.regions[i] != borrowed) {
+          if (water) wet++;
+          continue;
+        }
+        inland++;
+        expect(water, isFalse, reason: 'at ${x - 256 + i % n}, ${i ~/ n}');
+      }
+    }
+    expect(inland, greaterThan(100000));
+    expect(wet, greaterThan(10000));
+    final WaterCourses courses = await WaterCourses.of(LandDocs.open(noise, pack, 1337), 1337, 0, 0, 1536, () => true);
+    // At the border a bend can swing a few blocks over it, which the columns above leave dry.
+    bool inside(WaterReach reach) =>
+        <int>[for (int p = 0; p < reach.xs.length; p++) courses.land.at(reach.xs[p], reach.zs[p])].every(courses.land.borrowed);
+    expect(courses.reaches.where((WaterReach reach) => !reach.joins && inside(reach)), isEmpty);
+    expect(courses.pools.where((WaterPool pool) => courses.land.borrowed(courses.land.at(pool.x, pool.z))), isEmpty);
+  });
+
   test('the water of a river never rises on its way down', () async {
     final Pack pack = hills(surface);
     final WaterCourses courses = await WaterCourses.of(LandDocs.open(noise, pack, 1337), 1337, 0, 0, 512, () => true);

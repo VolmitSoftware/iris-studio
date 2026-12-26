@@ -54,7 +54,8 @@ extension _WorldSpot on _Studio {
   });
 
   /// The same place in another layer.
-  void _followLayer() => picked = spot?.files[_asked] ?? (_asked == 'RIVER' ? null : spot?.files['BIOME']) ?? '';
+  void _followLayer() =>
+      picked = spot?.files[_asked] ?? (_asked == 'RIVER' ? null : spot?.files['BIOME'] ?? spot?.files['REGION']) ?? '';
 
   /// An edit or another seed can change what is at the spot.
   void followSpot() {
@@ -74,7 +75,8 @@ extension _WorldSpot on _Studio {
         if (file == null || !pack.files.containsKey(file)) continue;
         setState(() {
           at.files[layer] = file;
-          if (layer == _asked && picked.isEmpty) picked = file;
+          // The pack has no file for a biome of another dimension, only the region that takes its land there.
+          if (picked.isEmpty && (layer == _asked || layer == 'REGION' && _asked == 'BIOME')) picked = file;
         });
       } catch (_) {
         // The map says what is wrong with the pack. A spot without a thing is empty.

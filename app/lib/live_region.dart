@@ -12,6 +12,7 @@ import 'host.dart';
 import 'iris_noise.dart' show NoiseProblem;
 import 'iris_values.dart';
 import 'kept_sketches.dart';
+import 'land_ground.dart';
 import 'materials.dart';
 import 'pack.dart';
 import 'pack_noise.dart';
@@ -491,7 +492,7 @@ Json _document(Pack pack, String path) => pack.files.containsKey(path) ? pack.re
 
 /// The bare land in steps of four blocks, for a first look at a region.
 Future<RegionVolume> _outline(
-    RegionInput source, Json dimension, WorldHeight bounds, CaveStyles styles, TerrainShape shape, bool Function() active) async {
+    RegionInput source, Json dimension, WorldHeight bounds, CaveStyles styles, TerrainShape shape, PackNoise noise, bool Function() active) async {
   const int n = 128;
   final Pack pack = source.pack;
   final int sea = bounds.sea - bounds.floor, top = bounds.span - 1;
@@ -504,31 +505,43 @@ Future<RegionVolume> _outline(
   }
 
   final int stone = first(dimension['rockPalette'], 'minecraft:stone'), fluid = first(dimension['fluidPalette'], 'minecraft:water');
+  SurfaceLayers strata(Json doc) => SurfaceLayers(pack, doc, dimension, styles, top, (Object? layer, CaveField? _) {
+    final int block = first(layer, 'minecraft:stone');
+    return (int x, int y, int z) => block;
+  });
+  final LandGrounds lent = LandGrounds(noise, pack, source.seed, shape.biomes,
+      x: source.x * 16, z: source.z * 16, step: 4, sea: sea, biome: shape.biome, height: shape.height);
   final Map<int, SurfaceLayers> layers = <int, SurfaceLayers>{
     for (final MapEntry<int, String>(key: int id, value: String path) in shape.biomes.entries)
-      id: SurfaceLayers(pack, _document(pack, path), dimension, styles, top, (Object? layer, CaveField? _) {
-        final int block = first(layer, 'minecraft:stone');
-        return (int x, int y, int z) => block;
-      }),
+      id: strata(lent.dry[id]?.biome ?? _document(pack, path)),
   };
+  final Map<int, SurfaceLayers> flooded = <int, SurfaceLayers>{
+    for (final MapEntry<int, LandGround>(key: int id, value: LandGround ground) in lent.wet.entries) id: strata(ground.biome),
+  };
+  final Map<int, int> seas = <int, int>{
+    for (final MapEntry<int, LandGround>(key: int id, value: LandGround ground) in lent.wet.entries)
+      if (ground.fluid.isNotEmpty) id: names.putIfAbsent(ground.fluid, () => names.length),
+  };
+  int surface(int u, int v) => lent.hollow(shape.biome(u, v), shape.height(u, v)) ? -1 : shape.height(u, v);
+  int level(int id) => lent.sealess(id) ? -1 : sea;
   // The depth and the block of every layer in a cell, from the ground down.
   final List<List<(int, int)>> cells = List<List<(int, int)>>.generate(n * n, (int i) {
-    final int u = i % n * 4, v = i ~/ n * 4, height = shape.height(u, v);
-    final SurfaceLayers stack = layers[shape.biome(u, v)]!;
+    final int u = i % n * 4, v = i ~/ n * 4, height = surface(u, v), id = shape.biome(u, v);
+    final SurfaceLayers stack = (height < sea ? flooded[id] : null) ?? layers[id]!;
     final int count = stack.lay(source.x * 16 + u, source.z * 16 + v, height, 0);
     return <(int, int)>[for (int k = 0; k < count; k++) (height + 1 - stack.starts[k], stack.blocks[k])];
   });
   final RegionVolume out = await RegionVolume.estimate(source.x, source.z, bounds.floor, bounds.span, names.keys.toList(), (int u, int v, void Function(int y, int id) emit) {
-    final int height = shape.height(u, v);
+    final int height = surface(u, v), id = shape.biome(u, v), sea = level(id);
     final List<(int, int)> cell = cells[(v >> 2) * n + (u >> 2)];
-    emit(0, stone);
-    for (int k = cell.length - 1, last = 0; k >= 0; k--) {
+    if (height >= 0 && (cell.isEmpty || cell.last.$1 <= height)) emit(0, stone);
+    for (int k = cell.length - 1, last = -1; k >= 0; k--) {
       final (int depth, int block) = cell[k];
       if (height + 1 - depth <= last) continue;
       last = height + 1 - depth;
       emit(last, block);
     }
-    if (height < sea) emit(height + 1, fluid);
+    if (height < sea) emit(height + 1, seas[id] ?? fluid);
     if (math.max(height, sea) < top) emit(math.max(height, sea) + 1, 0);
   }, active, stage: ChunkStage.outline);
   final Map<int, int> biomes = <int, int>{
@@ -582,7 +595,7 @@ Future<RegionVolume> estimateRegion(
       onShape: onLand == null
           ? null
           : (TerrainShape shape) async {
-              final RegionVolume bare = await _outline(source, dimension, bounds, styles, shape, active);
+              final RegionVolume bare = await _outline(source, dimension, bounds, styles, shape, noise, active);
               outline = Uint32List.fromList(bare.prints);
               onLand(bare);
             },
@@ -638,6 +651,9 @@ Future<RegionVolume> estimateRegion(
       styles.pattern(palette['style'], zoom: numberOr(palette['zoom'], IrisMaterialPalette.zoom)));
   final BlockPick rock = material(dimension['rockPalette'], 'minecraft:stone', plain(dimension['rockPalette']));
   final BlockPick fluid = material(dimension['fluidPalette'], 'minecraft:water', plain(dimension['fluidPalette']));
+  final LandGrounds lent = LandGrounds(noise, pack, source.seed, <int, String>{for (final int id in grid.docs.keys) id: grid.subjects[id]!.path},
+      x: source.x * 16, z: source.z * 16, sea: bounds.sea - bounds.floor,
+      biome: (int u, int v) => surface[v * 512 + u], height: (int u, int v) => heights[v * 512 + u]);
   final Map<int, SurfaceLayers> layers = <int, SurfaceLayers>{};
   final Map<int, List<GroundCover>> cover = <int, List<GroundCover>>{};
   final Map<int, List<PlacementRule>> placements = <int, List<PlacementRule>>{};
@@ -667,8 +683,15 @@ Future<RegionVolume> estimateRegion(
     final doc = docs[id]!;
     collect(id, doc);
     cover[id] = decorated ? growth(doc) : const <GroundCover>[];
-    layers[id] = strata(doc);
+    layers[id] = strata(lent.dry[id]?.biome ?? doc);
   }
+  final Map<int, SurfaceLayers> flooded = <int, SurfaceLayers>{
+    for (final MapEntry<int, LandGround>(key: int id, value: LandGround ground) in lent.wet.entries) id: strata(ground.biome),
+  };
+  final Map<int, int> seas = <int, int>{
+    for (final MapEntry<int, LandGround>(key: int id, value: LandGround ground) in lent.wet.entries)
+      if (ground.fluid.isNotEmpty) id: register(ground.fluid),
+  };
   // Register channel palettes before freezing the region palette.
   final Map<Json, BlockPick> beds = <Json, BlockPick>{};
   final waterMaterials = grid.waterMaterials;
@@ -761,9 +784,10 @@ Future<RegionVolume> estimateRegion(
         final cells = props[v * 512 + u];
         final bool aloft = islands != null && islands.over(v * 512 + u);
         final emit = cells == null && !aloft ? output : record;
-        final i = (v >> 2) * n + (u >> 2), h = ground(u, v);
-        final int column = v * 512 + u, wx = source.x * 16 + u, wz = source.z * 16 + v;
-        final SurfaceLayers stack = layers[surface[column]]!;
+        final int column = v * 512 + u, wx = source.x * 16 + u, wz = source.z * 16 + v, biome = surface[column];
+        final int i = (v >> 2) * n + (u >> 2), h = lent.hollow(biome, ground(u, v)) ? -1 : ground(u, v);
+        final int wet = lent.sealess(biome) ? -1 : water[column];
+        final SurfaceLayers stack = (h < water[column] ? flooded[biome] : null) ?? layers[biome]!;
         final course = courses[column];
         final bed = beds[course?.bed];
         final bank = banks[column];
@@ -791,12 +815,11 @@ Future<RegionVolume> estimateRegion(
           }
         }
         if (drawn >= 0) emit(h, drawn);
-        final wet = water[column];
         var air = (wet > h ? wet : h) + 1;
         if (wet > h) {
           final id = waterMaterials?.indices.getUint16(column * 2) ?? 0;
           final fall = grid.falls[column];
-          final liquid = id == 0 ? fluid(wx, 0, wz) : fluids[fall?.base ?? id];
+          final liquid = id == 0 ? seas[biome] ?? fluid(wx, 0, wz) : fluids[fall?.base ?? id];
           final plants = course == null || !sources.contains(liquid)
               ? null
               : vegetation[course.decorators];
@@ -915,6 +938,7 @@ Future<RegionVolume> estimateRegion(
       final (int, int)? hall = opened[(v >> 2) * n + (u >> 2)];
       if (y + _surfaceDepth >= ground(u, v) || hall != null && y >= hall.$1 && y <= hall.$2) return;
       final int column = v * 512 + u;
+      if (lent.has(surface[column])) return;
       (props[column] ??= <int>[]).add(y << 16 | register(block));
       changed.add(column);
     });

@@ -15,6 +15,10 @@ import 'block_cut.dart';
 import 'block_request.dart';
 import 'counted.dart';
 import 'creation.dart';
+import 'land_choice.dart';
+import 'land_desk.dart' deferred as land_desk;
+import 'land_packs.dart';
+import 'land_source.dart';
 import 'landscapes.dart';
 import 'gallery.dart';
 import 'samples.dart';
@@ -48,6 +52,7 @@ import 'problem.dart';
 import 'geography.dart';
 import 'navigation.dart';
 import 'project_search.dart';
+import 'map_colours.dart' show borrowedName;
 import 'materials.dart';
 import 'iob.dart';
 import 'door_desk.dart' deferred as door_desk;
@@ -248,6 +253,7 @@ part 'object_wall_view.dart';
 part 'official_view.dart';
 part 'object_import_view.dart';
 part 'object_export_view.dart';
+part 'land_editor.dart';
 part 'pack_design.dart';
 part 'layout_editor.dart';
 part 'structure_editor.dart';
@@ -365,7 +371,8 @@ class _Studio extends State<Studio> {
   late DraftWriter writer = DraftWriter(host.drafts);
   String historyWarning = '';
   final Map<String, Json> savedParts = <String, Json>{};
-  late final Sketches sketches = host.createSketches();
+  late final Sketches sketches = host.createSketches()..lands = _lendLand;
+  late PreviewLands previewLands = PreviewLands(_landFile);
   SketchJob<WorldMap>? _mapJob, _firstMapJob;
   late final noiseWindows = <String, _NoiseState>{};
 
@@ -510,6 +517,7 @@ class _Studio extends State<Studio> {
     host.onCheckpoint = null;
     host.onKey = host.fieldSteps = null;
     host.onAppearance = null;
+    host.lands = null;
     host.cancelPreview();
     sketches.stop();
     super.dispose();
@@ -570,6 +578,7 @@ class _Studio extends State<Studio> {
     host.fieldSteps = () => dialog != null && moveSearch != null;
     host.onCheckpoint = checkpoint;
     host.onAppearance = refresh;
+    host.lands = _lendLand;
     host.watchDrops(over: holdFiles, drop: dropFiles);
     if (widget.initialPack case final Pack pack?) {
       unawaited(run(() async {

@@ -28,6 +28,8 @@ class _ModState {
   /// The land of the server, as the last mod that came from there needed it.
   KeptLand? land;
 
+  final _LandList lands = _LandList();
+
   /// The catalog that the plugins came from.
   LiveCatalog? catalog;
 
@@ -112,11 +114,44 @@ extension _Mods on _Studio {
     }
   }
 
-  void _useMods() => assets.useMods(mods.shelf?.contents ?? const <ModContent>[], mods.shelf?.media ?? const <String, Uint8List>{});
+  void _useMods() {
+    assets.useMods(mods.shelf?.contents ?? const <ModContent>[], mods.shelf?.media ?? const <String, Uint8List>{});
+    // A new session is in place only after this call.
+    scheduleMicrotask(() => _followLands().ignore());
+  }
+
+  /// The land that regions of the open project take from other dimensions, for every preview.
+  Future<Uint8List?> _lendLand(String file) => previewLands.file(file);
+
+  Future<Uint8List?> _landFile(String file) async {
+    await _LaterPart.land._load();
+    return land_desk.readLand(this, landIn(file));
+  }
+
+  /// Other mods and another server can have other land, and no file of the pack tells the previews.
+  Future<void> _followLands() async {
+    final PreviewLands lands = previewLands;
+    if (!lands.used || !await lands.renew()) return;
+    if (!mounted || history == null || !identical(lands, previewLands)) return;
+    final (History next, Map<Pack, Pack> moved) = history!.reland(pack.lands + 1);
+    final String told = message;
+    change(() => _moveSteps(next, moved));
+    if (told.isNotEmpty) setState(() => message = told);
+  }
+
+  /// Goes on with the steps of [next], where another pack stands for each earlier version.
+  void _moveSteps(History next, Map<Pack, Pack> moved) {
+    journal.carry(moved);
+    mods.shelf?.carry(moved);
+    history!.follow(next);
+  }
 
   /// The mods of a new project, or those that its draft had.
   void _startMods({required bool stored}) {
     mods = _ModState(draftId == 'preview-check' ? null : host.mods, draftId);
+    // Threads could still have the land that the mods of the last project gave.
+    if (previewLands.used) sketches.stop();
+    previewLands = PreviewLands(_landFile);
     _useMods();
     if (stored) unawaited(_openMods(mods));
   }

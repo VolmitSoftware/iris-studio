@@ -16,7 +16,7 @@ import 'ground_fixture.dart';
 const String _over = 'minecraft:overworld', _deep = 'minecraft:the_nether';
 
 Json _loss(String part, {String type = 'mod.Code', String mod = 'mod', String reason = 'no codec'}) => <String, dynamic>{
-  'part': part, 'class': type, 'mod': mod, 'reason': reason, //
+  'part': part, 'class': type, 'mod': mod, 'reason': reason, 'ground': true, //
 };
 const Map<String, List<String>> _homes = <String, List<String>>{
   _over: <String>['minecraft:plains', 'mod:grove', 'terrablender:deferred_placeholder'],

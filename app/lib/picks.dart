@@ -187,7 +187,11 @@ extension _Picks on _Studio {
   }
 
   /// Also for a file that the pack only names.
-  String _fileName(String file, String other) => file.endsWith('.json') ? nameOf(file).full : other;
+  String _fileName(String file, String other) => !file.endsWith('.json')
+      ? other
+      : file.contains(':')
+      ? borrowedName(loadKey(file))
+      : nameOf(file).full;
 
   /// What the map calls a color.
   String subjectName(MapSubject subject) => _fileName(subject.path, subject.name);

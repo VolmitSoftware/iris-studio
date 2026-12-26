@@ -353,6 +353,7 @@
         "Branching oak": "Makes an oak under the name you typed and places it in this biome. You can edit it as a procedural object.",
         "Tall spruce": "Makes a tall spruce under the name you typed and places it in this biome. You can edit it as a procedural object.",
         "Search models, caves and spawners": "Filters the files below by name. Click a file to place it in the open dimension, region or biome.",
+        "Search models and spawners": "The same list in a region with land from elsewhere. Caves are missing there, because that land brings its own.",
         "Name": "The name of what you make, such as a region, a biome or a tree. The file name is made from it."
       }
     },
@@ -795,7 +796,6 @@
         "Add regions": "Opens a list, where you pick a region for the dimension.",
         "Regions": "The list where you pick a region for the dimension.",
         "Caves": "The list where you pick a cave biome for the region.",
-        "Shore": "The list where you pick a shore biome for the region.",
         "Shore width": "The least width of the shore in blocks. Above 0, steep coasts get a wider beach too.",
         "Vanilla biome": "The Minecraft biome that decides which vanilla structures can appear here. Without a choice, it is the one in **Biome**.",
         "Add children": "Opens a list, where you pick a biome that grows in patches inside this one.",
@@ -824,6 +824,14 @@
         "… biomes": "The list where you pick a biome of that kind for the region.",
         "Create terrain shape": "Opens the window for a new terrain shape and adds it to the biome.",
         "Ground cover": "The small plants on the ground, such as ferns or wildflowers."
+      }
+    },
+    "land_editor.dart": {
+      "Geography": {
+        "Land": "Where the ground of the region comes from: from your pack, or from a dimension of Minecraft, a datapack or a mod. See [Datapack Land](/iris/48b-datapack-land).",
+        "Bend": "Which side takes the height difference at the border. In the middle, both sides bend halfway.",
+        "Border": "How many blocks from the border each side bends.",
+        "Retry": "Asks for the list of dimensions again. Shown after an error."
       }
     },
     "geography_editor.dart": {

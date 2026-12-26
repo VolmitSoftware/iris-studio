@@ -21,6 +21,16 @@ LocalSketches smoothSketches({ModelSource? models}) => LocalSketches(() async =>
 Future<WorldMap> mapOf(Pack pack, int seed, MapRequest request, {CaveWater? pools}) =>
     smoothSketches().map(pack, seed, request, pools: pools).result;
 
+/// Land with these [biomes], as Studio writes it for Iris.
+Uint8List landFile(List<String> biomes) => utf8.encode(jsonEncode(<String, dynamic>{
+  'packs': <Json>[
+    <String, dynamic>{
+      'name': 'Land',
+      'files': <String, String>{for (final String key in biomes) 'data/${key.replaceFirst(':', '/worldgen/biome/')}.json': '{}'},
+    },
+  ],
+}));
+
 /// Stands in for the noise of Iris. Its land follows the lists and heights of a pack and has no steps, but it is not the
 /// land of Iris.
 class SmoothIris implements IrisNoise {
@@ -29,6 +39,9 @@ class SmoothIris implements IrisNoise {
 
   /// The paths it was given.
   final List<String> put = <String>[];
+
+  /// The columns whose ground it was asked for.
+  final List<(int, int)> grounds = <(int, int)>[];
 
   @override
   int get rows => 1;
@@ -100,7 +113,7 @@ class _SmoothPack implements IrisPack {
   @override
   IrisWorld world(String dimension, int seed) {
     _iris.worlds++;
-    final _SmoothWorld world = _SmoothWorld(_iris, this, read('dimensions/$dimension.json'), seed);
+    final _SmoothWorld world = _SmoothWorld(_iris, this, dimension, read('dimensions/$dimension.json'), seed);
     final List<String> known = _revisions[dimension] ??= <String>[];
     final String now = '$seed ${world.signature}';
     if (known.lastOrNull != now) known.add(now);
@@ -283,15 +296,19 @@ class _SmoothField implements IrisField {
 class _SmoothWorld implements IrisWorld {
   static const int _side = 16;
   final SmoothIris _iris;
+  final String _name;
   final Json _dimension;
   final int _seed;
   final List<Json> _regions = <Json>[], _biomes = <Json>[];
   final Map<String, Json> _generators = <String, Json>{};
+
+  /// The dimensions that its land comes from, null for its own.
+  final Set<Object?> _grounds = <Object?>{};
   @override
   final List<String> regions = <String>[], biomes = <String>[];
   @override
   int revision = 0;
-  _SmoothWorld(this._iris, _SmoothPack pack, this._dimension, this._seed) {
+  _SmoothWorld(this._iris, _SmoothPack pack, this._name, this._dimension, this._seed) {
     Json read(String path) {
       final Json doc = pack.read(path);
       return <String, dynamic>{
@@ -312,7 +329,10 @@ class _SmoothWorld implements IrisWorld {
     }
 
     for (final String key in <String>{..._names(_dimension, 'regions'), ?_dimension['focusRegion'] as String?}) {
-      final Json doc = read('regions/$key.json');
+      Json doc = read('regions/$key.json');
+      final Object? land = pack.read('regions/$key.json')['land'];
+      if (land is Json) doc = <String, dynamic>{...doc, ..._borrowed(pack, key, land)};
+      _grounds.add(land is Json ? land['dimension'] : null);
       regions.add(key);
       _regions.add(doc);
       for (final Ground kind in _lists.keys) {
@@ -321,6 +341,40 @@ class _SmoothWorld implements IrisWorld {
     }
     if (_dimension['focus'] case final String key) biome(key);
   }
+
+  /// Land has the biomes that its files hold, each on hills of its own. An ocean lies below the sea, a void has no ground.
+  Json _borrowed(_SmoothPack pack, String region, Json land) {
+    final String dimension = '${land['dimension']}';
+    final Uint8List? text = pack._files['land/${dimension.replaceFirst(':', '/')}.land'];
+    if (text == null) throw NoiseProblem('regions/$region.json', r'$.land.dimension', 'The dimension $_name has no land of $dimension');
+    final RegExp biome = RegExp(r'^data/([^/]+)/worldgen/biome/(.+)\.json$');
+    final Set<String> found = <String>{
+      for (final Json layer in ((jsonDecode(utf8.decode(text)) as Json)['packs'] as List<dynamic>).cast<Json>())
+        for (final String path in (layer['files'] as Json).keys)
+          if (biome.firstMatch(path) case final RegExpMatch each) '${each[1]}:${each[2]}',
+    };
+    for (final String key in found) {
+      if (biomes.contains(key)) continue;
+      biomes.add(key);
+      _biomes.add(<String, dynamic>{
+        'generators': <Json>[
+          key.contains('void')
+              ? <String, dynamic>{'min': -4096, 'max': -4096}
+              : key.contains('ocean')
+                  ? <String, dynamic>{'min': -30, 'max': -30}
+                  : <String, dynamic>{'min': 5 + _hash(key) % 20, 'max': 40},
+        ],
+      });
+    }
+    return <String, dynamic>{
+      for (final String list in _lists.values) list: found.toList(),
+    };
+  }
+
+  @override
+  List<String> get colors => <String>[
+        for (final String key in biomes) key.contains(':') ? '#${_hash(key).toRadixString(16).padLeft(6, '0').substring(0, 6)}' : '',
+      ];
 
   static const Map<Ground, String> _lists = <Ground, String>{
     Ground.land: 'landBiomes',
@@ -344,6 +398,17 @@ class _SmoothWorld implements IrisWorld {
         _generators,
       ]);
 
+  /// Sand over sandstone, under lava in the sea.
+  @override
+  List<String> ground(int x, int z) {
+    _iris.grounds.add((x, z));
+    final Uint16List biome = Uint16List(1);
+    final Float32List height = Float32List(1);
+    fill(<Ground, TypedData>{Ground.biome: biome, Ground.height: height}, NoiseArea(x: x.toDouble(), z: z.toDouble(), width: 1, height: 1), 0, 1);
+    if (!biomes[biome[0]].contains(':')) return const <String>[];
+    return <String>[height[0] < fluid ? 'minecraft:lava' : '', 'minecraft:sand', 'minecraft:sand', 'minecraft:sandstone'];
+  }
+
   @override
   late final int fluid = (_dimension['fluidHeight'] as num? ?? IrisDimension.fluidHeight).toInt();
   @override
@@ -358,6 +423,9 @@ class _SmoothWorld implements IrisWorld {
         if ((_dimension['hydrology'] as Json?)?['enabled'] == true) 'rivers',
         if ((_dimension['terrain3D'] as Json?)?['enabled'] == true) 'terrain3D',
       ];
+
+  @override
+  int get bendStep => _grounds.length > 1 ? 4 : 0;
 
   late final SmoothNoise _regionNoise = SmoothNoise(_seed ^ 17, 900);
   late final SmoothNoise _continent = SmoothNoise(_seed ^ 29, 500);

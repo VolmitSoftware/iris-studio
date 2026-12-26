@@ -19,10 +19,10 @@ import 'smooth_iris.dart';
 /// Recorded on the land of [SmoothIris]. The assignment and the terrain hold a RIVER map, whose labels are the feature
 /// codes of Iris.
 const Map<String, String> recorded = <String, String>{
-  'assignment': '78451cc56a6636fd6dc1',
-  'focus': 'a6aaa3f731900850ba84',
-  'terrain': '0be22879f7cbdd495a1c',
-  'volumes': 'de013bc4aeacade1f838',
+  'assignment': '96ecdd60fa7ebd3395f0',
+  'focus': '728009b2f8d79ae70702',
+  'terrain': '4c5d18f907b79d5a77ba',
+  'volumes': '9e94bd8e6cd62546db0b',
 };
 
 void main() {

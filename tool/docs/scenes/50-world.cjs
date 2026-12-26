@@ -25,10 +25,10 @@ async function go(s, x, z, scale, seed) {
 }
 /** Waits for the picture, water included. The film shows the first second of it. */
 async function settle(s, seconds = .8) {
-  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Loading terrain|\/ 1,024 chunks/.test(document.body.innerText));
+  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Sampling[a-z ]*…|Loading terrain|\/ 1,024 chunks/.test(document.body.innerText));
   await s.wait(.3);
   for (let i = 0; i < 4 && await busy(); i++) await s.wait(.2);
-  if (await busy()) await s.cut(async () => { for (let i = 0; i < 200 && await busy(); i++) await s.wait(.2); });
+  if (await busy()) await s.cut(async () => { for (let i = 0; i < 500 && await busy(); i++) await s.wait(.2); });
   await s.quiet();
   await s.wait(seconds);
 }
@@ -648,6 +648,50 @@ module.exports = {
     await s.say('Raise its number and it takes a larger share of the world.');
     await s.type(input('regions 4 weight'), '3', {enter: true});
     await settle(s, 1.4);
+  },
+  'world/land-dimension': async s => {
+    await s.create('Rolling hills', 'Amber Hills');
+    await pack(s, 'Regions', 'Golden orchards', 'Geography');
+    await alone(s);
+    await settle(s, 1);
+    await s.roll();
+    await s.say('Land says where the ground of a region comes from.');
+    await s.click('Choose land', {after: .5});
+    await s.app.getByRole('combobox').last().fill('Overworld');
+    await s.wait(.7);
+    await s.say('Take a dimension of Minecraft, a datapack or a mod.');
+    await s.click(app => app.getByRole('option', {name: /^Overworld/}).first());
+    await settle(s, 1.4);
+    await s.say('The region is a piece of the overworld now, with its own biomes.');
+    await s.wait(1);
+    await s.say('Bend says which side gives way at the border.');
+    const slider = await s.box(s.app.getByRole('slider', {name: 'Bend'}).first());
+    await s.drag({x: slider.x + slider.width / 2 - 8, y: slider.y + slider.height / 2 - 8, width: 16, height: 16}, -slider.width * .3, 0, {seconds: 1.4});
+    await settle(s, .8);
+    await s.say('Border says over how many blocks.');
+    await s.type(input('land border'), '160', {enter: true});
+    await settle(s, 1.4);
+    await s.cut(async () => {
+      await park(s);
+      const choice = await s.area('Choose land'), number = await s.area(input('land border'));
+      const row = (y, height) => ({x: choice.x, y, width: choice.width, height});
+      await s.still('world/land-dimension', [
+        ['Choose land', '', 'left'], [row(choice.y + choice.height + 1, number.y - choice.y - choice.height - 5), '', 'left'],
+        [row(number.y - 3, number.height + 6), '', 'left'],
+      ]);
+    });
+  },
+  'world/land-border-3d': async s => {
+    await s.create('Rolling hills', 'Amber Hills');
+    await pack(s, 'Regions', 'Golden orchards', 'Geography');
+    await s.click('Choose land', {after: .5});
+    await s.app.getByRole('combobox').last().fill('Overworld');
+    await s.wait(.5);
+    await s.click(app => app.getByRole('option', {name: /^Overworld/}).first());
+    await settle(s, 1);
+    await view(s, '3D world');
+    await region(s, 0, 0);
+    await shot(s, 'land-border-3d', land);
   },
   'world/geo-biome': async s => {
     await s.create('Rolling hills', 'Amber Hills');

@@ -426,12 +426,13 @@ Future<_Water> _layWater(LandDocs docs, int seed, MapRequest request, Int32List 
   final List<WaterColumn?> courses = List<WaterColumn?>.filled(width * width, null);
   final Int32List water = Int32List(width * width)..fillRange(0, width * width, sea.clamp(0, top));
   final List<int> rocks = <int>[];
+  bool dry(int i) => heights[i] < sea || identical(policy(i), LandDocs.borrowed);
   for (int i = 0; i < heights.length; i++) {
     if (i % 65536 == 0) {
       await nextTurn();
       if (!active()) throw const FormatException('Estimate cancelled');
     }
-    if (heights[i] < sea || !raster.wet(inside(i))) continue;
+    if (!raster.wet(inside(i)) || dry(i)) continue;
     final WaterColumn? course = courses[i] = raster.column(inside(i), policy(i));
     if (course == null) continue;
     final int level = water[i] = (sea + raster.levels[inside(i)]).clamp(1, top);
@@ -443,7 +444,7 @@ Future<_Water> _layWater(LandDocs docs, int seed, MapRequest request, Int32List 
     final WaterSketch rivers = currents.rivers;
     for (final WaterLine line in plan.lines) {
       line.cut(x0, z0, scale, width, (int i, double depth) {
-        if (heights[i] < sea || isBasin(courses[i]?.feature)) return;
+        if (dry(i) || isBasin(courses[i]?.feature)) return;
         courses[i] = rivers.column(policy(i), line.section, line.feature, depth);
         water[i] = sea;
         heights[i] = math.max(0, sea - courses[i]!.depth);
@@ -452,7 +453,7 @@ Future<_Water> _layWater(LandDocs docs, int seed, MapRequest request, Int32List 
     for (final WaterCave cave in plan.caves) {
       cave.cut(x0, z0, scale, width, plan.noise, (int i, int low, int level, int high, _) {
         final WaterColumn? course = courses[i];
-        if (heights[i] < math.min(level, sea) || isBasin(course?.feature)) return;
+        if (heights[i] < math.min(level, sea) || isBasin(course?.feature) || identical(policy(i), LandDocs.borrowed)) return;
         if (heights[i] > high + 1) {
           if (course == null) hidden[i] = cave.feature.code;
           return;

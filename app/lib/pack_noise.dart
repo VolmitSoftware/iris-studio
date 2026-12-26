@@ -7,6 +7,9 @@ import 'atlas.dart' show Json;
 import 'caves.dart' show flatGround;
 import 'iris_noise.dart';
 import 'iris_options.dart' show caveReads;
+import 'land_ground.dart';
+import 'land_source.dart';
+import 'map_colours.dart' show borrowedBiome, readOrEmpty;
 import 'pack.dart';
 import 'preview_inputs.dart';
 
@@ -23,7 +26,25 @@ class PackNoise {
 
   /// The loot tables that Iris has. It draws no land from them, so [_follow] leaves them out.
   final Map<String, Uint8List> _tables = <String, Uint8List>{};
+
+  /// The land from other dimensions that Iris has, with its number in [Pack.lands].
+  final Map<String, int> _borrowed = <String, int>{};
   PackNoise(this.iris);
+
+  /// Brings the land that regions of [pack] take from elsewhere, which [land] needs.
+  Future<void> borrow(Pack pack, LandSource? source) async {
+    if (source == null) return;
+    for (final String file in landsOf(pack)) {
+      if (_borrowed[file] == pack.lands) continue;
+      final Uint8List? land = await source(file);
+      if (land != null) {
+        _files.put(file, land);
+        _borrowed[file] = pack.lands;
+      } else if (_borrowed.remove(file) != null) {
+        _files.remove(file);
+      }
+    }
+  }
 
   /// Brings the files of Iris to those of [pack].
   void _follow(Pack pack) {
@@ -101,7 +122,13 @@ class PackNoise {
       final Json dimension = (pack is PackTrace ? pack.source : pack).read(pack.dimension);
       _files.put('dimensions/$key.json', encodeDocument(_within(dimension, region)));
     }
-    final IrisWorld world = _files.world(key, seed);
+    final IrisWorld world;
+    try {
+      world = _files.world(key, seed);
+    } on NoiseProblem catch (problem) {
+      if (region == null) rethrow;
+      throw NoiseProblem(problem.file, problem.at, problem.message.replaceAll(key, _dimensionOf(pack)));
+    }
     final Land? known = _lands[key];
     if (known != null && known.seed == seed && known.world.revision == world.revision) return known;
     return _lands[key] = Land(world, seed, iris.rows);
@@ -181,6 +208,21 @@ class Land {
   final int seed, _rows;
   final LinkedHashMap<(int, int, int), LandTile> _tiles = LinkedHashMap<(int, int, int), LandTile>();
   Land(this.world, this.seed, this._rows);
+
+  /// What maps show of the biomes that come from another dimension, by the file that the pack does not have.
+  late final Map<String, Json> _borrowed = <String, Json>{
+    for (final (int id, String key) in world.biomes.indexed)
+      if (key.contains(':')) 'biomes/$key.json': borrowedBiome(key, world.colors[id]),
+  };
+
+  /// The document at [path], empty for one that the [pack] does not have.
+  Json read(Pack pack, String path) => _borrowed[path] ?? readOrEmpty(pack, path);
+
+  final Map<(String, bool), LandGround> _grounds = <(String, bool), LandGround>{};
+
+  /// What the borrowed biome at [path] is made of above the sea or, if [wet], below it. The first column that asks
+  /// decides for all.
+  LandGround ground(String path, int x, int z, {required bool wet}) => _grounds[(path, wet)] ??= LandGround(world.ground(x, z));
 
   /// The rows worth asking for at once.
   int get rows => _rows;

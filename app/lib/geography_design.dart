@@ -6,6 +6,7 @@ extension _GeographyDesign on _Studio {
     final Json doc = pack.read(path);
     final f = _Fields(this, doc);
     final dimension = fileType == 'dimensions', biome = fileType == 'biomes';
+    final bool elsewhere = fileType == 'regions' && doc.containsKey('land');
     geography.update(this, path);
     final WorldMap? map = geography.map;
     final wide = w >= 680;
@@ -24,7 +25,7 @@ extension _GeographyDesign on _Studio {
             Expanded(child:label(nameOf(path).title,bold:true)),
             if (dimension)
               tool('Create region', () => createRegion(path))
-            else if (!biome)
+            else if (!biome && !elsewhere)
               tool('Create biome', () => planBiome(path)),
             tool('Fit map',()=>setState((){
               geography.fit++;
@@ -55,7 +56,7 @@ extension _GeographyDesign on _Studio {
           else if (geography.error.isEmpty)
             _RegionLoader('Sampling…',height),
           hint(
-            [title,?map?.source,'Seed $seed'].join('   ·   '),
+            [title,?map?.progress,'Seed $seed'].join('   ·   '),
           ),
         ],gap:7),
       ),
@@ -63,26 +64,15 @@ extension _GeographyDesign on _Studio {
         f.text('name'),
           if (map != null)
             bar([
-              for (final share in map.shares.take(12))
-                _Press(
-                  'Locate ${share.subject.path}',
-                  () => geographyFile(share.subject.path),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        color: Color(0xff000000 | share.subject.color),
-                      ),
-                      label(
-                        '${share.subject.name}  ${(share.fraction * 100).toStringAsFixed(1)}%',
-                        size: 12,
-                      ),
-                    ],
-                  ),
-                ),
+              for (final Share share in map.shares.take(12))
+                if (pack.files.containsKey(share.subject.path))
+                  _Press(
+                    'Locate ${share.subject.path}',
+                    () => geographyFile(share.subject.path),
+                    child: _shareLabel(share),
+                  )
+                else
+                  _shareLabel(share),
             ]),
           if (biome) vegetationEditor(f),
           rule(),
@@ -106,19 +96,22 @@ extension _GeographyDesign on _Studio {
         ] else ...[
           f.number('rarity', biome ? IrisBiome.rarity : IrisRegion.rarity),
           if (!biome) ...[
-            for (final (key, title) in [
-              ('landBiomes', 'Land'),
-              ('seaBiomes', 'Sea'),
-              ('shoreBiomes', 'Shore'),
-              ('caveBiomes', 'Caves'),
-            ])
-              assignmentList(f, key, title),
-            group('Biome scale'),
-            f.number('landBiomeZoom', IrisRegion.landBiomeZoom),
-            f.number('seaBiomeZoom', IrisRegion.seaBiomeZoom),
-            f.number('shoreBiomeZoom', IrisRegion.shoreBiomeZoom),
-            f.number('caveBiomeZoom', IrisRegion.caveBiomeZoom),
-            f.number('shoreMinimumWidth', IrisRegion.shoreMinimumWidth, title: 'Shore width'),
+            loadPart(_LaterPart.land, 28, () => land_desk.drawRegionLand(this)),
+            if (!elsewhere) ...[
+              for (final (key, title) in [
+                ('landBiomes', 'Land biomes'),
+                ('seaBiomes', 'Sea biomes'),
+                ('shoreBiomes', 'Shore biomes'),
+                ('caveBiomes', 'Cave biomes'),
+              ])
+                assignmentList(f, key, title),
+              group('Biome scale'),
+              f.number('landBiomeZoom', IrisRegion.landBiomeZoom),
+              f.number('seaBiomeZoom', IrisRegion.seaBiomeZoom),
+              f.number('shoreBiomeZoom', IrisRegion.shoreBiomeZoom),
+              f.number('caveBiomeZoom', IrisRegion.caveBiomeZoom),
+              f.number('shoreMinimumWidth', IrisRegion.shoreMinimumWidth, title: 'Shore width'),
+            ],
           ] else ...[
             f.options('derivative', IrisBiome.derivative, title: 'Biome'),
             f.options(
@@ -134,7 +127,7 @@ extension _GeographyDesign on _Studio {
               f.style('childStyle', IrisBiome.childStyle, title: 'Child'),
             ],
           ],
-          climateEditor(f),
+          if (!elsewhere) climateEditor(f),
         ],
         rule(),
         assistant(fileType),
@@ -143,6 +136,15 @@ extension _GeographyDesign on _Studio {
       id: 'geography-$path',
     );
   }
+
+  Widget _shareLabel(Share share) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 6,
+    children: <Widget>[
+      Container(width: 10, height: 10, color: Color(0xff000000 | share.subject.color)),
+      label('${share.subject.name}  ${(share.fraction * 100).toStringAsFixed(1)}%', size: 12),
+    ],
+  );
 
   Widget assignmentList(_Fields f, String field, String title) {
     final kind = field == 'regions' ? 'regions' : 'biomes';

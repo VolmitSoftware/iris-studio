@@ -113,6 +113,9 @@ class WaterLand {
   bool open(int index) => policy(index)['streams'] != 'BLOCK';
   Json policy(int index) => _policies[_policy[index]];
 
+  /// Whether the land comes from another dimension. Rivers go around it.
+  bool borrowed(int index) => identical(policy(index), LandDocs.borrowed);
+
   bool coastal(int index) =>
       !sea(index) && (sea(index - 1) || sea(index + 1) || sea(index - size) || sea(index + size));
 

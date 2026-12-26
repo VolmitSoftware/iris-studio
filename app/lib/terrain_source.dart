@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'atlas.dart';
 import 'pack.dart';
 import 'resources.dart';
@@ -118,10 +120,10 @@ Pack terrainSource(Pack pack, String path) {
   final key = loadKey(path);
   if (path.startsWith('dimensions/')) {
     if (path == pack.dimension) return pack;
-    return Pack(key, pack.files);
+    return pack.edit(const <String, Uint8List?>{}, key: key);
   }
   final owner = geographyDimension(pack, path);
-  if (owner != pack.dimension) pack = Pack(loadKey(owner), pack.files);
+  if (owner != pack.dimension) pack = pack.edit(const <String, Uint8List?>{}, key: loadKey(owner));
   if (!pack.files.containsKey(pack.dimension)) {
     throw FormatException('Missing dimension: ${pack.dimension}');
   }

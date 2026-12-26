@@ -67,6 +67,29 @@ class _ImageLinks {
   }
 }
 
+/// The settings that make Iris refuse [dimensions] because a region, or one in another layer, has land from elsewhere.
+Map<String, SettingLocation> _landProblemsOf(Map<String, ResourceFacts> facts, Map<String, List<Link>> uses, Iterable<String> dimensions) {
+  String? landIn(String dimension) => uses[dimension]
+      ?.where((Link link) => link.type == 'regions' && link.trail.first == 'regions' && (facts[link.to]?.land ?? false))
+      .firstOrNull
+      ?.to;
+  final Map<String, SettingLocation> problems = <String, SettingLocation>{};
+  for (final String path in dimensions) {
+    void report(List<dynamic> trail, String region) =>
+        problems['$path  /  ${trailLabel(trail)}   does not go with the land of $region'] = (file: path, trail: trail);
+    if (landIn(path) case final String region) {
+      for (final String key in facts[path]?._withoutLand ?? const <String>[]) {
+        report(<dynamic>[key], region);
+      }
+    }
+    for (final Link link in uses[path] ?? const <Link>[]) {
+      if (link.type != 'dimensions' || link.to == path || !refusedBesideLand.contains(link.trail.first)) continue;
+      if (landIn(link.to) case final String region) report(link.trail, region);
+    }
+  }
+  return problems;
+}
+
 /// The files that the dimensions use, directly or through other files.
 class _Reach {
   final Set<String> files = <String>{};

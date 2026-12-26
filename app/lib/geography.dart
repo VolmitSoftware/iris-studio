@@ -9,6 +9,7 @@ import 'materials.dart';
 import 'iob.dart';
 import 'iris_noise.dart';
 import 'iris_values.dart';
+import 'land_choice.dart' show hasLand;
 import 'noise_graph.dart';
 import 'pack.dart';
 import 'pack_noise.dart';
@@ -280,6 +281,7 @@ class BiomePlan {
     if (!source.files.containsKey(region) || !region.startsWith('regions/')) {
       return 'Choose a region for this biome.';
     }
+    if (hasLand(source, region)) return 'Choose a region with biomes.';
     final land = source.read(region)['landBiomes'];
     if (land != null && land is! List) {
       return 'Fix the land biome list in $region before adding a biome.';

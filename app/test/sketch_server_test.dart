@@ -18,6 +18,7 @@ import 'package:iris_studio/object_build.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
+import 'package:iris_studio/problem.dart';
 import 'package:iris_studio/region.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -97,6 +98,15 @@ Uint8List _object(String block) => encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 
 Pack _forest(String block) {
   final Pack pack = create().write('objects/test.iob', _object(block));
   return rule(pack, chance: 1, density: 4).draft;
+}
+
+/// A world of one region with the land of the overworld.
+Pack _borrowing() {
+  final Pack pack = create();
+  final String region = pack.files.keys.firstWhere((String path) => path.startsWith('regions/'));
+  return pack
+      .write(region, <String, dynamic>{'name': 'Borrowed', 'land': <String, dynamic>{'dimension': 'minecraft:overworld'}})
+      .write(pack.dimension, <String, dynamic>{...pack.read(pack.dimension), 'regions': <String>[region.substring(8, region.length - 5)]});
 }
 
 void main() {
@@ -321,6 +331,39 @@ void main() {
     await expectLater(s.remote.chests(table(0), 'loot/barn.json', 0, 300, const <int>[]).result,
         throwsA(isA<NoiseProblem>().having((NoiseProblem it) => it.trail, 'trail', <Object>['loot', 1, 'rarity'])));
     s.remote.stop();
+  });
+
+  test('land from another dimension reaches a thread once, until the sketches stop', () async {
+    final _Sketches s = _Sketches();
+    final List<String> asked = <String>[];
+    List<String> biomes = <String>['minecraft:plains'];
+    s.remote.lands = (String file) async {
+      asked.add(file);
+      return landFile(biomes);
+    };
+    Pack pack = _borrowing();
+    Future<Iterable<String>> paths(int x) async => (await s.remote.map(pack, 1337, MapRequest('BIOME', x: x, z: 0, size: 32, scale: 4)).result)
+        .shares.map((Share share) => share.subject.path);
+    expect(await paths(0), <String>['biomes/minecraft:plains.json']);
+    expect(await paths(4096), <String>['biomes/minecraft:plains.json']);
+    expect(asked.toSet(), <String>{'land/minecraft/overworld.land'});
+    final int threads = asked.length;
+
+    biomes = <String>['minecraft:desert'];
+    pack = History(pack).reland(1).$1.current;
+    expect(await paths(0), <String>['biomes/minecraft:desert.json']);
+    expect(asked, hasLength(greaterThan(threads)));
+  });
+
+  test('a map says why the land of its region is not there', () async {
+    final _Sketches s = _Sketches();
+    Future<void> fails(String reason) => expectLater(
+        s.remote.map(_borrowing(), 1337, const MapRequest('BIOME', x: 0, z: 0, size: 32, scale: 4)).result,
+        throwsA(predicate((Object error) => problemText(error).contains(reason))));
+    s.remote.lands = (String file) async => throw StateError('No connection');
+    await fails('No connection');
+    s.remote.lands = (String file) async => null;
+    await fails('The dimension trial has no land of minecraft:overworld');
   });
 
   test('a failed sketch keeps the text of its problem', () async {

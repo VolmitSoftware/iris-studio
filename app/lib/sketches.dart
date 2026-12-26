@@ -11,6 +11,7 @@ import 'geography.dart' show biomeSketch;
 import 'host.dart';
 import 'iris_noise.dart';
 import 'land_map.dart';
+import 'land_source.dart';
 import 'leaf_fix.dart' show LeafFix;
 import 'live_region.dart';
 import 'map_drawing.dart';
@@ -241,6 +242,9 @@ abstract interface class Sketches {
   /// A terrain sketch is likely soon.
   void prepare();
 
+  /// Hands over the land that regions take from other dimensions. After a change of it comes a [stop].
+  set lands(LandSource? source);
+
   /// Drops the packs of earlier jobs and cancels running ones.
   void stop();
 }
@@ -250,6 +254,8 @@ class LocalSketches with MapDrawing implements Sketches {
 
   /// Where object files come from. The pack has them without it.
   ModelSource? models;
+  @override
+  LandSource? lands;
   final RegionSteps _steps = RegionSteps();
   Future<PackNoise>? _noise;
   LocalSketches(this._open);
@@ -294,6 +300,13 @@ class LocalSketches with MapDrawing implements Sketches {
     return _run((bool Function() active) async => body(pack, await _ready(), active), pack);
   }
 
+  /// [_trace] for a job that opens the world.
+  SketchJob<T> _world<T>(Pack source, Future<T> Function(PackTrace pack, PackNoise noise, bool Function() active) body) =>
+      _trace(source, (PackTrace pack, PackNoise noise, bool Function() active) async {
+        await noise.borrow(source, lands);
+        return body(pack, noise, active);
+      });
+
   /// Packs on a thread for sketches come without their block files.
   ModelSource _models(PackTrace pack) => (Set<String> paths) async {
         final ModelSource? source = models;
@@ -304,7 +317,7 @@ class LocalSketches with MapDrawing implements Sketches {
 
   @override
   SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand}) =>
-      _trace(input.pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
+      _world(input.pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
     CaveWater? pools;
     bool sampled = false;
     final RegionVolume volume = await estimateRegion(
@@ -323,7 +336,7 @@ class LocalSketches with MapDrawing implements Sketches {
   @override
   SketchJob<List<StartChunk>> land(Pack pack, int seed, MapRequest request,
           {required bool rough, required void Function(MapHead head) onHead, required void Function(MapRows rows) onRows, MapShare share = wholeMap}) =>
-      _trace(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
+      _world(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
         final LandMap map = LandMap(noise, pack, seed, request);
         onHead(map.head);
         for (final int cell in map.passes(rough: rough)) {
@@ -335,11 +348,11 @@ class LocalSketches with MapDrawing implements Sketches {
       });
 
   @override
-  SketchJob<MapWater> water(Pack pack, int seed, MapRequest request, {CaveWater? pools}) => _trace(
+  SketchJob<MapWater> water(Pack pack, int seed, MapRequest request, {CaveWater? pools}) => _world(
       pack, (PackTrace pack, PackNoise noise, bool Function() active) => estimateWater(pack, seed, request, active, noise: noise, pools: pools));
 
   @override
-  SketchJob<WorldMap> rivers(Pack pack, int seed, MapRequest request, {CaveWater? pools}) => _trace(
+  SketchJob<WorldMap> rivers(Pack pack, int seed, MapRequest request, {CaveWater? pools}) => _world(
       pack, (PackTrace pack, PackNoise noise, bool Function() active) => estimateRiverMap(pack, seed, request, active, noise: noise, pools: pools));
 
   /// The rows [from] to [to] of a noise.
@@ -418,7 +431,7 @@ class LocalSketches with MapDrawing implements Sketches {
 
   @override
   SketchJob<CaveScene> dress(Pack pack, int seed, CaveVolume? cave, {CaveHome? home}) =>
-      _trace(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
+      _world(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
         final CaveBuild build = await CaveBuild.of(pack, noise, seed, cave, active, home: home);
         build.objects.load(await _models(pack)(build.objects.files));
         return build.dress();
@@ -465,5 +478,5 @@ class LocalSketches with MapDrawing implements Sketches {
   void prepare() {}
 
   @override
-  void stop() {}
+  void stop() => _noise = null;
 }

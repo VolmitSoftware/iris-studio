@@ -26,6 +26,7 @@ class _Cursor {
     value = target;
     schema = schemas.resolve(node, value);
     available = {...?schema['properties'] as Json?};
+    if (trail.isEmpty) available.removeWhere((String key, _) => endedByLand(type, value, key) && !has(key));
     if (schema.states &&
         parent is Json &&
         parent['block'] is String) {

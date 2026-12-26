@@ -33,6 +33,8 @@ while read -r command name first rest; do
     open)
       mark=$(cat "$name/input/mark")
       say "open $name $mark $rest"
+      land="$name/input/land/hills/world.land"
+      [ -f "$land" ] && say "land $name $(cat "$land")"
       if [ "$mark" = broken ]; then
         echo "[studio] pack error: biomes/a.json has no layers"
         echo "STUDIO_FAILED $name $(printf 'java.lang.IllegalStateException: closed' | base64)"
@@ -177,6 +179,22 @@ void main() {
       'open w2 hills 1',
       'open w3 plains 2',
     ]);
+  });
+
+  test('Iris gets the land that a region takes from another dimension, and again once it is another', () async {
+    const String hills = 'land/hills/world.land';
+    String land = 'one';
+    worlds.lands = (String file) async => file == hills ? utf8.encode(land) : null;
+    final WorldView view = worlds.view();
+    final Pack borrowing =
+        pack('plains').write('regions/hills.json', <String, dynamic>{'land': <String, dynamic>{'dimension': 'hills:world'}});
+    await ask(view, borrowing, 'map');
+    land = 'two';
+    await ask(view, borrowing, 'region');
+    final Pack renewed = History(borrowing).reland(1).$1.current;
+    await ask(view, renewed, 'map');
+    expect(log().where((String line) => line.startsWith('land')), <String>['land w1 one', 'land w2 two']);
+    expect(renewed.files.keys, isNot(contains(hills)));
   });
 
   test('a cancelled request ends at once and keeps the process', () async {

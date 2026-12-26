@@ -59,6 +59,15 @@ class SmoothMaps {
     final BytesBuilder out = BytesBuilder();
     void int32(int value) => out.add((ByteData(4)..setInt32(0, value, Endian.little)).buffer.asUint8List());
     void values(TypedData data) => out.add(Uint8List.sublistView(data));
+    void strings(List<String> names) {
+      int32(names.length);
+      for (final String name in names) {
+        final Uint8List bytes = utf8.encode(name);
+        int32(bytes.length);
+        out.add(bytes);
+      }
+    }
+
     switch (operation) {
       case 2:
         for (int left = request.int32(); left > 0; left--) {
@@ -86,15 +95,8 @@ class SmoothMaps {
       case 5:
         final int handle = request.int32();
         final IrisWorld world = kept.worlds[handle] = kept.pack.world(request.string(), request.int64());
-        <int>[world.revision, world.bottom, world.top, world.fluid].forEach(int32);
-        for (final List<String> names in <List<String>>[world.regions, world.biomes, world.missing]) {
-          int32(names.length);
-          for (final String name in names) {
-            final Uint8List bytes = utf8.encode(name);
-            int32(bytes.length);
-            out.add(bytes);
-          }
-        }
+        <int>[world.revision, world.bottom, world.top, world.fluid, world.bendStep].forEach(int32);
+        <List<String>>[world.regions, world.biomes, world.colors, world.missing].forEach(strings);
       case 6:
         final IrisWorld world = kept.worlds[request.int32()]!;
         final int bits = request.int32();
@@ -140,6 +142,8 @@ class SmoothMaps {
         final CaveBlocks blocks = cave.cut(box, density: request.byte() == 1);
         values(blocks.cells);
         if (blocks.density case final Float32List density?) values(density);
+      case 14:
+        strings(kept.worlds[request.int32()]!.ground(request.int32(), request.int32()));
       default:
         throw StateError('Unknown operation $operation');
     }

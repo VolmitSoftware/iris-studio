@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/land_source.dart';
 import 'package:iris_studio/pack.dart';
 
 import 'iris_java.dart';
@@ -19,6 +20,9 @@ class IrisWorlds {
 
   /// Where Iris keeps finished tiles and water plans for the next start.
   final Directory? cache;
+
+  /// Where the land from other dimensions comes from.
+  LandSource? lands;
   final List<_WorldProcess> _processes = <_WorldProcess>[];
   final Set<Future<void>> _ending = <Future<void>>{};
   final Map<int, _WorldProcess> _maps = <int, _WorldProcess>{};
@@ -368,9 +372,10 @@ class _WorldProcess {
       final Process java = await starting;
       final String place = '${folder.path}/${next.name}';
       await Directory(place).create();
+      final Map<String, Uint8List> lands = await gatherLands(next.pack, worlds.lands);
       await worlds.inputs.prepare(next.pack, '$place/input', next.loaded, () {
         if (_over || !identical(world, next)) throw const PreviewCancelled();
-      }, report);
+      }, report, lands: lands);
       if (_over || !identical(world, next)) throw const PreviewCancelled();
       _problems.clear();
       _loading[next.name] = next;

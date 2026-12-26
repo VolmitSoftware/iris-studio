@@ -63,7 +63,7 @@ void main() {
 
   test('a world from the process has its lists and its ground', () {
     final IrisWorld here = asked.world(dimension, 1337), there = direct.world(dimension, 1337);
-    expect((here.bottom, here.top, here.fluid), (there.bottom, there.top, there.fluid));
+    expect((here.bottom, here.top, here.fluid, here.bendStep), (there.bottom, there.top, there.fluid, there.bendStep));
     expect(<List<String>>[here.regions, here.biomes, here.missing], <List<String>>[there.regions, there.biomes, there.missing]);
     Map<Ground, TypedData> ground(IrisWorld world, List<Ground> wanted) {
       final Map<Ground, TypedData> rows = <Ground, TypedData>{for (final Ground it in wanted) it: it.rows(4 * _area.width)};
@@ -75,6 +75,27 @@ void main() {
     for (final List<Ground> wanted in <List<Ground>>[Ground.values, <Ground>[Ground.surface, Ground.height], <Ground>[Ground.cave]]) {
       expect(ground(here, wanted), ground(there, wanted));
     }
+  });
+
+  test('land from another dimension has the colors and the blocks of Iris', () {
+    final String region = '${(pack.read(pack.dimension)['regions'] as List<dynamic>).first}';
+    for (final IrisPack each in <IrisPack>[asked, direct]) {
+      each
+        ..put('dimensions/$dimension.json', utf8.encode('{"regions": ["$region", "plain"]}'))
+        ..put('regions/plain.json', utf8.encode('{"landBiomes": []}'))
+        ..put('regions/$region.json', utf8.encode('{"land": {"dimension": "minecraft:overworld"}}'))
+        ..put('land/minecraft/overworld.land', landFile(<String>['minecraft:plains', 'minecraft:ocean']));
+    }
+    final IrisWorld here = asked.world(dimension, 1337), there = direct.world(dimension, 1337);
+    expect((here.bendStep, there.bendStep), (4, 4));
+    expect(here.colors, there.colors);
+    expect(here.colors.where((String color) => color.isNotEmpty), hasLength(2));
+    final Set<String> grounds = <String>{};
+    for (int x = -2000; x < 2000; x += 100) {
+      expect(here.ground(x, 70), there.ground(x, 70));
+      grounds.add(here.ground(x, 70).join(' '));
+    }
+    expect(grounds.length, greaterThan(1));
   });
 
   test('a cave from the process is the cave of Iris', () async {

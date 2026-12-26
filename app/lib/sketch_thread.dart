@@ -11,6 +11,7 @@ import 'caves.dart';
 import 'host.dart';
 import 'live_region.dart';
 import 'land_map.dart';
+import 'land_source.dart';
 import 'leaf_fix.dart' show LeafFix;
 import 'map_drawing.dart';
 import 'noise_meter.dart' show CostRequest, OnCost;
@@ -94,6 +95,9 @@ class SketchThread {
   final Map<int, _Job<Object?>> _jobs = <int, _Job<Object?>>{};
   final LinkedHashMap<Pack, int> _packs = LinkedHashMap<Pack, int>.identity();
   SketchPort? _port;
+
+  /// Where the land from other dimensions comes from.
+  LandSource? lands;
 
   /// The atlas that the thread has.
   Atlas? _atlas;
@@ -263,6 +267,8 @@ class SketchThread {
         _port!.post('models', id, Parcel.files(<String, Uint8List>{
           for (final String name in List<String>.from(parcel.meta['names'])) name: ?files?[name],
         }));
+      case 'lands':
+        unawaited(_hand(id, parcel.meta['name']));
       case 'part':
         _jobs[id]?.part?.call(parcel);
       default:
@@ -275,6 +281,17 @@ class SketchThread {
         }
         _settle();
     }
+  }
+
+  Future<void> _hand(int id, String name) async {
+    final SketchPort port = _port!;
+    Parcel answer;
+    try {
+      answer = Parcel.files(<String, Uint8List>{name: ?await lands?.call(name)});
+    } catch (error) {
+      answer = Parcel.failure(error);
+    }
+    if (identical(port, _port)) port.post('lands', id, answer);
   }
 
   int _revision(Pack pack) {
@@ -300,7 +317,7 @@ class SketchThread {
     final int? drop = _packs.length < _revisions ? null : _packs.remove(_packs.keys.first);
     final int revision = ++_next;
     _port!.post('pack', revision, Parcel.files(changed, <String, dynamic>{
-      'key': pack.key, 'base': base?.value, 'drop': drop, 'gone': gone, 'stale': stale,
+      'key': pack.key, 'lands': pack.lands, 'base': base?.value, 'drop': drop, 'gone': gone, 'stale': stale,
     }));
     return _packs[pack] = revision;
   }
@@ -456,7 +473,16 @@ class RemoteSketches with MapDrawing implements Sketches {
   void prepare() => terrain.prepare();
 
   @override
+  set lands(LandSource? source) {
+    page.lands = source;
+    for (final SketchThread thread in _threads) {
+      thread.lands = source;
+    }
+  }
+
+  @override
   void stop() {
+    page.stop();
     for (final SketchThread thread in _threads) {
       thread.stop();
     }

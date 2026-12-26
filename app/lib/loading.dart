@@ -60,7 +60,8 @@ enum _LaterPart {
   images,
   recipes,
   water,
-  mods;
+  mods,
+  land;
 
   static final Set<_LaterPart> _here = <_LaterPart>{};
 
@@ -77,6 +78,7 @@ enum _LaterPart {
         recipes => recipe_desk.loadLibrary(),
         water => water_desk.loadLibrary(),
         mods => mod_desk.loadLibrary(),
+        land => land_desk.loadLibrary(),
       }.timeout(const Duration(seconds: 20));
       _here.add(this);
     } on Object catch (error) {

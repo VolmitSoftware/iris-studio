@@ -82,10 +82,11 @@ extension _Record on ResourceFacts {
         ..text(text)
         ..trail(location.trail);
     });
-    <Iterable<String>>[blocks, unrecognized, issues, observations, unplanned, setup, design, grown].forEach(out.list);
+    <Iterable<String>>[blocks, unrecognized, issues, observations, unplanned, setup, design, grown, _withoutLand].forEach(out.list);
     out
       ..add(passages ? 1 : 0)
       ..add(tree ? 1 : 0)
+      ..add(land ? 1 : 0)
       ..add(variants)
       ..optional(plan)
       ..optional(name);
@@ -126,9 +127,11 @@ extension _Record on ResourceFacts {
     facts.setup.addAll(input.list());
     facts.design.addAll(input.list());
     facts.grown.addAll(input.list());
+    facts._withoutLand.addAll(input.list());
     facts
       ..passages = input.next() == 1
       ..tree = input.next() == 1
+      ..land = input.next() == 1
       ..variants = input.next()
       ..plan = input.optional()
       ..name = input.optional()

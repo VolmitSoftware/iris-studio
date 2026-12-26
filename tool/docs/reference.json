@@ -78,6 +78,9 @@
       "short": "A part of the world with its own set of biomes",
       "what": "A region is a large part of the world with its own list of biomes, such as a stretch of hills or a coast. You touch it when a biome should appear, become rarer, or move to another part of the world. In Studio you change it under **Pack → Regions**, see [Geography](/iris/studio/52-geography).",
       "iris": "12-regions",
+      "holds": [
+        "generation-land-"
+      ],
       "notes": {
         "name": "The name that people see.",
         "rarity": "It is as common as it gets.",
@@ -759,6 +762,10 @@
       "Palette of blocks",
       "One or more blocks and the noise that mixes them. A list of blocks or a single block works too."
     ],
+    "generation-land-irisregionland": [
+      "Land from elsewhere",
+      "Ground, water, caves and biomes from a dimension of Minecraft, a datapack or a mod."
+    ],
     "generation-terrain-irisregionentry": [
       "Region with a weight",
       "A region in the list, with how often it is picked. The name alone works too."
@@ -1173,7 +1180,7 @@
     "The the max shore height": "The highest that the shore reaches above the water, in blocks.",
     "The varience of the shore height": "How slowly the height of the shore changes along the coast. A higher number makes longer stretches of the same height.",
     "The minimum width of the shore in blocks. Shore height alone is a vertical window, so a steep coast gets almost no beach; above zero the shore band also climbs with the local slope to stay this wide across the ground.": "How many blocks wide the shore is at least. Without it a steep coast has almost no beach.",
-    "A list of root-level biomes in this region. Each entry is a biome name or an object with a biome and a weight. Don't specify child biomes of other biomes here. Just the root parents.": "The land biomes of this region, as names or as a biome with a weight. Leave out biomes that are already children of another one.",
+    "A list of root-level biomes in this region. Each entry is a biome name or an object with a biome and a weight. A region without land needs at least one. Don't specify child biomes of other biomes here. Just the root parents.": "The land biomes of this region, as names or as a biome with a weight. A region needs at least one, unless its `land` comes from elsewhere. Leave out biomes that are already children of another one.",
     "A list of root-level sea biomes in this region. Each entry is a biome name or an object with a biome and a weight. Optional: leave empty for land-only dimensions (flat, island, or fully-land worlds where no ocean is generated). Don't specify child biomes of other biomes here. Just the root parents.": "The sea biomes of this region, as names or as a biome with a weight. Leave the list empty in a world without a sea.",
     "A list of root-level shore biomes in this region. Each entry is a biome name or an object with a biome and a weight. Optional: leave empty for land-only dimensions (flat, island, or fully-land worlds where no shoreline is generated). Don't specify child biomes of other biomes here. Just the root parents.": "The biomes between land and sea, as names or as a biome with a weight. Leave the list empty in a world without a sea.",
     "A list of root-level cave biomes in this region, used for carved cave interiors. Each entry is a biome name or an object with a biome and a weight. Don't specify child biomes of other biomes here. Just the root parents.": "The biomes of the caves below this region, as names or as a biome with a weight.",

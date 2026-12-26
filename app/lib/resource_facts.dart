@@ -52,7 +52,10 @@ class ResourceFacts {
 
   /// The objects and recipes that this places as trees.
   final Set<String> grown = <String>{};
+  /// Whether this is a region with land from another dimension.
+  bool land = false;
   // These are set for a dimension only.
+  final List<String> _withoutLand = <String>[];
   Json? _height, _water;
   MapBindings? _bindings;
   final Set<(String, int)> _disabled = <(String, int)>{};
@@ -155,6 +158,7 @@ extension on PackInspector {
     switch (folder) {
       case 'dimensions':
         if (empty('regions')) facts.setup.add('$path needs a region');
+        facts._withoutLand.addAll(withoutLand(doc));
         facts._height = <String, dynamic>{
           for (final String key in const <String>[
             'dimensionHeight', 'logicalHeight', 'fluidHeight', //
@@ -184,7 +188,13 @@ extension on PackInspector {
       case 'doors':
         facts.doors = DoorFile(doc);
       case 'regions':
-        if (empty('landBiomes')) facts.setup.add('$path needs land biomes');
+        facts.land = doc.containsKey('land');
+        if (empty('landBiomes') && !facts.land) facts.setup.add('$path needs land biomes');
+        for (final (List<Object> trail, String text) in landProblems(doc)) {
+          final String issue = '$path  /  ${trailLabel(trail)}   $text';
+          facts.issues.add(issue);
+          facts.locations[issue] = (file: path, trail: trail);
+        }
       case 'biomes':
         if (!doc.containsKey('objects') &&
             !doc.containsKey('proceduralObjects') &&

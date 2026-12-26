@@ -43,6 +43,10 @@ Json readOrEmpty(Pack pack, String path) {
   }
 }
 
+/// What maps show of a biome that only another dimension has.
+Json borrowedBiome(String key, String color) => <String, dynamic>{'name': borrowedName(key), 'color': color};
+String borrowedName(String key) => capital(key.substring(key.indexOf(':') + 1).replaceAll(RegExp('[_/]'), ' '));
+
 MapSubject subjectOf(int id, String path, Json doc) {
   const List<int> fallback = <int>[
     0x7c9b4a, 0x53985b, 0xc5ac61, 0x375c9b, 0xb29050, 0x9886b6, 0x51a6a7, 0xd58766, 0xb4ce8a, //
@@ -92,7 +96,7 @@ int loadColour(double share) {
 
 /// Match MapTileRenderer's default water, lowland, upland, rock and snow bands.
 int heightColour(int y, int floor, int ceiling, int sea) {
-  if (y <= sea) return _mix(0x14305c, 0x32709a, 1 + (y - sea) / (sea - floor).clamp(1, 48));
+  if (y < sea) return _mix(0x14305c, 0x32709a, 1 + (y - sea) / (sea - floor).clamp(1, 48));
   final double t = (y - sea) / (ceiling - sea).clamp(1, 160);
   if (t < .45) return _mix(0x4e804c, 0x978b5c, t / .45);
   if (t < .78) return _mix(0x978b5c, 0x7e7770, (t - .45) / .33);

@@ -59,7 +59,7 @@ class KeptSketches {
   static const Set<String> _blockless = <String>{'entities', 'loot', 'markers', 'spawners'};
   static bool _sameBlocks(Pack a, Pack b) =>
       identical(a, b) ||
-      a.key == b.key && a.files.difference(b.files).every((String path) => _blockless.contains(path.split('/').first));
+      a.key == b.key && a.lands == b.lands && a.files.difference(b.files).every((String path) => _blockless.contains(path.split('/').first));
 
   static bool _samePlace(RegionInput a, RegionInput b) => a.seed == b.seed && a.x == b.x && a.z == b.z;
 

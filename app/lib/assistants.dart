@@ -2,7 +2,7 @@ part of 'studio.dart';
 
 extension _Assistants on _Studio {
   Widget assistant(String type) {
-    final bool named = newName.trim().isNotEmpty;
+    final bool named = newName.trim().isNotEmpty, elsewhere = type == 'regions' && hasLand(pack, path);
     void insert(Pack Function() build, String destination) {
       try {
         final Pack next = build();
@@ -31,7 +31,8 @@ extension _Assistants on _Studio {
     final String query = placementQuery.trim().toLowerCase();
     final List<String> destinations = <String>[
       for (final String type in <String>[
-        'caves', 'spawners', 'structures', //
+        if (!elsewhere) 'caves',
+        'spawners', 'structures', //
         if (type != 'dimensions') ...<String>['objects', 'procedural'],
       ])
         for (final String file in index.byType[type] ?? const <String>[])
@@ -41,7 +42,7 @@ extension _Assistants on _Studio {
       bar(<Widget>[
         tool('Create spawn group', () => newPopulation(owner: path)),
       ]),
-      if (type == 'regions' || type == 'biomes') ...<Widget>[
+      if (type == 'regions' && !elsewhere || type == 'biomes') ...<Widget>[
         heading(type == 'regions' ? 'Create a land biome' : 'Grow a tree'),
         _FieldFrame(TextInput(
           name: type == 'regions' ? 'Biome name' : 'Tree name',
@@ -63,7 +64,7 @@ extension _Assistants on _Studio {
       ],
       if (destinations.isNotEmpty || query.isNotEmpty) ...<Widget>[
         heading('Add a placement'),
-        searchBox('Search models, caves and spawners', placementQuery, (String text) => setState(() => placementQuery = text)),
+        searchBox(elsewhere ? 'Search models and spawners' : 'Search models, caves and spawners', placementQuery, (String text) => setState(() => placementQuery = text)),
         if (destinations.isEmpty) hint('No matches'),
         stack(<Widget>[
           for (final String file in destinations.take(8))

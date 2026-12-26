@@ -110,13 +110,31 @@ abstract interface class IrisWorld {
   int get top;
   int get fluid;
   List<String> get regions;
+
+  /// Those of land from another dimension have a colon and no file in the pack.
   List<String> get biomes;
+
+  /// `#rrggbb` for each of the [biomes] without a file, else empty.
+  List<String> get colors;
 
   /// What the pack has and this leaves out: rivers, terrain3D, terrainTransform.
   List<String> get missing;
 
+  /// The most blocks between two cells of a map that shows how the ground bends where land from another dimension
+  /// begins, 0 where none does.
+  int get bendStep;
+
+  /// The blocks that the biome of a column usually has, where it shows land from another dimension: the fluid over the
+  /// ground or an empty name, then the ground from the top down. Empty in a column of Iris.
+  List<String> ground(int x, int z);
+
   /// Writes the rows [from] to [to] of [area].
   void fill(Map<Ground, TypedData> targets, NoiseArea area, int from, int to);
+}
+
+extension IrisWorldGaps on IrisWorld {
+  /// What a map with [step] blocks between its cells leaves out.
+  List<String> missingAt(double step) => <String>[...missing, if (bendStep > 0 && step > bendStep) 'bend'];
 }
 
 /// Columns that lie [step] apart, from the lowest corner. Their blocks are listed by their height, then by z, then by x.

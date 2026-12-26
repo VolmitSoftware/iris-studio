@@ -19,9 +19,11 @@ class PreviewInputs {
 
   /// The files of the pack when all that Iris draws its worlds from count.
   PackFiles? _land;
+  final int _lands;
 
   PreviewInputs._(Pack pack, this._reads, this._all, bool land)
     : _project = pack.key,
+      _lands = pack.lands,
       _land = land ? pack.files : null,
       _files = <String, Uint8List?>{for (final String path in _reads.keys) path: pack.files[path]};
 
@@ -49,7 +51,7 @@ class PreviewInputs {
   /// True when a preview of [next] would read the same values. The changed
   /// files are kept, so asking again for that revision is only a lookup.
   bool matches(Pack next) {
-    if (_all || next.key != _project) return false;
+    if (_all || next.key != _project || _land != null && next.lands != _lands) return false;
     if (_land case final PackFiles land when !identical(land, next.files)) {
       for (final String path in next.files.difference(land)) {
         if (!IrisNoise.reads(path)) continue;
@@ -99,6 +101,9 @@ class PackTrace implements Pack {
   bool _all = false, _land = false;
   @override
   late final PackFiles files = _TracedFiles(this);
+
+  @override
+  int get lands => source.lands;
 
   PackTrace(this.source);
   factory PackTrace.of(Pack pack) => pack is PackTrace ? pack : PackTrace(pack);

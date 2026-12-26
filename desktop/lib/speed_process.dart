@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/land_source.dart';
 import 'package:iris_studio/pack.dart';
 
 import 'iris_java.dart';
@@ -12,7 +14,8 @@ import 'preview_inputs.dart';
 /// Runs the speed test of Iris in a process of its own, so that no preview waits for it.
 class SpeedProcess implements SpeedWorker {
   final IrisJava java;
-  SpeedProcess(this.java);
+  final LandSource? lands;
+  SpeedProcess(this.java, {this.lands});
 
   static final RegExp _progress = RegExp(r'^STUDIO_PROGRESS (\d\.\d+) (.+)$');
   Process? _process;
@@ -40,7 +43,8 @@ class SpeedProcess implements SpeedWorker {
     final Directory folder = Directory((await Directory.systemTemp.createTemp('iris-speed-')).resolveSymbolicLinksSync());
     try {
       report('Copying files');
-      await inputs.prepare(pack, '${folder.path}/input', ended.future, check, null);
+      final Map<String, Uint8List> land = await gatherLands(pack, lands);
+      await inputs.prepare(pack, '${folder.path}/input', ended.future, check, null, lands: land);
       await java.check();
       check();
       report('Starting Iris');

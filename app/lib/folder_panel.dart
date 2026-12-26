@@ -229,9 +229,7 @@ extension _Folder on _Studio {
       }
     }
     change(() {
-      journal.carry(moved);
-      mods.shelf?.carry(moved);
-      steps.follow(next);
+      _moveSteps(next, moved);
       if (!files.containsKey(path)) return;
       numbers.clear();
       expandedSettings.remove(path);

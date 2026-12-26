@@ -2,7 +2,7 @@ part of 'studio.dart';
 
 class _GeographyState {
   Object? key;
-  (String, String)? _subject;
+  (String, String, Object?)? _subject;
   SketchJob<WorldMap>? _job;
   WorldMap? map;
   int fit = 0;
@@ -11,7 +11,7 @@ class _GeographyState {
   String error = '';
   NoiseProblem? problem;
 
-  /// The last sketch of the same layer stays up until the next one arrives.
+  /// The last sketch of the same layer and land stays up until the next one arrives.
   void update(_Studio app, String file) {
     final Pack pack = app.pack;
     final int seed = app.seed;
@@ -21,13 +21,14 @@ class _GeographyState {
     _job?.cancel();
     error = '';
     problem = null;
-    if (_subject != (file, layer)) map = null;
-    _subject = (file, layer);
+    final (String, String, Object?) subject = (file, layer, landOf(pack, file));
+    if (_subject != subject) map = null;
+    _subject = subject;
     if (file.startsWith('biomes/')) return;
     final bool region = file.startsWith('regions/');
     final Pack source = region || file == pack.dimension
         ? pack
-        : Pack(loadKey(file), pack.files);
+        : pack.edit(const <String, Uint8List?>{}, key: loadKey(file));
     final MapRequest request = MapRequest(
       region ? layer : 'REGION',
       region: region ? loadKey(file) : null,
@@ -258,7 +259,7 @@ extension _GeographyEditor on _Studio {
           value: plan.name,
           onChanged: (s) => setState(() => plan.name = s),
         ),
-        pick('Land region', plan.region, fileChoices(index.targets('regions')), (s) {
+        pick('Land region', plan.region, fileChoices(index.targets('regions').where((String file) => !hasLand(pack, file))), (s) {
           plan.region = s;
           if (geographyDimension(pack, s) != owner) {
             plan.enableHydrology = false;

@@ -61,7 +61,7 @@ class LandMap {
     ];
   }
 
-  Json _read(String path) => _docs[path] ??= readOrEmpty(_pack, path);
+  Json _read(String path) => _docs[path] ??= land.read(_pack, path);
 
   /// The load of [biome] as Iris measures it for a load view.
   double _load(Json biome) {
@@ -80,7 +80,7 @@ class LandMap {
   bool get _river => request.layer == 'RIVER';
   MapHead get head => (
     subjects: _river ? waterFeatures : subjects,
-    missing: land.world.missing,
+    missing: land.world.missingAt(request.scale),
     bottom: land.world.bottom,
     top: land.world.top,
     fluid: land.world.fluid,

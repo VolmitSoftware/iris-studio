@@ -280,6 +280,10 @@ def options(document, blocks):
         for states, names in resting(blocks).items()))
     add("The folders of a pack and the files in them.", "ResourceType", "resourceTypes", (
         f"ResourceType({dart(kind['folder'])}, {dart(kind['extension'])})" for kind in document["resourceTypes"]))
+    lines += ["", "/// The settings of a region that have to be empty once it takes its land from elsewhere.",
+              f"const Set<String> replacedByLand = <String>{{{', '.join(map(dart, document['replacedByLand']))}}};",
+              "", "/// The settings of a dimension that no region with land from elsewhere goes with, also not in one of its layers.",
+              f"const Set<String> refusedBesideLand = <String>{{{', '.join(map(dart, document['refusedBesideLand']))}}};"]
     add("The Minecraft versions that Iris exports for.", "String", "exportTargets", map(dart, document["exportTargets"]))
     add("What Iris exports.", "String", "exportModes", map(dart, document["exportModes"]))
     lines += ["", "/// How Iris exports unless told otherwise.",

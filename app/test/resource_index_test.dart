@@ -357,7 +357,18 @@ void main() {
           ],
         }),
         'loot/broken.json': utf8.encode('{"a"'),
+        'regions/borrowed.json': encodeDocument(<String, Object?>{
+          'name': 'Borrowed',
+          'land': <String, Object?>{'dimension': 'minecraft:overworld'},
+        }),
+        for (final String key in <String>['hollow', 'mirror'])
+          'dimensions/$key.json': encodeDocument(<String, Object?>{
+            'name': key,
+            'regions': <String>['borrowed'],
+            'upperDimension': 'hollow',
+          }),
       });
+      expect(PackInspector(schemas).index(pack).errors.where((String text) => text.contains('land of regions/borrowed.json')), hasLength(2));
       final Set<String> states = <String>{};
       for (int turn = 0; turn < 20; turn++) {
         final List<String> documents = pack.files.keys

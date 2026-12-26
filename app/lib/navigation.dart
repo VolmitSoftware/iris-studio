@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'atlas.dart';
+import 'land_choice.dart' show endedByLand;
 import 'pack_kinds.dart' show words;
 import 'schema.dart';
 import 'setting_options.dart';
@@ -168,7 +169,7 @@ class SettingPath {
         if (!list && v is Map) ...v.keys,
         if (!list)
           for (final key in available.keys)
-            if (v is! Map || !v.containsKey(key)) key,
+            if ((v is! Map || !v.containsKey(key)) && !(node.path.isEmpty && endedByLand(type, document, key))) key,
       ];
       for (final step in children) {
         final path = [...node.path, step];

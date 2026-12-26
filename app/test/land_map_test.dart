@@ -6,6 +6,7 @@ import 'package:iris_studio/land_map.dart';
 import 'package:iris_studio/map_colours.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pixels.dart';
+import 'package:iris_studio/sketches.dart' show LocalSketches;
 import 'package:test/test.dart';
 
 import 'smooth_iris.dart';
@@ -107,6 +108,14 @@ void main() {
     expect(map.at(0, 1)!.name, waterFeatures[feature]!.name);
     expect(_rgb(map, 1, 1), 0x808080);
     expect(map.complete, isFalse);
+    expect(map.progress, 'Partial coverage');
+  });
+
+  test('ground as high as the sea is dry', () {
+    int blue(int y) => heightColour(y, _head.bottom, _head.top, _head.fluid) & 255;
+    int green(int y) => heightColour(y, _head.bottom, _head.top, _head.fluid) >> 8 & 255;
+    expect(blue(_head.fluid - 1), greaterThan(green(_head.fluid - 1)));
+    expect(blue(_head.fluid), lessThan(green(_head.fluid)));
   });
 
   test('a bed cuts into the heights, and finer land keeps it', () {
@@ -125,6 +134,7 @@ void main() {
     map = sheet.map(complete: true);
     expect((map.heights![8 * 16 + 8], map.heights![0]), (70, 90));
     expect(map.complete, isTrue);
+    expect(map.progress, map.source);
   });
 
   test('a bank brings its own biome', () {
@@ -142,6 +152,26 @@ void main() {
     expect(map.source, 'Exact');
     expect((MapSheet(const MapRequest('BIOME', size: 16), _head)..add(_rows(const MapRequest('BIOME', size: 16), 0, 16))).map(complete: true).source,
         'Estimate  ·  sketched rivers');
+  });
+
+  test('a map of distant cells says that the ground does not bend where land from elsewhere begins', () async {
+    final LocalSketches sketches = smoothSketches()..lands = (_) async => landFile(const <String>['minecraft:plains']);
+    final Pack borrowing = pack.write('regions/borrowed.json', const <String, dynamic>{
+      'name': 'Borrowed',
+      'land': <String, dynamic>{'dimension': 'minecraft:overworld'},
+    });
+    Pack listing(List<String> regions) => borrowing.write(pack.dimension, <String, dynamic>{...pack.read(pack.dimension), 'regions': regions});
+    final List<String> own = pack.files.keys.where((String path) => path.startsWith('regions/')).map((String path) => path.substring(8, path.length - 5)).toList();
+    Future<List<String>> gaps(List<String> regions, String layer, double scale) async =>
+        (await sketches.map(listing(regions), 3, MapRequest(layer, size: 16, scale: scale, water: false)).result).gaps;
+    final List<String> both = <String>[...own, 'borrowed'];
+    for (final String layer in const <String>['HEIGHT', 'BIOME']) {
+      expect(await gaps(both, layer, 4), isNot(contains('no bend at borders')));
+      expect(await gaps(both, layer, 4.5), contains('no bend at borders'));
+    }
+    expect(await gaps(both, 'REGION', 8), isEmpty);
+    expect(await gaps(own, 'HEIGHT', 8), isNot(contains('no bend at borders')));
+    expect(await gaps(const <String>['borrowed'], 'HEIGHT', 8), isNot(contains('no bend at borders')));
   });
 
   test('a map comes in parts that end in the whole', () async {
