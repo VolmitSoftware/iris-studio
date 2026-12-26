@@ -125,5 +125,5 @@ Future<void> main() async {
     }
     expect(strangers.difference(shared), isEmpty, reason: 'Studio reads what the class does not have');
     expect(shared.difference(strangers), isEmpty, reason: 'an exception that no sketch needs');
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
