@@ -164,14 +164,15 @@ async function open(browser,options,place) {
       await page.mouse.up();
     },
     // The canvas on top: a zoomed view has a second one for its visible part.
-    // That one may reach past the view, so [seen] takes what the view shows.
+    // That one may reach past the view, so [seen] takes what the view shows. Its
+    // sheet stays off the GPU, which picks other pixels when it scales.
     pixels:async seen=>{
       const shot=await page.evaluate(seen=>{
         const all=[...document.querySelectorAll('[role=img][aria-label^="Region"] canvas,[role=img][aria-label^="Chunk"] canvas,[aria-label="Walk around"] canvas,[aria-label="Object preview"] canvas')];
         let canvas=all.filter(c=>c.style.display!=='none').pop();
         if(seen) {
           const view=canvas.closest('[role=img],[aria-label="Walk around"],[aria-label="Object preview"]'), box=view.getBoundingClientRect();
-          const sheet=new OffscreenCanvas(Math.round(box.width),Math.round(box.height)), pen=sheet.getContext('2d');
+          const sheet=new OffscreenCanvas(Math.round(box.width),Math.round(box.height)), pen=sheet.getContext('2d',{willReadFrequently:true});
           pen.imageSmoothingEnabled=false;
           for(const c of all) {
             if(!view.contains(c) || c.style.display==='none') continue;
@@ -223,7 +224,11 @@ const alike=(a,b,name)=>until(async()=>{
   const now=compare(await a.pixels(true),await b.pixels(true));
   return now.near>=near && now.off<=off || now;
 },name+' looks different');
-const equal=(view,picture,name)=>until(async()=>(await view.pixels()).data.equals(picture.data),name);
+// Another border around what the view shows moves a few edges by a pixel.
+const equal=(view,picture,name)=>until(async()=>{
+  const now=compare(await view.pixels(true),picture);
+  return now.near>=99.9 && now.off<=.1 || now;
+},name);
 const live=(view,after=0)=>until(async()=>(await view.paints()).gpu>after || 'no frame','The GPU draws nothing');
 
 async function main() {
@@ -239,7 +244,7 @@ async function main() {
       log('  '+name);
     };
     await both('The first picture',async()=>{});
-    const first=await software.pixels();
+    const first=await software.pixels(true);
     const before=await gpu.paints();
     await both('A turned region',v=>v.drag('right',130,25));
     await both('A cut region from below',async v=>{
@@ -332,8 +337,9 @@ async function main() {
     log('window');
 
     const place=await open(browser,undefined,true);
-    await until(async()=>{ const shown=await place.pixels(); return shown.width*shown.height>300*640; },'Software draws no location');
-    const one=await place.pixels();
+    // Its frame of 541 pixels and a rough picture come first. The sharp one also has the land beside the frame.
+    await until(async()=>{ const shown=await place.pixels(); return shown.width>541 || shown.width; },'Software draws no sharp location');
+    const one=await place.pixels(true);
     await place.close();
     for(const timer of [false,true]) {
       const slow=await open(browser,{timer},true);

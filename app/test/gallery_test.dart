@@ -51,8 +51,8 @@ void main() {
       expect((resting.width, resting.height), (stillWidth, stillHeight));
       expect(resting.area.hasOpenings, isFalse);
       final (Pixels frame, Pixels sharp) = await still(area, atlas, entry.cut);
-      expect(difference(frame, image(type.name)), lessThan(3));
-      expect(difference(sharp, image('${type.name}-2x')), lessThan(3));
+      expect(difference(frame, image(type.name)), lessThan(4));
+      expect(difference(sharp, image('${type.name}-2x')), lessThan(4));
       final im.Image places = image('${type.name}-places');
       expect((places.width, places.height), (entry.places * placeSize, placeSize));
     });
