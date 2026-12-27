@@ -430,25 +430,6 @@ const Map<String, (num, num)> _hydrologyLimits = <String, (num, num)>{
   ),
   'underground.grottos.arms': (HydrologySettings.MIN_GROTTO_ARMS, HydrologySettings.MAX_GROTTO_ARMS),
   'underground.grottos.linkChance': _linkChance,
-  'underground.sinkingRivers.chance': (HydrologySettings.MIN_SINK_CHANCE, HydrologySettings.MAX_SINK_CHANCE),
-  'underground.sinkingRivers.length': (HydrologySettings.MIN_SINK_LENGTH, HydrologySettings.MAX_SINK_LENGTH),
-  'underground.sinkingRivers.drop': (HydrologySettings.MIN_SINK_DROP, HydrologySettings.MAX_SINK_DROP),
-  'underground.sinkingRivers.lowestY': (
-    HydrologySettings.MIN_SINK_LOWEST_Y,
-    HydrologySettings.MAX_SINK_LOWEST_Y,
-  ),
-  'underground.sinkingRivers.radius': (HydrologySettings.MIN_SINK_RADIUS, HydrologySettings.MAX_SINK_RADIUS),
-  'underground.sinkingRivers.headroom': (
-    HydrologySettings.MIN_SINK_HEADROOM,
-    HydrologySettings.MAX_SINK_HEADROOM,
-  ),
-  'underground.sinkingRivers.fallHeight': (HydrologySettings.MIN_SINK_FALL, HydrologySettings.MAX_SINK_FALL),
-  'underground.sinkingRivers.hallRadius': (HydrologySettings.MIN_SINK_HALL, HydrologySettings.MAX_SINK_HALL),
-  'underground.sinkingRivers.linkChance': _linkChance,
-  'underground.sinkingRivers.roughness': (
-    HydrologySettings.MIN_SINK_ROUGHNESS,
-    HydrologySettings.MAX_SINK_ROUGHNESS,
-  ),
   'underground.cavePools.streamChance': _poolChance,
   'underground.cavePools.inletChance': _poolChance,
 };

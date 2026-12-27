@@ -133,7 +133,7 @@ void main() {
       final profile = rivers.waterMaterials![i]?.split(':').last;
       final block = volume.block(x, z, heights[i] + 1);
       // A cave under dry ground has no material on the map.
-      if (cell == null || profile == null && const <String>{'water/grotto', 'water/sinking_river'}.contains(cell.path)) {
+      if (cell == null || profile == null && cell.path == 'water/grotto') {
         if (profile != null || block != 'minecraft:air') {
           fail('Unexpected $block on dry land at $x $z');
         }

@@ -132,11 +132,11 @@ extension WorldProfile on Foundation {
   /// Water templates that are on from the start.
   Set<String> get waters => switch (this) {
     Foundation.overworld => const <String>{'Winding river'},
-    Foundation.standard => const <String>{'Winding river', 'Tidal caves', 'Sinking rivers'},
-    Foundation.continental => const <String>{'River delta', 'Sinking rivers'},
+    Foundation.standard => const <String>{'Winding river', 'Tidal caves'},
+    Foundation.continental => const <String>{'River delta'},
     Foundation.islands => const <String>{'Tidal caves'},
     Foundation.tropical => const <String>{'Winding river', 'Tidal caves'},
-    Foundation.frozen => const <String>{'Mountain stream', 'Sinking rivers'},
+    Foundation.frozen => const <String>{'Mountain stream'},
     _ => const <String>{},
   };
   String get environment => this == Foundation.underworld ? 'NETHER' : 'NORMAL';

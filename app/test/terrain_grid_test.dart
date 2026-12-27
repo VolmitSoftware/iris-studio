@@ -148,7 +148,7 @@ void main() {
           'density': 1,
           'climate': {'enabled': false},
           'underground': {
-            for (final name in ['seaInlets', 'grottos', 'sinkingRivers']) name: {'enabled': false},
+            for (final name in ['seaInlets', 'grottos']) name: {'enabled': false},
           },
         },
       });

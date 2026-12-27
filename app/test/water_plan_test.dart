@@ -81,8 +81,6 @@ void main() {
     final Map<HydrologyFeature, double> usual = await plain;
     final Map<HydrologyFeature, double> tidal = await shares(coast(<String>['Tidal caves']));
     expect(tidal[HydrologyFeatures.grotto], greaterThan(usual[HydrologyFeatures.grotto]! * 1.1));
-    final Map<HydrologyFeature, double> sinking = await shares(coast(<String>['Sinking rivers']));
-    expect(sinking[HydrologyFeatures.sinkingRiver], greaterThan(usual[HydrologyFeatures.sinkingRiver]! * 1.1));
     final Map<HydrologyFeature, double> mountain = await shares(hills(<String>['Mountain stream']));
     expect(mountain[HydrologyFeatures.stream], greaterThan((await inland)[HydrologyFeatures.stream]! * 1.3));
     final Map<HydrologyFeature, double> winding = await shares(hills(<String>['Winding river']));
@@ -178,7 +176,6 @@ void main() {
     for (final (String name, HydrologyFeature feature) in <(String, HydrologyFeature)>[
       ('seaInlets', HydrologyFeatures.seaInlet),
       ('grottos', HydrologyFeatures.grotto),
-      ('sinkingRivers', HydrologyFeatures.sinkingRiver),
     ]) {
       expect((await plain)[feature], greaterThan(0));
       expect((await shares(coast(const <String>[], off(name))))[feature], 0, reason: name);
@@ -223,12 +220,12 @@ void main() {
       final WaterCourses courses = await WaterCourses.of(docs, 1337, west, north, blocks, () => true);
       final WaterPlan plan = (await WaterPlan.of(courses, docs, 1337, west, north, blocks, () => true))!;
       return <String>{
-        for (final (HydrologyFeature feature, List<double> xs, List<double> zs) in <(HydrologyFeature, List<double>, List<double>)>[
-          for (final WaterLine line in plan.lines) (line.feature, line.xs, line.zs),
+        for (final (String kind, List<double> xs, List<double> zs) in <(String, List<double>, List<double>)>[
+          for (final WaterLine line in plan.lines) (line.feature.id, line.xs, line.zs),
           for (final WaterCave cave in plan.caves)
-            for (final WaterArm arm in cave.arms) (cave.feature, arm.xs, arm.zs),
+            for (final WaterArm arm in cave.arms) ('cave', arm.xs, arm.zs),
         ])
-          if ((xs[xs.length ~/ 2] / 512).floor() == left && (zs[zs.length ~/ 2] / 512).floor() == top) '${feature.id} $xs $zs',
+          if ((xs[xs.length ~/ 2] / 512).floor() == left && (zs[zs.length ~/ 2] / 512).floor() == top) '$kind $xs $zs',
       };
     }
 
@@ -300,19 +297,16 @@ void main() {
     const Map<String, List<String>> ranges = <String, List<String>>{
       'seaInlets': <String>['length', 'mouthHalfWidth', 'headHalfWidth', 'depth'],
       'grottos': <String>['length', 'radius', 'headroom', 'mouthWidth'],
-      'sinkingRivers': <String>['length', 'drop', 'radius', 'headroom', 'fallHeight', 'hallRadius'],
     };
     const Map<String, List<String>> numbers = <String, List<String>>{
       'seaInlets': <String>['spacing', 'taper', 'widthVariation', 'meanderWidth', 'bankBand', 'maximumBankHeight'],
       'grottos': <String>['spacing', 'roughness', 'arms'],
-      'sinkingRivers': <String>['lowestY', 'roughness'],
     };
     for (final num value in const <num>[0, -5, 5000]) {
       final TerrainGrid land = await grid(coast(const <String>[], <String, dynamic>{
         'underground': <String, dynamic>{
           for (final String name in ranges.keys)
             name: <String, dynamic>{
-              'chance': 1,
               for (final String key in ranges[name]!) key: <num>[value, value],
               for (final String key in numbers[name]!) key: value,
             },
@@ -325,7 +319,7 @@ void main() {
         for (final num value in const <num>[0, 5000]) {
           await grid(coast(const <String>[], <String, dynamic>{
             'underground': <String, dynamic>{
-              name: <String, dynamic>{'chance': 1, key: <num>[value, value]},
+              name: <String, dynamic>{key: <num>[value, value]},
             },
           }));
         }

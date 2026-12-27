@@ -138,11 +138,14 @@ void main() {
     int found = 0;
     for (final String query in queries) {
       final String folded = ProjectSearch.normalize(query);
-      final List<String> expected = <String>[
-        for (int rank = 0; rank < SettingHits.ranks && folded.isNotEmpty; rank++)
-          for (final (String file, List<dynamic> steps, String value) in settings)
-            if (score(steps, value, folded) == rank) '$rank $file $steps $value',
-      ];
+      final List<List<String>> ranked = List<List<String>>.generate(SettingHits.ranks, (_) => <String>[]);
+      if (folded.isNotEmpty) {
+        for (final (String file, List<dynamic> steps, String value) in settings) {
+          final int rank = score(steps, value, folded);
+          if (rank >= 0) ranked[rank].add('$rank $file $steps $value');
+        }
+      }
+      final List<String> expected = ranked.expand((List<String> hits) => hits).toList();
       final SettingHits hits = search.find(world, files, query);
       expect(hits.length, expected.length, reason: query);
       expect(<String>[

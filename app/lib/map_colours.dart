@@ -24,7 +24,6 @@ final Map<int, MapSubject> waterFeatures = <int, MapSubject>{
       HydrologyFeatures.seaInlet,
       HydrologyFeatures.cavePool,
       HydrologyFeatures.grotto,
-      HydrologyFeatures.sinkingRiver,
     }.contains(feature))
       feature.code: MapSubject(
         feature.code,

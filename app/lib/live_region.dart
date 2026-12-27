@@ -30,7 +30,6 @@ import 'terrain_grid.dart';
 import 'turn.dart';
 import 'water.dart';
 import 'water_plan.dart';
-import 'water_sketch.dart';
 
 export 'terrain_source.dart';
 
@@ -462,26 +461,17 @@ Map<int, (int, int)> _flood(TerrainGrid grid, Map<int, List<(int, int)>> dug, Pa
   final WaterPlan? plan = grid.plan;
   if (plan == null || plan.caves.isEmpty) return const <int, (int, int)>{};
   final Map<int, (int, int)> opened = <int, (int, int)>{};
-  final Map<Object?, String> fluids = <Object?, String>{
-    for (final (Object? name, Object? palette) in <(Object?, Object?)>[
-      (seaFluid, dimension['fluidPalette']),
-      for (final Json profile in waterRows(objectOrEmpty(dimension['hydrology']), 'fluids')) (profile['name'] ?? IrisFluidProfile.name, profile['palette']),
-    ])
-      if (resolveMaterial(pack, layersFor(resolveMaterial(pack, palette) ?? const <String, dynamic>{}, 'palette').firstOrNull) case final Json block when block['block'] is String)
-        name: resolveBlock(pack, blockWithState(block)).key,
-  };
+  final Json? block = resolveMaterial(pack, layersFor(resolveMaterial(pack, dimension['fluidPalette']) ?? const <String, dynamic>{}, 'palette').firstOrNull);
+  final int fluid = register(block?['block'] is String ? resolveBlock(pack, blockWithState(block!)).key : 'minecraft:water');
   for (final WaterCave cave in plan.caves) {
-    final String fluid = fluids[ofTheSea(cave.feature) ? seaFluid : cave.section['fluid'] ?? IrisHydrologyTier.fluid] ?? 'minecraft:water';
-    final int still = register(fluid), falling = register(isWaterSource(fluid) || fluid.endsWith('lava') ? '${fluid.split('[').first}[level=8]' : fluid);
-    cave.cut(west, north, 4, n, plan.noise, (int i, int low, int level, int high, int spill) {
+    cave.cut(west, north, 4, n, plan.noise, plan.sea, (int i, int low, int high) {
       final int column = (i ~/ n * 4 + 1) * 512 + i % n * 4 + 1;
-      if (grid.heights[column] < math.min(level, plan.sea) && grid.courses[column] == null) return;
-      final int from = math.max(1, low), roof = math.max(high, spill);
-      opened[i] = (from, roof);
-      dug[i] = hollowed(dug[i] ?? const <(int, int)>[], from, roof, <(int, int)>[
-        if (from <= level) (from, still),
-        if (spill > level) (math.max(from, level + 1), falling),
-        if (roof > math.max(level, spill)) (math.max(from, math.max(level, spill) + 1), 0),
+      if (grid.heights[column] < plan.sea && grid.courses[column] == null) return;
+      final int from = math.max(1, low);
+      opened[i] = (from, high);
+      dug[i] = hollowed(dug[i] ?? const <(int, int)>[], from, high, <(int, int)>[
+        if (from <= plan.sea) (from, fluid),
+        if (high > plan.sea) (math.max(from, plan.sea + 1), 0),
       ]);
     });
   }

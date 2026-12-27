@@ -65,7 +65,7 @@ const panel = {x: 240, y: 40, width: 508, height: 650};
 const idle = {x: 620, y: 700, width: 4, height: 4};
 const model = {x: 580, y: 152, width: 354, height: 322};
 const channel = {x: 428, y: 222, width: 346, height: 298};
-const sample = {x: 638, y: 170, width: 480, height: 330};
+const sample = {x: 638, y: 170, width: 480, height: 324};
 
 /** Waits until the land in 3D is complete. */
 async function drawn(s) {
@@ -183,7 +183,6 @@ module.exports = {
     ['Lake country', {seed: 19, scale: 3, at: [140, -240, 520]}],
     ['Oases', {seed: 8, at: [0, 0, 512]}],
     ['Tidal caves', {seed: 68, sea: true, at: [0, 0, 512]}],
-    ['Sinking rivers', {seed: 22, at: [180, 20, 320]}],
   ].map(([template, {seed, sea, low, scale, at}]) => [`wizard2/${slug(template)}-pictures`, async s => {
     await design(s, 'Rolling hills', 'Geography', {seed, alone: true});
     if (low) {
@@ -303,12 +302,16 @@ module.exports = {
   // Underground
 
   'wizard2/cave-pictures': async s => {
-    await design(s, 'Rolling hills', 'Underground', {seed: 19, alone: true});
-    for (const name of ['Pillar halls', 'Flooded chambers', 'Dripstone hall', 'Terraced lake', 'Basalt gorge', 'Rock arches',
-      'Winding passages', 'Magma tubes', 'Fungal caverns', 'Crystal vaults', 'Noise network']) {
-      await (await s.find(name)).click();
-      await s.wait(.8);
-      await shot(s, 'cave-' + slug(name));
+    for (const [seed, ...names] of [
+      [8, 'Flooded chambers', 'Fungal caverns', 'Crystal vaults'],
+      [5, 'Pillar halls', 'Dripstone hall', 'Terraced lake', 'Basalt gorge', 'Rock arches', 'Winding passages', 'Magma tubes', 'Noise network'],
+    ]) {
+      await design(s, 'Rolling hills', 'Underground', {seed, alone: true});
+      for (const name of names) {
+        await (await s.find(name)).click();
+        await s.wait(.8);
+        await shot(s, 'cave-' + slug(name));
+      }
     }
     await (await s.find('Region caves')).click();
     await s.wait(1);
@@ -321,7 +324,7 @@ module.exports = {
     await shot(s, 'caves-region-passages');
   },
   'wizard2/underground-pictures': async s => {
-    await design(s, 'Standard Overworld', 'Underground', {seed: 19});
+    await design(s, 'Standard Overworld', 'Underground', {seed: 5});
     await s.still('wizard2/underground', [
       ['Caverns with stone pillars', 'Caves on or off'], [{x: 250, y: 132, width: 488, height: 102}, 'Cave layouts'], ['Underground landmarks', 'Rooms'],
       [{x: 775, y: 82, width: 206, height: 28}, 'Preview'],
@@ -337,7 +340,7 @@ module.exports = {
     await s.still('wizard2/underground-regions', [], {crop: panel, pad: 0});
   },
   'wizard2/caves-clip': async s => {
-    await design(s, 'Rolling hills', 'Underground', {seed: 19, alone: true});
+    await design(s, 'Rolling hills', 'Underground', {seed: 5, alone: true});
     await s.roll();
     await s.say('This dimension is solid rock. Click a layout to give it caves.');
     await s.click('Pillar halls');

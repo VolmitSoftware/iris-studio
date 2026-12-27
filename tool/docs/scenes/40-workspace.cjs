@@ -154,13 +154,11 @@ module.exports = {
     await picture(s, 'tree', [
       [await around(s, 'Views', 'Iris'), 'right'], [{x: 8, y: 84, width: 222, height: 27}, 'within'], ['New', 'right'], [await words(s, 'Nature'), 'right'], ['Biomes', 'right'],
     ], {crop: {x: 0, y: 36, width: 308, height: 664}});
-    await tap(s, 'Building parts');
+    await tap(s, 'Trees');
     await s.move({x: 700, y: 640, width: 4, height: 4});
     await picture(s, 'kind-list', [
-      ['Back to Pack', 'above'], ['New building part', 'right'], [{x: 8, y: 123, width: 252, height: 28}, 'right'], [await around(s, 'By name', 'By use'), 'right'], ['Show All', 'right'], ['Open Barn', 'right'],
+      ['Back to Pack', 'above'], ['New tree', 'right'], [{x: 8, y: 123, width: 252, height: 28}, 'right'], [await around(s, 'By name', 'By use'), 'right'], ['Show All', 'right'], ['Open Bee tree', 'right'],
     ], {crop: {x: 0, y: 36, width: 308, height: 420}, zoom: 1.6});
-    await tap(s, 'Back to Pack');
-    await tap(s, 'Trees');
     await tap(s, 'New tree');
     await fill(s, nameField, 'Wild Pear');
     const type = await around(s, 'Recipe', 'Object'), field = await s.area(nameField);
@@ -407,7 +405,7 @@ module.exports = {
     await escape(s);
     await tap(s, 'layers'); await s.wheel(form, 300);
     await s.move({x: 700, y: 14, width: 4, height: 4});
-    await picture(s, 'control-list', [], {crop: await near('#1', 76, 260)});
+    await picture(s, 'control-list', [], {crop: await near('#1', 62, 246)});
     const row = await s.area('Format #3');
     await picture(s, 'list-buttons', [await linked(s, row), 'Format #3', 'Move #3 up', 'Move #3 down', 'Duplicate #3', 'Details #3', 'Remove #3'].map(name => [name, 'below']),
       {crop: {x: 790, y: row.y - 6, width: 200, height: 56}, zoom: 3});
@@ -459,6 +457,7 @@ module.exports = {
   'workspace/controls-c': async s => {
     await hills(s);
     await open(s, 'Building part', 'Watchtower', 'Design');
+    await tap(s, 'Select parts.0.choose.0.part');
     await s.wait(1);
     await s.move({x: 700, y: 14, width: 4, height: 4});
     await picture(s, 'design-form', [], {crop: {x: 900, y: 77, width: 380, height: 623}});

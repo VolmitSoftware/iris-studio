@@ -451,17 +451,17 @@ Future<_Water> _layWater(LandDocs docs, int seed, MapRequest request, Int32List 
       });
     }
     for (final WaterCave cave in plan.caves) {
-      cave.cut(x0, z0, scale, width, plan.noise, (int i, int low, int level, int high, _) {
+      cave.cut(x0, z0, scale, width, plan.noise, sea, (int i, int low, int high) {
         final WaterColumn? course = courses[i];
-        if (heights[i] < math.min(level, sea) || isBasin(course?.feature) || identical(policy(i), LandDocs.borrowed)) return;
+        if (heights[i] < sea || isBasin(course?.feature) || identical(policy(i), LandDocs.borrowed)) return;
         if (heights[i] > high + 1) {
-          if (course == null) hidden[i] = cave.feature.code;
+          if (course == null) hidden[i] = HydrologyFeatures.grotto.code;
           return;
         }
         heights[i] = math.max(0, math.min(heights[i], low - 1));
-        if (low > level) return;
-        courses[i] = rivers.column(policy(i), cave.section, cave.feature, level - low + 1);
-        water[i] = level;
+        if (low > sea) return;
+        courses[i] = rivers.column(policy(i), cave.section, HydrologyFeatures.grotto, sea - low + 1);
+        water[i] = sea;
       });
     }
   }

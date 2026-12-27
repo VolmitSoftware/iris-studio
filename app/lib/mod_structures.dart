@@ -290,7 +290,7 @@ class _StructureBuild {
     final ({num min, num max}) chunks = IrisStructure.maxSizeChunksRange;
     written['structures/$_name.json'] = <String, dynamic>{
       'maxSizeChunks': (reach / 16).ceil().clamp(chunks.min, chunks.max),
-      'vanillaSource': structure.key,
+      'standsInFor': <String>[structure.key],
       if (edits.isNotEmpty) 'edit': edits,
       'layout': layout,
     };

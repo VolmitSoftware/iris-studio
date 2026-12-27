@@ -6,29 +6,25 @@ class WaterArm {
 
   /// Blocks from the water down to the floor. Below 0 the floor stands dry above the water.
   final List<double> deep;
-  final List<int> level;
-  const WaterArm(this.xs, this.zs, this.half, this.roof, this.deep, this.level);
+  const WaterArm(this.xs, this.zs, this.half, this.roof, this.deep);
 }
 
-/// What a cave leaves of a column: its lowest open block, its water and its highest open block. Water falls from [spill] where that is above the water.
-typedef WaterCut = void Function(int index, int low, int level, int high, int spill);
+/// What a cave leaves of a column: its lowest and its highest open block.
+typedef WaterCut = void Function(int index, int low, int high);
 
-/// A grotto, or the cave that a sinking river ends in.
+/// A grotto, whose water is the sea.
 class WaterCave {
-  final HydrologyFeature feature;
-
   /// The settings that its water and bed follow where it lies open.
   final Json section;
   final double roughness;
   final List<WaterArm> arms;
-  const WaterCave(this.feature, this.section, this.roughness, this.arms);
+  const WaterCave(this.section, this.roughness, this.arms);
 
-  void cut(double west, double north, double scale, int size, SketchNoise noise, WaterCut open) {
-    final Map<int, (double, int, double, double, int)> found = <int, (double, int, double, double, int)>{};
+  void cut(double west, double north, double scale, int size, SketchNoise noise, int sea, WaterCut open) {
+    final Map<int, (double, double)> found = <int, (double, double)>{};
     for (final WaterArm arm in arms) {
       for (int p = 0; p < arm.xs.length; p++) {
         final double x0 = arm.xs[p], z0 = arm.zs[p];
-        final int level = arm.level[p], above = p == 0 ? level : arm.level[p - 1];
         final double reach = arm.half[p] * (1 + .3 * roughness);
         _disc(x0, z0, reach, west, north, scale, size, (int index, double x, double z) {
           final double away = (x - x0) * (x - x0) + (z - z0) * (z - z0);
@@ -37,21 +33,14 @@ class WaterCave {
           final double apart = math.sqrt(away) / (arm.half[p] * (1 + .3 * roughness * rough));
           if (apart >= 1) return;
           final double arch = math.sqrt(1 - apart * apart);
-          final double deep = arm.deep[p], low = level - (deep > 0 ? deep * arch : deep);
-          final double high = level + arm.roof[p] * arch * (1 + .25 * roughness * rough);
-          final (double, int, double, double, int)? other = found[index];
-          final int spill = apart < .7 ? above : level;
-          found[index] = other == null
-              ? (apart, level, low, high, spill)
-              : apart < other.$1
-                  ? (apart, level, math.min(low, other.$3), math.max(high, other.$4), spill)
-                  : (other.$1, other.$2, math.min(low, other.$3), math.max(high, other.$4), other.$5);
+          final double deep = arm.deep[p], low = sea - (deep > 0 ? deep * arch : deep);
+          final double high = sea + arm.roof[p] * arch * (1 + .25 * roughness * rough);
+          final (double, double)? other = found[index];
+          found[index] = other == null ? (low, high) : (math.min(low, other.$1), math.max(high, other.$2));
         });
       }
     }
-    found.forEach((int index, (double, int, double, double, int) column) {
-      open(index, column.$3.ceil(), column.$2, column.$4.floor(), column.$5);
-    });
+    found.forEach((int index, (double, double) column) => open(index, column.$1.ceil(), column.$2.floor()));
   }
 }
 
@@ -186,7 +175,12 @@ extension _Passages on _Square {
               3 + 2 * along(s, 65) - (close - s < 12 ? (12 - close + s) * .5 : 0),
             )));
       }
-      plan.caves.add(WaterCave(HydrologyFeatures.grotto, _bare(plan._rivers.tiers.firstOrNull), roughness, arms));
+      final Json? tier = plan._rivers.tiers.firstOrNull;
+      final Json section = <String, dynamic>{
+        for (final String key in const <String>['materials', 'waterfallMinDrop']) key: ?tier?[key],
+        'bankBand': 0,
+      };
+      plan.caves.add(WaterCave(section, roughness, arms));
     }
   }
 
@@ -206,110 +200,6 @@ extension _Passages on _Square {
       roof.add(over > 3 ? math.min(high, over) : high);
       deep.add(down);
     }
-    return WaterArm(xs, zs, half, roof, deep, List<int>.filled(xs.length, plan.sea));
-  }
-
-  /// The bed and the water of [tier] without its banks.
-  Json _bare(Json? tier) => <String, dynamic>{
-        for (final String key in const <String>['materials', 'fluid', 'waterfallMinDrop']) key: ?tier?[key],
-        'bankBand': 0,
-      };
-
-  /// A side river that leaves the surface under a hillside of this square.
-  void sinkingRiver(_Settings settings) {
-    if (noise.point(left.toDouble(), top.toDouble(), 151) >= settings.number('chance', IrisSinkingRivers.chance)) return;
-    final (double, double) length = settings.range('length', IrisSinkingRivers.length),
-        drop = settings.range('drop', IrisSinkingRivers.drop),
-        radius = settings.range('radius', IrisSinkingRivers.radius),
-        headroom = settings.range('headroom', IrisSinkingRivers.headroom),
-        fall = settings.range('fallHeight', IrisSinkingRivers.fallHeight),
-        hall = settings.range('hallRadius', IrisSinkingRivers.hallRadius);
-    final double lowest = math.max(settings.number('lowestY', IrisSinkingRivers.lowestY) - plan._bedrock, 12) + 8;
-    final double roughness = settings.number('roughness', IrisSinkingRivers.roughness);
-    final List<(double, _Course)> places = <(double, _Course)>[];
-    for (final _Course course in _courses((int index) => !land.sea(index))) {
-      if (course.rank == plan._rivers.tiers.length - 1) continue;
-      final double rise = _peakNear(course.x, course.z) - land.height(course.x, course.z);
-      if (rise < headroom.$1 + 4) continue;
-      places.add(((rise / 8).floorToDouble() + _chance(course.x, course.z, 152), course));
-    }
-    places.sort((((double, _Course) a, (double, _Course) b) => b.$1.compareTo(a.$1)));
-    for (final (_, _Course course) in places.take(6)) {
-      double roll(int salt) => _chance(course.x, course.z, salt);
-      final double entrance = land.height(course.x, course.z) - numberOr(course.tier['inset'], IrisHydrologyTier.inset);
-      final int start = plan.sea + entrance.round();
-      final double hallHalf = _between(hall, roll(153)), hallSpan = 2.3 * hallHalf;
-      final double deep = math.min(_between(drop, roll(154)), start - lowest);
-      if (deep < drop.$1) continue;
-      final double wanted = math.max(_between(length, roll(155)), 60 + hallSpan);
-      // Rapids lead down through the mouth, then falls follow between level runs.
-      final List<(double, int)> steps = <(double, int)>[];
-      int left = deep.round();
-      for (double at = 8; at < 56 && left > 0; at += 8) {
-        steps.add((at, math.min(2, left)));
-        left -= math.min(2, left);
-      }
-      final List<int> falls = <int>[];
-      while (left > 0) {
-        final double share = _chance(course.x + falls.length, course.z, 156);
-        int height = math.min(left, _between(fall, share * share).round());
-        if (left - height < fall.$1) height = left;
-        falls.add(height);
-        left -= height;
-      }
-      final double runs = math.max(13, (wanted - hallSpan - 60) / (falls.length + 1));
-      for (final (int f, int height) in falls.indexed) {
-        steps.add((60 + runs * (f + .5 + .4 * _chance(course.x + f, course.z, 157)), height));
-      }
-      int levelAt(double walked) {
-        int level = start;
-        for (final (double at, int height) in steps) {
-          if (at <= walked) level -= height;
-        }
-        return level;
-      }
-
-      double lead(double x, double z, double base) => base + _turn(land.uphill(x, z) - base).clamp(-.15, .15) * (_inside(x, z, 90) ? .5 : 0) +
-          (_inside(x, z, 60) ? 0 : _turn(math.atan2(top * 16 + 256 - z, this.left * 16 + 256 - x) - base).clamp(-.3, .3));
-      bool room(double x, double z, double walked) {
-        final double over = plan.sea + land.height(x, z) - levelAt(walked);
-        return _inside(x, z, radius.$2 + 6) && over >= (walked < 60 ? 1 : headroom.$1 + 5) && _clearOfCaves(x, z, 2 * radius.$2 + 12);
-      }
-
-      final double wave = 90 + 60 * roll(158);
-      final (List<double> xs, List<double> zs) = _walk(course.x, course.z, course.heading, wanted, wave, 2 * math.pi * roll(159), .8, lead, room);
-      final double end = (xs.length - 1) * _step;
-      if (end < length.$1 || start - levelAt(end - hallSpan) < drop.$1) continue;
-      double along(double walked, int salt) => noise(course.x + walked / 30, course.z, salt);
-      final List<double> half = <double>[], roof = <double>[], floor = <double>[];
-      final List<int> level = <int>[];
-      final double door = course.half + .5, middle = end - .55 * hallSpan;
-      double ceiling = 0;
-      for (int p = 0; p < xs.length; p++) {
-        final double walked = p * _step, inside = (walked / 22).clamp(0, 1).toDouble();
-        final double off = (walked - middle) / (.38 * hallSpan), room = math.exp(-off * off * off * off);
-        final double wide = door + (_between(radius, along(walked, 68)) - door) * inside;
-        level.add(levelAt(math.min(walked, end - hallSpan)));
-        half.add(math.max(2, wide + room * math.max(0, hallHalf - wide)));
-        final double high = _between(headroom, along(walked, 69));
-        ceiling = math.max(level.last + high + room * math.max(0, 5 + .75 * hallHalf - high), ceiling - 1.1 * _step);
-        final double over = plan.sea + land.height(xs[p], zs[p]) - 4;
-        if (over > level.last + 3 && walked > 24) ceiling = math.min(ceiling, over);
-        roof.add(ceiling - level.last);
-        floor.add(2.2 + 1.8 * along(walked, 70) + 3 * room - (end - walked < 13 ? (13 - end + walked) * .5 : 0));
-      }
-      plan.caves.add(WaterCave(HydrologyFeatures.sinkingRiver, _bare(course.tier), roughness, <WaterArm>[WaterArm(xs, zs, half, roof, floor, level)]));
-      return;
-    }
-  }
-
-  double _peakNear(double x, double z) {
-    double highest = 0;
-    for (int dj = -3; dj <= 3; dj++) {
-      for (int di = -3; di <= 3; di++) {
-        highest = math.max(highest, land.height(x + di * WaterLand.cell, z + dj * WaterLand.cell));
-      }
-    }
-    return highest;
+    return WaterArm(xs, zs, half, roof, deep);
   }
 }

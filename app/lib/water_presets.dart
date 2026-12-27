@@ -141,18 +141,6 @@ const waterTemplates = <String, Json>{
       },
     },
   },
-  'Sinking rivers': {
-    'underground': {
-      'sinkingRivers': {
-        'enabled': true,
-        'chance': 1,
-        'length': [200, 480],
-        'drop': [80, 180],
-        'fallHeight': [4, 24],
-        'hallRadius': [14, 24],
-      },
-    },
-  },
 };
 const waterPolicies = <String, Json>{
   'Wetlands': {

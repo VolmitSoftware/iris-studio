@@ -154,7 +154,7 @@ const pair = (s, name, ...cards) => figure(s, name, `<div class="row">${cards.ma
 
 const land = {x: 809, y: 117, width: 419, height: 369};
 const world = {x: 330, y: 132, width: 890, height: 455};
-const map = {x: 412, y: 84, width: 532, height: 570};
+const map = {x: 412, y: 112, width: 532, height: 542};
 
 /** The 3D world at a region, once that region is on screen. */
 async function region(s, x, z) {
@@ -310,9 +310,9 @@ module.exports = {
     await s.create('Standard Overworld', 'Amber Hills');
     await tap(s, 'Hide legend');
     // Studio draws 448 samples over 1.35 times the width of the map, which is 1010 pixels here.
-    const side = 600, region = side / 3, lines = [];
+    const side = 560, region = side / 3, lines = [];
     await place(s, 256, 256, 3 * 512 / side * 1010 * 1.35 / 448);
-    const ground = await piece(s, {x: 475, y: 89.5, width: side, height: side});
+    const ground = await piece(s, {x: 495, y: 109.5, width: side, height: side});
     for (let i = 0; i <= 3; i++) lines.push(`<path d="M${i * region} 0V${side}M0 ${i * region}H${side}" stroke="#fff" stroke-width="3"/>`);
     for (let i = 1; i < 32; i++) lines.push(`<path d="M${region + i * region / 32} ${region}v${region}M${region} ${region + i * region / 32}h${region}" stroke="#fff" stroke-opacity=".55" stroke-width=".7"/>`);
     for (let z = -1; z < 2; z++) for (let x = -1; x < 2; x++) lines.push(`<text x="${(x + 1) * region + 12}" y="${(z + 1) * region + 28}">r.${x}.${z}</text>`);
@@ -421,7 +421,7 @@ module.exports = {
     ]);
     await s.still('learn/start-preview', [
       ['Use Standard Overworld', 'Use template', 'right'], [{x: 534, y: 112, width: 720, height: 60}, 'Pictures'], ['X range', 'Cut'],
-      [{x: 1158, y: 520, width: 104, height: 28}, 'Tools', 'above'], [{x: 530, y: 628, width: 600, height: 60}, 'Places'],
+      [{x: 1134, y: 520, width: 130, height: 28}, 'Tools', 'above'], [{x: 530, y: 628, width: 600, height: 60}, 'Places'],
     ], {crop: {x: 526, y: 44, width: 742, height: 656}, pad: 0});
   },
   'learn/design': async s => {
@@ -489,9 +489,10 @@ module.exports = {
     if (await other.isVisible()) await other.click();
     await s.wait(1);
     await s.quiet();
+    const from = await s.area('Settings'), to = await s.area('Uses');
     await labelled(s, 'learn/editor', [
-      [{x: 6, y: 80, width: 260, height: 74}, 164, 96], [{x: 2, y: 158, width: 266, height: 542}, 134, 600], [{x: 734, y: 40, width: 340, height: 36}, 722, 57],
-      [{x: 274, y: 78, width: 712, height: 622}, 740, 390], [{x: 990, y: 78, width: 288, height: 352}, 1134, 370],
+      [{x: 6, y: 80, width: 260, height: 74}, 164, 96], [{x: 2, y: 158, width: 266, height: 542}, 134, 600], [{x: from.x, y: 40, width: to.x + to.width - from.x, height: 36}, from.x - 12, 57],
+      [{x: 274, y: 78, width: 712, height: 622}, 740, 390], [{x: 990, y: 78, width: 288, height: 352}, 1134, 345],
     ]);
   },
   'learn/light': {look: 'light', play: async s => {

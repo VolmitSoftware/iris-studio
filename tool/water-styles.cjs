@@ -51,7 +51,7 @@ async function check() {
     await wait(/No planned water here/);
     await choose('Water policy for Starter','Wetlands');
     await wait(/Pond.*%/);
-    for (const name of ['Mountain stream','River delta','Winding river','Oases','Lake country','Underground river','Tidal caves','Sinking rivers']) await toggle(name);
+    for (const name of ['Mountain stream','River delta','Winding river','Oases','Lake country','Underground river','Tidal caves']) await toggle(name);
     await choose('Channel fluid','lava');
     await wait(/sketched rivers/);
     await wait(/Pond.*%/);

@@ -407,7 +407,7 @@
     },
     "water-underground": {
       "title": "Water below ground and at the coast",
-      "short": "Cave pools, springs, sinking rivers, sea inlets and sea caves",
+      "short": "Cave pools, springs, sea inlets and sea caves",
       "what": "These settings belong to `underground` in the [hydrology](/iris/studio/settings/water) of a dimension. They bring water into caves, and the sea into the coast.",
       "iris": "36-rivers",
       "irisTitle": "Hydrology",
@@ -415,7 +415,6 @@
         "generation-hydrology-config-irishydrologyunderground",
         "generation-hydrology-config-irisseainlets",
         "generation-hydrology-config-irisgrottos",
-        "generation-hydrology-config-irissinkingrivers",
         "generation-hydrology-config-iriscavepools",
         "generation-hydrology-config-iriscavesprings"
       ]
@@ -643,7 +642,6 @@
     "generation-hydrology-config-irispondseeded": "Ponds that are dug",
     "generation-hydrology-config-irispondshore": "Shore of a pond",
     "generation-hydrology-config-irisseainlets": "Sea inlets",
-    "generation-hydrology-config-irissinkingrivers": "Sinking rivers",
     "generation-image-irisimagemapbinding": [
       "Use of an image map",
       "Connects an image map with what it decides in the dimension, such as the height of the ground."
@@ -1782,7 +1780,7 @@
     "How far the structure may reach from its start, in chunks.": "How far the structure can reach from its middle, in chunks.",
     "Find-and-replace block edits applied to every piece of this structure, using the exact same syntax as an object's 'edit'. For example, replace stone bricks with obsidian.": "Blocks that are swapped in everything this structure places, for example stone bricks for obsidian. It works like edit of an object.",
     "Loot tables applied to containers placed by this structure's pieces.": "The loot tables for the chests in this structure.",
-    "The vanilla or datapack structure this one stands in for. A dimension placement with nativeSuppression REPLACE_SOURCE turns that structure off.": "The structure of Minecraft or of a datapack that this one stands in for. A placement in the dimension with nativeSuppression `REPLACE_SOURCE` turns that structure off.",
+    "The vanilla or datapack structures this one stands in for. An eye of ender, an explorer map and /locate structure lead to it when they look for one of them. A dimension placement with nativeSuppression REPLACE_SOURCE also turns them off.": "The structures of Minecraft or of a datapack that this one stands in for. An eye of ender, an explorer map and `/locate structure` lead here when they look for one of them. A placement in the dimension with `nativeSuppression` `REPLACE_SOURCE` also turns them off.",
     "Unique name used by Studio previews and custom map lookups": "A name of your own for this use of the map. Previews and masks refer to it.",
     "Image-map resource key under image-maps/": "The image map, by its file name.",
     "Generation input controlled by this binding": "What the map decides in the world.",
@@ -1852,7 +1850,7 @@
     "Iris structures offered by this placement. Leave empty when nativeStructures supplies the source.": "The structures of this pack that can be placed here. Leave it empty when nativeStructures names the ones to place.",
     "Live registered vanilla, datapack, and modded structures offered by this placement. Minecraft runs their native generator directly, independent of normal biome or dimension eligibility.": "Structures of Minecraft, datapacks and mods that can be placed here. Minecraft builds them itself, whatever biome or dimension they belong to.",
     "A name for this placement. Set it when several placements use the same structure and settings. Iris structures in different regions and biomes may share one, with the same spacing and salt: they then share one grid across borders, and a biome's placement replaces the one of its region, which replaces the one of the dimension. When empty, Iris derives the name from the settings, so reordering the list does not move structures.": "A name for this placement. You need it when several placements have the same structure and settings. Regions and biomes can use the same name with the same spacing and salt: they then share one grid across their borders, and a biome wins over its region and a region over the dimension. When it is empty, Iris makes a name from the settings, so changing the order of the list moves nothing.",
-    "Controls native replacement for this placement. REPLACE_SOURCE suppresses each selected Iris structure's vanillaSource or registered native source, and is honored only for dimension-level placements. NONE leaves native generation untouched.": "Whether Minecraft's original of the structure is left out. REPLACE_SOURCE only works in a dimension.",
+    "Controls native replacement for this placement. REPLACE_SOURCE suppresses the structures in each selected Iris structure's standsInFor or the registered native source, and is honored only for dimension-level placements. NONE leaves native generation untouched.": "Whether Minecraft's original of the structure is left out. REPLACE_SOURCE only works in a dimension.",
     "How start positions are scattered.": "How the places are spread over the world.",
     "RANDOM_SPREAD only: the grid cell size in chunks. One placement attempt per cell. Larger = rarer.": "For RANDOM_SPREAD: how large the squares of the grid are, in chunks. Each square gets one try, so a larger number makes the structure rarer.",
     "RANDOM_SPREAD only: the minimum chunk separation between placements within the grid. Must be smaller than spacing.": "For RANDOM_SPREAD: how many chunks have to lie between two of them at least. It has to be smaller than spacing.",
@@ -1956,7 +1954,7 @@
     "Places pieces dry: existing water is displaced and waterloggable blocks stay unwaterlogged, leaving air-filled interiors underwater.": "The pieces stay dry. They push the water out, and rooms below the water are filled with air.",
     "Re-applies pre-existing water into placed waterloggable blocks and floods from neighboring sources, so underwater pieces come out waterlogged.": "Water that is there already flows into fences, slabs and other blocks that can hold it.",
     "Leaves native generation enabled alongside this Iris structure placement.": "Minecraft's original appears as well.",
-    "Suppresses the structure's vanillaSource when used by a validated dimension-level replacement placement.": "Minecraft's original is left out: the one in vanillaSource of the structure, or the one from nativeStructures. It only works in a dimension.",
+    "Suppresses the structures in the structure's standsInFor when used by a validated dimension-level replacement placement.": "Minecraft's originals are left out: those in standsInFor of the structure, or the ones from nativeStructures. It only works in a dimension.",
     "Concentric rings around the world origin, like vanilla strongholds. Use rings.": "Rings around the middle of the world, like the strongholds of Minecraft. It uses ringCount, ringDistance and ringSpread.",
     "Carves the full expanded rectangular volume with straight walls, ceiling, and floor.": "A box with straight walls.",
     "Carves a smooth rounded volume around the structure without erosion noise.": "A space with round, smooth walls.",

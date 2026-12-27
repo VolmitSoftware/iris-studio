@@ -300,7 +300,7 @@ def options(document, blocks):
 
 def engine(source):
     """The parts of the engine that Iris itself rewrites as Dart."""
-    ignored = "constant_identifier_names, non_constant_identifier_names, prefer_initializing_formals, unnecessary_this"
+    ignored = "constant_identifier_names, non_constant_identifier_names, prefer_initializing_formals, prefer_is_empty, unnecessary_this"
     return f"// {WRITTEN}\n// ignore_for_file: {ignored}\n".encode() + source
 
 

@@ -17,7 +17,7 @@ extension _WaterEditor on _Studio {
           final ui = waterUI;
           ui.tab = switch (name) {
             'Lake country' || 'Oases' => 'Ponds',
-            'Underground river' || 'Sinking rivers' => 'Caves',
+            'Underground river' => 'Caves',
             'Tidal caves' => 'Coasts',
             _ => 'Channels',
           };

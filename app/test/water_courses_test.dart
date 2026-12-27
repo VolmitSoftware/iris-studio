@@ -40,7 +40,7 @@ void main() {
 
   const Json off = <String, dynamic>{'enabled': false};
   const Json surface = <String, dynamic>{
-    'underground': <String, dynamic>{'seaInlets': off, 'grottos': off, 'sinkingRivers': off},
+    'underground': <String, dynamic>{'seaInlets': off, 'grottos': off},
   };
   Iterable<(int, int)> neighbours() sync* {
     for (int i = 0; i < n * n; i++) {

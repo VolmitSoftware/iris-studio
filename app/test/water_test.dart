@@ -41,7 +41,6 @@ void main() {
     expect(riverTiers[0].containsKey('waterfallMinDrop'), isFalse);
     expect(h['underground']['cavePools']['streamChance'], .65);
     expect(h['underground']['grottos'], containsPair('arms', greaterThan(IrisGrottos.arms)));
-    expect(h['underground']['sinkingRivers'], containsPair('chance', 1));
     final water = waterSection(pack, h, {}, h['tiers'][0], 72);
     expect(
       water.materials.keys,

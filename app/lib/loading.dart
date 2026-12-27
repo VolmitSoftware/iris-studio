@@ -88,8 +88,9 @@ enum _LaterPart {
 }
 
 extension _Loading on _Studio {
+  /// Two parts in the same place of the page load one after the other, so each one keeps its own state.
   Widget loadPart(_LaterPart part, double height, Widget Function() child, {Widget Function()? below, Key? key}) =>
-      _Loaded('Loading ${part.name}…', height, part._load, child, reload: host.reload, ready: _LaterPart._here.contains(part), below: below, key: key);
+      _Loaded('Loading ${part.name}…', height, part._load, child, reload: host.reload, ready: _LaterPart._here.contains(part), below: below, key: key ?? ValueKey<_LaterPart>(part));
 
   /// Cached pictures show the old block images.
   void assetsChanged() {

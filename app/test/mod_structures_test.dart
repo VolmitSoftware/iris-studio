@@ -52,7 +52,7 @@ void main() {
       expect(build.entries.single['structures'], <String>['test/place']);
       expect(build.files.keys, unorderedEquals(<String>['structures/test/place.json', 'objects/test/place/small.iob', 'objects/test/place/large.iob']));
       final Json structure = build.files['structures/test/place.json']! as Json;
-      expect(structure['vanillaSource'], 'test:place');
+      expect(structure['standsInFor'], <String>['test:place']);
       expect(layoutOf(build), <String, dynamic>{
         'site': <String, dynamic>{
           'center': <Json>[

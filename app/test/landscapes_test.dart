@@ -171,16 +171,16 @@ void main() {
       final rooms = dim['subterrainFeatures'] as List;
       expect(rooms, hasLength(5));
       expect(
-        rooms.singleWhere((f) => f['id'] == 'ember-arches')['allowedRegions'],
+        rooms.singleWhere((f) => f['id'] == 'last-oasis')['allowedRegions'],
         ['wild/embers'],
       );
-      expect(p.files, contains('biomes/carving/ember-rifts-child.json'));
+      expect(p.files, contains('biomes/carving/sand-hollows-child.json'));
       expect(p.files, contains('spawners/nether/lava.json'));
       expect(p.files, contains('entities/nether/strider.json'));
       expect(dim['loot']['tables'], ['global-clutter']);
       expect(p.files, contains('loot/global-clutter.json'));
       final initial = d.fingerprint;
-      d.excludedRooms.add('ember-arches');
+      d.excludedRooms.add('last-oasis');
       expect(d.fingerprint, isNot(initial));
       d.regionalSpawns = false;
       d.regionalLoot = false;
@@ -191,7 +191,7 @@ void main() {
       final light = d.build();
       expect(
         light.files,
-        isNot(contains('biomes/carving/ember-rifts-child.json')),
+        isNot(contains('biomes/carving/sand-hollows-child.json')),
       );
       expect(light.read(light.dimension), isNot(contains('loot')));
       final index = inspector.index(light);
@@ -278,7 +278,7 @@ void main() {
       return pack.read(pack.dimension)['hydrology']['underground'];
     }
 
-    expect(water(Foundation.standard)['sinkingRivers']['enabled'], isTrue);
+    expect(water(Foundation.standard)['grottos']['enabled'], isTrue);
     expect(water(Foundation.islands)['grottos']['enabled'], isTrue);
     final Creation d = start(Foundation.islands);
     d.preset(Foundation.blank);

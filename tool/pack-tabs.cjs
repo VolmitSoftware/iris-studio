@@ -3,6 +3,7 @@ const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
+const openDesign = require('./open-design.cjs');
 
 async function check() {
   const buffer = execFileSync('python3', ['-c', `
@@ -12,6 +13,8 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     z.writestr('ridge/regions/main.json', '{"landBiomes":["test-01"]}')
     for i in range(1, 19):
         z.writestr(f'ridge/biomes/test-{i:02}.json', json.dumps({'name':f'Test {i}'}))
+    z.writestr('ridge/procedural/stone.json', '{"name":"Stone","parts":[{"type":"BOX","block":"minecraft:stone"}]}')
+    z.writestr('ridge/expressions/tide.json', '{"name":"Tide","variables":[{"name":"tide","styleValue":{"style":"SIMPLEX"}}],"expression":"tide"}')
 `]);
   const browser = await chromium.launch({executablePath: process.env.BROWSER});
   const page = await browser.newPage({offline:true, viewport:{width:1380,height:870}});
@@ -145,8 +148,13 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await click('Pack');
     assert.equal((await snapshot()).file,file(13));
     assert.deepEqual(Object.keys((await snapshot()).editors),[file(13)]);
+    // The browser fetches the two editors one after the other.
+    await openDesign(page,'Recipes','Stone');
+    await button('Vary seed').waitFor();
+    await openDesign(page,'Noise designs','Tide');
+    await button('Add operation').waitFor();
     assert.deepEqual(errors,[]);
-    console.log('Verified 3D world, Pack restoration, LRU eviction and tab context actions.');
+    console.log('Verified 3D world, Pack restoration, LRU eviction, tab context actions and two later editors.');
   } catch (e) {
     console.error(errors);
     await page.screenshot({path:'build/pack-tabs-failed.png'});

@@ -89,9 +89,9 @@ class WaterPlan {
   final List<WaterLine> lines = <WaterLine>[];
   final List<WaterCave> caves = <WaterCave>[];
 
-  /// The height of the sea and the lowest block above the floor of the world.
-  final int sea, _bedrock;
-  WaterPlan._(this.courses, this.land, this.noise, this.sea, this._bedrock);
+  /// The height of the sea above the floor of the world.
+  final int sea;
+  WaterPlan._(this.courses, this.land, this.noise, this.sea);
 
   WaterSketch get _rivers => courses.rivers;
   double get _density => _rivers.density;
@@ -100,14 +100,10 @@ class WaterPlan {
   static Future<WaterPlan?> of(WaterCourses courses, LandDocs world, int seed, double west, double north, double blocks, bool Function() active) async {
     final Json hydro = courses.rivers.hydro;
     final Json underground = objectOrEmpty(hydro['underground']);
-    final Json inlets = objectOrEmpty(underground['seaInlets']),
-        grottos = objectOrEmpty(underground['grottos']),
-        sinking = objectOrEmpty(underground['sinkingRivers']);
-    final bool carved = mantleWaterEnabled(world.dimension);
+    final Json inlets = objectOrEmpty(underground['seaInlets']), grottos = objectOrEmpty(underground['grottos']);
     final bool hasInlets = flagOr(inlets['enabled'], IrisSeaInlets.enabled),
-        hasGrottos = carved && flagOr(grottos['enabled'], IrisGrottos.enabled),
-        hasSinking = carved && flagOr(sinking['enabled'], IrisSinkingRivers.enabled);
-    if (!hasInlets && !hasGrottos && !hasSinking && !courses.rivers.tiers.any((Json tier) => _arms(tier) > 1)) return null;
+        hasGrottos = mantleWaterEnabled(world.dimension) && flagOr(grottos['enabled'], IrisGrottos.enabled);
+    if (!hasInlets && !hasGrottos && !courses.rivers.tiers.any((Json tier) => _arms(tier) > 1)) return null;
     // Only the regions of a close map meet, and only at a coast does open water cross their border.
     final int beyond = blocks <= _square && courses.land.hasSea(west - _square, north - _square, blocks + 2 * _square) ? bankReach : 0;
     final int x0 = ((west - beyond) / _square).floor(), z0 = ((north - beyond) / _square).floor();
@@ -118,19 +114,17 @@ class WaterPlan {
     final WaterPlan plan = WaterPlan._(
         courses,
         await WaterLand.sample(world, x0 * _cells - margin, z0 * _cells - margin, size, active),
-        SketchNoise(seed), world.land.world.fluid - world.land.world.bottom, world.land.world.bottom);
+        SketchNoise(seed), world.land.world.fluid - world.land.world.bottom);
     for (int wz = z0; wz <= z1; wz++) {
       for (int wx = x0; wx <= x1; wx++) {
         await nextTurn();
         if (!active()) throw const FormatException('Estimate cancelled');
         final _Square square = _Square(plan, wx * _cells, wz * _cells);
         final bool beside = (wx + 1) * _square <= west || wx * _square >= west + blocks || (wz + 1) * _square <= north || wz * _square >= north + blocks;
-        if (square.hasCoast) {
-          square.deltas();
-          if (hasInlets) square.inlets(_Settings(inlets, 'seaInlets'));
-          if (hasGrottos && !beside) square.grottos(_Settings(grottos, 'grottos'));
-        }
-        if (hasSinking && !beside) square.sinkingRiver(_Settings(sinking, 'sinkingRivers'));
+        if (!square.hasCoast) continue;
+        square.deltas();
+        if (hasInlets) square.inlets(_Settings(inlets, 'seaInlets'));
+        if (hasGrottos && !beside) square.grottos(_Settings(grottos, 'grottos'));
       }
     }
     return plan;
@@ -393,23 +387,21 @@ class _Square {
 
 int _arms(Json tier) => numberOr(objectOrEmpty(tier['delta'])['channels'], IrisHydrologyDelta.channels).round();
 
-/// A place in the middle of a channel, with the stretch it lies on. [heading] follows the channel to higher land.
-typedef _Course = ({double x, double z, double heading, Json tier, int rank, double half, WaterReach reach});
+/// A place in the middle of a channel, with the stretch it lies on.
+typedef _Course = ({double x, double z, Json tier, double half, WaterReach reach});
 
 extension _Courses on _Square {
-  /// The channels in the square, met every 16 blocks or so.
-  Iterable<_Course> _courses(bool Function(int index) wanted) sync* {
+  /// The channels in the square that end at the sea, met every 16 blocks or so.
+  Iterable<_Course> _mouths() sync* {
     for (final WaterReach reach in plan.courses.reaches) {
-      if (reach.xs.length < 5) continue;
+      if (!reach.mouth || reach.xs.length < 5) continue;
       for (final int p in const <int>[1, 3]) {
         final double x = reach.xs[p], z = reach.zs[p];
-        if (!_inside(x, z, 2.0 * WaterLand.cell) || !wanted(land.at(x, z))) continue;
+        if (!_inside(x, z, 2.0 * WaterLand.cell) || land.sea(land.at(x, z))) continue;
         yield (
           x: x,
           z: z,
-          heading: math.atan2(reach.zs[p - 1] - z, reach.xs[p - 1] - x),
           tier: plan._rivers.tiers[reach.rank],
-          rank: reach.rank,
           half: plan._rivers.halfWidth(reach.rank, reach.catchment, reach.grownTo),
           reach: reach,
         );
@@ -421,7 +413,7 @@ extension _Courses on _Square {
   void deltas() {
     final double fill = plan._rivers.fill;
     final Set<WaterReach> split = <WaterReach>{};
-    for (final _Course mouth in _courses((int index) => !land.sea(index)).where((_Course course) => course.reach.mouth)) {
+    for (final _Course mouth in _mouths()) {
       final int count = _arms(mouth.tier);
       if (count < 2 || !split.add(mouth.reach)) continue;
       final Json delta = objectOrEmpty(mouth.tier['delta']);

@@ -6,7 +6,7 @@ import 'desk.dart';
 import 'desktop_widgets.dart';
 
 void main() {
-  testWidgets('sinking rivers and grottos lead on into a cave of the pack', (WidgetTester tester) async {
+  testWidgets('grottos lead on into a cave of the pack', (WidgetTester tester) async {
     final Pack overworld = (Creation(Foundation.overworld)
           ..key = 'test'
           ..name = 'Test'
@@ -23,17 +23,11 @@ void main() {
       },
       size: const Size(1460, 1400),
     );
-    await desk.pressHere('Caves');
-    for (final String text in <String>[
-      'Sinking rivers', 'Sink side rivers', 'Drop', 'Lowest Y', 'Fall height', 'Hall radius', 'Passages', //
-    ]) {
-      expect(desk.text(text), findsWidgets, reason: text);
-    }
+    await desk.pressHere('Coasts');
+    expect(desk.text('Arms'), findsWidgets);
     await desk.press('Passages');
     expect(desk.text('Holes'), findsNothing);
     await desk.press('Tube');
-    await desk.pressHere('Coasts');
-    expect(desk.text('Arms'), findsWidgets);
     expect(desk.text('Tube'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await desk.close();

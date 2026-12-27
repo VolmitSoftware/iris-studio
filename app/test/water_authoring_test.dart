@@ -194,17 +194,15 @@ void main() {
     });
 
     test('put their biome under ground', () {
-      for (final String kind in <String>['grottos', 'sinkingRivers']) {
-        final ResourceIndex used = index(<String, dynamic>{
-          kind: <String, dynamic>{'biome': 'wet'},
-        });
-        expect(used.caveBiomes, contains('biomes/wet.json'));
-        expect(used.locations[used.exportErrors.single]!.file, 'biomes/wet.json');
-        final ResourceIndex idle = index(<String, dynamic>{
-          kind: <String, dynamic>{'biome': 'wet', 'enabled': false},
-        });
-        expect(idle.exportErrors, isEmpty);
-      }
+      final ResourceIndex used = index(<String, dynamic>{
+        'grottos': <String, dynamic>{'biome': 'wet'},
+      });
+      expect(used.caveBiomes, contains('biomes/wet.json'));
+      expect(used.locations[used.exportErrors.single]!.file, 'biomes/wet.json');
+      final ResourceIndex idle = index(<String, dynamic>{
+        'grottos': <String, dynamic>{'biome': 'wet', 'enabled': false},
+      });
+      expect(idle.exportErrors, isEmpty);
     });
   });
 
@@ -224,19 +222,7 @@ void main() {
             'radius': [2.5, 3],
             'headroom': [6, 2],
             'arms': 5,
-            'linkChance': 1,
-          },
-          'sinkingRivers': {
-            'chance': 1.2,
-            'length': [63, 100],
-            'drop': [60, 20],
-            'lowestY': -3000,
-            'radius': [2.5, 3],
-            'headroom': [5.5, 9],
-            'fallHeight': [1, 20],
-            'hallRadius': [6.5, 7.5],
             'linkChance': -.1,
-            'roughness': 0,
           },
           'seaInlets': {
             'mouthHalfWidth': [3.5, 4],
@@ -257,13 +243,7 @@ void main() {
         'hydrology.ponds.seeded.channelSpacing',
         'hydrology.underground.grottos.headroom',
         'hydrology.underground.grottos.arms',
-        'hydrology.underground.sinkingRivers.chance',
-        'hydrology.underground.sinkingRivers.length',
-        'hydrology.underground.sinkingRivers.drop',
-        'hydrology.underground.sinkingRivers.lowestY',
-        'hydrology.underground.sinkingRivers.headroom',
-        'hydrology.underground.sinkingRivers.fallHeight',
-        'hydrology.underground.sinkingRivers.linkChance',
+        'hydrology.underground.grottos.linkChance',
         'hydrologyPolicy.rainfall',
         'hydrologyPolicy.pondDensity',
         'hydrologyPolicy.wetness.max',

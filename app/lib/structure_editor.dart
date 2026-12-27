@@ -136,6 +136,7 @@ extension _StructureEditor on _Studio {
         bar(<Widget>[
           action('Block replacements', () => openSetting(root, 'edit')),
           action('Loot', () => openSetting(root, 'loot')),
+          action('Stands in for', () => openSetting(root, 'standsInFor')),
         ]),
       ],
     ], gap: 6);

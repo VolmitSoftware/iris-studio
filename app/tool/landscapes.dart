@@ -86,7 +86,7 @@ const regions = {
     'tropical/volcanoes tropical/volcanic-plains tropical/beach-charred tropical/mountain-middle',
     'tropical/submerged-volcanic',
     'tropical/beach-charred',
-    'sulfur volcanic',
+    'sulfur sulfur/chimney-field',
   ),
   'reefs': (
     'Coral keys',
@@ -158,7 +158,7 @@ const regions = {
     'estranged/emberbark-woods estranged/emberbark-poplar-grove hot/desert-dunes tropical/volcanic-plains',
     'hot/sea/ocean',
     'hot/shore/beach',
-    'ember-rifts ember-vaults',
+    'sand-hollows red-sandstone',
   ),
   'souls': (
     'Soul glass barrens',
@@ -174,7 +174,7 @@ const regions = {
     'mushroom/warped-forest estranged/candlewood-grove estranged/baobab-grove mushroom/crimson-forest',
     'mushroom/sea/lake',
     'mushroom/shore/beach',
-    'mushroom lava-lamp',
+    'mushroom dark-depths',
   ),
   'basalt': (
     'Basalt rift',
@@ -182,7 +182,7 @@ const regions = {
     'mesa/red mesa/dark hot/mountain-plains tropical/beach-charred',
     'hot/sea/ocean-cliffs',
     'hot/shore/beach',
-    'volcanic sulfur',
+    'deepslate sulfur/chimney-field',
   ),
 };
 const nether = {'embers', 'souls', 'warped', 'basalt'};

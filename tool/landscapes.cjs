@@ -128,7 +128,7 @@ async function main() {
     await click('Toggle Ancient debris');
     await shot('minerals');
     await click('Underground');
-    await click('Toggle Ember arches');
+    await click('Toggle Last oasis');
     await shot('underground');
     await click('Structures');
     await page.getByText('Underworld biome spawners',{exact:true}).first().click();
