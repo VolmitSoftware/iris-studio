@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
-import 'package:iris_studio/pack_kinds.dart' show words;
+import 'package:iris_studio/pack_kinds.dart' show settingCaption, words;
 import 'package:iris_studio/iris_data.dart';
 import 'package:iris_studio/iris_options.dart' show curveShapes;
 import 'package:iris_studio/iris_release.dart' show minecraftVersion;
@@ -140,7 +140,6 @@ class SettingsReference {
   final Schemas schemas;
   final Map<String, List<String>> _tools;
   final Json _definitions;
-  final Map<String, String> _captions;
 
   /// By the name of the definition, and by the folder for the files themselves.
   final Map<String, Section> sections = <String, Section>{};
@@ -150,21 +149,16 @@ class SettingsReference {
   final List<Entry> _entries = <Entry>[];
 
   factory SettingsReference(String repository, ReferenceData data) {
-    final Map<String, String> source = studioSource(repository);
     final Schemas schemas = Schemas(repositoryBundle(repository, 'iris/editor'));
     return SettingsReference._(
       schemas,
       (jsonDecode(utf8.decode(schemas.files['schemas.json']!)) as Json)['definitions'] as Json,
       data.settings,
       toolTypes(),
-      <String, String>{
-        for (final RegExpMatch caption in RegExp(r"key == '(\w+)' \? '([^']+)'").allMatches(source['setting_form.dart']!))
-          caption[1]!: caption[2]!,
-      },
     );
   }
 
-  SettingsReference._(this.schemas, this._definitions, Json written, this._tools, this._captions)
+  SettingsReference._(this.schemas, this._definitions, Json written, this._tools)
     : pages = written['pages'] as Json,
       _texts = written['texts'] as Json,
       _titles = written['sections'] as Json,
@@ -281,7 +275,45 @@ class SettingsReference {
           if (value case {'const': final String id}) id,
   };
 
-  String _label(String key) => _captions[key] ?? words(key);
+  static String _label(Section section, String key) => settingCaption(key, section.node['x-definition'] as String?);
+
+  /// The objects that have each object as a setting, alone or in a list.
+  late final Map<Section, Set<Section>> _holders = () {
+    final Map<Section, Set<Section>> holders = <Section, Set<Section>>{};
+    void hold(Section holder, Json node) {
+      for (final Setting form in schemas.forms(node)) {
+        if (sections[form.definition] case final Section held) (holders[held] ??= <Section>{}).add(holder);
+        if (form['items'] case final Json item) hold(holder, item);
+      }
+    }
+
+    for (final Section section in <Section>{...sections.values}) {
+      for (final Object? node in _fields(section.node).values) {
+        hold(section, node as Json);
+      }
+    }
+    return holders;
+  }();
+
+  /// The setting [key] of [section], or of the closest object that holds it.
+  String _followed(Section section, String key) {
+    final Set<Section> seen = <Section>{section};
+    List<Section> level = <Section>[section];
+    while (level.isNotEmpty) {
+      for (final Section at in level) {
+        if (!_fields(at.node).containsKey(key)) continue;
+        final String id = '#${anchor(at.id, key, root: at.id == at.page)}';
+        return at.page == section.page ? id : '$_home/settings/${at.page}$id';
+      }
+      level = <Section>[
+        for (final Section at in level)
+          for (final Section holder in _holders[at] ?? const <Section>{})
+            if (seen.add(holder)) holder,
+      ];
+    }
+    _problems.add('${section.page}: ${section.id} follows $key, which nothing around it has');
+    return '';
+  }
 
   String _link(Section to, String from, [String? text]) =>
       '[${text ?? to.title}](${to.page == from ? '' : '$_home/settings/${to.page}'}${to.page == to.id ? to.page == from ? '#settings' : '' : '#${to.id}'})';
@@ -441,7 +473,7 @@ class SettingsReference {
       final Setting first = forms.first;
       return switch (first.follows ?? first.unset) {
         final num usual => '`${_number(usual)}`',
-        final String other when first.follows != null => 'As [`$other`](#${anchor(owner.id, other, root: owner.id == owner.page)})',
+        final String other when first.follows != null => 'As [`$other`](${_followed(owner, other)})',
         'parent' => 'As the part it belongs to',
         'none' || null => 'Not set',
         final Object other => words('$other'),
@@ -469,7 +501,7 @@ class SettingsReference {
     final String flat = json(own, ' ');
     if (!flat.contains('\n') && flat.length <= 64) return '`${flat.replaceAll('|', r'\|')}`';
     final String id = '${anchor(owner.id, key, root: owner.id == owner.page)}-default';
-    _defaults[id] = '**${_label(key)}** starts as:{#$id}\n\n```json\n${jsonEncode(key)}: ${json(own)}\n```\n';
+    _defaults[id] = '**${_label(owner, key)}** starts as:{#$id}\n\n```json\n${jsonEncode(key)}: ${json(own)}\n```\n';
     return '[Filled in](#$id)';
   }
 
@@ -486,13 +518,13 @@ class SettingsReference {
     for (final String key in <String>[...fields.keys.where(required.contains), ...fields.keys.where((String key) => !required.contains(key))]) {
       final Json node = fields[key] as Json;
       final String id = anchor(section.id, key, root: root);
-      final String owner = '${root ? '' : '${section.title}: '}${_label(key)}|${root ? '' : '$_home/settings/${section.page}'}#$id';
+      final String owner = '${root ? '' : '${section.title}: '}${_label(section, key)}|${root ? '' : '$_home/settings/${section.page}'}#$id';
       final String about = _said(schemas.forms(node).first.doc);
       if (about.isEmpty) _problems.add('${section.page}: $key has no description');
       _entries.add((key: key, page: section.page, id: id, title: section.title));
       out.writeln(
-        '| **${_label(key)}**<br>`$key`{#$id} | ${_marked(about, section, key)} | '
-        '${_value(node, section.page, owner, _label(key))} | ${_usual(node, required.contains(key), section.page, section, key)} |',
+        '| **${_label(section, key)}**<br>`$key`{#$id} | ${_marked(about, section, key)} | '
+        '${_value(node, section.page, owner, _label(section, key))} | ${_usual(node, required.contains(key), section.page, section, key)} |',
       );
     }
     for (final String text in _defaults.values) {
@@ -621,7 +653,7 @@ class SettingsReference {
       for (final Section section in <Section>{...sections.values})
         if (from.contains(section.page))
           for (final String key in _fields(section.node).keys)
-            if (_label(key).toLowerCase() == wanted || words(key).toLowerCase() == wanted) (section, key),
+            if (_label(section, key).toLowerCase() == wanted || words(key).toLowerCase() == wanted) (section, key),
     ];
     if (found.isEmpty) return null;
     final (Section section, String key) = found.first;

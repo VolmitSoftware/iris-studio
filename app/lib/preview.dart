@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'block_cut.dart';
+import 'block_joins.dart';
 import 'creation.dart';
 import 'pixels.dart';
 
@@ -304,7 +305,7 @@ class Model {
     double maxScale = 7,
     String? highlight,
   }) {
-    final frame=project(angle,fraction:fraction);
+    final frame=joined.project(angle,fraction:fraction);
     final scale=math.min(maxScale,pixels/math.max(frame.width,frame.height));
     // The first texel of a sprite is clear, so one alone would show nothing.
     final edge = math.max(2, (scale * 4.25).round());

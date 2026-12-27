@@ -235,7 +235,8 @@ Iterable<_Element> _entityElements(
   if (head == null) return;
   final wall = block.contains('_wall_');
   final z = wall ? 4 : 8, y = wall ? 4 : 0;
-  final turn = wall ? yaw : rotation;
+  // A head starts in the north, a banner in the south.
+  final turn = wall ? yaw : rotation + 180;
   if (block.startsWith('dragon_')) {
     yield* _dragon(head, turn, wall, state['powered'] == 'true');
     return;

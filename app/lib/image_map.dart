@@ -92,6 +92,9 @@ class PngSource {
 
   double opacity(int x, int y) => channels == 4 ? samples[(y * width + x) * 4 + 3] / 255 : 1;
 
+  /// The sample of a pixel in a grayscale file.
+  int grey(int at) => depth == 8 ? samples[at] : samples[at * 2] << 8 | samples[at * 2 + 1];
+
   double _level(int at) =>
       depth == 8 ? samples[at] / 255 : (samples[at * 2] << 8 | samples[at * 2 + 1]) / 65535;
 
@@ -254,7 +257,10 @@ class ImageField {
   int unknown = 0, conflicts = 0, transparent = 0;
   late final bool categorical = type == 'COLOR_MAP';
   late final bool heights = type.endsWith('_HEIGHT');
+
+  /// One value for each pixel, or for each sample a pixel can have when [_bySample].
   late final Float32List _values;
+  late final bool _bySample;
   ImageField(this.source, this.doc)
     : type = '${doc['type'] ?? IrisImageMap.type}',
       placement = ImagePlacement(doc) {
@@ -391,7 +397,6 @@ class ImageField {
 
   Float32List _decode() {
     final w = source.width, h = source.height;
-    final values = Float32List(w * h);
     final invert = flagOr(doc['inverted'], IrisImageMap.inverted),
         exp = _value(doc['curveExponent'], IrisImageMap.curveExponent);
     final threshold = _value(doc['threshold'], IrisImageMap.threshold),
@@ -405,15 +410,21 @@ class ImageField {
       return v.clamp(0, 1);
     }
 
+    final radius = _value(
+      doc['smoothingRadius'],
+      IrisImageMap.smoothingRadius.toDouble(),
+    ).round().clamp(0, IrisImageMapCompiler.MAXIMUM_SMOOTHING_RADIUS);
+    _bySample = source.channels == 1 && radius == 0;
+    final Float32List levels = Float32List(source.channels > 1 ? 0 : 1 << source.depth);
+    for (int i = 0; i < levels.length; i++) {
+      levels[i] = value(i / (levels.length - 1), 1);
+    }
+    if (_bySample) return levels;
+    final values = Float32List(w * h);
     final Uint8List samples = source.samples;
     if (source.channels == 1) {
-      final wide = source.depth == 16;
-      final Float32List levels = Float32List(wide ? 65536 : 256);
-      for (int i = 0; i < levels.length; i++) {
-        levels[i] = value(i / (levels.length - 1), 1);
-      }
       for (int i = 0; i < values.length; i++) {
-        values[i] = levels[wide ? samples[i * 2] << 8 | samples[i * 2 + 1] : samples[i]];
+        values[i] = levels[source.grey(i)];
       }
     } else {
       final colour = type == 'RGB_HEIGHT', hides = alpha == 'TRANSPARENT_IS_FALLBACK';
@@ -425,10 +436,6 @@ class ImageField {
             : value(colour ? (samples[at] << 16 | samples[at + 1] << 8 | samples[at + 2]) / 16777215.0 : a, a);
       }
     }
-    final radius = _value(
-      doc['smoothingRadius'],
-      IrisImageMap.smoothingRadius.toDouble(),
-    ).round().clamp(0, IrisImageMapCompiler.MAXIMUM_SMOOTHING_RADIUS);
     if (radius > 0) {
       final buffer = Float32List(math.max(w, h));
       void smooth(int start, int n, int step) {
@@ -476,7 +483,9 @@ class ImageField {
 
   double _cell(int x, int z) {
     final i = _index(x, source.width), j = _index(z, source.height);
-    return i < 0 || j < 0 ? fallback : _values[j * source.width + i];
+    if (i < 0 || j < 0) return fallback;
+    final int at = j * source.width + i;
+    return _values[_bySample ? source.grey(at) : at];
   }
 
   double height(double wx, double wz) {

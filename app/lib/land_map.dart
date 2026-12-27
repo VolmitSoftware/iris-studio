@@ -65,12 +65,14 @@ class LandMap {
 
   /// The load of [biome] as Iris measures it for a load view.
   double _load(Json biome) {
-    double sum(String list, double Function(Json row) weight) => layersFor(biome, list)
+    double sum(Json owner, String list, double Function(Json row) weight) => layersFor(owner, list)
         .fold(0, (double total, dynamic entry) => switch (resolveMaterial(_pack, entry)) { final Json row => total + weight(row), null => total });
+    double placed(Json row) =>
+        (numberOr(row['density'], IrisObjectPlacement.density) * numberOr(row['chance'], IrisObjectPlacement.chance)).toDouble();
     return switch (request.layer) {
-      'OBJECT_LOAD' => sum('objects', (Json row) =>
-          (numberOr(row['density'], IrisObjectPlacement.density) * numberOr(row['chance'], IrisObjectPlacement.chance)).toDouble()),
-      'DECORATOR_LOAD' => sum('decorators', (Json row) =>
+      'OBJECT_LOAD' => sum(biome, 'objects', placed) +
+          sum(resolveMaterial(_pack, biome['proceduralObjects']) ?? const <String, dynamic>{}, 'recipes', placed),
+      'DECORATOR_LOAD' => sum(biome, 'decorators', (Json row) =>
           (math.max(1, numberOr(row['stackMax'], IrisDecorator.stackMax)) * numberOr(row['chance'], IrisDecorator.chance)).toDouble()),
       _ => layersFor(biome, biome['layers'] == null ? '' : 'layers').length.toDouble(),
     };

@@ -210,7 +210,21 @@ extension SharedVolume on RegionVolume {
     _offsets = copy(_offsets);
   }
 
-  /// This volume with other columns.
-  RegionVolume filled(Uint32List runs, Uint32List offsets) => RegionVolume._(x, z, floor, height, chunks, palette,
-      runs, offsets, _modelColumns, modelSpan, diagnosticColors, _modelX, _modelZ, _modelLimits);
+  /// The entry of the palette that each connected block was made from. Null when nothing connects.
+  Uint16List? get roots => _roots;
+
+  /// Takes what another thread made of this land to be [joined], or null when nothing in it connects.
+  void join(RegionVolume? other, Uint16List? roots) => _joined = other == null
+      ? this
+      : (other
+          .._plain = this
+          .._roots = roots);
+
+  /// This volume with other columns, for a thread that draws it as it is.
+  RegionVolume filled(Uint32List runs, Uint32List offsets) {
+    final RegionVolume out = RegionVolume._(x, z, floor, height, chunks, palette, runs, offsets, _modelColumns, modelSpan,
+        diagnosticColors, _modelX, _modelZ, _modelLimits)
+      .._roots = _roots;
+    return out.._joined = out;
+  }
 }

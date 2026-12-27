@@ -41,16 +41,31 @@ Uint8List _class(List<String> texts) {
   return out.takeBytes();
 }
 
+final Uri _url = Uri.parse('https://piston-data.mojang.com/c.jar');
+
+Uint8List _client() => jarOf(<String, Object>{
+  'version.json': <String, Object>{'pack_version': <String, Object>{'data_major': 129, 'data_minor': 0, 'resource_major': 104, 'resource_minor': 0}},
+  'net/minecraft/world/level/levelgen/feature/FeatureTypes.class': _class(<String>['tree', 'ore']),
+  'data/minecraft/worldgen/biome/plains.json': biomeJson(),
+  'data/minecraft/recipe/stick.json': <String, Object>{},
+  'data/minecraft/tags/block/stone_ore_replaceables.json': stoneTag,
+});
+
+const Map<String, Object> _shared = <String, Object>{
+  'data/c/tags/worldgen/biome/is_hot/overworld.json': <String, Object>{'values': <String>['minecraft:desert']},
+  'data/c/tags/block/stones.json': <String, Object>{'values': <String>['minecraft:stone']},
+};
+
+Uint8List _loader() => jarOf(<String, Object>{
+  ..._shared,
+  'data/c/tags/item/dusts.json': <String, Object>{'values': <String>['minecraft:sugar']},
+  'data/neoforge/tags/block/x.json': <String, Object>{'values': <String>['minecraft:dirt']},
+});
+
 void main() {
   test('the index leads to the land files of the client and nothing else', () async {
-    final _Jar mojang = _Jar(jarOf(<String, Object>{
-      'version.json': <String, Object>{'pack_version': <String, Object>{'data_major': 129, 'data_minor': 0, 'resource_major': 104, 'resource_minor': 0}},
-      'net/minecraft/world/level/levelgen/feature/FeatureTypes.class': _class(<String>['tree', 'ore']),
-      'data/minecraft/worldgen/biome/plains.json': biomeJson(),
-      'data/minecraft/recipe/stick.json': <String, Object>{},
-      'data/minecraft/tags/block/stone_ore_replaceables.json': stoneTag,
-    }));
-    final Map<String, Uint8List> bundle = indexLand(version: '9.9', url: Uri.parse('https://piston-data.mojang.com/c.jar'), jar: mojang.jar);
+    final _Jar mojang = _Jar(_client());
+    final Map<String, Uint8List> bundle = indexLand(version: '9.9', url: _url, jar: mojang.jar, loader: _loader());
     final VanillaLand land = await VanillaLand.load(bundle, mojang, mojang);
     expect((land.dataFormat, land.resourceFormat), (129, 104));
     expect(land.featureTypes, <String>['minecraft:ore', 'minecraft:tree']);
@@ -63,19 +78,14 @@ void main() {
     expect(VanillaLand.offline(bundle).dataFormat, 129);
   });
 
-  test('the tags that all mod loaders share come along', () async {
-    final Uint8List loader = jarOf(<String, Object>{
-      'data/c/tags/worldgen/biome/is_hot/overworld.json': <String, Object>{'values': <String>['minecraft:desert']},
-      'data/c/tags/block/stones.json': <String, Object>{'values': <String>['minecraft:stone']},
-      'data/c/tags/item/dusts.json': <String, Object>{'values': <String>['minecraft:sugar']},
-      'data/neoforge/tags/block/x.json': <String, Object>{'values': <String>['minecraft:dirt']},
-    });
-    final VanillaLand land = VanillaLand.offline(<String, Uint8List>{
-      VanillaLand.release: utf8.encode('{}'), VanillaLand.shared: sharedTags(loader),
-    });
+  test('Studio reads the shared tags that the index was written with', () async {
+    final VanillaLand land = VanillaLand.offline(indexLand(version: '9.9', url: _url, jar: _client(), loader: _loader()));
+    expect(<String, Object?>{
+      for (final MapEntry<String, Uint8List> file in land.files.entries)
+        if (file.key.startsWith('data/')) file.key: jsonDecode(utf8.decode(file.value)),
+    }, _shared);
     expect(land.land.members('biome', 'c:is_hot/overworld'), <String>{'minecraft:desert'});
     expect(land.land.members('block', 'c:stones'), <String>{'minecraft:stone'});
-    expect(land.files.keys.where((String file) => file.startsWith('data/')), hasLength(2));
   });
 
   test('the index of the app is for its Minecraft and holds none of its files', () {

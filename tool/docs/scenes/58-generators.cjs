@@ -142,8 +142,8 @@ const around = async (s, ...targets) => {
 /** A heading with a number behind it. */
 const heading = name => app => app.getByText(new RegExp(`^${name}\\s+\\d+$`)).first();
 /** The place in a picture with the highest [score], such as the lightest or the reddest one. */
-const spot = async (s, target, score) => {
-  const box = await s.area(target), cells = 24;
+const spot = async (s, target, score, cells = 24) => {
+  const box = await s.area(target);
   const shot = await s.page.screenshot({clip: await s.onFilm(box)});
   const data = await require('sharp')(shot).removeAlpha().resize(cells, cells, {fit: 'fill'}).blur(1).raw().toBuffer();
   let most = -Infinity, at;
@@ -644,34 +644,37 @@ module.exports = {
     await s.still('generators/map-overlays', [], {crop: drawing, pad: 0});
   },
   'generators/map-stills': async s => {
-    await load(s, amber({
-      region: places,
-      files: {
-        ...biomes(), 'images/island.png': await png(192, island), 'images/zones.png': await png(192, zones, 3),
-        'images/inlet.png': await png(192, (x, y) => 255 * Math.max(0, Math.min(1, 1.5 - Math.hypot(x - .3, y + .3) * 1.8))),
-        'image-maps/island.json': heights(),
-        'image-maps/zones.json': {source: 'zones', type: 'COLOR_MAP', ...at96, colors: {'#1D4ED8': 'sea', '#DDB892': 'beach', '#2D6A4F': 'forest', '#D8A23A': 'steppe'}},
-        'image-maps/inlet.json': {source: 'inlet', type: 'GRAYSCALE_MASK', ...at96, sampling: 'BILINEAR'},
-      },
-      dimension: {imageMaps: [
-        {key: 'coast', map: 'island', application: 'TERRAIN_HEIGHT', masks: [{map: 'inlet'}]}, {key: 'inlet', map: 'inlet', application: 'MASK'},
-        {key: 'biomes', map: 'zones', application: 'BIOME'},
-      ], worldBoundary: {size: 160}},
-    }));
+    const files = {
+      ...biomes(), 'images/island.png': await png(192, island), 'images/zones.png': await png(192, zones, 3),
+      'images/inlet.png': await png(192, (x, y) => 255 * Math.max(0, Math.min(1, 1.5 - Math.hypot(x - .3, y + .3) * 1.8))),
+      'image-maps/island.json': heights(),
+      'image-maps/zones.json': {source: 'zones', type: 'COLOR_MAP', ...at96, colors: {'#1D4ED8': 'sea', '#DDB892': 'beach', '#2D6A4F': 'forest', '#D8A23A': 'steppe'}},
+      'image-maps/inlet.json': {source: 'inlet', type: 'GRAYSCALE_MASK', ...at96, sampling: 'BILINEAR'},
+    };
+    const pack = (application, more = []) => amber({region: places, files, dimension: {imageMaps: [
+      {key: 'coast', map: 'island', application, masks: [{map: 'inlet'}]}, {key: 'inlet', map: 'inlet', application: 'MASK'}, ...more,
+    ], worldBoundary: {size: 160}}});
+    // The browser refuses the land of a height map, and its message would stay on the picture of the editor.
+    await load(s, pack('CUSTOM'));
     await open(s, 'Image maps', mapped('Island'));
     await s.still('generators/image-map', [
-      [await row(s, 'Open ' + mapped('Zones'))], [await around(s, 'Import image', 'Replace image')], ['Create image map'],
+      [await row(s, 'Open ' + mapped('Zones'))], [await around(s, 'Import image', 'Replace image')], ['Create image map', '', 'corner'],
       [await around(s, 'Save source', 'Save interpretation')], [app => app.getByLabel('Source pixels', {exact: true}).first(), '', 'inside'],
       [drawing, '', 'inside'], [await around(s, 'Chunks', 'World boundary')], [await around(s, 'Map', 'Bindings')],
     ]);
+    await open(s, '', mapped('Zones'), 'Legend');
+    await s.click('Choose legend targets');
+    await option(s, 'BIOME');
+    await s.wait(.5);
+    await s.still('generators/image-legend', [['Choose legend targets'], ['Add color'], ['Assign #2D6A4F']]);
+    await load(s, pack('TERRAIN_HEIGHT', [{key: 'biomes', map: 'zones', application: 'BIOME'}]));
+    await open(s, 'Image maps', mapped('Island'));
     await s.still('generators/image-map-tab', [], {crop: side, pad: 0});
     for (const [tab, name] of [['Position', 'image-position'], ['Bindings', 'image-bindings']]) {
       await s.click(tab);
       await s.wait(.5);
       await s.still('generators/' + name, [], {crop: side, pad: 0});
     }
-    await open(s, '', mapped('Zones'), 'Legend');
-    await s.still('generators/image-legend', [['Choose legend targets'], ['Add color'], ['Assign #2D6A4F']]);
   },
   'generators/map-land': async s => {
     const files = {'images/island.png': await png(192, island), 'image-maps/island.json': heights({blocksPerPixel: 2.6, origin: {x: 256, z: 256}})};
@@ -1028,7 +1031,7 @@ module.exports = {
     await s.say('Red is the heaviest biome. Green has about a third of its load.');
     await s.wait(.8);
     await s.say('Click a red place. The panel on the right names the biome.');
-    await s.click(await s.cut(() => spot(s, {...field, width: 740}, (red, green) => red - green)));
+    await s.click(await s.cut(() => spot(s, {...field, width: 740}, (red, green) => red - green, 48)));
     await settle(s, 1);
     await s.say('Edit in Pack opens this biome.');
     await s.click('Edit in Pack');

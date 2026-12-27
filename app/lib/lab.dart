@@ -38,25 +38,30 @@ class _Drawn extends StatefulWidget {
 
   /// Null before [draw] made it.
   final Raster? ready;
-  final Raster Function() draw;
+
+  /// Null when there is no picture of the subject.
+  final Raster? Function() draw;
   final String alt;
   final double? width;
   final double height;
 
   /// Shows the old picture until the new one is drawn.
   final bool keep;
+
+  /// Stands in for a picture that does not exist.
+  final Widget? missing;
   const _Drawn(this.subject, this.ready, this.draw,
-      {required this.alt, required this.height, this.width, this.keep = false});
+      {required this.alt, required this.height, this.width, this.keep = false, this.missing});
   @override
   State<_Drawn> createState() => _DrawnState();
 }
 
 class _DrawnState extends State<_Drawn> {
   Raster? _image;
-  bool _unreadable = false;
+  bool _absent = false;
 
   void _take() {
-    _unreadable = false;
+    _absent = false;
     _image = widget.ready ?? (widget.keep ? _image : null);
     if (widget.ready == null) _Drawings.add(this);
   }
@@ -66,8 +71,8 @@ class _DrawnState extends State<_Drawn> {
       _image = widget.draw();
     } on Exception {
       _image = null;
-      _unreadable = true;
     }
+    _absent = _image == null;
   });
 
   @override
@@ -93,7 +98,7 @@ class _DrawnState extends State<_Drawn> {
       ? SizedBox(
           width: widget.width,
           height: widget.height,
-          child: _unreadable ? const Center(child: Text('Unreadable')) : null,
+          child: _absent ? Center(child: widget.missing ?? const Text('Unreadable')) : null,
         )
       : picture(
           _image!,

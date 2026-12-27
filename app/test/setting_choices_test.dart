@@ -324,6 +324,14 @@ void main() {
     );
   });
 
+  test('only a site is offered ground that leaves the land as it is', () {
+    const Json layout = <String, dynamic>{'layout': <String, dynamic>{'site': <String, dynamic>{}, 'compound': <String, dynamic>{}}};
+    final Pack pack = base.write('structures/hand.json', layout);
+    List<String> grounds(String kind) => keys(at(pack, 'structures/hand.json', <dynamic>['layout', kind, 'ground']));
+    expect(grounds('site'), contains('KEEP'));
+    expect(grounds('compound'), <String>[for (final String ground in grounds('site')) if (ground != 'KEEP') ground]);
+  });
+
   test('the overgrowth of a dungeon grows on what the dungeon draws', () {
     final Pack pack = base.write('structures/a.json', {
       'layout': {

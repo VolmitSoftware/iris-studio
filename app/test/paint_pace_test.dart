@@ -95,15 +95,19 @@ void main() {
   test('a part that has to have fewer pixels keeps its place', () {
     const RegionCrop part = RegionCrop(20, 30, 300, 200, 8);
     expect(part.within(part.pixels), same(part));
-    final RegionCrop less = part.within(2000000)!;
+    final RegionCrop less = part.within(2000000);
     expect((less.left, less.top, less.width, less.height, less.scale), (20, 30, 300, 200, 5));
-    expect(part.within(40000)!.scale, 1);
-    expect(part.within(20000), isNull);
+    expect(part.within(40000).scale, 1);
+    final RegionCrop rough = part.within(20000);
+    expect((rough.left, rough.top, rough.width, rough.height, rough.scale), (20, 30, 300, 200, .5));
+    // Three units for a pixel do not fit into 200.
+    final RegionCrop least = part.within(7000);
+    expect((least.width, least.height, least.pixelWidth, least.pixelHeight), (300, 201, 100, 67));
   });
 
   test('a moving object has the size and the textures of one at rest', () {
     final RegionOrbit scene = RegionOrbit(RegionVolume.model(sceneModel()).renderer(sceneAtlas()));
-    final RegionCrop part = RegionCrop.visible(scene.width, scene.height, 800, 600, 1, 0, 0, 2, pad: false, modelScale: 1)!;
+    final RegionCrop part = RegionCrop.visible(scene.lens(), 800, 600, 1, 0, 0, 2, pad: false)!;
     for (int i = 0; i < 4; i++) {
       scene.turn(20, 4);
       final Pixels moving = scene.move(part.within(RegionCrop.most), PaintPace(RegionCrop.most));

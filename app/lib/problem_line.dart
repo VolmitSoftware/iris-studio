@@ -21,16 +21,20 @@ extension _ProblemLine on _Studio {
         issue.files.isEmpty ? label(sentence(issue.text), wrap: true, selectable: true, size: 12) : issueRow(issue),
       if (issues.length > 5) hint('${issues.length - 5} more'),
     ], gap: 2);
+    final Widget child = room == null ? rows : ArcaneScrollArea(maxHeight: math.max(1, room - _panelFrame), child: rows);
+    if (problem?.limit == true) {
+      return ArcaneAlert.info(variant: AlertStyle.accent, title: _unseen, icon: ArcaneIcon.info(), child: child);
+    }
     return ArcaneAlert.error(
       variant: AlertStyle.accent,
       title: issues.any((IssueGroup issue) => issue.files.isNotEmpty) ? 'Iris cannot use this pack' : failed,
       icon: ArcaneIcon.octagonAlert(),
       action: this.issues.errors == 0 ? null : action('Project issues', reviewIssues),
-      child: room == null ? rows : ArcaneScrollArea(maxHeight: math.max(1, room - _panelFrame), child: rows),
+      child: child,
     );
   }
 
-  static const String _failed = 'Preview failed';
+  static const String _failed = 'Preview failed', _unseen = 'No preview';
 
   /// What a panel has around its problems: its padding, the title and the button.
   static const double _panelFrame = 78;
@@ -47,11 +51,11 @@ extension _ProblemLine on _Studio {
     return math.min(height / 2, _panelFrame + rows);
   }
 
-  /// Keeps what [view] heard from Iris about [source]: what is wrong with it, or nothing.
+  /// Keeps what [view] heard from Iris about [source]: what is wrong with it, or nothing. A limit of the preview is not wrong.
   void heard(String view, Pack source, [String? text, NoiseProblem? problem]) {
     // Wizards, trials and comparisons have a pack of their own.
     if (history == null || !identical(source.files, pack.files)) return;
-    final _Refusal? next = text == null || text.isEmpty ? null : (text: text, problem: problem, source: source);
+    final _Refusal? next = text == null || text.isEmpty || problem?.limit == true ? null : (text: text, problem: problem, source: source);
     if (_refusals[view] == next) return;
     next == null ? _refusals.remove(view) : _refusals[view] = next;
     scheduleMicrotask(refresh);

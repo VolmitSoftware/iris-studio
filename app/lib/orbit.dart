@@ -1,6 +1,6 @@
 part of 'region.dart';
 
-/// The part in [bounds] of a frame with [width] by [height] units.
+/// The part in [bounds] of the picture around a frame with [width] by [height] units.
 typedef TerrainDetail = ({int width, int height, RegionCrop bounds, Pixels pixels});
 typedef OrbitAnchor = ({double x, double y, double z, double u, double v});
 
@@ -76,7 +76,7 @@ class RegionOrbit {
   }
 
   Pixels patch(RegionCrop crop) {
-    final Pixels frame = Pixels(crop.width * crop.scale, crop.height * crop.scale);
+    final Pixels frame = Pixels(crop.pixelWidth, crop.pixelHeight);
     _OrbitPainter(this, frame, null, crop).paint(0, frame.width);
     return frame;
   }
@@ -142,14 +142,20 @@ class RegionOrbit {
     );
   }
 
+  (String?, Uint8List?) _chosen = (null, null);
+  Uint8List? get _marks {
+    if (_chosen.$1 != highlight) _chosen = (highlight, area._marks(highlight));
+    return _chosen.$2;
+  }
+
   /// Only the highlighted material that was drawn last keeps a table.
-  _Peaks _peaks(bool models, int material) {
+  _Peaks _peaks(bool models, [Uint8List? marks]) {
     final _Overhangs? overhangs = models ? _overhangs : null;
-    if (material < 0) return overhangs?._peaks ?? area._peaks;
+    if (marks == null) return overhangs?._peaks ?? area._peaks;
     final _Peaks? marked = _marked;
-    return marked != null && marked.material == material && marked.overhangs == overhangs
+    return marked != null && identical(marked.marks, marks) && marked.overhangs == overhangs
         ? marked
-        : _marked = _Peaks(area, overhangs: overhangs, material: material);
+        : _marked = _Peaks(area, overhangs: overhangs, marks: marks);
   }
 
   ({Object view, Pixels frame})? _latest;
@@ -206,7 +212,7 @@ class RegionOrbit {
   }
 
   Future<Pixels?> _part(int? cut, RegionCrop crop, bool Function() active, [PaintPace? pace]) =>
-      _paint(crop.width * crop.scale, crop.height * crop.scale, active, cut: cut, crop: crop, pace: pace);
+      _paint(crop.pixelWidth, crop.pixelHeight, active, cut: cut, crop: crop, pace: pace);
 
   Future<Pixels?> _paint(int w, int h, bool Function() active, {int? cut, RegionCrop? crop, PaintPace? pace}) => region._paint(
       OrbitJob(this, w, h, cut: cut, crop: crop),

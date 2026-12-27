@@ -267,6 +267,9 @@ class TerrainFrame {
   final void Function(double,double)? orbit;
   final bool Function(String,bool)? walkKey;
   final void Function(double,double,double)? grab;
+
+  /// Follows a double click, which also takes back the zoom.
+  final void Function()? center;
   void grabAt(double x,double y,double w,double h,double scale) {
     if (grab==null || w<=0 || h<=0) return;
     final fit=math.min(w/widthUnits,h/heightUnits);
@@ -297,6 +300,7 @@ class TerrainFrame {
     this.rotate,
     this.orbit,
     this.grab,
+    this.center,
     this.walkKey,
     this.pick,
     this.lens,
@@ -305,7 +309,7 @@ class TerrainFrame {
   // The camera belongs to the resource, independently of the image revision.
   TerrainFrame.still(this.source, this.height, this.label, this.camera,
       {this.pick, this.hover,this.rotate}) :
-      still=true, live=null, lens=null, focus=false, zoom=_ignore, patch=null, viewport=null, model=false, orbit=null, grab=null, walkKey=null,
+      still=true, live=null, lens=null, focus=false, zoom=_ignore, patch=null, viewport=null, model=false, orbit=null, grab=null, center=null, walkKey=null,
       widthUnits=source.width,
       heightUnits=source.height;
   static void _ignore(double scale) {}
@@ -316,7 +320,8 @@ class TerrainFrame {
     final fit = math.min(width/widthUnits,height/heightUnits);
     final u = .5+(x-width/2)/(fit*widthUnits);
     final v = .5+(y-height/2)/(fit*heightUnits);
-    if (u >= 0 && u < 1 && v >= 0 && v < 1) callback(u,v);
+    // Around a frame is nothing but the rest of its land.
+    if (orbit != null || u >= 0 && u < 1 && v >= 0 && v < 1) callback(u,v);
   }
   Widget widget() => SizedBox(
     height: height,

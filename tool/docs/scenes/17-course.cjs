@@ -161,9 +161,6 @@ async function lookoutLoot(s) {
   await put(s, 'maxTries', '8');
 }
 
-/** The settings of an entry, away from its sides. */
-const rows = {x: 420, y: 420, width: 300, height: 120};
-
 /** Where the middle of the fixed lookout goes, from lesson 18. */
 const spot = [['x', '567'], ['y', '102'], ['z', '288']];
 
@@ -172,7 +169,7 @@ async function fixedLookout(s) {
   await entry(s, 'Dimension', '', 'Settings');
   await (await s.find('Find a setting')).fill('static'); await s.wait(.5);
   await go(s, 'Add staticObjects', 'Add item');
-  await s.wheel(rows, 600, {turns: 4}); await s.wait(.7);
+  await s.wait(.7);
   await go(s, 'Edit object', option('Lookout'), 'Edit position');
   for (const [axis, value] of spot) {
     await go(s, `Add ${axis}`);
@@ -262,7 +259,25 @@ module.exports = {
     await s.type('Cover 2 style zoom', '0.7', {enter: true});
     await s.wait(1);
     await s.quiet();
+    await s.wait(1.5);
+    await s.say('Patch fill 0.9 packs the middle of the patches.');
+    await s.type('Cover 2 patchFill', '0.9', {enter: true});
+    await s.wait(1);
+    await s.quiet();
     await s.wait(2.5);
+  },
+  'course2/patch-fill-pictures': async s => {
+    const land = {x: 330, y: 194, width: 540, height: 430};
+    await s.create('Rolling hills', 'Amber Hills');
+    await biome(s, 'Rolling hills');
+    await go(s, 'Add ground cover', option('Wildflowers'), 'Choose Cover 1 style');
+    await (await s.find(search)).fill('SIMPLEX'); await s.wait(.5);
+    await go(s, option(/^SIMPLEX(?!_)/)); await put(s, 'Cover 1 style zoom', '0.7'); await put(s, 'Cover 1 chance', '0.3');
+    await s.wheel(land, -1100, {turns: 12});
+    for (const [value, name] of [['0.05', 'patch-fill-low'], ['1', 'patch-fill-high']]) {
+      await put(s, 'Cover 1 patchFill', value); await s.wait(1); await s.quiet();
+      await s.still(`course2/${name}`, [], {crop: land, pad: 0});
+    }
   },
   'course2/pine': async s => {
     await s.load('course-6');
@@ -342,14 +357,14 @@ module.exports = {
   'course2/rocks': async s => {
     await s.load('course-6');
     await s.roll();
-    await s.say('Studio brings many finished objects. They are under My templates.');
+    await s.say('Studio brings hundreds of finished recipes. They are under My templates.');
     await s.click('Overview');
     await s.click('My templates');
     await s.click('Browse Iris templates');
-    await s.click(button('Objects'));
+    await s.click(button('Recipes'));
     await s.type('Find an Iris template', 'boulder');
     await s.wait(.5);
-    await s.click('Use Boulder 1');
+    await s.click('Use Boulder nest · Frost');
     await s.quiet();
     await s.say('Place in puts it straight into a biome. Choose the highlands.');
     await s.click('Choose placement');
@@ -466,9 +481,7 @@ module.exports = {
     await s.quiet();
     await s.click('Add item');
     await s.quiet();
-    await s.wait(.5);
-    await s.wheel(rows, 600, {turns: 4});
-    await s.wait(.7);
+    await s.wait(1.2);
     await s.say('Choose the lookout as the object.');
     await s.click('Edit object');
     await s.click(option('Lookout'));
@@ -796,9 +809,9 @@ module.exports = {
       await put(s, 'Chance per chunk', chance); await put(s, 'Density per chunk', density);
       await go(s, 'Add placement'); await s.wait(1);
     }
-    await go(s, 'Overview', 'My templates', 'Browse Iris templates', button('Objects'));
+    await go(s, 'Overview', 'My templates', 'Browse Iris templates', button('Recipes'));
     await (await s.find('Find an Iris template')).fill('boulder'); await s.wait(.5);
-    await go(s, 'Use Boulder 1', 'Choose placement', option('Highlands'), 'Add to project');
+    await go(s, 'Use Boulder nest · Frost', 'Choose placement', option('Highlands'), 'Add to project');
     await s.save('course-7');
     // The tower that lesson 18 imports is one of the library, saved as a file.
     await go(s, 'Overview', 'My templates', 'Browse Iris templates', button('Objects'));

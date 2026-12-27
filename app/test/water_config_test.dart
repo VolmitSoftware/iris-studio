@@ -180,4 +180,56 @@ void main() {
     });
     expect(inspector.index(mended).exportErrors, isEmpty);
   });
+
+  test('lava caves are held to the limits of Iris, also while they are off', () {
+    List<String> issues(Json lava, [Json rest = const <String, dynamic>{}]) => <String>[
+          for (final WaterProblem problem in waterProblems(<String, dynamic>{
+            'enabled': true,
+            ...rest,
+            'underground': <String, dynamic>{'lavaCaves': lava},
+          }))
+            problem.trail.skip(3).join('.'),
+        ];
+    for (final MapEntry<String, List<Object>>(key: String field, value: List<Object> values) in <String, List<Object>>{
+      'spacing': <Object>[127, 4097],
+      'area': <Object>[<num>[900, 200], <num>[0, 200], <num>[5, 23], <num>[140, 12001], <num>[1.5, 200]],
+      'floodArea': <Object>[23, 12001],
+      'floodChance': <Object>[-.1, 1.1],
+      'crustCover': <Object>[-.1, 1.1],
+      'streams': <Object>[<num>[-1, 3], <num>[1, 9]],
+      'falls': <Object>[<num>[3, 1], <num>[1, 9]],
+      'height': <Object>[<num>[-204, -244], <num>[-244]],
+    }.entries) {
+      for (final Object value in values) {
+        expect(issues(<String, dynamic>{field: value}), <String>[field], reason: '$field $value');
+      }
+    }
+    expect(issues(<String, dynamic>{
+      'spacing': 128, 'area': <num>[5, 24], 'floodArea': 12000, 'floodChance': 1, 'crustCover': 0, 'streams': <num>[0, 8], 'falls': <num>[0, 0],
+      'height': <num>[-60, -60], 'fluid': 'nothing', //
+    }), isEmpty);
+    expect(issues(<String, dynamic>{'enabled': true}), <String>['fluid']);
+    final Json fluids = <String, dynamic>{'fluids': <Json>[waterFluid('water', 'water'), waterFluid('lava', 'lava', 'crust'), waterFluid('crust', 'obsidian')]};
+    expect(issues(<String, dynamic>{'enabled': true}, fluids), isEmpty);
+    expect(issues(<String, dynamic>{'enabled': true, 'fluid': 'crust'}, fluids), <String>['fluid']);
+  });
+
+  test('lava caves start with lava and inside the world', () {
+    Json lavaOf(Json hydrology) => hydrology['underground']['lavaCaves'] as Json;
+    final Json deep = <String, dynamic>{};
+    startLavaCaves(deep, -256, 512);
+    expect(lavaOf(deep), <String, dynamic>{'enabled': true});
+    expect(activeFluids(deep), <String>{'water', 'lava'});
+    expect(waterProblems(deep), isEmpty);
+
+    final Json shallow = <String, dynamic>{
+      'fluids': <Json>[waterFluid('brine', 'water'), waterFluid('lava', 'lava')],
+    };
+    startLavaCaves(shallow, -64, 320);
+    expect(lavaOf(shallow), <String, dynamic>{'enabled': true, 'height': <num>[-52, -12]});
+    expect(shallow['fluids'], hasLength(2));
+    lavaOf(shallow)['height'] = <num>[-40, -30];
+    startLavaCaves(shallow, -64, 320);
+    expect(lavaOf(shallow)['height'], <num>[-40, -30]);
+  });
 }

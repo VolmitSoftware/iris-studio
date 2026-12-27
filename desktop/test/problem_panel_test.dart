@@ -312,4 +312,41 @@ void main() {
     expect(find.byType(NativeTerrain), findsNWidgets(2));
     await desk.close();
   });
+
+  testWidgets('what only the preview cannot draw is no issue of the pack', (WidgetTester tester) async {
+    final Desk desk = Desk(tester);
+    await desk.start(write(hills, 'dimensions/hills.json', <String, dynamic>{
+      'landmarks': <Json>[<String, dynamic>{'structure': 'tower'}],
+    }));
+    await desk.press('Views');
+    await desk.press('Map');
+    await wait(desk);
+    expect(desk.text('No preview'), findsOneWidget);
+    expect(desk.text('The preview does not show a dimension with landmarks'), findsOneWidget);
+    expect(desk.text(failed), findsNothing);
+    await desk.press('Overview');
+    expect(find.textContaining('from Iris', findRichText: true), findsNothing);
+    await desk.close();
+  });
+
+  testWidgets('the problem of the map does not follow to a file of Pack', (WidgetTester tester) async {
+    final Desk desk = Desk(tester);
+    await desk.start(write(hills, hills.files.keys.firstWhere((String file) => file.startsWith('regions/')), <String, dynamic>{
+      'land': <String, dynamic>{'dimension': 'minecraft:overworld'},
+    }).write('image-maps/land.json', <String, dynamic>{'source': 'land'}));
+    await desk.press('Views');
+    await desk.press('Map');
+    await wait(desk);
+    expect(desk.text(failed), findsOneWidget);
+    await desk.design('image-maps/land.json');
+    await wait(desk);
+    expect(desk.text(failed), findsNothing);
+    await desk.press('Views');
+    await wait(desk);
+    expect(desk.text(failed), findsOneWidget, reason: 'the map still has it');
+    await desk.press('Pack');
+    await wait(desk);
+    expect(desk.text(failed), findsNothing);
+    await desk.close();
+  });
 }

@@ -17,8 +17,14 @@ class OrbitLens {
   final double sx, sz, tilt, up;
   final SliceBox box;
   final int width, height;
+
+  /// The height where the last block ends.
+  final int _summit;
+
+  /// Whether the frame was made to hold everything that shows.
+  final bool _fitted;
   OrbitLens._(this.unit, this.centerX, this.centerY, this.centerZ, this.shiftU, this.shiftV, this.nearness,
-      this.sx, this.sz, this.tilt, this.up, this.box, this.width, this.height);
+      this.sx, this.sz, this.tilt, this.up, this.box, this.width, this.height, this._summit, this._fitted);
 
   factory OrbitLens._of(RegionOrbit scene, int? cut) {
     final RegionVolume area = scene.area;
@@ -66,7 +72,8 @@ class OrbitLens {
       shiftV = height / 2 + (y * up + (x * sx + z * sz) * tilt) * seen - hit.v;
     }
     return OrbitLens._(unit, centerX, centerY, centerZ, shiftU, shiftV, nearness, sx, sz, tilt, up,
-        box, width, height);
+        box, width, height, scene.region._summit,
+        area.modelSpan != null && scene.anchor == null && (scene.pivot == null || box.inside(area.local(scene.pivot!))));
   }
 
   /// The distance of the eye in half pictures, 35 degrees across the longer side.
@@ -100,6 +107,30 @@ class OrbitLens {
       height / 2 - shiftV + ((centerY - y) * up + (a * sx + c * sz) * tilt) * seen,
     );
   }
+
+  /// The part of the picture where blocks can show, with all of the frame. They can be
+  /// anywhere for an eye that stands between them.
+  late final ({int left, int top, int right, int bottom}) reach = () {
+    if (_fitted) return (left: 0, top: 0, right: width, bottom: height);
+    double left = 0, top = 0, right = width.toDouble(), bottom = height.toDouble();
+    // A model can reach one block out of its own.
+    final int high = math.min(box.y.$2 + 1, _summit) + 1;
+    for (int i = 0; i < 8; i++) {
+      final double x = (i & 1 == 0 ? box.x.$1 - 1 : box.x.$2 + 2) - centerX;
+      final double y = (i & 2 == 0 ? box.y.$1 - 1 : high) - centerY;
+      final double z = (i & 4 == 0 ? box.z.$1 - 1 : box.z.$2 + 2) - centerZ;
+      if (((x * sx + z * sz) * up + y * tilt) * nearness > .99) {
+        return (left: -_anywhere, top: -_anywhere, right: _anywhere, bottom: _anywhere);
+      }
+      final (double u, double v) = project(x + centerX, y + centerY, z + centerZ);
+      left = math.min(left, u);
+      right = math.max(right, u);
+      top = math.min(top, v);
+      bottom = math.max(bottom, v);
+    }
+    return (left: left.floor(), top: top.floor(), right: right.ceil(), bottom: bottom.ceil());
+  }();
+  static const int _anywhere = 1 << 30;
 
   /// What lies under U and V, in the coordinates of the blocks of the area.
   Sight sight(double u, double v) {

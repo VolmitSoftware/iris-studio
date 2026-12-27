@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
@@ -23,7 +25,7 @@ void main() {
   final full = sheet(64, 64), half = sheet(64, 32);
   final atlas = Atlas(
     shapes,
-    Atlas.blockImages({
+    Atlas.gameImages({
       for (final path in entityFiles)
         path: wideEntityFiles.contains(path) ? half : full,
     }),
@@ -36,7 +38,7 @@ void main() {
       const chest = '${entityPrefix}chest/normal.png';
       const skeleton = '${entityPrefix}skeleton/skeleton.png';
       expect(
-        Atlas.blockImages({
+        Atlas.gameImages({
           chest: full,
           skeleton: half,
           '${entityPrefix}chest/../chest/normal.png': full,
@@ -137,8 +139,8 @@ void main() {
   }
 
   test('dragon head turns, mounts and drops the jaw while keeping its icon inside the frame', () {
-    final rest = atlas.shape('dragon_head', {})!;
-    final powered = atlas.shape('dragon_head', {'powered': 'true'})!;
+    final rest = atlas.shape('dragon_head', {'rotation': '8'})!;
+    final powered = atlas.shape('dragon_head', {'rotation': '8', 'powered': 'true'})!;
     expect(rest.boxes, hasLength(7));
     expect(rest.overhang!.z1, closeTo(26 / 16, 1e-6));
     expect(powered.overhang!.y0, lessThan(rest.overhang!.y0));
@@ -161,6 +163,64 @@ void main() {
       };
       expect(front, closeTo(22 / 16, 1e-6));
       framed(atlas.render('dragon_wall_head', state).image);
+    }
+  });
+
+  test('heads look north at rotation 0, banners and signs south, and all of them turn clockwise', () async {
+    final Atlas client = await repositoryAtlas('..');
+    // Iris exports the shape that it took from the game.
+    final Json head = jsonDecode(utf8.decode(shapes['assets/minecraft/models/block/studio/dragon_head_0.json']!)) as Json;
+    expect((head['elements'] as List<dynamic>).map((dynamic part) => (part['from'] as List<dynamic>).last as num).reduce(math.min), 8 - 18);
+    for (int rotation = 0; rotation < 16; rotation++) {
+      final double turned = rotation * math.pi / 8, east = math.sin(turned), south = -math.cos(turned);
+      final Map<String, String> state = <String, String>{'rotation': '$rotation'};
+      // How far a block reaches from its middle, clockwise from the north, or from the south for [back].
+      double reach(Atlas atlas, String block, double y, {bool back = false, bool side = false}) {
+        final double x = side ? -south : back ? -east : east, z = side ? east : back ? -south : south;
+        return 2 - trace(atlas.shape(block, state)!, .5 + x * 2, y, .5 + z * 2, -x, 0, -z, 0, 2)!.t;
+      }
+
+      final Matcher snout = closeTo(18 / 16, 1e-6), banner = closeTo(4 / 3 / 16, 1e-6);
+      expect(reach(atlas, 'dragon_head', .3), snout, reason: '$rotation');
+      expect(reach(atlas, 'dragon_head', .3, back: true), lessThan(1), reason: '$rotation');
+      expect(reach(atlas, 'piglin_head', .1), closeTo(5 / 16, 1e-6), reason: '$rotation');
+      expect(reach(atlas, 'piglin_head', .1, back: true), closeTo(4 / 16, 1e-6), reason: '$rotation');
+      expect(reach(atlas, 'red_banner', 1.2, back: true), banner, reason: '$rotation');
+      expect(reach(client, 'oak_sign', .8, back: true), lessThan(.1), reason: '$rotation');
+      expect(reach(client, 'oak_sign', .8, side: true), greaterThan(.45), reason: '$rotation');
+    }
+
+    // The face is on another part of the sheet than the back.
+    final im.Image image = im.Image(width: 64, height: 64, numChannels: 4);
+    im.fill(image, color: im.ColorRgba8(40, 40, 240, 255));
+    im.fillRect(image, x1: 8, y1: 8, x2: 15, y2: 15, color: im.ColorRgba8(240, 40, 40, 255));
+    // No hat over it.
+    for (int at = 0; at < 32 * 16; at++) {
+      image.setPixelRgba(32 + at % 32, at ~/ 32, 0, 0, 0, 0);
+    }
+    final Atlas faces = Atlas(shapes, Atlas.gameImages(<String, Uint8List>{
+      for (final String path in entityFiles)
+        path: im.encodePng(wideEntityFiles.contains(path) ? im.copyCrop(image, x: 0, y: 0, width: 64, height: 32) : image),
+    }), sourceLabel: 'faces');
+    for (final String block in <String>['skeleton_skull', 'wither_skeleton_skull', 'creeper_head', 'zombie_head', 'player_head']) {
+      for (final (String state, double yaw) in <(String, double)>[
+        ('$block[rotation=0]', math.pi),
+        ('$block[rotation=4]', math.pi / 2),
+        ('$block[rotation=8]', 0),
+        ('$block[rotation=12]', -math.pi / 2),
+        ('${block.replaceFirst(RegExp('_(?=skull|head)'), '_wall_')}[facing=north]', math.pi),
+      ]) {
+        final Model model = Model()..voxels.add((x: 0, y: 0, z: 0, block: 'minecraft:$state'));
+        int face(double yaw) => (RegionOrbit(RegionVolume.model(model).renderer(faces))
+              ..yaw = yaw
+              ..pitch = 0)
+            .render()
+            .rgba
+            .where((int pixel) => pixel >>> 24 > 0 && pixel & 255 > pixel >> 16 & 255)
+            .length;
+        expect(face(yaw), greaterThan(1000), reason: state);
+        expect(face(yaw + math.pi), 0, reason: state);
+      }
     }
   });
 

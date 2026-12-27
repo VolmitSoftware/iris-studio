@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:image/image.dart' as im;
 import 'package:iris_studio/atlas.dart';
+import 'package:iris_studio/block_joins.dart';
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/mojang_assets.dart';
 import 'package:iris_studio/mojang_io.dart';
@@ -80,7 +81,7 @@ void main() {
   void same(Atlas atlas, Model model, {int angle = 0, double fraction = 1, int pixels = 720, String? highlight}) {
     final Pixels drawn = model.render(atlas, angle: angle, fraction: fraction, pixels: pixels, highlight: highlight);
     final Pixels expected =
-        _composed(atlas, model, angle: angle, fraction: fraction, pixels: pixels, highlight: highlight);
+        _composed(atlas, model.joined, angle: angle, fraction: fraction, pixels: pixels, highlight: highlight);
     expect((drawn.width, drawn.height), (expected.width, expected.height));
     expect(drawn.rgba, expected.rgba);
   }

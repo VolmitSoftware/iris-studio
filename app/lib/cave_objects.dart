@@ -193,8 +193,7 @@ class _CaveFurnisher {
   bool _scatter(PlacementRule rule, String host, String region, (int, int) chunk, int salt) {
     if (cave.rolls.at(chunk.$1, 0, chunk.$2, salt) >= rule.chance) return false;
     bool found = false;
-    final int count = rule.recipe ? math.max(1, rule.density) : rule.density;
-    for (int i = 0; i < count && objects._left >= 0; i++) {
+    for (int i = 0; i < rule.density && objects._left >= 0; i++) {
       found |= _place(rule, host, region, chunk, _stream(chunk.$1, i + 1, chunk.$2, salt));
     }
     return found;

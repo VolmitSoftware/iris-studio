@@ -11,6 +11,16 @@ const settings = async (s, file, from, to) => {
   const top = (await s.area(from)).y - 5;
   await s.still(file, [], {crop: {x: 896, y: top, width: 384, height: (await s.area(to)).y - 8 - top}, pad: 0});
 };
+/** Takes a picture of a part of a window that is taller than the film. */
+const tall = async (s, file, clip) => {
+  await s.page.mouse.move(700, 1000); await s.wait(.6);
+  await s.page.evaluate(() => { film.clear(); film.plain(true); });
+  const shot = await s.page.screenshot({clip, type: 'png'}), path = join(s.out, file + '.webp');
+  fs.mkdirSync(join(path, '..'), {recursive: true});
+  await require('sharp')(shot).webp({quality: 88, effort: 6}).toFile(path);
+  await s.page.evaluate(() => film.plain(false));
+  s.stills.push({name: file, labels: []});
+};
 /** Opens a new project in Pack, off camera. */
 const project = async s => { await s.create('Rolling hills', 'Amber Hills'); await name(s, 'Pack'); await s.quiet(); };
 /** Chooses what a new file starts with. */
@@ -145,6 +155,22 @@ module.exports = {
       await s.page.mouse.move(700, 40); await s.wait(1); await s.quiet();
       await s.still('structures/' + file, [], {crop: {x: 270, y: 116, width: 1010, height: 584}, pad: 0});
       if (await s.has('Back to Pack')) await s.click('Back to Pack');
+    }
+  },
+  'structures/ground': async s => {
+    await project(s);
+    await name(s, 'New'); await name(s, 'Structure'); await s.wait(.3);
+    await s.type(title, 'Stone hand', {pace: .03});
+    await name(s, 'Create'); await s.quiet(); await s.wait(.6);
+    await s.click('Choose Ground'); await s.wait(.6);
+    await s.page.mouse.move(1000, 760);
+    await s.still('structures/ground-choices', [], {crop: {x: 300, y: 182, width: 680, height: 364}, pad: 0});
+    await option(s, 'FOLLOW'); await s.quiet();
+    // The whole form is taller than the window of a film.
+    await s.page.setViewportSize({width: 1280, height: 1040});
+    for (const ground of ['FOLLOW', 'KEEP']) {
+      if (ground === 'KEEP') { await s.click('Choose Ground'); await s.wait(.4); await option(s, ground); await s.quiet(); }
+      await tall(s, 'structures/ground-' + ground.toLowerCase(), {x: 934, y: 193, width: 346, height: 730});
     }
   },
   'structures/doors': async s => {

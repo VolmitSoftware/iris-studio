@@ -19,6 +19,10 @@ void main() {
     return desk;
   }
 
+  /// How many pictures of [item] there are. The row of an entry has one, and so has each slot.
+  int pictures(WidgetTester tester, String item) =>
+      find.byWidgetPredicate((Widget widget) => widget is Image && widget.semanticLabel == item).evaluate().length;
+
   bool within(WidgetTester tester, Finder finder) =>
       finder.evaluate().isNotEmpty && tester.getRect(finder.first).right <= tester.view.physicalSize.width;
 
@@ -26,12 +30,12 @@ void main() {
     final Desk desk = await open(tester, <Object>[_drop('hay_block', most: 40), _drop('ender_pearl', rarity: 2, most: 40)]);
     expect(desk.has('Chest 1'), isTrue);
     expect(desk.has('40'), isTrue);
-    expect(desk.has('Ender pearl'), isFalse, reason: 'the second entry starts with chest 2');
+    expect(pictures(tester, 'ender_pearl'), 1, reason: 'the second entry starts with chest 2');
     expect(desk.has('100% of chests'), isTrue);
     expect(desk.has('50% of chests'), isTrue);
     await desk.pressHere('Roll');
     expect(desk.has('Chest 2'), isTrue);
-    expect(desk.has('Ender pearl'), isTrue, reason: 'an item without a picture shows its name');
+    expect(pictures(tester, 'ender_pearl'), greaterThan(1));
     expect(desk.has('16'), isTrue, reason: 'one slot holds no more pearls');
     await desk.close();
   });
@@ -44,7 +48,7 @@ void main() {
     await desk.type('1 in', '1');
     expect(desk.has('Chest 2'), isTrue);
     expect(desk.has('Empty'), isFalse);
-    expect(desk.has('Ender pearl'), isTrue);
+    expect(pictures(tester, 'ender_pearl'), greaterThan(1));
     expect(desk.has('100% of chests'), isTrue);
     await desk.close();
   });

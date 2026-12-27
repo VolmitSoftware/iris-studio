@@ -530,7 +530,7 @@
     "decorator_editor.dart": {
       "Geography": {
         "Place": "Where the cover goes: anywhere on the ground, along the shore, on or under water, or on the ceilings and walls of caves.",
-        "Spread": "The noise that decides where in the biome they grow densely and where not at all.",
+        "Spread": "The noise that decides where they grow. `STATIC` spreads them evenly, and every other noise gathers them in patches.",
         "Stack": "The least and the most blocks on top of each other, for tall plants such as bamboo or for vines.",
         "Percent of height": "Reads **Stack** as a percentage of the cave height instead of blocks. Only in cave biomes.",
         "Longest": "For a stack in a cave, the most blocks it can have.",
@@ -554,6 +554,7 @@
         "Child": "Puts the added part under the selected one, so that it grows on it.",
         "Option": "Adds the part as one more alternative. One of the alternatives grows at that place.",
         "Limb tips": "Puts the added part at the tip of every branch that the selected part grows, such as a clump of leaves.",
+        "Fingertips": "Puts the added part at the tip of every finger. It takes the place of **Limb tips** while a hand is selected.",
         "Choose object": "Picks the object from the pack that the part places.",
         "Snippet": "Opens the list of parts that the pack keeps in snippet files.",
         "Choose snippet": "Picks the snippet file that becomes the part.",
@@ -790,12 +791,12 @@
       "Geography": {
         "Fit map": "Moves the map back to the center of the world and to its first zoom.",
         "Cave": "Shows the cave biomes of the region on the map.",
-        "Land": "Above the map, this shows the land biomes. As a list, it adds a land biome to the region.",
-        "Sea": "Above the map, this shows the sea biomes. As a list, it adds a sea biome to the region.",
+        "Land": "Above the map, this shows the land biomes.",
+        "Sea": "Above the map, this shows the sea biomes.",
         "Locate …": "Opens that region or biome. The number is its share of the map.",
         "Add regions": "Opens a list, where you pick a region for the dimension.",
         "Regions": "The list where you pick a region for the dimension.",
-        "Caves": "The list where you pick a cave biome for the region.",
+        "Caves": "The list where you pick a cave that only this biome has.",
         "Shore width": "The least width of the shore in blocks. Above 0, steep coasts get a wider beach too.",
         "Vanilla biome": "The Minecraft biome that decides which vanilla structures can appear here. Without a choice, it is the one in **Biome**.",
         "Add children": "Opens a list, where you pick a biome that grows in patches inside this one.",
@@ -883,6 +884,14 @@
         "Show surface materials": "Colors the rivers map by its blocks.",
         "Show water features": "Colors the rivers map by the kind of water, such as rivers and ponds.",
         "Measure preview": "Lets you drag a box over the map to see what lies in it. A right-click clears the box."
+      }
+    },
+    "hand_controls.dart": {
+      "Recipe editor": {
+        "Choose pose": "The picture of the hand in its pose. Opens the list of poses, each drawn with the other settings of this hand.",
+        "Pose": "Picks how the hand is held. Settings that you made yourself stay as they are.",
+        "Thumb": "Opens the settings of the thumb alone, such as its **Spread**, **Curl** and **Length**.",
+        "Finger …": "Opens settings for this finger alone, counted from the thumb. What it does not set it shares with the other fingers."
       }
     },
     "history_editor.dart": {
@@ -1064,7 +1073,7 @@
     "loading.dart": {
       "Main window": {
         "Reload": "Loads the page of Studio again, after a part of it could not be loaded.",
-        "Block textures unavailable": "Opens when Studio could not load the pictures of the blocks from Mojang.",
+        "Block textures unavailable": "Opens when Studio could not load the pictures of blocks and items from Mojang. It closes by itself when they arrive.",
         "Choose resource pack": "Takes the pictures from a resource pack or a Minecraft file on your computer.",
         "Retry": "Tries to load the pictures again."
       }
@@ -1347,7 +1356,7 @@
         "Spacing": "The least distance in blocks between two of these objects. 0 uses the density instead.",
         "Density per chunk": "How often Iris tries to place the object in a chunk that the chance picked. Only while **Spacing** is 0.",
         "Y offset": "How many blocks the object moves up, or down with a negative number.",
-        "Waterlog supported blocks": "Fills blocks that can hold water, such as stairs and fences, where they stand in water.",
+        "Fill emptied space with water": "Fills the space that the object empties below the water with water instead of air. An object that stands under water always does so.",
         "Lowest headroom": "The lowest cave, in blocks from floor to ceiling, where the object can go.",
         "Highest headroom": "The highest cave, in blocks from floor to ceiling, where the object can go.",
         "Placed": "Shows the land with the object. **Original** shows it without, and **Object** shows the model alone.",
@@ -1769,7 +1778,7 @@
         "Light": "Dark text on a light screen.",
         "Dark": "Light text on a dark screen.",
         "Dismiss": "Closes the message.",
-        "Textures offline": "Appears when the pictures of the blocks could not be loaded, and opens the window to load them.",
+        "Textures offline": "Appears when the pictures of blocks and items could not be loaded, and opens the window to load them. Studio also tries again by itself.",
         "Unsaved": "Appears when your last changes could not be stored, and opens the window to rescue them.",
         "Agent access (MCP)": "Opens the window that lets programs on your computer read or edit the project. The desktop app has it.",
         "Export dimension": "Opens the page with all ways to save the pack.",
@@ -1796,13 +1805,14 @@
     "structure_editor.dart": {
       "Structures": {
         "Radius in chunks": "How far the structure may reach from its middle, in chunks.",
+        "Family": "What the structure looks like at a glance, for example `fort`. Iris keeps structures of one family apart. Empty means the name of its folder.",
         "Block replacements": "Opens the list of blocks that Iris swaps for others in everything this structure places.",
         "Loot": "Opens the loot settings of this structure.",
         "Stands in for": "Opens the list of Minecraft structures that this one stands in for. Eyes of ender and maps that look for one of them lead here.",
         "Add placement": "Asks for a dimension, region or biome and lets the structure generate there.",
         "Place …": "Picks the dimension, region or biome where the structure generates.",
         "Remove from …": "Stops the structure from generating through this placement. The structure itself stays in the pack.",
-        "Spacing in chunks": "The side of a grid cell. Each cell gets one try at most, so a larger number makes the structure rarer.",
+        "Spacing in chunks": "The side of a grid cell. Each cell gets one structure at most, so a larger number makes the structure rarer.",
         "Allow submerged starts": "Lets the structure generate where its start is under water. Otherwise Iris skips such a place.",
         "Allow river crossings": "Lets the structure cover rivers, ponds and lakes. Otherwise its objects keep out of such water."
       }
@@ -1931,6 +1941,10 @@
         "One fluid for all depths": "Removes the deep fluid, so that all cave pools hold the same fluid.",
         "Generate springs": "Turns on small sources in cave walls, from which water or lava flows.",
         "Min cover": "The fewest blocks of ground between the surface and a spring.",
+        "Generate lava caves": "Turns on lakes of lava in deep caves, with streams and falls that run into them. A dimension without lava gets the fluid too.",
+        "Lake Y": "The lowest and the highest world height of a lake.",
+        "Lake area": "The smallest and the largest surface of a lake, in square blocks.",
+        "… pattern": "The noise that mixes these blocks. Only shown when there is more than one.",
         "Add water": "Adds a fluid made of water, which you can pick for rivers, ponds and pools.",
         "Add lava and crust": "Adds a fluid made of lava and a seam of obsidian that lines its edge.",
         "Seam material": "The blocks that lie where this fluid meets another one.",

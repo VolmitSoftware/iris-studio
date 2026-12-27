@@ -492,16 +492,17 @@ extension _Library on _Studio {
     height: size,
   );
 
-  Widget itemIcon(String id, double size) => widget.atlas.showsItem(id)
-      ? _Drawn(
-          (widget.atlas, 'item', id),
-          widget.atlas.drawnItem(id),
-          () => widget.atlas.item(id) ?? Model.diagramBlock(id),
-          alt: id,
-          width: size,
-          height: size,
-        )
-      : SizedBox(width: size, height: size, child: Center(child: ArcaneIcon.box(size: IconSize.sm)));
+  Widget itemIcon(String id, double size) => itemPicture(itemFace(id), size);
+
+  Widget itemPicture(ItemFace item, double size) => _Drawn(
+    (widget.atlas, item),
+    widget.atlas.drawnItem(item),
+    () => widget.atlas.item(item),
+    alt: item.name,
+    width: size,
+    height: size,
+    missing: ArcaneIcon.box(size: IconSize.sm),
+  );
 
   void inspectBlock(String key) {
     browse((_) {}, key, inlineStates(key));

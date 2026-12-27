@@ -330,18 +330,18 @@ class _GlStage implements CanvasStage {
     } else {
       final RegionOrbit orbit = camera.orbit;
       final OrbitLens lens = orbit.lens();
-      int scale = crop?.scale ?? 1;
+      double scale = crop?.scale ?? 1;
       bool textured = lens.unit * scale >= 3 && !scene.info.flat;
-      if (half && textured && scale > 1) scale >>= 1;
+      if (half && textured && scale > 1) scale /= 2;
       if (textured) textured = _ready(ShaderSet.close);
-      w = (crop?.width ?? width) * scale;
-      h = (crop?.height ?? height) * scale;
-      final double x = -(crop?.left ?? 0) * scale.toDouble(), y = -(crop?.top ?? 0) * scale.toDouble();
+      w = ((crop?.width ?? width) * scale).round();
+      h = ((crop?.height ?? height) * scale).round();
+      final double x = -(crop?.left ?? 0) * scale, y = -(crop?.top ?? 0) * scale;
       gl.begin(measured);
-      scene.orbit(lens, w, h, scale.toDouble(), x, y, dim: orbit.highlight == null ? 1 : 40 / 255,
+      scene.orbit(lens, w, h, scale, x, y, dim: orbit.highlight == null ? 1 : 40 / 255,
           half: half && !textured && _halfParts.contains(MeshPart.dark), textured: textured);
       if (orbit.highlight != null) {
-        _picked!.orbit(lens, w, h, scale.toDouble(), x, y, over: true, textured: textured);
+        _picked!.orbit(lens, w, h, scale, x, y, over: true, textured: textured);
       }
     }
     if (target.width != w) target.width = w;

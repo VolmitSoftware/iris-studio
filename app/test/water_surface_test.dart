@@ -29,11 +29,13 @@ void main() {
           ],
           ...settings,
         },
-      ], (id) => id);
+      ], (id) => id, (_, _) => (_, _) => true);
       final cells = <String>[];
       final end = plants.place(
         'SEA_FLOOR',
         Random(1337),
+        0,
+        0,
         1,
         room + 1,
         (y, block) => cells.add(block),

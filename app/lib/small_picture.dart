@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'atlas.dart';
 import 'cave_look.dart' show designOf;
 import 'layout_objects.dart';
+import 'loot_chests.dart';
 import 'pack.dart';
 import 'pixels.dart';
 import 'preview.dart';
@@ -52,7 +53,7 @@ Future<Raster?> _draw(SketchSteps steps, PackTrace pack, Atlas atlas, Sketches s
     case 'entities' || 'spawners' || 'markers':
       return null;
     case 'loot':
-      return _items(atlas, pack.read(file)['loot']);
+      return _firstItem(atlas, LootEntries.of(pack, file));
     case 'structures':
       if (pack.read(file)['layout'] case final Json layout) return _layout(pack, atlas, seed, layout);
   }
@@ -86,13 +87,9 @@ Raster? _layout(Pack pack, Atlas atlas, int seed, Json layout) {
   return group.render(atlas, pixels: smallPicture);
 }
 
-/// The first block among [items].
-Raster? _items(Atlas atlas, Object? items) {
-  if (items is! List<dynamic>) return null;
-  for (final Object? item in items) {
-    if (item case {'type': final String id}) {
-      if (atlas.item(id.toLowerCase()) case final Pixels picture) return picture;
-    }
+Raster? _firstItem(Atlas atlas, LootEntries entries) {
+  for (int i = 0; i < entries.length; i++) {
+    if (atlas.item(entries.face(i)) case final Pixels picture) return picture;
   }
   return null;
 }

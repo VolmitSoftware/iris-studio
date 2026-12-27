@@ -207,8 +207,10 @@ List<WaterProblem> waterProblems(Json hydro, [Json? policy]) {
   final ponds = objectOrEmpty(hydro['ponds']),
       underground = objectOrEmpty(hydro['underground']);
   final pools = objectOrEmpty(underground['cavePools']),
-      springs = objectOrEmpty(underground['caveSprings']);
+      springs = objectOrEmpty(underground['caveSprings']),
+      lava = objectOrEmpty(underground['lavaCaves']);
   const poolPath = ['underground', 'cavePools'];
+  const List<String> lavaPath = <String>['underground', 'lavaCaves'];
   for (final (name, obj, min, max, path) in [
     (
       'Ponds',
@@ -316,6 +318,17 @@ List<WaterProblem> waterProblems(Json hydro, [Json? policy]) {
       'Cave springs',
       springs['fluid'] ?? IrisCaveSprings.fluid,
     );
+  }
+  if (flagOr(lava['enabled'], IrisLavaCaves.enabled)) {
+    fluid(const <String>[...lavaPath, 'fluid'], 'Lava caves', lava['fluid'] ?? IrisLavaCaves.fluid);
+  }
+  if (lava['area'] case <dynamic>[final num least, final num most]
+      when least > 0 && least <= most && most < HydrologySettings.MIN_LAVA_AREA) {
+    report(const <String>[...lavaPath, 'area'], 'Set the largest area to ${HydrologySettings.MIN_LAVA_AREA} or more.');
+  }
+  if (lava['height'] case final Object height
+      when height is! List || height.length != 2 || height.any((Object? y) => y is! int) || (height.first as int) > (height.last as int)) {
+    report(const <String>[...lavaPath, 'height'], 'Choose two whole numbers, minimum first.');
   }
   final free = pools['freeboard'] ?? IrisCavePools.freeboard;
   if (pooled &&
@@ -432,6 +445,13 @@ const Map<String, (num, num)> _hydrologyLimits = <String, (num, num)>{
   'underground.grottos.linkChance': _linkChance,
   'underground.cavePools.streamChance': _poolChance,
   'underground.cavePools.inletChance': _poolChance,
+  'underground.lavaCaves.spacing': (HydrologySettings.MIN_LAVA_SPACING, HydrologySettings.MAX_LAVA_SPACING),
+  'underground.lavaCaves.area': (1, HydrologySettings.MAX_LAVA_AREA),
+  'underground.lavaCaves.floodArea': (HydrologySettings.MIN_LAVA_AREA, HydrologySettings.MAX_LAVA_AREA),
+  'underground.lavaCaves.streams': (0, HydrologySettings.MAX_LAVA_WAYS),
+  'underground.lavaCaves.falls': (0, HydrologySettings.MAX_LAVA_WAYS),
+  'underground.lavaCaves.floodChance': (0, 1),
+  'underground.lavaCaves.crustCover': (0, 1),
 };
 
 const (num, num) _climateShare = (HydrologySettings.MIN_CLIMATE_SHARE, HydrologySettings.MAX_CLIMATE_SHARE);

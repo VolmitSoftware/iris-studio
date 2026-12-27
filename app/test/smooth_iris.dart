@@ -105,7 +105,7 @@ class _SmoothPack implements IrisPack {
         if (doc['style'] case final String name when !IrisEnums.NoiseStyle.contains(name)) {
           throw NoiseProblem(file, '$at.style', 'Style $name is unknown');
         }
-        if (doc.containsKey('imageMap')) throw NoiseProblem(file, '$at.imageMap', 'Image maps need a world');
+        if (doc.containsKey('imageMap')) throw NoiseProblem(file, '$at.imageMap', 'Image maps need a world', limit: true);
         doc.forEach((String key, dynamic entry) => _check(entry, file, '$at.$key'));
     }
   }
@@ -328,6 +328,9 @@ class _SmoothWorld implements IrisWorld {
       }
     }
 
+    if (_names(_dimension, 'landmarks').isNotEmpty) {
+      throw NoiseProblem('dimensions/$_name.json', r'$.landmarks', 'The preview does not show a dimension with landmarks', limit: true);
+    }
     for (final String key in <String>{..._names(_dimension, 'regions'), ?_dimension['focusRegion'] as String?}) {
       Json doc = read('regions/$key.json');
       final Object? land = pack.read('regions/$key.json')['land'];

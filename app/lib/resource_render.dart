@@ -455,6 +455,6 @@ class ResourceRenderer {
     const int most = 24;
     final RuleTable table = RuleTable.of(pack, type, doc);
     final int count = table.rows.length;
-    return ResourceImage(table.picture(most), table.title, count > most ? 'First $most of $count' : '', table: table);
+    return ResourceImage(table.picture(most, atlas), table.title, count > most ? 'First $most of $count' : '', table: table);
   }
 }

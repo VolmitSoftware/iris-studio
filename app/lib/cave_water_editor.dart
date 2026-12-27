@@ -184,7 +184,7 @@ extension _CaveWaterEditor on _Studio {
   }
 
   /// Blocks to pick, or those of the place around it until it has its own.
-  List<Widget> cavePalette(_Fields owner, String key, String title, (Object value, String file)? given) {
+  List<Widget> cavePalette(_Fields owner, String key, String title, (Object value, String? file)? given) {
     final Object? own = owner.get(key);
     final _Fields palette = owner.child(key, prefix: '${owner.prefix} $key');
     if (own is String) {
@@ -211,7 +211,8 @@ extension _CaveWaterEditor on _Studio {
                 blockIcon('${block['block']}', 22, blockStates('${block['block']}', block['data'])),
             tool('Change ${owner.name(key)}', () => owner.set(key, value is Json ? Schemas.copy(value) : <String, dynamic>{'palette': blocks}),
                 icon: ArcaneIcon.pencil),
-            tool('${owner.name(key)} from ${nameOf(given.$2).title}', () => openResource(given.$2), icon: ArcaneIcon.cornerDownRight),
+            if (given.$2 case final String file)
+              tool('${owner.name(key)} from ${nameOf(file).title}', () => openResource(file), icon: ArcaneIcon.cornerDownRight),
           ],
         ),
       ];

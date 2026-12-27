@@ -454,7 +454,7 @@ module.exports = {
     await s.click('Surface');
     await s.wait(.6);
     await s.say('X and Z cut from the sides, like a slice of cake.');
-    await s.drag({x: 1137, y: 594, width: 18, height: 18}, -440, 0, {seconds: 2});
+    await s.drag({x: 1110, y: 592, width: 18, height: 18}, -420, 0, {seconds: 2});
     await s.wait(1.2);
     await s.cut(async () => { await shot(s, '3d-cut-x', land); });
     await s.say('Frame selection centers what is left.');
@@ -960,6 +960,17 @@ module.exports = {
     await settle(s, 1);
     await shot(s, 'room-lava', crop);
   },
+  'world/lava-caves': async s => {
+    await s.create('Rolling hills', 'Amber Hills');
+    await pack(s, 'Water');
+    await s.click('Caves');
+    await settle(s);
+    await flip(s, 'Generate lava caves', true);
+    await s.wheel({x: 960, y: 300, width: 300, height: 300}, 3000, {turns: 12});
+    await settle(s, 1);
+    const {y} = await s.area(app => app.getByText('Lava caves', {exact: true}).last()), last = await s.area(input('Lava crustCover'));
+    await shot(s, 'lava-caves', {x: 938, y: y - 12, width: 342, height: last.y + last.height + 24 - y});
+  },
   'world/water-crevasse-pairs': async s => {
     await s.create('Rolling hills', 'Amber Hills');
     await pack(s, 'Water');
@@ -1027,7 +1038,7 @@ module.exports = {
     await s.click('Across X');
     await settle(s, 1);
     await s.say('The slider moves the cut through the rock.');
-    await s.drag(app => app.getByRole('slider', {name: 'Cave slice'}), -96, 0, {x: .508, y: .5, seconds: 2.2});
+    await s.drag(app => app.getByRole('slider', {name: 'Cave slice'}), 186, 0, {x: .508, y: .5, seconds: 2.2});
     await settle(s, .8);
     await s.cut(async () => { await shot(s, 'cave-across', await crop()); });
     await s.say('Geometry paints rock, openings, pillars and fluids in plain colors.');
@@ -1086,6 +1097,13 @@ module.exports = {
     await cave(s, 'Amber halls', 'Pillar halls');
     const crop = await middle(s, 360, 330), wall = await middle(s, 400, 330);
     const back = () => undo(s);
+    const place = async (x, y, z) => {
+      await s.click('Position');
+      for (const [name, value] of [['Cave X', x], ['Cave Y', y], ['Cave Z', z]]) await set(s, name, value);
+      await s.click('Shape');
+      await settle(s, 1);
+    };
+    await place(16, -9, -72);
     await shot(s, 'halls-start', crop);
     await values(s, crop, [
       ['halls-spacing', () => set(s, 'Pillars spacing', 12)],
@@ -1094,14 +1112,15 @@ module.exports = {
     ], back);
     await s.click('Geometry');
     await s.click('Across X');
-    await settle(s, 1);
+    await place(20, 10, -48);
     await shot(s, 'wall-start', wall);
     await values(s, wall, [
       ['wall-roughness', () => set(s, 'Cavern roughness', 1)], ['wall-terraces', () => set(s, 'Cavern terraces', 8)],
     ], back);
+    await place(16, -9, -72);
     await s.click('Fluids');
     await flip(s, 'Allow fluid', true);
-    await set(s, 'fluidLevel', -18);
+    await set(s, 'fluidLevel', 0);
     await settle(s, 1);
     await flip(s, 'Fluid requires floor', false);
     await settle(s, 1);
@@ -1130,7 +1149,7 @@ module.exports = {
   'world/cave-region-pairs': async s => {
     await s.create('Rolling hills', 'Amber Hills');
     await dry(s);
-    const crop = {x: 586, y: 164, width: 640, height: 390};
+    const crop = {x: 586, y: 140, width: 640, height: 388};
     const show = async name => { await view(s, 'Caves'); await s.click('Region caves'); await settle(s, 1.5); await shot(s, name, crop); };
     const pairs = async (name, layout, file, rows) => {
       await cave(s, name, layout);

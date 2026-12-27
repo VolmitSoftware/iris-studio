@@ -133,7 +133,7 @@ class _ProcessPack implements IrisPack {
     final Uint8List body = Uint8List.sublistView(bytes, 5);
     if (bytes[4] == 0) return body;
     final _Answer problem = _Answer(body);
-    throw NoiseProblem(problem.string(), problem.string(), problem.string());
+    throw NoiseProblem(problem.string(), problem.string(), problem.string(), limit: problem.string() == 'limit');
   }
 
   void _give() {

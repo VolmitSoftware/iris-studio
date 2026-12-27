@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'assembly_templates.dart';
@@ -47,7 +48,12 @@ class StudioAssets {
   final Map<String, Future<void>> _loads = <String, Future<void>>{};
   final Map<Foundation, TerrainSamples> _samples = <Foundation, TerrainSamples>{};
   StudioMedia? _media;
-  Timer? _pending;
+  Timer? _pending, _retry;
+
+  /// How long missing media rests before each new attempt. The last pause repeats.
+  final List<Duration> _pauses;
+  int _attempts = 0;
+  bool _closed = false;
 
   /// Media arrived for something that is already drawn.
   void Function()? changed;
@@ -81,7 +87,10 @@ class StudioAssets {
 
   static const String _vanilla = 'Minecraft $minecraftVersion';
 
-  StudioAssets(this._source);
+  StudioAssets(
+    this._source, {
+    this._pauses = const <Duration>[Duration(seconds: 5), Duration(seconds: 20), Duration(minutes: 1), Duration(minutes: 5)],
+  });
 
   Future<void> _once(String name, Future<void> Function() load) {
     if (_loads[name] case final Future<void> known) return known;
@@ -135,12 +144,16 @@ class StudioAssets {
         if (_media == null) useMedia(found);
       });
     } on AssetsUnavailable catch (error) {
-      if (_media != null) return;
-      _mediaProblem = switch (error.cause) {
+      if (_media != null || _closed) return;
+      _retry?.cancel();
+      _retry = Timer(_pauses[math.min(_attempts++, _pauses.length - 1)], () => unawaited(media()));
+      final String problem = switch (error.cause) {
         MediaProblem(:final String message) => message,
         AssetsUnavailable() => AssetsUnavailable.text,
         _ => 'Studio could not reach Mojang for Minecraft Java $minecraftVersion block textures.',
       };
+      if (problem == _mediaProblem) return;
+      _mediaProblem = problem;
       _draw();
       _notify();
       if (error.cause case final AssetsUnavailable missing) failed?.call(missing);
@@ -149,6 +162,7 @@ class StudioAssets {
 
   void useMedia(StudioMedia media) {
     _media = media;
+    _retry?.cancel();
     if (media.models.isNotEmpty) _gameModels = media.models;
     _mediaProblem = null;
     _draw();
@@ -206,6 +220,8 @@ class StudioAssets {
   TerrainSamples? sampled(Foundation type) => _samples[type];
 
   void dispose() {
+    _closed = true;
+    _retry?.cancel();
     _pending?.cancel();
     changed = null;
     failed = null;

@@ -9,6 +9,9 @@ class _DesignerState {
   int? previewSeed;
   double? decay;
   int offset = 0;
+
+  /// The digit of a hand whose own settings are open: 0 is the thumb, -1 none.
+  int digit = -1;
   String? signature;
   final Map<(List<Model>, int), Pixels> icons = <(List<Model>, int), Pixels>{};
   void reset(String file) {
@@ -20,6 +23,7 @@ class _DesignerState {
     isolated = exact = clipped = false;
     previewSeed = decay = null;
     offset = 0;
+    digit = -1;
     signature = null;
     icons.clear();
   }
@@ -81,7 +85,7 @@ extension _Designer on _Studio {
                     tool(switch (place) {
                       PartSlot.child => 'Child',
                       PartSlot.option => 'Option',
-                      PartSlot.copy => 'Limb tips',
+                      PartSlot.copy => parent.kind == 'hand' ? 'Fingertips' : 'Limb tips',
                     }, () => setPanel(() => slot = place), active: slot == place),
               ],
             ),
@@ -217,7 +221,7 @@ extension _Designer on _Studio {
               switch (slot) {
                 PartSlot.child => node.key,
                 PartSlot.option => '${node.key} option',
-                PartSlot.copy => '${node.key} limb tips',
+                PartSlot.copy => '${node.key} ${node.kind == 'hand' ? 'fingertips' : 'limb tips'}',
               }: (node, slot),
     };
     pickChoice(
@@ -283,6 +287,7 @@ extension _Designer on _Studio {
                 'Select ${node.key}',
                 () => setState(() {
                   designer.node = node.key;
+                  designer.digit = -1;
                   designer.section = 'Parts';
                 }),
                 fill: true,

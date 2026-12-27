@@ -11,7 +11,7 @@ extension _Views on _Studio {
         leaveScreen();
         setState(() {
           tab = packTab;
-          message = '';
+          viewError = message = '';
         });
         rememberEditor();
       case Side.iris:

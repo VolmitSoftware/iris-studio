@@ -130,12 +130,14 @@ class _Fields {
     String? title,
     String fallback = '',
     bool inline = false,
+    double width = 98,
   }) => app.inspectorField(
     name(key),
     get(key, fallback),
     (v) => set(key, v),
     title: title ?? words(key),
     inline: inline,
+    width: width,
   );
   Widget toggle(String key, bool fallback, [String? title]) => _switch(
     label: title ?? words(key),

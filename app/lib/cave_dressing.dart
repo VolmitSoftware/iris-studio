@@ -154,8 +154,7 @@ class CaveMaterials {
               if (resolveMaterial(pack, item) case final Json block) resolveBlock(pack, blockWithState(block)).id,
           }
         : null;
-    final Json style = objectOrEmpty(row['style']);
-    return CaveGrowth._(row, own, blocks(row['topPalette']) ?? own, styles.field(row['style'], zoom: numberOr(style['zoom'], IrisGeneratorStyle.zoom), seed: 77),
+    return CaveGrowth._(row, own, blocks(row['topPalette']) ?? own, styles.plants(row, seed: 77, wall: row['partOf'] == 'WALL'),
         surfaces(row['whitelist']), surfaces(row['blacklist']));
   }
 }
@@ -237,19 +236,18 @@ typedef CaveLayer = ({int min, int max, CavePalette blocks});
 /// One entry of a decorator list, with the blocks it may use.
 class CaveGrowth {
   final String part;
-  final double chance, topThreshold;
+  final double topThreshold;
   final IrisHeadroomRule headroom;
   final IrisWallBandRule band;
   final CavePalette blocks;
   final CavePalette top;
-  final CaveField _spots;
+  final PlantSpots _spots;
   final int stackMin, stackMax, absoluteMaxStack;
   final bool scales, forced;
   final Set<String>? _allowed, _denied;
 
   CaveGrowth._(Json row, this.blocks, this.top, this._spots, this._allowed, this._denied)
       : part = '${row['partOf'] ?? IrisDecorator.partOf}',
-        chance = numberOr(row['chance'], IrisDecorator.chance).toDouble(),
         topThreshold = numberOr(row['topThreshold'], IrisDecorator.topThreshold).toDouble(),
         headroom = headroomRule(row['headroom']),
         band = _band(objectOrEmpty(row['wallBand'])),
@@ -260,7 +258,7 @@ class CaveGrowth {
         forced = flagOr(row['forcePlace'], IrisDecorator.forcePlace);
 
   /// Whether the pattern of this row reaches a place.
-  bool grows(int x, int y, int z, int salt) => _spots(x, y, z, salt) <= chance;
+  bool grows(int x, int y, int z, int salt) => _spots.grows(x, y, z, salt);
 
   /// Reads the pattern for many places in one go: x, y and z of one after the other.
   void expect(Int32List places) => _spots.expect(places);

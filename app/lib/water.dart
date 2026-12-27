@@ -175,7 +175,7 @@ class WaterPlants<T> {
         String,
         List<
           ({
-            num chance,
+            bool Function(int x, int z) grows,
             int min,
             int max,
             num threshold,
@@ -185,7 +185,8 @@ class WaterPlants<T> {
         >
       >{};
 
-  WaterPlants(Pack pack, List rows, T Function(String) register) {
+  /// [sown] tells where a row grows.
+  WaterPlants(Pack pack, List rows, T Function(String) register, bool Function(int x, int z) Function(Json row, int index) sown) {
     _PlantPicker<T>? palette(List items, String part) {
       final choices = <(int, _PlantBlock<T>)>[];
       int total = 0;
@@ -232,7 +233,7 @@ class WaterPlants<T> {
       };
     }
 
-    for (final raw in rows) {
+    for (final (int i, raw) in rows.indexed) {
       final row = resolveMaterial(pack, raw);
       if (row == null) continue;
       final part = row['partOf'],
@@ -249,7 +250,7 @@ class WaterPlants<T> {
           )
           .toInt();
       (_groups[part] ??= []).add((
-        chance: numberOr(row['chance'], IrisDecorator.chance),
+        grows: sown(row, i),
         min: min,
         max: numberOr(
           row['stackMax'],
@@ -268,6 +269,8 @@ class WaterPlants<T> {
   int place(
     String part,
     math.Random rng,
+    int x,
+    int z,
     int y,
     int limit,
     void Function(int, T) put,
@@ -276,7 +279,7 @@ class WaterPlants<T> {
     if (rows == null || y >= limit) return y;
     int chosen = -1, matches = 0;
     for (int i = 0; i < rows.length; i++) {
-      if (rng.nextDouble() >= rows[i].chance) continue;
+      if (!rows[i].grows(x, z)) continue;
       if (++matches == 1 || rng.nextInt(matches) == 0) chosen = i;
     }
     if (chosen < 0) return y;
@@ -396,7 +399,10 @@ Model waterSection(
   final int inset = pond ? 0 : numberOr(tier['inset'], IrisHydrologyTier.inset).round().clamp(0, 5);
   final rows = policy['decorators'] ?? section['decorators'];
   final plants = rows is List && flagOr(d['decorate'], IrisDimension.decorate)
-      ? WaterPlants<String>(pack, rows, (key) => key)
+      ? WaterPlants<String>(pack, rows, (key) => key, (Json row, int _) {
+          final num chance = numberOr(row['chance'], IrisDecorator.chance);
+          return (int _, int _) => rng.nextDouble() < chance;
+        })
       : null;
   final soilDepth =
       numberOr(mats['shoreDepth'], IrisHydrologyMaterials.shoreDepth)
@@ -457,13 +463,13 @@ Model waterSection(
         final liquid = source();
         final aquatic = isWaterSource(liquid) ? plants : null;
         final start =
-            aquatic?.place('SEA_FLOOR', rng, ground + 1, 0, emit) ?? ground + 1;
+            aquatic?.place('SEA_FLOOR', rng, x, z, ground + 1, 0, emit) ?? ground + 1;
         for (int y = start; y <= 0; y++) {
           emit(y, liquid);
         }
-        aquatic?.place('SEA_SURFACE', rng, 1, 17, emit);
+        aquatic?.place('SEA_SURFACE', rng, x, z, 1, 17, emit);
       } else if (bank < math.max(2, banks)) {
-        plants?.place('SHORE_LINE', rng, ground + 1, ground + 17, emit);
+        plants?.place('SHORE_LINE', rng, x, z, ground + 1, ground + 17, emit);
       }
     }
   }

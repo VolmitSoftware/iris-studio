@@ -26,6 +26,9 @@ Pack _pack() {
       .write('procedural/tower.json', <String, dynamic>{...recipeTemplate(recipeTemplates.first), 'variants': 3})
       .write('biomes/isle.json', <String, dynamic>{
         'objects': <dynamic>[place(<String>['ice'])],
+        'proceduralObjects': <String, dynamic>{
+          'recipes': <dynamic>[place(<String>['procedural/tower#1'], chance: .4)],
+        },
       })
       .write(biome, <String, dynamic>{
         ...pack.read(biome),
@@ -67,25 +70,27 @@ void main() {
           if (row.owner == biome) (row.key, jsonEncode(row.trail), row.chance, row.density),
       ],
       <(String, String, num, int)>[
-        ('procedural/tower', '["proceduralObjects","recipes",0]', .02, 1),
         ('oak1', '["objects",0]', .3, 4),
         ('oak2', '["objects",0]', .3, 4),
         ('pine', '["objects",1]', .5, 1),
         ('gone', '["objects",2]', 1, 1),
         ('procedural/tower#2', '["objects",2]', 1, 1),
+        ('procedural/tower', '["proceduralObjects","recipes",0]', .02, 1),
         ('pine', '["floatingChildBiomes",0,"topObjectOverrides",0]', 1, 1),
       ],
     );
-    final AreaObject tower = rows.first, second = rows.firstWhere((AreaObject row) => row.key == 'procedural/tower#2');
+    final AreaObject tower = rows.firstWhere((AreaObject row) => row.key == 'procedural/tower'), second = rows.firstWhere((AreaObject row) => row.key == 'procedural/tower#2');
     expect((tower.file, tower.variant, tower.variants), ('procedural/tower.json', null, 3));
     expect((second.file, second.variant, second.variants), ('procedural/tower.json', 2, 1));
     expect(rows.where((AreaObject row) => row.missing).single.key, 'gone');
   });
 
-  test('islands bring the objects of their own biome', () async {
+  test('islands bring the objects and recipes of their own biome', () async {
     final List<AreaObject> rows = await read(<AreaOwner>[_biome]);
     final AreaObject ice = rows.singleWhere((AreaObject row) => row.key == 'ice');
     expect((ice.owner, ice.share, jsonEncode(ice.trail)), ('biomes/isle.json', .25, '["objects",0]'));
+    final AreaObject grown = rows.singleWhere((AreaObject row) => row.key == 'procedural/tower#1');
+    expect((grown.owner, grown.chance, jsonEncode(grown.trail)), ('biomes/isle.json', .4, '["proceduralObjects","recipes",0]'));
     final List<AreaObject> both = await read(<AreaOwner>[_biome, (file: 'biomes/isle.json', share: .1)]);
     expect(both.singleWhere((AreaObject row) => row.key == 'ice').share, .1);
   });
@@ -132,7 +137,7 @@ void main() {
     final List<AreaObject> rows = await read(<AreaOwner>[_region, _biome]);
     expect(names(findArea(rows, 'oak')), <String>['oak1', 'oak2']);
     expect(names(findArea(rows, 'OAK 2')), <String>['oak2']);
-    expect(names(findArea(rows, 'isle')), <String>['ice']);
+    expect(names(findArea(rows, 'isle')), <String>['ice', 'procedural/tower#1']);
     expect(findArea(rows, ' '), hasLength(rows.length));
     expect(findArea(rows, 'nothing'), isEmpty);
   });

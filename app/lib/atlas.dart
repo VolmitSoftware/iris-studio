@@ -11,6 +11,7 @@ part 'voxel_shape.dart';
 part 'shape_plane.dart';
 part 'entity_models.dart';
 part 'block_models.dart';
+part 'item_models.dart';
 part 'mod_art.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -18,7 +19,7 @@ typedef Json = Map<String, dynamic>;
 /// Blocks as the game draws them, with images from Mojang or a resource pack.
 /// Iris' own shapes stand in for whatever neither of them has.
 class Atlas {
-  static const String _blocks = 'assets/minecraft/textures/block/';
+  static const String _blocks = 'assets/minecraft/textures/block/', _itemSprites = 'assets/minecraft/textures/item/';
   final _IrisShapes _iris;
   final Map<String, Uint8List> _images;
   final Map<String, String> _modelFiles;
@@ -26,7 +27,7 @@ class Atlas {
   final String sourceLabel;
   final Map<String, Pixels> _textures = <String, Pixels>{};
   final Map<String, Pixels> _sprites = <String, Pixels>{};
-  final Map<String, Pixels?> _items = <String, Pixels?>{};
+  final Map<ItemFace, Pixels?> _items = <ItemFace, Pixels?>{};
   final Map<String, bool> _drawable = <String, bool>{};
   late final _BlockModels _game = _BlockModels((String path) => _modelFiles[path]);
   final Map<String, _Geometry> _built = <String, _Geometry>{};
@@ -71,10 +72,10 @@ class Atlas {
   ({Map<String, Uint8List> shapes, Map<String, Uint8List> images, Map<String, String> models, Map<String, Uint8List> mods})
   get sources => (shapes: _iris.files, images: _images, models: _modelFiles, mods: _modded.files);
 
-  /// Usable block images from Mojang's client or a resource pack, keyed by
+  /// Usable block and item images from Mojang's client or a resource pack, keyed by
   /// their vanilla path. Renamed blocks are aliased.
-  static Map<String, Uint8List> blockImages(Map<String, Uint8List> files) {
-    final RegExp pattern = RegExp('^$_blocks[a-z0-9_]+\\.png\$');
+  static Map<String, Uint8List> gameImages(Map<String, Uint8List> files) {
+    final RegExp pattern = RegExp('^($_blocks|$_itemSprites)[a-z0-9_]+\\.png\$');
     final Map<String, Uint8List> images = <String, Uint8List>{};
     int remaining = 64 * 1024 * 1024;
     for (final MapEntry<String, Uint8List> file in files.entries) {
@@ -82,7 +83,7 @@ class Atlas {
       final bool entity = entityFiles.contains(file.key);
       if (!entity && !pattern.hasMatch(file.key) || size < 24 || size > 4 * 1024 * 1024) continue;
       remaining -= size;
-      if (remaining < 0) throw const FormatException('Block images exceed 64 MiB.');
+      if (remaining < 0) throw const FormatException('Block and item images exceed 64 MiB.');
       if (_visible(file.value, sheet: entity ? file.key : null)) images[file.key] = file.value;
     }
     if (images.isEmpty) {

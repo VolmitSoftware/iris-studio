@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:iris_studio/atlas.dart' show Json;
+import 'package:iris_studio/atlas.dart' show ItemFace, Json, itemFace;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iris_values.dart';
 import 'package:iris_studio/pack.dart';
@@ -47,6 +47,16 @@ void main() {
         'Loot table: Hay rack', 'Hay block: 1 to 3  ·  1/4', 'IRON HOE: 1  ·  1/${IrisLoot.rarity}',
       ],
     );
+  });
+
+  test('drops and equipment have the picture of their item', () {
+    final List<RuleRow> found = RuleTable.of(pack, 'entities', <String, dynamic>{
+      'helmet': <String, dynamic>{'type': 'leather_helmet', 'leatherColor': '#1020ff'},
+      'loot': <String, dynamic>{'tables': <String>['farm/hay-rack']},
+    }).rows;
+    expect(<ItemFace?>[for (final RuleRow row in found) row.item], <ItemFace?>[
+      null, null, (name: 'leather_helmet', dye: 0x1020ff, base: null, model: null), null, itemFace('hay_block'), itemFace('iron_hoe'),
+    ]);
   });
 
   test('a shared list of drops shows each of them', () {

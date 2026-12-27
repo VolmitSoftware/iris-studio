@@ -286,11 +286,9 @@ class _ObjectTrialState extends State<_ObjectTrial> {
             const <String>['Ground', 'On water', 'Underwater', 'In caves'],
             (String next) => anchor = next,
           ),
-          if (anchor == 'Underwater')
-            hint('Iris waterlogs supported blocks where they replace water.')
-          else
+          if (anchor != 'Underwater')
             _switch(
-              label: 'Waterlog supported blocks',
+              label: 'Fill emptied space with water',
               value: waterloggable,
               onChanged: (v) => edit(() => waterloggable = v),
             ),

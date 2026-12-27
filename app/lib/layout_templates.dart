@@ -108,13 +108,14 @@ Json _well() => <String, dynamic>{
   'variants': 1,
   'materials': _materials(<String, String>{
     'stone': 'cobblestone',
-    'floor': 'water',
+    'water': 'water',
     'post': 'oak_planks',
     'trim': 'oak_planks',
     'roof': 'spruce_planks',
   }),
   'parts': <Json>[
-    <String, dynamic>{'role': 'stone', 'box': <String, dynamic>{'width': 4, 'height': 2, 'depth': 4, 'walls': 1}},
+    <String, dynamic>{'role': 'stone', 'box': <String, dynamic>{'width': 4, 'height': 2, 'depth': 4, 'walls': 1, 'floor': false}},
+    <String, dynamic>{'role': 'water', 'box': <String, dynamic>{'width': 2, 'height': 1, 'depth': 2}},
     <String, dynamic>{
       'role': 'post',
       'offset': <String, dynamic>{'y': 2},

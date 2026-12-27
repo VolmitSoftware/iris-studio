@@ -28,7 +28,7 @@ class MeshCanvas {
 
   Pixels draw(RegionOrbit scene, RegionCrop crop) {
     final OrbitLens lens = scene.lens();
-    final double scale = crop.scale.toDouble();
+    final double scale = crop.scale;
     _box = lens.box;
     final OrbitView view = lens.view(scale, -crop.left * scale, -crop.top * scale, width, height);
     _view = view.matrix;

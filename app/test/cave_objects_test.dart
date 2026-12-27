@@ -183,7 +183,8 @@ void main() {
     expect(where(small, 'calcite').length, lessThanOrEqualTo(32));
     expect(where(dress(regional: <Json>[_row('cube')]), 'calcite'), isNotEmpty);
     expect(where(dress(objects: <Json>[_row('cube', <String, dynamic>{'carvingSupport': 'ANYWHERE'})]), 'calcite'), isNotEmpty);
-    expect(where(dress(recipes: <Json>[_row('cube', <String, dynamic>{'carvingSupport': 'ANYWHERE'})]), 'calcite'), isEmpty);
+    expect(where(dress(recipes: <Json>[_row('cube', <String, dynamic>{'carvingSupport': 'ANYWHERE'})]), 'calcite'), isNotEmpty);
+    expect(where(dress(recipes: <Json>[_row('cube', <String, dynamic>{'carvingSupport': 'SURFACE_ONLY'})]), 'calcite'), isEmpty);
   });
 
   test('the noise of a cave decides where objects are anchored by default', () {

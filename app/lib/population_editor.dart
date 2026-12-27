@@ -26,11 +26,12 @@ extension _PopulationEditor on _Studio {
         String title,
         String current,
         Choices choices,
-        void Function(String) edit,
-      ) => choiceRow(title, current, choices, (s) {
+        void Function(String) edit, {
+        Widget? art,
+      }) => choiceRow(title, current, choices, (s) {
         edit(s);
         show();
-      }, title: title);
+      }, title: title, art: art);
       return scroll(
         stack([
           bar([
@@ -109,6 +110,7 @@ extension _PopulationEditor on _Studio {
               plan.item,
               choicesOf('loot', <dynamic>['loot', 0, 'type']),
               (s) => plan.item = s,
+              art: itemIcon(plan.item, 22),
             ),
           if (!plan.initial) hourStrip(plan.start, plan.end),
           hint(
@@ -195,6 +197,7 @@ extension _PopulationEditor on _Studio {
         child: Row(
           spacing: 12,
           children: <Widget>[
+            if (row.item case final ItemFace item) itemPicture(item, 24),
             Expanded(child: label(row.name)),
             label(row.value, muted: true, size: 12),
           ],
@@ -432,22 +435,32 @@ extension _PopulationEditor on _Studio {
   Widget itemPicker(
     String title,
     String current,
-    void Function(String) update,
-  ) => choiceRow(
+    void Function(String) update, {
+    Widget? art,
+  }) => choiceRow(
     title,
     current,
     choicesOf('loot', <dynamic>['loot', 0, 'type']),
     update,
     title: title,
     placeholder: 'Empty',
+    art: art,
   );
+
+  /// The items of an entry that is in a file of its own.
+  Widget? _sharedItems(Object? entry) => switch (snippetEntries(pack, 'snippet/loot', entry)) {
+    [] => null,
+    final List<Json> items => Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: <Widget>[
+      for (final Json item in items.take(4)) itemPicture(lootFace(item), 24),
+    ]),
+  };
 
   (Widget, Widget) entityEditor(_Fields f) {
     Widget gear(String key) {
       final slot = f.child(key, prefix: key);
       final exists = f.get(key) != null;
       if (f.get(key) is String) {
-        return rowItem('$key   ·   ${f.get(key)}', () => f.open(key));
+        return rowItem('$key   ·   ${f.get(key)}', () => f.open(key), leading: _sharedItems(f.get(key)));
       }
       return stack([
         Row(
@@ -457,6 +470,7 @@ extension _PopulationEditor on _Studio {
                 words(key),
                 '${slot.get('type', IrisLoot.type)}',
                 (s) => slot.set('type', s),
+                art: slot.object is Json ? itemPicture(lootFace(slot.object as Json), 22) : null,
               ),
             ),
             if (exists)
@@ -531,8 +545,7 @@ extension _PopulationEditor on _Studio {
       return stack([
         Row(
           children: [
-            if (widget.atlas.knows(normalizeBlock(id)))
-              blockIcon(id, 34),
+            itemPicture(lootFace(row.object as Json), 34),
             Expanded(
               child: itemPicker('Item ${i + 1}', id, (s) => row.set('type', s)),
             ),
@@ -599,7 +612,7 @@ extension _PopulationEditor on _Studio {
             if (row is Json)
               item(i, shares?.ofRow(i))
             else
-              rowItem('$row', () => f.open('loot'), trailing: switch (shares?.ofRow(i)) {
+              rowItem('$row', () => f.open('loot'), leading: _sharedItems(row), trailing: switch (shares?.ofRow(i)) {
                 final String share => label(share, muted: true, size: 12),
                 null => null,
               }),

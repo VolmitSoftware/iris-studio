@@ -63,8 +63,8 @@ Future<Pixels> _read(ImageStage stage) async {
 Future<(Pixels, RegionWindow)> _software(RegionOrbit scene, int zoom) async {
   final int width = scene.width ~/ zoom, height = scene.height ~/ zoom;
   final int left = (scene.width - width) ~/ 2, top = (scene.height - height) ~/ 2;
-  final Pixels image = (await scene.refine(null, RegionCrop(left, top, width, height, zoom), () => true))!;
   final double scale = zoom.toDouble();
+  final Pixels image = (await scene.refine(null, RegionCrop(left, top, width, height, scale), () => true))!;
   return (image, (width: image.width, height: image.height, scale: scale, x: -left * scale, y: -top * scale));
 }
 

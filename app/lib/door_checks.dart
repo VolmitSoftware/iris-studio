@@ -38,7 +38,27 @@ Map<String, SettingLocation> _doorErrors(Pack pack, PackPaths paths, Map<String,
   return problems;
 }
 
-typedef _AssemblyPiece = ({String list, int entry, int place, String key, Json piece, List<ObjectDoor> doors});
+typedef _PlacedPiece = ({String list, int entry, int place, String key, Json piece, List<ObjectDoor> doors});
+
+/// The saved objects that a [list] of [layout] places, also through snippets, with their doors.
+Iterable<_PlacedPiece> _placedIn(Pack pack, Map<String, ResourceFacts> facts, Json layout, String list) sync* {
+  if (layout[list] case final List<dynamic> entries) {
+    for (final (int entry, Object? written) in entries.indexed) {
+      for (final Json piece in snippetEntries(pack, 'snippet/layout-piece', written)) {
+        if (piece['place'] case final List<dynamic> keys) {
+          for (final (int place, Object? key) in keys.indexed) {
+            final String? file = key is String ? targetPath('objects', key) : null;
+            if (file == null || !file.endsWith('.iob') || !pack.files.containsKey(file)) continue;
+            yield (
+              list: list, entry: entry, place: place, key: key as String, piece: piece,
+              doors: <ObjectDoor>[for (final ListedDoor door in listedDoors(pack, facts[partnerOf(file)]?.doors?.doors)) door.door], //
+            );
+          }
+        }
+      }
+    }
+  }
+}
 
 /// Whether the objects of an assembly have the doors they need. The rules are those of Iris,
 /// see AssemblyCheck.
@@ -49,12 +69,12 @@ class _AssemblyCheck {
   final void Function(List<dynamic> trail, String text) report;
 
   _AssemblyCheck(this.pack, this.facts, this.assembly, this.report) {
-    final Map<String, List<_AssemblyPiece>> lists = <String, List<_AssemblyPiece>>{
-      for (final String list in const <String>['start', 'pieces', 'caps']) list: _pieces(list).toList(),
+    final Map<String, List<_PlacedPiece>> lists = <String, List<_PlacedPiece>>{
+      for (final String list in const <String>['start', 'pieces', 'caps']) list: _placedIn(pack, facts, assembly, list).toList(),
     };
-    final List<_AssemblyPiece> next = <_AssemblyPiece>[...lists['pieces']!, ...lists['caps']!];
-    final List<ObjectDoor> ways = <ObjectDoor>[for (final _AssemblyPiece piece in next) ...piece.doors];
-    for (final _AssemblyPiece piece in <_AssemblyPiece>[...lists['start']!, ...next]) {
+    final List<_PlacedPiece> next = <_PlacedPiece>[...lists['pieces']!, ...lists['caps']!];
+    final List<ObjectDoor> ways = <ObjectDoor>[for (final _PlacedPiece piece in next) ...piece.doors];
+    for (final _PlacedPiece piece in <_PlacedPiece>[...lists['start']!, ...next]) {
       final List<dynamic> trail = <dynamic>[piece.list, piece.entry, 'place', piece.place];
       if (piece.doors.isEmpty && (piece.list != 'start' || lists['pieces']!.isNotEmpty)) {
         report(trail, '${piece.key} has no doors');
@@ -73,34 +93,15 @@ class _AssemblyCheck {
     }
   }
 
-  bool _onSurface(_AssemblyPiece piece) =>
+  bool _onSurface(_PlacedPiece piece) =>
       !flagOr(assembly['buried'], IrisAssemblyLayout.buried) || (piece.piece['sink'] is num ? piece.piece['sink'] as num : IrisLayoutPiece.sink) > 0;
 
-  void _follower(_AssemblyPiece piece, List<dynamic> trail) {
+  void _follower(_PlacedPiece piece, List<dynamic> trail) {
     if (piece.place == 0 && !_onSurface(piece)) {
       report(<dynamic>[piece.list, piece.entry, 'followGround'], 'needs a sink of at least 1 in a buried assembly');
     }
     if (piece.doors.any((ObjectDoor door) => door.flat)) {
       report(trail, '${piece.key} has a door in its top or bottom and cannot follow the ground');
-    }
-  }
-
-  Iterable<_AssemblyPiece> _pieces(String list) sync* {
-    if (assembly[list] case final List<dynamic> entries) {
-      for (final (int entry, Object? written) in entries.indexed) {
-        for (final Json piece in snippetEntries(pack, 'snippet/layout-piece', written)) {
-          if (piece['place'] case final List<dynamic> keys) {
-            for (final (int place, Object? key) in keys.indexed) {
-              final String? file = key is String ? targetPath('objects', key) : null;
-              if (file == null || !file.endsWith('.iob') || !pack.files.containsKey(file)) continue;
-              yield (
-                list: list, entry: entry, place: place, key: key as String, piece: piece,
-                doors: <ObjectDoor>[for (final ListedDoor door in listedDoors(pack, facts[partnerOf(file)]?.doors?.doors)) door.door], //
-              );
-            }
-          }
-        }
-      }
     }
   }
 }

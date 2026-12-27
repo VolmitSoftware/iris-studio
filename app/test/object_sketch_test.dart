@@ -184,7 +184,13 @@ void main() {
     expect(b.block(p.x + 512, p.z, p.y + 1), contains('water'));
     expect((await diff(a, await render(rule(pack).preview))).blocks, 0);
     final floating = await render(rule(pack, afloat: true, shift: 1).preview);
-    expect((await diff(a, floating)).nearest!.y, 64);
+    final ({int x, int y, int z}) above = (await diff(a, floating)).nearest!;
+    expect(above.y, 64);
+    expect(floating.block(above.x + 512, above.z, above.y), endsWith('waterlogged=false]'));
+    final RegionVolume swimming = await render(rule(pack, afloat: true, shift: 0).preview);
+    final ({int x, int y, int z}) at = (await diff(a, swimming)).nearest!;
+    expect(at.y, 63);
+    expect(swimming.block(at.x + 512, at.z, at.y), endsWith('waterlogged=true]'), reason: 'What stands in water holds it');
     final hot = pack.write(pack.dimension, {
       ...pack.read(pack.dimension),
       'fluidPalette': {

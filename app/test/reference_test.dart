@@ -83,7 +83,23 @@ void main() {
         expect(ids.keys, contains(link[1]), reason: '${page.path}: ${link[0]}');
         if (link[2] case final String id) expect(ids[link[1]], contains(id), reason: '${page.path}: ${link[0]}');
       }
+      for (final RegExpMatch link in RegExp(r'\]\(#([^)]+)\)').allMatches(page.body)) {
+        expect(ids[page.path], contains(link[1]), reason: '${page.path}: ${link[0]}');
+      }
     }
+  });
+
+  test('a finger takes what it leaves out from its hand', () {
+    final String parts = settings.build().singleWhere((Page page) => page.path == 'settings/procedural-parts').body;
+    String row(String id) => parts.split('\n').singleWhere((String line) => line.contains('{#$id}'));
+    expect(row('handthumb-curl'), contains('As [`pose`](#parthand-pose)'));
+    expect(row('handfinger-curl'), contains('As [`hand`](#proceduralpart-hand)'));
+  });
+
+  test('a setting has the caption that Studio gives it', () {
+    final Map<String, String> bodies = <String, String>{for (final Page page in settings.build()) page.path: page.body};
+    expect(bodies['settings/structure-layouts'], contains('**Blocks to next site**<br>`apart`'));
+    expect(bodies['settings/procedural-parts'], contains('**Apart**<br>`apart`'));
   });
 
   test('the examples are one pack that Studio exports without a complaint', () {

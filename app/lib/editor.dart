@@ -50,6 +50,7 @@ extension _Editor on _Studio {
       if (remember && tab == 'Resources' && path != file && path.isNotEmpty) {
         backStack.add((path: path, trail: List.of(crumbs)));
       }
+      if (tab != 'Resources' || path != file) viewError = '';
       // Every side has its own path.
       tab = 'Resources';
       path = file;

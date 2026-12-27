@@ -93,6 +93,7 @@ extension type _Problem(JSAny _) implements JSAny {
   external String? get file;
   external String? get at;
   external String get message;
+  external bool get limit;
 }
 
 /// Starts the noise code of Iris from its bytes. Its loader has to be there.
@@ -140,7 +141,7 @@ T _ask<T>(T Function() work) {
     final _Problem problem = _Problem(error as JSAny);
     final String? file = problem.file;
     if (file == null) rethrow;
-    throw NoiseProblem(file, problem.at!, problem.message);
+    throw NoiseProblem(file, problem.at!, problem.message, limit: problem.limit);
   }
 }
 

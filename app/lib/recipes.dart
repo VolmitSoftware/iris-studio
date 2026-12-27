@@ -8,7 +8,7 @@ import 'atlas.dart';
 import 'creation.dart';
 import 'drawings.dart';
 import 'iob.dart';
-import 'iris_data.dart' show BuildRole, PartShape, PartlyWhole, RestingBlocks;
+import 'iris_data.dart' show BuildRole, HandPose, PartShape, PartlyWhole, RestingBlocks;
 import 'iris_options.dart';
 import 'iris_values.dart';
 import 'layout_objects.dart';
@@ -33,6 +33,10 @@ part 'growth_drawings.dart';
 part 'growth_facades.dart';
 part 'growth_field.dart';
 part 'growth_furniture.dart';
+part 'growth_hand.dart';
+part 'growth_hand_drawing.dart';
+part 'growth_hand_pool.dart';
+part 'growth_hand_reach.dart';
 part 'growth_joins.dart';
 part 'growth_noise.dart';
 part 'growth_openings.dart';
@@ -40,6 +44,7 @@ part 'growth_roofs.dart';
 part 'growth_shapes.dart';
 part 'growth_solids.dart';
 part 'growth_spires.dart';
+part 'hand_templates.dart';
 part 'layout_sketches.dart';
 part 'layout_templates.dart';
 part 'snippet_samples.dart';
@@ -478,6 +483,9 @@ class Recipe {
     'object' => {
       'object': {'place': <dynamic>[]},
     },
+    'hand' => {
+      'hand': {'size': 16},
+    },
     'building' => {
       'building': {
         'windows': <dynamic>[<String, dynamic>{}],
@@ -809,6 +817,9 @@ const recipeTemplates = [
   'Stone arch',
   'Basalt spires',
   'Giant mushroom',
+  'Giant hand',
+  'Cupped hand',
+  'Almost touching hands',
 ];
 /// The recipe of a name in [recipeTemplates] or [buildingTemplates].
 Json recipeTemplate(String name) {
@@ -904,6 +915,9 @@ Json recipeTemplate(String name) {
     'Pagoda' => _pagoda(),
     'Stone tower' => _tower(),
     'Ruined house' => _ruin(),
+    'Giant hand' => _giantHand(),
+    'Cupped hand' => _cuppedHand(),
+    'Almost touching hands' => _almostTouchingHands(),
     'Bush' => single('azalea_leaves', {
       'blob': {
         'radius': [1.5, 3],

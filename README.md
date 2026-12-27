@@ -66,6 +66,7 @@ node tool/block-export.cjs
 (cd desktop && dart run check_blocks.dart /path/to/pack procedural/key 0 0 96 40 140)
 (cd desktop && dart run check_speed.dart /path/to/pack)
 (cd app && dart run tool/check_pack.dart /path/to/pack)
+(cd app && dart run tool/check_items.dart /path/to/pack)
 ```
 
 ## 3D views
@@ -73,6 +74,10 @@ node tool/block-export.cjs
 The browser draws regions, chunks, caves, objects and walks with WebGL2, and the Mac app draws them with Flutter GPU. The software renderer draws the first picture and takes over when the GPU is missing or lost. The browser also goes back to it when the GPU is slow, while the Mac app draws moving pictures at half the resolution then. Software draws every view on Linux and Windows, and all saved images. For its views the desktop app splits each picture over the processor cores in `desktop/lib/paint_pool.dart`.
 
 A change to block shapes, shading or the camera has to reach all three. The software side is in `region.dart`, `orbit_paint.dart` and `walk.dart` in `app/lib`. Both GPU sides use the meshes of `region_looks.dart`, `region_mesh.dart` and `shape_plane.dart` there. The browser draws them with `region_scene.dart` and `region_shaders.dart` in `web/web`, the Mac app with `lib/region_scene.dart` and `shaders` in `desktop`. `desktop/hook/build.dart` compiles these shaders whenever Flutter builds, runs or tests the app.
+
+`block_joins.dart` in `app/lib` works out how fences, walls, panes, stairs and the like meet the blocks around them, by the rules of the game. Every view draws `RegionVolume.joined` or `Model.joined`, and everything that saves blocks keeps the plain ones.
+
+A camera that went around a block, or that is moved, shows land outside of its frame. `OrbitLens.reach` tells how far the land goes, and `RegionCrop.visible` picks the part that fills the window.
 
 Two checks compare the pictures with the software renderer:
 
@@ -192,7 +197,7 @@ tool/verify-export.sh
 
 ## Rebuild the template library
 
-The bundled `app/lib/assets/landscapes.gz` adapts public-domain resources from [IrisDimensions Overworld](https://github.com/IrisDimensions/overworld/tree/bc465eac8adadd8d1d3dc18562e29a656c0c55d6) and [IrisDimensions Underworld](https://github.com/IrisDimensions/underworld/tree/07bbb4877daffa76b66af23175bd9501f27f0dbf). Both packs provide the [same public-domain dedication](IrisDimensions-license.txt). Normal builds use the checked-in archive and need neither source pack.
+The bundled `app/lib/assets/landscapes.gz` adapts public-domain resources from [IrisDimensions Overworld](https://github.com/IrisDimensions/overworld/tree/a8fe49a88623df411b070b6e2459567b95b782f8) and [IrisDimensions Underworld](https://github.com/IrisDimensions/underworld/tree/9f56a029e994f1f1b7178341127a15a71667b93f). Both packs provide the [same public-domain dedication](IrisDimensions-license.txt). Normal builds use the checked-in archive and need neither source pack.
 
 To regenerate, put those checkouts under a common directory as `overworld` and `underworld`. The surface landmarks come from older commits: Overworld [e7f6758c](https://github.com/IrisDimensions/overworld/tree/e7f6758c961618157935528865403151bc387820) in `landmarks/overworld` and Underworld [12a92ec1](https://github.com/IrisDimensions/underworld/tree/12a92ec113f930f859ad0ee6000bf86dedfcf6d4) in `landmarks/underworld`. The selection in `app/tool/landscapes.dart` lists the climate, surface biomes, sea, shore and cave biomes for each region. Each region also takes the generated structures its climate places in the pack. The compiler follows schema references, selects representative fixed models and includes biome spawners, linked entities and the fallback container loot table. It omits recursive biome pools, fixed structures and deposits that require the full biome catalog. The wizard scales deposit heights to the build limits. It keeps the packs in separate namespaces. The wizard copies selected resources into a self-contained project.
 
@@ -210,7 +215,9 @@ The sample builder uses the bundled engine at seed 1337. `app/tool/showcase.dart
 
 ## Updating offline data
 
-Block textures come from Mojang. The desktop app and the browser build read only the parts of the Minecraft Java Edition client download that hold block textures and models, not the whole JAR. `app/lib/assets/media.gz` lists those byte ranges with their SHA-256 for one Minecraft version. The desktop app caches the ranges in its application support directory. The browser caches them in their own IndexedDB database. Command-line tools and tests cache them in `.cache/mojang`, which is ignored by Git. Studio opens without them and draws plain colors until they arrive. If Mojang is unreachable, **Textures offline** in the footer tries again, and the desktop app also accepts a resource pack ZIP there. Never commit or bundle Mojang files. `tool/pin.sh` writes the index for a new Minecraft version with `cd app && dart run tool/mojang_index.dart`. Run `cd desktop && dart run check_textures.dart` to check cache and selection behavior offline.
+The pictures of blocks and items come from Mojang. The desktop app and the browser build read only the parts of the Minecraft Java Edition client download that hold their textures, models and item definitions, not the whole JAR. `app/lib/assets/media.gz` lists those byte ranges with their SHA-256 for one Minecraft version. The desktop app caches the ranges in its application support directory. The browser caches them in their own IndexedDB database. Command-line tools and tests cache them in `.cache/mojang`, which is ignored by Git. Studio opens without them and draws plain colors until they arrive. If Mojang is unreachable, Studio tries again by itself, after five seconds at first and every five minutes later. **Textures offline** in the footer tries at once, and the desktop app also accepts a resource pack ZIP there. Never commit or bundle Mojang files. `tool/pin.sh` writes the index for a new Minecraft version with `cd app && dart run tool/mojang_index.dart`. Run `cd desktop && dart run check_textures.dart` to check cache and selection behavior offline.
+
+`app/lib/item_models.dart` draws an item from its definition in `items/`, as the game does in an inventory slot. `cd app && dart run tool/check_items.dart /path/to/pack` lists every item of the game and of the pack’s loot, equipment and drops that has no picture. Add `--sheets=FOLDER` before the pack to save them all as pictures.
 
 `app/lib/assets/land.gz` is for reading mods and datapacks. It lists where the biomes, features, structures and tags of the game lie in the same client download, with their SHA-256, and holds no file of Minecraft. It also holds the block and biome tags that the mod loaders share, such as `c:is_hot`. They come from [NeoForge](https://github.com/neoforged/NeoForge) under the [LGPL 2.1](https://github.com/neoforged/NeoForge/blob/HEAD/LICENSE.txt). `tool/mojang_index.dart` writes this file too. When Minecraft changes, set `neoforgeVersion` in `app/tool/land_index.dart` to a release for it.
 

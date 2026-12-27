@@ -12,6 +12,7 @@ import 'recipes.dart' show Recipe;
 import 'resources.dart';
 import 'schema.dart';
 import 'setting_options.dart';
+import 'site_ground.dart' show keptGround;
 import 'water_config.dart';
 
 /// The ids and names that settings can take. The ids of a connected server
@@ -211,8 +212,12 @@ class SettingValues {
       return _paintedRoles(at.file, objectOrEmpty(document), index);
     }
     if (at.trail case ['layout', 'dungeon', 'overgrowth', int(), 'on', int()]) return _drawnRoles;
+    if (at.trail case ['layout', 'compound', 'ground']) return _shapedGrounds ??= _choices(node.options, node.details, at, document, index)?.without(keptGround);
     return _choices(node.options, node.details, at, document, index);
   }
+
+  /// The grounds of a compound, which cannot leave the land as it is.
+  Choices? _shapedGrounds;
 
   /// What Iris draws in a dungeon.
   late final Choices _drawnRoles = Choices.values(<String>[

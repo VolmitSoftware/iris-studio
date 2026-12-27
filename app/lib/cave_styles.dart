@@ -8,6 +8,7 @@ import 'iris_values.dart';
 import 'materials.dart' show resolveMaterial;
 import 'pack.dart';
 import 'pack_noise.dart';
+import 'plant_patches.dart';
 import 'water_config.dart' show numberOr;
 
 /// A number from 0 to 1 for every block. The salt tells apart the rolls of
@@ -73,6 +74,28 @@ class _Layer extends CaveField {
   double call(int x, int depth, int z, int salt) => _noise.at(x + depth, z - depth, depth * _step);
 }
 
+/// Where a decorator grows. On walls the height matters too.
+class PlantSpots {
+  final CaveField _noise;
+  final double _chance;
+  final CaveRolls _rolls;
+  final PlantPatches? _patches;
+  final bool _wall;
+  const PlantSpots._(this._noise, this._chance, this._rolls, this._wall, [this._patches]);
+
+  bool grows(int x, int y, int z, int salt) {
+    if (!_wall) y = 0;
+    final double noise = _noise(x, y, z, salt);
+    final PlantPatches? patches = _patches;
+    return patches == null ? noise <= _chance : _rolls.at(x, y, z, salt) < patches.share(noise);
+  }
+
+  /// Reads the noise of many places in one go: x, y and z of one after the other.
+  void expect(Int32List places) {
+    if (_wall) _noise.expect(places);
+  }
+}
+
 /// A number from 0 to 1 for every column.
 typedef FlatField = double Function(int x, int z);
 
@@ -95,6 +118,20 @@ class CaveStyles {
     final FieldReader? noise = _reader(style, rolls.seed + seed, flat ? 1 : 1 / zoom);
     return noise == null ? null : _Pattern(noise, flat, zoom);
   }
+
+  /// Where the decorator in [row] grows.
+  PlantSpots plants(Json row, {int seed = 0, bool wall = false}) {
+    final Json? style = _style(row['style'] ?? IrisDecorator.style);
+    final double zoom = numberOr(style?['zoom'], IrisGeneratorStyle.zoom).toDouble(), chance = numberOr(row['chance'], IrisDecorator.chance).toDouble();
+    // Iris divides by the zoom of the style once more here.
+    final CaveField? noise = pattern(style, zoom: zoom, seed: seed);
+    if (style == null || noise is! _Pattern) return PlantSpots._(rolls, chance, rolls, wall);
+    if (!formsPatches(style)) return PlantSpots._(noise, chance, rolls, wall);
+    final Float32List samples = (wall ? _walls : _grounds)[noise._noise.field] ??= PlantPatches.read(noise._noise.field, zoom, wall: wall);
+    return PlantSpots._(noise, chance, rolls, wall, PlantPatches(samples, chance, numberOr(row['patchFill'], IrisDecorator.patchFill).toDouble()));
+  }
+
+  static final Expando<Float32List> _grounds = Expando<Float32List>(), _walls = Expando<Float32List>();
 
   /// The rock and the fluid of a dimension. They take no zoom and are the same in a whole column.
   CaveField column(Object? style, {int seed = 0}) => _Column(pattern(style, seed: seed) ?? rolls);
@@ -130,7 +167,7 @@ class CaveStyles {
   FieldReader? _reader(Object? raw, int seed, double step) {
     final Json? style = _style(raw);
     if (style == null) return null;
-    final bool plain = style['expression'] == null && style['fracture'] == null && '${style['style'] ?? IrisGeneratorStyle.style}' == 'STATIC';
+    final bool plain = style['expression'] == null && style['fracture'] == null && isEven(style);
     return plain ? null : _open(style, seed, step);
   }
 

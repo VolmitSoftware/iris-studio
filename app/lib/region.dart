@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'block_cut.dart';
+import 'block_joins.dart';
 import 'counted.dart';
 import 'materials.dart' show inlineStates;
 import 'pixels.dart';
@@ -23,6 +24,7 @@ part 'region_looks.dart';
 part 'region_stream.dart';
 part 'region_difference.dart';
 part 'region_cut.dart';
+part 'region_joins.dart';
 part 'slice.dart';
 part 'walk.dart';
 part 'voxel_ray.dart';
@@ -97,6 +99,17 @@ class RegionVolume {
   late final _air = Uint8List.fromList([
     for (final id in palette) isAir(id) ? 1 : 0,
   ]);
+
+  RegionVolume? _joined, _plain;
+  // The entry of each connected block that was in the palette before.
+  Uint16List? _roots;
+
+  /// This land as a view draws it, where fences and the like reach out to what is next to them.
+  RegionVolume get joined => joinedBy(JoinLists.iris);
+  RegionVolume joinedBy(JoinLists lists) => _joined ??= _plain == null ? _join(lists) : this;
+
+  /// The land that [joined] was made from.
+  RegionVolume get plain => _plain ?? this;
 
   RegionVolume._(
     this.x,
@@ -452,30 +465,39 @@ class RegionVolume {
 
   /// One stateful renderer per visible area. The cursor for a column only
   /// crosses the runs between the previous and requested heights.
-  RegionRenderer renderer(Atlas atlas) => RegionRenderer._(this, atlas);
+  RegionRenderer renderer(Atlas atlas) => RegionRenderer._(joined, atlas);
 }
 
-/// Coordinates are measured on the unscaled 2:1 projection. A patch can
-/// move with the camera even as the full-region backing image sharpens.
+/// A part of the picture that a camera makes, in the units of its frame. Land that
+/// a turn or an eye takes out of the frame lies outside of [0, width] and [0, height].
 class RegionCrop {
-  static bool enabled(double zoom, double ratio) =>
-      zoom >= 3.5 && zoom * ratio >= 6;
-
   /// The most pixels a sharp picture has.
   static const int most = 6500000;
-  final int left, top, width, height, scale;
+  final int left, top, width, height;
+
+  /// Pixels for each unit. A power of two in what a view shows.
+  final double scale;
   const RegionCrop(this.left, this.top, this.width, this.height, this.scale);
   int get right => left + width;
   int get bottom => top + height;
-  int get pixels => width * height * scale * scale;
+  int get pixelWidth => (width * scale).round();
+  int get pixelHeight => (height * scale).round();
+  int get pixels => pixelWidth * pixelHeight;
 
-  /// This part in about [budget] pixels. Null when it has too many even with
-  /// one for each unit.
-  RegionCrop? within(int budget) {
+  /// This part in about [budget] pixels, never more than twice as many.
+  RegionCrop within(int budget) {
     if (pixels <= budget) return this;
-    if (width * height > 2 * budget) return null;
-    return RegionCrop(left, top, width, height, math.max(1, math.sqrt(budget / (width * height)).floor()));
+    final double fits = math.sqrt(budget / (width * height));
+    if (fits >= 1) return RegionCrop(left, top, width, height, fits.floorToDouble());
+    final int each = (1 / fits / math.sqrt2).ceil();
+    return RegionCrop(left, top, _whole(width, each), _whole(height, each), 1 / each);
   }
+
+  /// Pixels that show several units each have to fill their picture.
+  static int _whole(int length, int each) => (length / each).ceil() * each;
+
+  /// Whether a frame of [w] by [h] units has all of this part.
+  bool framed(int w, int h) => left >= 0 && top >= 0 && right <= w && bottom <= h;
 
   bool contains(RegionCrop r) =>
       scale >= r.scale &&
@@ -484,49 +506,35 @@ class RegionCrop {
       right >= r.right &&
       bottom >= r.bottom;
 
-  static RegionCrop? visible(
-    int width,
-    int height,
-    double w,
-    double h,
-    double zoom,
-    double dx,
-    double dy,
-    double ratio, {
-    bool pad = true,
-    int? modelScale,
-  }) {
-    if ((modelScale==null && !enabled(zoom, ratio)) || w<=0 || h<=0) return null;
-    final fit = math.min(w / width, h / height);
-    final unit = fit * zoom;
-    final x = (dx + (w - fit * width) * zoom / 2);
-    final y = (dy + (h - fit * height) * zoom / 2);
-    final sx = w / unit, sy = h / unit;
-    final left = (-x / unit).floor().clamp(0, width);
-    final top = (-y / unit).floor().clamp(0, height);
-    final right = ((w - x) / unit).ceil().clamp(0, width);
-    final bottom = ((h - y) / unit).ceil().clamp(0, height);
-    if (right <= left || bottom <= top) return null;
-    // Extra border keeps short pans entirely on the current patch.
-    final mx = (sx * .14).ceil(), my = (sy * .14).ceil();
-    var scale = unit * ratio > 12 ? 32 : 16;
-    if(modelScale!=null) {
-      if(unit*ratio<=modelScale) return null;
-      scale=1;
-      while(scale<128 && scale<unit*ratio) {
-        scale*=2;
-      }
+  /// The land that a view of [w] by [h] shows after it was zoomed and moved, as sharp as
+  /// its screen. Null when nothing of it needs more than [least] pixels for a unit and the
+  /// frame has all of it. The border of a [pad] keeps short pans on the same picture.
+  static RegionCrop? visible(OrbitLens lens, double w, double h, double zoom, double dx, double dy, double ratio,
+      {bool pad = true, double least = 1}) {
+    if (w <= 0 || h <= 0) return null;
+    final double fit = math.min(w / lens.width, h / lens.height), unit = fit * zoom;
+    final double x = dx + (w - fit * lens.width) * zoom / 2, y = dy + (h - fit * lens.height) * zoom / 2;
+    final (:int left, :int top, :int right, :int bottom) = lens.reach;
+    RegionCrop? part(int mx, int my, double scale) {
+      final int l = math.max((-x / unit).floor() - mx, left), r = math.min(((w - x) / unit).ceil() + mx, right);
+      final int t = math.max((-y / unit).floor() - my, top), b = math.min(((h - y) / unit).ceil() + my, bottom);
+      return r <= l || b <= t ? null : RegionCrop(l, t, r - l, b - t, scale);
     }
-    while (scale > (modelScale==null ? 8 : 1) &&
-        math.min(width,sx.ceil() + 2 * mx + 1) * math.min(height,sy.ceil() + 2 * my + 1) * scale * scale > most) {
-      scale ~/= 2;
+
+    final int mx = (w / unit * .14).ceil(), my = (h / unit * .14).ceil();
+    // The same for every place, so that a pan never changes it.
+    final double across = math.min(right - left, (w / unit).ceil() + 2 * mx + 1).toDouble();
+    final double down = math.min(bottom - top, (h / unit).ceil() + 2 * my + 1).toDouble();
+    double scale = 1;
+    while (scale < 128 && scale < unit * ratio) {
+      scale *= 2;
     }
-    if(modelScale!=null && scale<=modelScale) return null;
-    final l = pad ? math.max(0, left - mx) : left,
-        t = pad ? math.max(0, top - my) : top;
-    final r = pad ? math.min(width, right + mx) : right,
-        b = pad ? math.min(height, bottom + my) : bottom;
-    return RegionCrop(l, t, r - l, b - t, scale);
+    while (across * down * scale * scale > most) {
+      scale /= 2;
+    }
+    final RegionCrop? seen = part(0, 0, scale);
+    if (seen == null || scale <= least && seen.framed(lens.width, lens.height)) return null;
+    return pad ? part(mx, my, scale) : seen;
   }
 }
 
@@ -539,7 +547,8 @@ class ModelScene {
   late final Int32List _faces;
   final List<String> _blocks=<String>[];
   late final int width,height;
-  ModelScene(Atlas atlas,Model model,this.turn):_sprites=_Sprites.of(atlas) {
+  ModelScene(Atlas atlas,Model object,this.turn):_sprites=_Sprites.of(atlas) {
+    final Model model=object.joined;
     final frame=model.project(turn);
     width=frame.width;
     height=frame.height;
@@ -595,7 +604,7 @@ class ModelScene {
       (pixels~/math.max(width,height)).clamp(0,16);
 
   Iterable<void> _paint(Pixels pixels,RegionCrop crop) sync* {
-    final edge=4*crop.scale;
+    final int scale=crop.scale.toInt(), edge=4*scale;
     final clock=Stopwatch()..start();
     final List<Uint32List?> tiles=List<Uint32List?>.filled(_blocks.length,null);
     // Above this size the sprite cache drops tiles, so do not hold them here.
@@ -623,19 +632,19 @@ class ModelScene {
         if(keep) tiles[block]=tile;
       }
       pixels.blit(tile,edge,
-        (x-2-crop.left)*crop.scale,(y-2-crop.top)*crop.scale,light:faces[i+2]);
+        (x-2-crop.left)*scale,(y-2-crop.top)*scale,light:faces[i+2]);
     }
   }
 
   Pixels overview(int scale) {
     final pixels=Pixels(width*scale,height*scale);
-    for(final _ in _paint(pixels,RegionCrop(0,0,width,height,scale))) {}
+    for(final _ in _paint(pixels,RegionCrop(0,0,width,height,scale.toDouble()))) {}
     return pixels;
   }
 
   Future<Pixels?> detail(RegionCrop crop,bool Function() current) async {
     if(!current()) return null;
-    final result=Pixels(crop.width*crop.scale,crop.height*crop.scale);
+    final result=Pixels(crop.pixelWidth,crop.pixelHeight);
     for(final _ in _paint(result,crop)) {
       await nextTurn();
       if(!current()) return null;
@@ -918,7 +927,7 @@ class RegionRenderer {
     if (!const {2, 4, 8, 16, 32}.contains(scale)) {
       throw ArgumentError.value(scale);
     }
-    final bounds = crop ?? RegionCrop(0, 0, base.width, base.height, scale);
+    final bounds = crop ?? RegionCrop(0, 0, base.width, base.height, scale.toDouble());
     final width = bounds.width * scale;
     final height = bounds.height * scale;
     if (bounds.left < 0 ||

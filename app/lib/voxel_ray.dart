@@ -125,7 +125,7 @@ extension _PartialGeometry on RegionOrbit {
   // Only the resident material can fill the cell with water. A neighbor
   // contributes its textured faces in its own (unclipped) model coordinates.
   @pragma('dart2js:index-bounds:trust')
-  bool _intersectCell(VoxelShape? shape, int id, List<_Fragment> parts, int selected, int face) {
+  bool _intersectCell(VoxelShape? shape, int id, List<_Fragment> parts, Uint8List? selected, int face) {
     final Float64List ray = _ray;
     final double far = ray[7];
     if (ray[6] >= far) return false;
@@ -137,8 +137,9 @@ extension _PartialGeometry on RegionOrbit {
     final double x = ray[0], y = ray[1], z = ray[2];
     for (int i = 0; i < parts.length; i++) {
       final _Fragment part = parts[i];
-      final bool prefer = selected >= 0 && selected == part.id && hit.id != selected;
-      if (selected >= 0 && hit.id == selected && found && part.id != selected) continue;
+      final bool chosen = selected != null && _has(selected, part.id), shown = selected != null && _has(selected, hit.id);
+      final bool prefer = chosen && !shown;
+      if (shown && found && !chosen) continue;
       ray[0] = x - part.dx;
       ray[1] = y - part.dy;
       ray[2] = z - part.dz;
@@ -162,7 +163,7 @@ extension _PartialGeometry on RegionOrbit {
   /// blocks between this row's entry and exit heights, nearest first.
   /// A [strip] stands for a shape that has faces, no water and no neighbors.
   @pragma('dart2js:index-bounds:trust')
-  bool _intersectRun(VoxelShape? shape, ShapeStrip? strip, int id, List<_Fragment> parts, int selected, int face,
+  bool _intersectRun(VoxelShape? shape, ShapeStrip? strip, int id, List<_Fragment> parts, Uint8List? selected, int face,
       int lo, int hi) {
     final Float64List ray = _ray;
     final double y = ray[1], dy = ray[4];

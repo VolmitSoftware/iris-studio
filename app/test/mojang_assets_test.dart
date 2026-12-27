@@ -31,8 +31,13 @@ Map<String, Uint8List> _files() => <String, Uint8List>{
   'net/minecraft/Main.class': Uint8List.fromList(List<int>.generate(90000, (int i) => i * 31 & 255)),
   _chest: _png(10, width: 64, height: 64),
   '${_textures}entity/pig.png': _png(10, width: 64, height: 64),
+  '${_textures}item/clock.png': _png(20),
+  '${_textures}item/old/clock.png': _png(21),
   'assets/minecraft/models/block/stone.json': utf8.encode('{"parent":"block/cube_all"}'),
-  'assets/minecraft/models/item/stone.json': utf8.encode('{}'),
+  'assets/minecraft/models/item/clock.json': utf8.encode('{}'),
+  'assets/minecraft/models/item/iron_boots_gold_trim.json': utf8.encode('{}'),
+  'assets/minecraft/models/entity/pig.json': utf8.encode('{}'),
+  'assets/minecraft/items/clock.json': utf8.encode('{"model":1}'),
 };
 
 Uint8List _jar({required bool stored}) {
@@ -81,12 +86,13 @@ void main() {
     expect(index.spans.fold<int>(0, (int sum, MediaSpan span) => sum + span.length), lessThan(2500000));
   });
 
-  test('vanilla media has every block, entity sheet and model that Studio draws', () async {
+  test('vanilla media has every block, item, entity sheet and model that Studio draws', () async {
     final MojangMedia media = await repositoryMedia('..');
     expect(media.textures.keys.where((String name) => name.startsWith('${_textures}block/')).length, greaterThan(900));
+    expect(media.textures.keys.where((String name) => name.startsWith('${_textures}item/')).length, greaterThan(800));
     expect(media.textures.keys, containsAll(entityFiles));
     // The checks for resource packs would keep every file of the index.
-    expect(Atlas.blockImages(Map<String, Uint8List>.of(media.textures)).keys, unorderedEquals(media.textures.keys));
+    expect(Atlas.gameImages(Map<String, Uint8List>.of(media.textures)).keys, unorderedEquals(media.textures.keys));
     expect(media.models.length, greaterThan(2000));
     expect(jsonDecode(media.models['assets/minecraft/blockstates/stone.json']!), isA<Map<String, dynamic>>());
   });
@@ -108,6 +114,7 @@ void main() {
           '${_textures}block/stone.png',
           '${_textures}block/quartz_pillar_side.png',
           '${_textures}block/quartz_pillar.png',
+          '${_textures}item/clock.png',
           _chest,
         ]));
         expect(media.textures['${_textures}block/stone.png'], files['${_textures}block/stone.png']);
@@ -116,6 +123,8 @@ void main() {
         expect(media.models, <String, String>{
           'assets/minecraft/blockstates/stone.json': '{"variants":{"é":1}}',
           'assets/minecraft/models/block/stone.json': '{"parent":"block/cube_all"}',
+          'assets/minecraft/models/item/clock.json': '{}',
+          'assets/minecraft/items/clock.json': '{"model":1}',
         });
         if (stored) expect(mojang.bytes, lessThan(files['net/minecraft/Main.class']!.length));
         expect(mojang.reads, index.spans.length);
@@ -137,7 +146,7 @@ void main() {
         final _Mojang second = _Mojang(jar)..offline = true;
         final MojangMedia media = await MojangAssets.load(index, second, store);
         expect(second.reads, 0);
-        expect(media.textures, hasLength(4));
+        expect(media.textures, hasLength(5));
         store.data[index.spans.first.digest] = Uint8List(8);
         final _Mojang third = _Mojang(jar);
         await MojangAssets.load(index, third, store);
@@ -159,7 +168,7 @@ void main() {
           throwsA(isA<SocketException>()),
         );
         final MojangMedia media = await MojangAssets.load(index, _Mojang(jar), _Store()..broken = true);
-        expect(media.textures, hasLength(4));
+        expect(media.textures, hasLength(5));
       });
     });
   }

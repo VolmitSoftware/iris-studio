@@ -596,7 +596,7 @@ class _TerrainState extends State<_TerrainView> {
     final bool flat = section || walking != null;
     final RegionCrop? shown = view == null || zoom <= 1 || flat
         ? null
-        : RegionCrop.visible(scene.width, scene.height, view.w, view.h, zoom, view.dx, view.dy, 1, pad: false, modelScale: 0);
+        : RegionCrop.visible(scene.lens(), view.w, view.h, zoom, view.dx, view.dy, 1, pad: false, least: 0);
     if (shown != null) {
       final double u = shown.left + shown.width / 2, v = shown.top + shown.height / 2;
       scene.region.shared ? await scene.grabShared(u, v, zoom) : scene.grab(u, v, zoom);
@@ -770,26 +770,37 @@ class _TerrainState extends State<_TerrainView> {
   /// Pictures from this thread hold up input, so they start small.
   PaintPace get pace => _pace ??= PaintPace(region!.shared ? RegionCrop.most : 220000);
 
-  /// What the view shows of the frame, as sharp as its screen. Null when the
-  /// whole frame is sharp enough.
+  /// What the view shows, as sharp as its screen. Null when the whole frame has it
+  /// and is sharp enough.
   RegionCrop? _sharp({required bool pad}) {
     final ({double w, double h, double dx, double dy, double ratio})? view = camera;
     return view == null
         ? null
-        : RegionCrop.visible(orbit!.width, orbit!.height, view.w, view.h, zoom, view.dx, view.dy, view.ratio, pad: pad, modelScale: 1);
+        : RegionCrop.visible(orbit!.lens(), view.w, view.h, zoom, view.dx, view.dy, view.ratio, pad: pad);
+  }
+
+  bool _framed(RegionCrop part) => part.framed(orbit!.width, orbit!.height);
+
+  /// Whether the view shows land outside of the frame.
+  bool get _beyond => switch (_sharp(pad: false)) { final RegionCrop seen => !_framed(seen), null => false };
+
+  /// What the view shows, as sharp as a moving picture can be. Null for the whole frame.
+  RegionCrop? get _quick {
+    final RegionCrop? seen = _sharp(pad: false), part = seen?.within(pace.budget);
+    return part != null && part.scale < 1 && _framed(seen!) ? null : part;
   }
 
   /// Whether the picture has what the view shows at the current zoom and pan,
   /// as sharp as a moving one can be.
   bool get _covered {
-    final RegionCrop? seen = _sharp(pad: false)?.within(pace.budget);
+    final RegionCrop? seen = _quick;
     return seen == null ? !_baseStale : patch?.bounds.contains(seen) == true;
   }
 
   /// What a moving picture of [view] shows. A pan needs the border around it.
   RegionCrop? _moving(_Aim view) {
     final RegionCrop? wide = view == _patchView || view == _kept.view ? _sharp(pad: true) : null;
-    return wide != null && wide.pixels <= pace.budget ? wide : _sharp(pad: false)?.within(pace.budget);
+    return wide != null && wide.pixels <= pace.budget ? wide : _quick;
   }
 
   void viewport(
@@ -805,7 +816,7 @@ class _TerrainState extends State<_TerrainView> {
     camera = (w: w, h: h, dx: dx, dy: dy, ratio: ratio);
     if (gpu.camera != null) return;
     // A pan paints right away where that does not hold up input.
-    final bool behind = (region!.shared || _baseStale) && !_covered;
+    final bool behind = (region!.shared || _baseStale || !gpu.waits && _beyond) && !_covered;
     if (behind && walking == null && !section && frame != _unpainted) {
       _move();
     } else {
@@ -1064,14 +1075,16 @@ class _TerrainState extends State<_TerrainView> {
     focus();
   }
 
-  /// What a settled picture of [view] still needs to be sharp from the start.
-  /// Threads that are too slow for it draw it after the whole frame.
+  /// What a settled picture of [view] still needs next to the whole frame. Threads that
+  /// are too slow draw the sharp one later, and only land outside of the frame waits for a rough one.
   RegionCrop? _missing(_Aim view) {
-    if (!region!.shared) return null;
+    bool has(RegionCrop part) => _patchView == view && patch?.bounds.contains(part) == true;
     final RegionCrop? seen = _sharp(pad: false);
-    if (seen == null || _patchView == view && patch?.bounds.contains(seen) == true) return null;
-    final RegionCrop crop = _sharp(pad: true)!;
-    return crop.pixels <= pace.budget ? crop : null;
+    if (seen == null || has(seen)) return null;
+    final RegionCrop wide = _sharp(pad: true)!;
+    if (region!.shared && wide.pixels <= pace.budget) return wide;
+    final RegionCrop rough = seen.within(pace.budget);
+    return _framed(seen) || has(rough) ? null : rough;
   }
 
   /// The last picture stays until the camera of now has its full frame. A
@@ -1080,7 +1093,9 @@ class _TerrainState extends State<_TerrainView> {
     final RegionOrbit scene = _aim();
     final _Aim view = _aimed(scene);
     final bool ready = section || _kept.view == view && _missing(view) == null || gpu.show(scene);
-    final bool stale = !ready && (_baseStale || frame.width == region!.area.width);
+    final TerrainPatch? near = region!.shared ? null : patch;
+    final bool stale = !ready &&
+        (_baseStale || frame.width == region!.area.width || near != null && !near.bounds.framed(near.width, near.height));
     _halt();
     // From other threads a frame takes a moment to replace this one.
     if (!region!.shared) patch = null;
@@ -1113,9 +1128,9 @@ class _TerrainState extends State<_TerrainView> {
 
   void _grab(double u, double v, double density) {
     final RegionOrbit scene = orbit!;
-    // A whole frame only has room to turn around the middle.
+    // From afar a turn goes around the middle of the land.
     if (zoom <= 1) {
-      scene.anchor = null;
+      scene.hold();
       return _regrab();
     }
     if (scene.region.shared) return unawaited(_grabShared(scene, u, v, density));
@@ -1132,6 +1147,13 @@ class _TerrainState extends State<_TerrainView> {
     if (scene.anchor case final OrbitAnchor hit?) {
       widget.pick?.call(area.startX + hit.x.floor(), area.startZ + hit.z.floor());
     }
+  }
+
+  /// Puts the land back in the middle.
+  void _center() {
+    if (orbit?.anchor == null) return;
+    orbit!.anchor = null;
+    refreshFrame();
   }
 
   void _aimAt(double u, double v) {
@@ -1173,11 +1195,9 @@ class _TerrainState extends State<_TerrainView> {
   Future<void> saveVisible() async {
     final view = camera, scene = orbit, save = widget.save;
     void send(Pixels pixels) => save('.png', (_) async => pixels.png());
-    if (!section && scene != null && view != null && zoom > 1) {
-      final crop = RegionCrop.visible(
-        scene.width, scene.height, view.w, view.h, zoom, view.dx, view.dy,
-        view.ratio, pad: false, modelScale: 0,
-      );
+    if (!section && scene != null && view != null) {
+      final RegionCrop? crop = RegionCrop.visible(scene.lens(), view.w, view.h, zoom, view.dx, view.dy, view.ratio,
+          pad: false, least: zoom > 1 ? 0 : double.infinity);
       if (crop != null) {
         // Freeze this camera so a drag during export cannot change a strip
         // halfway through rendering. The region and texture cache stay shared.
@@ -1195,7 +1215,7 @@ class _TerrainState extends State<_TerrainView> {
   /// The blocks of a download, without what a tool drew into them.
   (RegionVolume, SliceBox) _saved() {
     final RegionVolume shown = region!.area;
-    if (widget.plain == null || identical(widget.plain, widget.model)) return (shown, bounds);
+    if (widget.plain == null || identical(widget.plain, widget.model)) return (shown.plain, bounds);
     final RegionVolume area = RegionVolume.model(widget.plain!);
     return (area, bounds.adapt(limits, area.limits));
   }
@@ -1311,6 +1331,7 @@ class _TerrainState extends State<_TerrainView> {
             },
       viewport: !section ? viewport : null,
       grab: section || orbit == null ? null : _grab,
+      center: section || orbit == null ? null : _center,
       pick: placing
           ? (u, v) => enterWalk(u, v)
           : widget.pick == null && widget.aim == null || section || orbit == null

@@ -13,7 +13,10 @@ import 'package:iris_studio/mojang_io.dart';
 import 'bundle.dart';
 import 'land_index.dart';
 
-const String _blocks = 'assets/minecraft/textures/block/';
+const List<String> _pictures = <String>['assets/minecraft/textures/block/', 'assets/minecraft/textures/item/'];
+const List<String> _looks = <String>[
+  'assets/minecraft/blockstates/', 'assets/minecraft/items/', 'assets/minecraft/models/block/', 'assets/minecraft/models/item/', //
+];
 const int _gap = 65536;
 
 /// A file of the client jar and where its packed bytes lie.
@@ -80,15 +83,15 @@ List<Object> clientSpans(Uint8List jar, Map<String, ClientFile> files, Iterable<
 /// The media files of a client jar.
 Map<String, Uint8List> indexClient({required String version, required Uri url, required Uint8List jar}) {
   final Map<String, ClientFile> files = clientFiles(jar, (String name) {
-    final bool texture = entityFiles.contains(name) ||
-        name.startsWith(_blocks) && name.endsWith('.png') && !name.substring(_blocks.length).contains('/');
-    return texture ||
-        name.endsWith('.json') &&
-            (name.startsWith('assets/minecraft/blockstates/') || name.startsWith('assets/minecraft/models/block/'));
+    if (entityFiles.contains(name)) return true;
+    final String folder = name.substring(0, name.lastIndexOf('/') + 1);
+    // Iris cannot trim armour.
+    return name.endsWith('.png') && _pictures.contains(folder) ||
+        name.endsWith('.json') && !name.endsWith('_trim.json') && _looks.contains(folder);
   });
 
   // Empty images are left out and renamed blocks point at the same bytes.
-  final Map<String, Uint8List> images = Atlas.blockImages(<String, Uint8List>{
+  final Map<String, Uint8List> images = Atlas.gameImages(<String, Uint8List>{
     for (final MapEntry<String, ClientFile> file in files.entries)
       if (file.key.endsWith('.png')) file.key: file.value.bytes,
   });
@@ -116,6 +119,9 @@ Map<String, Uint8List> indexClient({required String version, required Uri url, r
 /// .cache/mojang is used when there is one.
 Future<void> main() async {
   const String version = minecraftVersion;
+  if (!neoforgeVersion.startsWith('$version.')) {
+    throw StateError('Set neoforgeVersion in tool/land_index.dart to a release for Minecraft $version');
+  }
   final IoRangeReader http = IoRangeReader();
   Future<Map<String, dynamic>> json(Uri url) async => jsonDecode(utf8.decode(await http.get(url))) as Map<String, dynamic>;
   final Map<String, dynamic> manifest =
@@ -131,6 +137,8 @@ Future<void> main() async {
   if (jar.length != client['size'] || sha1.convert(jar).toString() != client['sha1']) {
     throw FormatException('Not the Minecraft $version client');
   }
-  saveBundle('media', indexClient(version: version, url: url, jar: jar));
-  saveBundle('land', indexLand(version: version, url: url, jar: jar));
+  final Map<String, Uint8List> media = indexClient(version: version, url: url, jar: jar);
+  final Map<String, Uint8List> land = indexLand(version: version, url: url, jar: jar, loader: await http.get(neoforgeJar));
+  saveBundle('media', media);
+  saveBundle('land', land);
 }

@@ -52,9 +52,9 @@ Future<Map<int, List<int>>> _placeObjects(
   if (placements.values.every((rows) => rows.isEmpty)) return columns;
   final pack = source.pack;
   final PlacedModels models = PlacedModels(pack, files);
-  // One material for each block of a model, dry and wet.
+  // One material for each block of a model.
   final Map<PlacedModel, Int32List> materials = <PlacedModel, Int32List>{};
-  final memo = <(String, bool), int>{};
+  final Map<String, int> memo = <String, int>{};
   final spaced = <String, List<(int, int, int)>>{};
   // The unpaired sketch keeps both sides of a comparison in browser memory.
   // Sample whole objects across the region for exceptionally dense designs.
@@ -67,19 +67,12 @@ Future<Map<int, List<int>>> _placeObjects(
     limited = true;
   }
 
-  int resolve(String block, bool log) {
+  // Blocks that can hold water hold the water they stand in.
+  int resolve(String block) {
     final BlockAppearance resolved = resolveBlock(pack, block);
     final String name = resolved.id.split(':').last;
-    if ((log || resolved.states['waterlogged'] == 'true') &&
-        (resolved.states.containsKey('waterlogged') ||
-            const [
-              '_stairs',
-              '_slab',
-              '_fence',
-              '_wall',
-              '_leaves',
-              '_trapdoor',
-            ].any(name.endsWith))) {
+    if (resolved.states.containsKey('waterlogged') ||
+        const <String>['_stairs', '_slab', '_fence', '_wall', '_leaves', '_trapdoor'].any(name.endsWith)) {
       final int wet = register(
         resolveBlock(pack, block, {'waterlogged': 'true'}).key,
       );
@@ -128,7 +121,7 @@ Future<Map<int, List<int>>> _placeObjects(
           }
           if (requested > n) sampled();
           late final thinning = math.Random(salt ^ 0x49a3f);
-          final under = rule.underwater, afloat = rule.afloat, loggable = rule.waterloggable;
+          final bool under = rule.underwater, afloat = rule.afloat;
           final mode = rule.mode;
           final Footing footing = placeModes[mode] ?? Footing.center;
           for (int j = 0; j < n; j++) {
@@ -225,7 +218,7 @@ Future<Map<int, List<int>>> _placeObjects(
             final List<Voxel> voxels = object.voxels;
             final Int32List resolved = materials.putIfAbsent(
               object,
-              () => Int32List(object.blocks.length * 2)..fillRange(0, object.blocks.length * 2, -1),
+              () => Int32List(object.blocks.length)..fillRange(0, object.blocks.length, -1),
             );
             for (int cell = 0; cell < voxels.length; cell++) {
               final Voxel block = voxels[cell];
@@ -252,20 +245,8 @@ Future<Map<int, List<int>>> _placeObjects(
               final floor = ground(bx, bz);
               if (level < 1 || level > top) continue;
               final column = bz * 512 + bx;
-              if (!under &&
-                  !afloat &&
-                  !loggable &&
-                  floor < water[column] &&
-                  level <= water[column]) {
-                continue;
-              }
-              final log = under || loggable;
-              final int state = slot * 2 + (log ? 1 : 0);
-              int material = resolved[state];
-              if (material < 0) {
-                material = memo.putIfAbsent((block.block, log), () => resolve(block.block, log));
-                resolved[state] = material;
-              }
+              int material = resolved[slot];
+              if (material < 0) resolved[slot] = material = memo.putIfAbsent(block.block, () => resolve(block.block));
               final start = stilt && block.y == object.low
                   ? math.min(level, floor + 1)
                   : level;

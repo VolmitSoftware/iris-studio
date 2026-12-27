@@ -28,7 +28,7 @@ class PlacementRule {
   /// The seat settings of the row, with their snippets opened.
   final Json _seat, _size;
 
-  /// Iris places the recipes of a pack by slightly different rules.
+  /// From the list of recipes, which Iris stands on the floor of a cave by their foot.
   final bool recipe;
   final List<String> names;
   final double chance;
@@ -51,10 +51,10 @@ class PlacementRule {
   static int _moved(Object? value, int usual, ({num min, num max}) range) =>
       numberOr(value, usual).round().clamp(range.min, range.max).toInt();
 
-  /// What [doc] places, recipes first.
+  /// What [doc] places, recipes last.
   static List<PlacementRule> of(Pack pack, Json doc) => <PlacementRule>[
-        ...listed(pack, resolveMaterial(pack, doc['proceduralObjects'])?['recipes'], const <Object>['proceduralObjects', 'recipes'], recipe: true),
         ...listed(pack, doc['objects'], const <Object>['objects']),
+        ...listed(pack, resolveMaterial(pack, doc['proceduralObjects'])?['recipes'], const <Object>['proceduralObjects', 'recipes'], recipe: true),
       ];
 
   /// The placements in [rows], a list that a document has at [trail].
@@ -80,13 +80,12 @@ class PlacementRule {
   bool get mirrored => _row['mirror'] == 'RANDOM';
   bool get underwater => flagOr(_row['underwater'], IrisObjectPlacement.underwater);
   bool get afloat => flagOr(_row['onwater'], IrisObjectPlacement.onwater);
-  bool get waterloggable => flagOr(_row['waterloggable'], IrisObjectPlacement.waterloggable);
 
   /// Whether the anchor is the foot of the object and not its middle.
   bool get bottom => flagOr(_row['bottom'], IrisObjectPlacement.bottom);
 
   bool get onSurface => !hangs && support != 'CARVING_ONLY';
-  bool get inCaves => support == 'CARVING_ONLY' || !recipe && support == 'ANYWHERE';
+  bool get inCaves => support == 'CARVING_ONLY' || support == 'ANYWHERE';
 
   /// How far it looks for rock to stand on or to hang from.
   int get scan => math.max(1, numberOr(_seat['organicMaxScan'], IrisStiltSettings.organicMaxScan).round());

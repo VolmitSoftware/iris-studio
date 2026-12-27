@@ -22,11 +22,10 @@ double _compare(RegionOrbit scene, {double zoom = 1}) {
     crop = RegionCrop(0, 0, scene.width, scene.height, 1);
   } else {
     final double w = scene.width.toDouble(), h = scene.height.toDouble();
-    crop = RegionCrop.visible(scene.width, scene.height, w, h, zoom, w * (1 - zoom) / 2, h * (1 - zoom) / 2, 1,
-        pad: false, modelScale: 1)!.within(220000)!;
+    crop = RegionCrop.visible(scene.lens(), w, h, zoom, w * (1 - zoom) / 2, h * (1 - zoom) / 2, 1, pad: false)!.within(220000);
     software = scene.patch(crop).rgba;
   }
-  final int width = crop.width * crop.scale, height = crop.height * crop.scale;
+  final int width = crop.pixelWidth, height = crop.pixelHeight;
   final Pixels mesh = MeshCanvas(_looks(scene), width, height).draw(scene, crop);
   return agreement(Pixels.view(width, height, software), mesh);
 }

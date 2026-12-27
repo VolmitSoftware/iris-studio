@@ -26,7 +26,7 @@ class _Cursor {
     value = target;
     schema = schemas.resolve(node, value);
     available = {...?schema['properties'] as Json?};
-    if (trail.isEmpty) available.removeWhere((String key, _) => endedByLand(type, value, key) && !has(key));
+    available.removeWhere((String key, _) => hasNoEffect(type, document, trail, key) && !has(key));
     if (schema.states &&
         parent is Json &&
         parent['block'] is String) {
@@ -364,6 +364,18 @@ extension _Properties on _Studio {
   /// The choice for [value]. A fixed number can be written as 2 or 2.0.
   String _choiceKey(Setting schema, Object? value) =>
       '${(schema['enum'] as List<dynamic>?)?.firstWhere((dynamic number) => number == value, orElse: () => value) ?? value}';
+
+  /// The item that a setting or a loot entry names.
+  ItemFace? _itemOf(_Cursor c, Setting schema, Object? value) => switch (value) {
+    '' => null,
+    final String id when schema.options?.items ?? false =>
+      lootFace(<String, dynamic>{if (c.value case final Json entry) ...entry, 'type': id}),
+    {'type': final String id} when id.isNotEmpty && _names(schema, 'type') => lootFace(value as Json),
+    _ => null,
+  };
+
+  bool _names(Setting schema, String key) =>
+      schema['properties'] is Json && (widget.schemas.resolve(widget.schemas.property(schema, key)).options?.items ?? false);
 
   /// Blocks show their picture, and files their type.
   Widget Function(Choice)? _choiceArt(SettingOptions? options) => options?.blocks ?? false
@@ -808,6 +820,7 @@ extension _Properties on _Studio {
         : !has && block && fallback.isNotEmpty
         ? blockFace(fallback)
         : null;
+    final ItemFace? item = has ? _itemOf(c, schema, value) : null;
     final String description = schema.doc;
     final help = [
       pointer,
@@ -838,7 +851,7 @@ extension _Properties on _Studio {
     final Object shown = (
       help, summaryText, isComplex ? null : value, schema.label, isComplex || pick ? null : schema,
       (has: has, complex: isComplex, pick: pick, multi: multi, open: open, unknown: unknown, details: details),
-      (dest, linked), color ? colorCode(value) : null, face, key is int ? (length, full) : null,
+      (dest, linked), color ? colorCode(value) : null, face ?? (item, item == null ? null : widget.atlas), key is int ? (length, full) : null,
     );
     Widget name() => _Press(
       titleKey,
@@ -920,6 +933,7 @@ extension _Properties on _Studio {
             spacing: 6,
             children: [
               if (face != null) faceIcon(face, 26),
+              if (item != null) itemPicture(item, 26),
               if (color && colorCode(value) != null)
                 swatch(colorCode(value)!, 20),
               if (dest != null) fileIcon(dest),
@@ -1076,6 +1090,7 @@ extension _Properties on _Studio {
         : schema.options?.blocks ?? false
         ? value
         : null;
+    final ItemFace? item = _itemOf(c, schema, value);
     final numeric = schema['type'] == 'integer' || schema['type'] == 'number';
     final options = schema['enum'];
     final candidate = has ? value : schema['default'];
@@ -1195,6 +1210,10 @@ extension _Properties on _Studio {
           ),
         ),
         label(block, mono: true, size: 11, wrap: true),
+      ],
+      if (item != null) ...[
+        Center(child: itemPicture(item, 100)),
+        label(item.name, mono: true, size: 11, wrap: true),
       ],
       if (dest != null)
         rowItem(

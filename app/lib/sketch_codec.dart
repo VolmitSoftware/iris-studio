@@ -29,13 +29,13 @@ class Parcel {
   static Parcel failure(Object error) => Parcel(<String, dynamic>{
     'message': problemText(error),
     'format': error is FormatException,
-    if (error is NoiseProblem) ...<String, dynamic>{'file': error.file, 'at': error.at},
+    if (error is NoiseProblem) ...<String, dynamic>{'file': error.file, 'at': error.at, 'limit': error.limit},
     if (error is AssetsUnavailable) ...<String, dynamic>{'asset': error.name, 'message': '${error.cause}'},
   });
   Object toFailure() {
     final String text = meta['message'];
     if (meta['asset'] case final String name) return AssetsUnavailable(name, text);
-    if (meta['file'] case final String file) return NoiseProblem(file, meta['at'], text);
+    if (meta['file'] case final String file) return NoiseProblem(file, meta['at'], text, limit: meta['limit']);
     return meta['format'] == true ? FormatException(text) : StateError(text);
   }
 

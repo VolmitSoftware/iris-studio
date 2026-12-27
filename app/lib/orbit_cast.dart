@@ -117,12 +117,12 @@ class _Cast {
 
   @pragma('dart2js:index-bounds:trust')
   bool _open(int x, int z, int low, int high) {
-    final int selected = to._selected;
+    final Uint8List? selected = to._selected;
     if (to._view case final _OverhangView view?) {
       if (view.column(x, z) case final List<_DrawRun> split?) {
         for (int i = 0; i < split.length; i++) {
           final _DrawRun run = split[i];
-          if (run.lo <= high && run.hi > low && (!_chosen || run.id == selected || run.holds(selected))) return false;
+          if (run.lo <= high && run.hi > low && (!_chosen || run.shows(selected!))) return false;
         }
         return true;
       }
@@ -135,7 +135,7 @@ class _Cast {
     final int column = area._column(x, z), stop = to._offsets[column + 1];
     for (int k = area._run(column, low); k < stop && (runs[k] & 65535) <= high; k++) {
       final int id = runs[k] >>> 16;
-      if (to._air[id] == 0 && (!_chosen || id == selected)) return false;
+      if (to._air[id] == 0 && (!_chosen || _has(selected!, id))) return false;
     }
     return true;
   }
@@ -227,14 +227,14 @@ class _Cast {
     final double dy = ray[4], from = ray[1] + dy * ray[6], till = ray[1] + dy * ray[7];
     final bool falling = dy <= 0;
     if (_peaks.cells[cell & _peaks.mask] == 0 && _peaks.measure(x, z, cell) <= (falling ? till : from)) return 0;
-    final int selected = to._selected;
+    final Uint8List? selected = to._selected;
     if (to._view case final _OverhangView view?) {
       if (view.column(x, z) case final List<_DrawRun> split?) {
         for (int i = 0; i < split.length; i++) {
           final _DrawRun run = split[falling ? split.length - 1 - i : i];
           if (falling ? run.lo >= from : run.hi <= from) continue;
           if (falling ? run.hi <= till : run.lo >= till) return 0;
-          if (_chosen && run.id != selected && !run.holds(selected)) continue;
+          if (_chosen && !run.shows(selected!)) continue;
           final int color = _strike(x, z, 0, run.id, run, run.lo, run.hi, falling ? (run.hi < from ? 0 : side) : run.lo > from ? 1 : side);
           if (color != 0) return color;
         }
@@ -252,7 +252,7 @@ class _Cast {
       int hi = k + 1 == stop ? limit : math.min(limit, runs[k + 1] & 65535);
       while (k >= start && hi > bottom && hi > till) {
         final int entry = runs[k], id = entry >>> 16, lo = math.max(bottom, entry & 65535);
-        if (air[id] == 0 && (!_chosen || id == selected)) {
+        if (air[id] == 0 && (!_chosen || _has(selected!, id))) {
           final int color = _strike(x, z, k, id, null, lo, hi, hi < from ? 0 : side);
           if (color != 0) return color;
         }
@@ -265,7 +265,7 @@ class _Cast {
     int k = area._run(column, math.max(from.floor(), bottom)), lo = math.max(bottom, runs[k] & 65535);
     for (; k < stop && lo < limit && lo < till; k++) {
       final int id = runs[k] >>> 16, hi = k + 1 == stop ? limit : math.min(limit, runs[k + 1] & 65535);
-      if (air[id] == 0 && (!_chosen || id == selected)) {
+      if (air[id] == 0 && (!_chosen || _has(selected!, id))) {
         final int color = _strike(x, z, k, id, null, lo, hi, lo > from ? 1 : side);
         if (color != 0) return color;
       }
@@ -283,7 +283,7 @@ class _Cast {
     final int shade = area.diagnosticColors != null
         ? _limit((((to._centerX - ex - dx * t) * to._sx + (to._centerZ - ez - dz * t) * to._sz) / area.width + .71) * 58, 82)
         : (x * 13 ^ z * 37) & 7;
-    final int selected = to._selected;
+    final Uint8List? selected = to._selected;
     int color, shown = id;
     if (to._textured) {
       final VoxelShape? shape = id >= 0 ? scene._shapes[id] : null;
@@ -294,7 +294,7 @@ class _Cast {
         final VoxelHit hit = scene._hit;
         final bool found =
             scene._intersectRun(shape, null, id, split?.parts ?? const <_Fragment>[], selected, face, lo, hi) &&
-            (!_chosen || hit.id == selected);
+            (!_chosen || _has(selected!, hit.id));
         ray[0] = ex;
         ray[1] = ey;
         ray[2] = ez;
@@ -316,6 +316,6 @@ class _Cast {
     }
     ray[6] = t;
     color = RegionRenderer._shade(color, _OrbitPainter._lights[face] - shade);
-    return selected >= 0 && shown != selected ? (color & 0xffffff) | 0x28000000 : color;
+    return to._fades(shown) ? (color & 0xffffff) | 0x28000000 : color;
   }
 }

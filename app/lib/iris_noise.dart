@@ -7,7 +7,10 @@ import 'turn.dart';
 /// Something that Iris cannot draw. [file] is its path in the pack and [at] the place in it. Both may be empty.
 class NoiseProblem extends FormatException {
   final String file, at;
-  const NoiseProblem(this.file, this.at, String message) : super(message);
+
+  /// Whether a server can use the pack and only the preview cannot draw it.
+  final bool limit;
+  const NoiseProblem(this.file, this.at, String message, {this.limit = false}) : super(message);
 
   static final RegExp _step = RegExp(r"\[(\d+)\]|\['([^']*)'\]|\.([^.\[]+)");
 

@@ -597,7 +597,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
       view.viewport!(w, h, scale, dx, dy, ratio);
     }
     final crop = _live == null ? _patch?.bounds : _crop;
-    if (crop == null || !view.model && !RegionCrop.enabled(scale, ratio)) {
+    if (crop == null) {
       detail.style.display = 'none';
       canvas.style.removeProperty('clip-path');
       return;
@@ -751,8 +751,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
     if (box.width <= 0 || box.height <= 0) return;
     RegionCrop? visible({required bool pad}) => live.walk != null
         ? null
-        : RegionCrop.visible(view.widthUnits, view.heightUnits, box.width, box.height, scale, dx, dy,
-              _window.devicePixelRatio, pad: pad, modelScale: 1);
+        : RegionCrop.visible(live.orbit.lens(), box.width, box.height, scale, dx, dy, _window.devicePixelRatio, pad: pad);
     final RegionCrop? seen = visible(pad: false);
     if (!_stale && (seen == null ? _crop == null : _crop?.contains(seen) == true)) return;
     final RegionCrop? crop = live.moving ? seen : visible(pad: true);
@@ -845,6 +844,7 @@ class _BrowserTerrainState extends State<BrowserTerrain> {
           scale=1;
           dx=dy=0;
           move();
+          view.center?.call();
         },
         'pointerdown': (e) {
           final event = e as web.PointerEvent;

@@ -98,6 +98,7 @@ extension _Loading on _Studio {
     if (folderLink?._described case (_, final String? server) when server != assets.server?.digest) followFolder();
     final bool images = !identical(_drawnAtlas, widget.atlas);
     _drawnAtlas = widget.atlas;
+    if (dialog != null && dialogName == 'Block textures unavailable' && !busy && assets.mediaProblem == null) closePanel();
     setState(() {
       if (!images) return;
       thumbnails.clear();

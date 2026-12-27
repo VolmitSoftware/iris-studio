@@ -131,8 +131,11 @@ void main() {
       throwsA(isA<NoiseProblem>()
           .having((NoiseProblem it) => it.file, 'file', 'generators/$generator.json')
           .having((NoiseProblem it) => it.at, 'at', r'$.composite[0].style')
-          .having((NoiseProblem it) => it.message, 'message', 'Style NÖ is unknown')),
+          .having((NoiseProblem it) => it.message, 'message', 'Style NÖ is unknown')
+          .having((NoiseProblem it) => it.limit, 'limit', isFalse)),
     );
+    asked.put('generators/$generator.json', utf8.encode('{"composite": [{"imageMap": {}}]}'));
+    expect(() => asked.open(NoiseKind.generator, generator, 1), throwsA(isA<NoiseProblem>().having((NoiseProblem it) => it.limit, 'limit', isTrue)));
   });
 
   test('the process gets a file once and then its changes', () {

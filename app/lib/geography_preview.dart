@@ -98,7 +98,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
   }
 
   String get summary {
-    if (preview.error != null) return _ProblemLine._failed;
+    if (preview.error != null) return preview.problem?.limit == true ? _ProblemLine._unseen : _ProblemLine._failed;
     final frame = preview.frame;
     final rivers = preview.layer == GeographyLayer.rivers;
     final stats = selection ?? (rivers ? frame?.visible : null);

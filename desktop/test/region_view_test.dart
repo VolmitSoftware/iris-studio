@@ -125,6 +125,30 @@ class _ChecksHost extends _LandHost {
   return (left: left, right: right, top: top, bottom: bottom);
 }
 
+/// The edges where the picture of [view] ends within the window although its land goes on. Around a sharp part
+/// is still the whole frame.
+List<String> _torn(TerrainFrame view, Size size, Matrix4 camera) {
+  final double fit = math.min(size.width / view.widthUnits, size.height / view.heightUnits), zoom = camera.getMaxScaleOnAxis(), unit = fit * zoom;
+  final double x = camera.entry(0, 3) + (size.width - fit * view.widthUnits) * zoom / 2;
+  final double y = camera.entry(1, 3) + (size.height - fit * view.heightUnits) * zoom / 2;
+  final RegionCrop part = view.patch?.bounds ?? RegionCrop(0, 0, view.widthUnits, view.heightUnits, 1);
+  final Pixels pixels = view.patch?.pixels ?? view.source.pixels();
+  final double across = part.width * unit / pixels.width, down = part.height * unit / pixels.height;
+  bool land(int column, int row) {
+    final double a = x + part.left * unit + (column + .5) * across, b = y + part.top * unit + (row + .5) * down;
+    return a > 0 && b > 0 && a < size.width && b < size.height && pixels.rgba[row * pixels.width + column] != 0;
+  }
+
+  bool column(int at) => Iterable<int>.generate(pixels.height).any((int row) => land(at, row));
+  bool row(int at) => Iterable<int>.generate(pixels.width).any((int column) => land(column, at));
+  return <String>[
+    if (part.left <= 0 && x + part.left * unit > 2 && column(0)) 'left',
+    if (part.right >= view.widthUnits && x + part.right * unit < size.width - 2 && column(pixels.width - 1)) 'right',
+    if (part.top <= 0 && y + part.top * unit > 2 && row(0)) 'top',
+    if (part.bottom >= view.heightUnits && y + part.bottom * unit < size.height - 2 && row(pixels.height - 1)) 'bottom',
+  ];
+}
+
 final Finder _terrain = find.byType(NativeTerrain);
 Finder _control(String label) =>
     find.byWidgetPredicate((Widget w) => w is Semantics && w.properties.label == label).first;
@@ -211,6 +235,53 @@ void main() {
     await mouse.up();
     await tester.pump(const Duration(milliseconds: 150));
     expect(view().source.width, view().widthUnits);
+    await _close(tester);
+  });
+
+  testWidgets('land beside the frame shows while it turns and moves, and sharp after that', (tester) async {
+    final TerrainFrame Function() view = await _open(tester);
+    await tester.pump(const Duration(milliseconds: 220));
+    final Size size = tester.getSize(_terrain);
+    final TransformationController camera = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer)).transformationController!;
+    Matrix4 at(double scale, double across, double down) => Matrix4.identity()
+      ..translateByDouble(size.width * ((1 - scale) / 2 + across), size.height * ((1 - scale) / 2 + down), 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1);
+    int beyond = 0;
+    void whole(String when, {bool sharp = false}) {
+      final TerrainFrame shown = view();
+      expect(_torn(shown, size, camera.value), isEmpty, reason: when);
+      final RegionCrop? part = shown.patch?.bounds;
+      if (part != null && (part.left < 0 || part.top < 0 || part.right > shown.widthUnits || part.bottom > shown.heightUnits)) beyond++;
+      if (!sharp || part == null) return;
+      final double unit = math.min(size.width / shown.widthUnits, size.height / shown.heightUnits) * camera.value.getMaxScaleOnAxis();
+      expect(part.scale, greaterThanOrEqualTo(unit), reason: when);
+    }
+
+    camera.value = at(2, 0, 0);
+    await tester.pump(const Duration(milliseconds: 400));
+    final TestGesture mouse = await tester.startGesture(tester.getRect(_terrain).topLeft + Offset(size.width * .22, size.height * .5),
+        kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    for (int i = 0; i < 12; i++) {
+      await mouse.moveBy(const Offset(62, 2));
+      await tester.pump(const Duration(milliseconds: 16));
+      whole('turned $i times');
+    }
+    await mouse.up();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    whole('after the turn', sharp: true);
+    for (final (double zoom, double across, double down) in const <(double, double, double)>[
+      (2, .6, 0), (2, -.6, 0), (2, 0, .5), (2, 0, -.5), (6, 1.5, .4), (6, -1.5, -.4), (.6, 0, 0), (1, .3, 0),
+    ]) {
+      camera.value = at(zoom, across, down);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      whole('moved to $zoom $across $down');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      whole('settled at $zoom $across $down', sharp: zoom > 1);
+    }
+    expect(beyond, greaterThan(8));
     await _close(tester);
   });
 

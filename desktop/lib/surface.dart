@@ -605,7 +605,10 @@ class _NativeTerrainState extends State<NativeTerrain> {
       camera.value = matrix;
     }, GestureDetector(
       onDoubleTap: widget.data.model || widget.data.still ?
-          () => camera.value = Matrix4.identity() : null,
+          () {
+            camera.value = Matrix4.identity();
+            widget.data.center?.call();
+          } : null,
       onTapUp: widget.data.pick == null ? null : (event) => point(true,event.localPosition),
       child: Listener(
       onPointerDown:(event){
@@ -703,7 +706,7 @@ class _TerrainPainter extends CustomPainter {
       ..filterQuality = physicalScale * fit >= 1
           ? FilterQuality.none
           : FilterQuality.low;
-    if (part == null || overlay == null || !frame.model && !RegionCrop.enabled(zoom, ratio)) {
+    if (part == null || overlay == null) {
       canvas.drawImageRect(source, pixels(source), base, paint);
       return;
     }

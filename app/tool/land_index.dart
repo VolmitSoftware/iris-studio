@@ -8,14 +8,17 @@ import 'mojang_index.dart';
 
 /// The NeoForge whose shared tags come along. It belongs to the Minecraft of the app.
 const String neoforgeVersion = '26.4.1.4-beta';
+final Uri neoforgeJar = Uri.https(
+  'maven.neoforged.net', '/releases/net/neoforged/neoforge/$neoforgeVersion/neoforge-$neoforgeVersion-universal.jar', //
+);
 
 const String _types = 'net/minecraft/world/level/levelgen/feature/FeatureTypes.class', _version = 'version.json';
 final RegExp _shared = RegExp(r'^data/c/tags/(?:block|worldgen/biome)/.+\.json$');
 final RegExp _land = RegExp(r'^data/minecraft/(?:worldgen|dimension_type|tags/block|tags/worldgen)/.+\.json$');
 
-/// Where the files that describe the land of Minecraft lie in a client jar, with its pack formats
-/// and its types of features.
-Map<String, Uint8List> indexLand({required String version, required Uri url, required Uint8List jar}) {
+/// Where the files that describe the land of Minecraft lie in a client jar, with its pack formats,
+/// its types of features and the shared tags of [loader], a jar of NeoForge.
+Map<String, Uint8List> indexLand({required String version, required Uri url, required Uint8List jar, required Uint8List loader}) {
   final Map<String, ClientFile> files = clientFiles(jar, (String name) => name == _types || name == _version || _land.hasMatch(name));
   final Json formats = (jsonDecode(utf8.decode(files[_version]!.bytes)) as Json)['pack_version'] as Json;
   final List<String> types = <String>[for (final String type in classTexts(files[_types]!.bytes)) 'minecraft:$type']..sort();
@@ -32,11 +35,12 @@ Map<String, Uint8List> indexLand({required String version, required Uri url, req
       'root': VanillaLand.root,
       'spans': clientSpans(jar, files, files.keys.where(_land.hasMatch), VanillaLand.root),
     })),
+    VanillaLand.shared: _sharedTags(loader),
   };
 }
 
 /// The tags of blocks and biomes in a jar of NeoForge that mods of every loader use, by their path.
-Uint8List sharedTags(Uint8List jar) {
+Uint8List _sharedTags(Uint8List jar) {
   final Map<String, ClientFile> files = clientFiles(jar, _shared.hasMatch);
   if (files.isEmpty) throw const FormatException('No shared tags in the loader');
   return utf8.encode(jsonEncode(<String, Object>{

@@ -186,6 +186,14 @@ class PartShape {
   const PartShape(this.id, {required this.built, required this.copies, required this.needsCopy, required this.roles});
 }
 
+/// The numbers of a pose, one for each of four fingers or a single one. Hands
+/// held like this come as a [pair], the other one held like [partner].
+class HandPose {
+  final String id, pair, partner;
+  final Map<String, List<num>> numbers;
+  const HandPose(this.id, {required this.pair, required this.partner, required this.numbers});
+}
+
 /// A role of built parts. Without a material for it, [next] stands in, or the
 /// block [block].
 class BuildRole {

@@ -102,10 +102,10 @@ String source(Map<Foundation, GalleryEntry> rows) {
   return '$out';
 }
 
-void _webp(im.Image image, String name, Directory work, {int quality = 82}) {
+void _webp(im.Image image, String name, Directory work) {
   final File png = File('${work.path}/$name.png')..writeAsBytesSync(im.encodePng(image));
   final ProcessResult result = Process.runSync('cwebp', <String>[
-    '-quiet', '-q', '$quality', '-alpha_q', '90', '-m', '6', '-sharp_yuv',
+    '-quiet', '-q', '82', '-alpha_q', '90', '-m', '6', '-sharp_yuv',
     png.path, '-o', 'lib/assets/stills/$name.webp',
   ]);
   if (result.exitCode != 0) throw StateError('cwebp: ${result.stderr}');
@@ -127,8 +127,7 @@ Future<void> main() async {
       final GalleryEntry row = rows[type] = describe(type, catalog, area, samples);
       thumbnails.add(_image(area.renderer(atlas).render(cut: row.cut)));
       final (Pixels frame, Pixels sharp) = await still(area, atlas, row.cut);
-      // The start page waits for this one.
-      _webp(_image(frame), type.name, work, quality: 77);
+      _webp(_image(frame), type.name, work);
       _webp(_image(sharp), '${type.name}-2x', work);
       _webp(strip(<im.Image>[
         for (int i = 0; i < math.max(1, row.places); i++) _image(landscape.surface(samples.chunk(i), cut: row.cut)),

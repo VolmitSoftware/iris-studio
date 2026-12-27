@@ -66,7 +66,7 @@ class TextureSource {
 
   static Future<StudioMedia> _decode(Uint8List bytes) async {
     final Map<String, Uint8List> images = await Isolate.run(
-      () => bundled(Atlas.blockImages(<String, Uint8List>{
+      () => bundled(Atlas.gameImages(<String, Uint8List>{
         for (final ZipEntry entry in zipDirectory(bytes))
           if (!entry.folder && !entry.link && entry.size <= 4 * 1024 * 1024)
             entry.name: entry.inflate(),

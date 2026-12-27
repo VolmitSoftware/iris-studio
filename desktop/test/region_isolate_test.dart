@@ -60,6 +60,29 @@ void main() {
     thread.close();
   });
 
+  test('a thread joins the fences, and the interface only takes them over', () async {
+    final Uint8List part = regionPart(32, -32, _stone, complete: chunksFrom(0, 1024), height: 64,
+        others: const <String>[_air, 'minecraft:oak_fence', 'minecraft:poppy'],
+        runs: (int column) => <int>[0, (column % 3 == 0 ? 3 : 2) << 16 | 20, 1 << 16 | 22]);
+    final RegionIsolate thread = RegionIsolate(32, -32, null);
+    final RegionVolume volume = (await thread.add(part, caves: false)).volume;
+    final RegionVolume here = RegionStream(32, -32).add(part).volume.joined, joined = volume.joined;
+    expect(joined.palette, here.palette);
+    expect(joined.palette, contains(contains('east=true')));
+    expect(joined.runs, here.runs);
+    expect(joined.offsets, here.offsets);
+    expect(joined.roots, here.roots);
+    expect(joined.plain, same(volume));
+    final Uint32List runs = joined.runs;
+    NativeColumns.of(joined);
+    expect(joined.runs, same(runs));
+    thread.close();
+    final RegionIsolate other = RegionIsolate(32, -32, null);
+    final RegionVolume bare = (await other.add(_part(complete: 1024), caves: false)).volume;
+    expect(bare.joined, same(bare));
+    other.close();
+  });
+
   test('a broken part fails alone', () async {
     final RegionIsolate thread = RegionIsolate(32, -32, null);
     await expectLater(thread.add(Uint8List(0), caves: false), throwsFormatException);

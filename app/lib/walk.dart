@@ -396,7 +396,7 @@ class RegionWalk {
             ray[5] = dz;
             ray[6] = t;
             ray[7] = math.min(tx, math.min(ty, tz));
-            if (!scene._intersectCell(shape, id, run == null ? const <_Fragment>[] : run.parts, -1, side)) continue;
+            if (!scene._intersectCell(shape, id, run == null ? const <_Fragment>[] : run.parts, null, side)) continue;
             distance = scene._hit.t;
             texel = scene._hit.color;
             side = scene._hit.side;

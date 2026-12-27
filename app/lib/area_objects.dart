@@ -122,7 +122,7 @@ class AreaReader {
       if (top == 'REPLACE' || biome == file || !pack.files.containsKey(biome)) continue;
       if (!flagOr(row['inheritObjects'], IrisFloatingChildBiomes.inheritObjects)) continue;
       try {
-        for (final PlacementRule rule in PlacementRule.listed(pack, pack.read(biome)['objects'], const <Object>['objects'])) {
+        for (final PlacementRule rule in PlacementRule.of(pack, pack.read(biome))) {
           if (rule.onSurface) rules.add((biome, rule));
         }
       } on FormatException {

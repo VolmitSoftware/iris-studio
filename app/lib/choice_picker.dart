@@ -48,12 +48,15 @@ extension _ChoicePicker on _Studio {
   double choiceHeight(Choices choices, double? artHeight) =>
       artHeight ??
       (choices.described
-          ? 50
+          ? 36 + 14.0 * _detailLines(choices)
           : choices.pictured
           ? 44
           : winWidth < 525
           ? 44
           : 30);
+
+  /// Two lines for the descriptions when one is too narrow for the longest. A letter takes some six pixels.
+  int _detailLines(Choices choices) => choices.longest * 6 > math.min(winWidth, 680) - 70 ? 2 : 1;
 
   ChoiceCursor choiceCursor(Choices choices, String value) => ChoiceCursor(
     choices,
@@ -73,6 +76,8 @@ extension _ChoicePicker on _Studio {
     double? artHeight,
   }) {
     final Choices choices = cursor.choices;
+    final Widget Function(Choice)? pictured =
+        art ?? (choices.source == 'item' ? (Choice choice) => itemIcon(choice.key, 24) : null);
     final String owner = dialog == null ? '' : dialogName;
     void select(String key) {
       if (recentChoices[choices.source] case final List<String> recent) {
@@ -110,7 +115,7 @@ extension _ChoicePicker on _Studio {
         rowHeight: choiceHeight(choices, artHeight),
         colors: paint,
         pick: select,
-        row: (int i) => _choiceFace(cursor, i, art),
+        row: (int i) => _choiceFace(cursor, i, pictured),
         footer: footer,
         returns: () => dialog == null || dialogName == owner,
       ),
@@ -121,6 +126,8 @@ extension _ChoicePicker on _Studio {
 
   Widget _choiceFace(ChoiceCursor cursor, int i, Widget Function(Choice)? art) {
     final Choice choice = cursor.rows[i];
+    final int lines = _detailLines(cursor.choices);
+    final Widget detail = label(choice.detail, muted: true, size: 11, lines: lines);
     return Row(
       spacing: 8,
       children: [
@@ -136,7 +143,7 @@ extension _ChoicePicker on _Studio {
               size: choice.file == null ? 12 : 13,
             ),
             if (choice.detail.isNotEmpty)
-              label(choice.detail, muted: true, size: 11),
+              choice.detail.length * 6 > lines * (math.min(winWidth, 680) - 70) ? Tooltip(message: choice.detail, child: detail) : detail,
           ], gap: 2),
         ),
         if (cursor.unlisted(choice))
@@ -169,6 +176,7 @@ extension _ChoicePicker on _Studio {
     String? title,
     String placeholder = '',
     PanelAction? other,
+    Widget? art,
   }) => choiceButton(
     name,
     choiceName(choices, value == null || value.isEmpty ? placeholder : value),
@@ -181,6 +189,7 @@ extension _ChoicePicker on _Studio {
     ),
     title: title,
     unknown: value != null && value.isNotEmpty && !choices.has(value),
+    art: art,
   );
 
   Widget enumRow(
@@ -211,6 +220,7 @@ extension _ChoicePicker on _Studio {
     void Function() open, {
     String? title,
     bool unknown = false,
+    Widget? art,
   }) => rowItem(
     'Choose $name',
     open,
@@ -219,6 +229,7 @@ extension _ChoicePicker on _Studio {
       mainAxisSize: MainAxisSize.min,
       spacing: 4,
       children: [
+        ?art,
         Container(
           constraints: const BoxConstraints(maxWidth: 152),
           child: label(

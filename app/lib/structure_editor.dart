@@ -133,6 +133,7 @@ extension _StructureEditor on _Studio {
         if (doc['layout'] is Json) layoutSettings(doc),
         group('Structure'),
         root.number('maxSizeChunks', IrisStructure.maxSizeChunks, title: 'Radius in chunks'),
+        root.text('family', fallback: IrisStructure.family, inline: true, width: 125),
         bar(<Widget>[
           action('Block replacements', () => openSetting(root, 'edit')),
           action('Loot', () => openSetting(root, 'loot')),

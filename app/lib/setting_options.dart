@@ -95,6 +95,8 @@ class SettingOptions {
 
   bool get blocks => sources.any((OptionSource source) => source is BlockSource);
 
+  bool get items => sources.any((OptionSource source) => source is RegistrySource && source.key == 'item');
+
   OptionPicker get picker => switch (sources) {
     [ColorSource()] => OptionPicker.color,
     [NoiseSource()] => OptionPicker.noise,

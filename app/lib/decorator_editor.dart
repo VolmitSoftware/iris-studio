@@ -47,6 +47,8 @@ extension _DecoratorEditor on _Studio {
         if (stacks) own.blocks(key: 'topPalette', title: 'Tip', weighted: true),
         if (tipped) own.number('topThreshold', IrisDecorator.topThreshold, title: 'Tip from'),
         own.style('style', IrisDecorator.style, title: 'Spread'),
+        if (formsPatches(resolveMaterial(pack, own.get('style', IrisDecorator.style)) ?? IrisDecorator.style))
+          own.number('patchFill', IrisDecorator.patchFill),
         if (cave) headroom(own),
         if (part == 'WALL') ...<Widget>[
           own.child('wallBand', prefix: '${own.prefix} band').ends('Wall band', const <(String, num, String)>[

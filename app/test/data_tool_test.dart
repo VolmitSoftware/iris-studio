@@ -48,6 +48,7 @@ files = {
         "expressionConstants": [{"name": "pi", "value": 3.5}],
         "partShapes": [{"id": "cluster", "built": False, "copy": "required", "roles": []},
                        {"id": "roof", "built": True, "copy": None, "roles": ["trim", "roof"]}],
+        "handPoses": [{"id": "OPEN", "pair": "NONE", "partner": "OPEN", "numbers": {"bend": [-2, 1.5], "cup": 0.2}}],
         "buildRoles": [{"id": "trim", "next": "wall", "block": None}, {"id": "light", "next": None, "block": "minecraft:lantern"}],
         "layoutRoles": [{"setting": "town.wall.role", "roles": ["", "-trim"]}],
         "wholeBlocks": ["minecraft:stone"],
@@ -55,7 +56,9 @@ files = {
                          "blocks": ["minecraft:step"]}],
         "fastenedBlocks": ["minecraft:vine", "minecraft:hook"], "clingingBlocks": ["minecraft:vine"],
         "standingBlocks": ["minecraft:hook"], "postBlocks": ["minecraft:wall"], "axisBlocks": ["minecraft:log"],
-        "replacedByLand": ["landBiomes", "caves"], "refusedBesideLand": ["upperDimension"],
+        "joinRefusingBlocks": ["minecraft:gourd"], "wallPostBlocks": ["minecraft:torch"], "wallSideBlocks": ["minecraft:honey"],
+        "chorusSoilBlocks": ["minecraft:end_stone"], "woodenFences": ["minecraft:oak_fence"],
+        "replacedByLand": ["landBiomes", "caves"], "refusedBesideLand": ["upperDimension"], "laidOnLand": ["path", "fence"],
         "looseBlocks": ["minecraft:vine"], "nowhereKind": "none", "renamedBlocks": {"minecraft:grass": "minecraft:short_grass"},
         "resourceTypes": [{"folder": "images", "extension": "png", "class": "IrisImage"}],
     },
@@ -78,6 +81,8 @@ files = {
         "loose": ["[waterlogged=true]", "minecraft:poppy"], "flowing": ["minecraft:lava"], "seatRock": ["minecraft:tuff"],
         "seatTrunks": ["minecraft:oak_log"], "seatOthers": ["minecraft:glass"], "under": {"minecraft:podzol": "minecraft:dirt"}},
 }
+if sys.argv[2] == "older":
+    del files["options.json"]["wallPostBlocks"]
 files["tiles.json"] = {"blockEntities": {"minecraft:beehive": ["minecraft:bee_nest", "minecraft:beehive"], "minecraft:sign": ["minecraft:oak_sign"]},
                        "numbers": {"Delay": "short", "Slot": "byte"}}
 files = {name: json.dumps(value).encode() for name, value in files.items()}
@@ -230,9 +235,15 @@ void main() {
     expect(options, contains("const Map<String, String> renamedBlocks = <String, String>{\n  'minecraft:grass': 'minecraft:short_grass',\n};"));
     expect(options, contains("const Set<String> replacedByLand = <String>{'landBiomes', 'caves'};"));
     expect(options, contains("const Set<String> refusedBesideLand = <String>{'upperDimension'};"));
+    expect(options, contains("const Set<String> laidOnLand = <String>{'path', 'fence'};"));
     expect(options, contains("const String nowhereKind = 'none';"));
     expect(options, contains("const List<String> postBlocks = <String>[\n  'minecraft:wall',\n];"));
     expect(options, contains("const List<String> axisBlocks = <String>[\n  'minecraft:log',\n];"));
+    expect(options, contains("const List<String> joinRefusingBlocks = <String>[\n  'minecraft:gourd',\n];"));
+    expect(options, contains("const List<String> wallPostBlocks = <String>[\n  'minecraft:torch',\n];"));
+    expect(options, contains("const List<String> wallSideBlocks = <String>[\n  'minecraft:honey',\n];"));
+    expect(options, contains("const List<String> chorusSoilBlocks = <String>[\n  'minecraft:end_stone',\n];"));
+    expect(options, contains("const List<String> woodenFences = <String>[\n  'minecraft:oak_fence',\n];"));
     expect(
       options,
       contains(
@@ -292,6 +303,12 @@ void main() {
     final ProcessResult result = run('unversioned');
     expect(result.exitCode, isNot(0));
     expect(result.stderr, contains('Unusable dataVersion: 0'));
+  });
+
+  test('data from an Iris without the lists for joining blocks is refused', () {
+    final ProcessResult result = run('older');
+    expect(result.exitCode, isNot(0));
+    expect(result.stderr, contains('The Iris data has no wallPostBlocks.'));
   });
 
   test('the blocks that hold, fall and seat become Dart sets', () {

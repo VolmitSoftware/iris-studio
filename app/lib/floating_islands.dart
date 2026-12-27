@@ -75,17 +75,14 @@ class IslandKind {
       .clamp(IrisFloatingChildBiomes.objectShrinkFactorRange.min, IrisFloatingChildBiomes.objectShrinkFactorRange.max)
       .toDouble();
 
-  /// What stands on the island. Iris does not hand on the recipes of the biome.
+  /// What stands on the island.
   List<PlacementRule> objects(Pack pack) {
-    List<Object?> rows(Object? raw) => raw is List<Object?> ? raw : const <Object?>[];
     final String mode = '${row['topObjectMode'] ?? IrisFloatingChildBiomes.topObjectMode}';
-    return PlacementRule.of(pack, <String, dynamic>{
-      'objects': <Object?>[
-        if (mode != 'REPLACE' && flagOr(row['inheritObjects'], IrisFloatingChildBiomes.inheritObjects)) ...rows(biome['objects']),
-        if (mode != 'INHERIT_ONLY') ...rows(row['topObjectOverrides']),
-        ...rows(row['extraObjects']),
-      ],
-    });
+    return <PlacementRule>[
+      if (mode != 'REPLACE' && flagOr(row['inheritObjects'], IrisFloatingChildBiomes.inheritObjects)) ...PlacementRule.of(pack, biome),
+      for (final String list in <String>[if (mode != 'INHERIT_ONLY') 'topObjectOverrides', 'extraObjects'])
+        ...PlacementRule.listed(pack, row[list], <Object>[list]),
+    ];
   }
 
   /// How far from its edge an island has its full height, at most.

@@ -304,7 +304,9 @@ module.exports = {
   'wizard2/cave-pictures': async s => {
     for (const [seed, ...names] of [
       [8, 'Flooded chambers', 'Fungal caverns', 'Crystal vaults'],
-      [5, 'Pillar halls', 'Dripstone hall', 'Terraced lake', 'Basalt gorge', 'Rock arches', 'Winding passages', 'Magma tubes', 'Noise network'],
+      [18, 'Rock arches'],
+      [19, 'Basalt gorge', 'Noise network'],
+      [5, 'Pillar halls', 'Dripstone hall', 'Terraced lake', 'Winding passages', 'Magma tubes'],
     ]) {
       await design(s, 'Rolling hills', 'Underground', {seed, alone: true});
       for (const name of names) {
@@ -314,6 +316,7 @@ module.exports = {
       }
     }
     await (await s.find('Region caves')).click();
+    await (await s.find('Noise network')).click();
     await s.wait(1);
     await shot(s, 'caves-region-noise');
     await (await s.find('Pillar halls')).click();
@@ -448,7 +451,11 @@ module.exports = {
   // Structures
 
   'wizard2/structure-pictures': async s => {
-    await design(s, 'Rolling hills', 'Structures', {seed: 12});
+    // With one region from the library all six places fit on the screen.
+    await design(s, 'Rolling hills', 'Regions', {seed: 12});
+    await (await s.find('Redwood foothills')).click();
+    await step('Structures')(s.app).click();
+    await s.quiet();
     await (await s.find('Hamlet')).click();
     await (await s.find('Distribution')).click();
     await s.wait(1);
@@ -596,8 +603,8 @@ module.exports = {
     await s.say('Review is the last step. Studio has checked every file.');
     await s.mark(app => app.getByText(/^\d+ files ready$/), 'Ready');
     await s.wait(.6);
-    await s.say('The list counts them by kind. This design has 47 biomes.');
-    await s.mark({x: 246, y: 215, width: 494, height: 27}, '47 biomes');
+    await s.say('The list counts them by kind. The third line has the biomes.');
+    await s.mark({x: 246, y: 215, width: 494, height: 27}, 'Biomes');
     await s.wait(.6);
     await s.say('Show names lists all of them.');
     await s.click('Show names');

@@ -77,11 +77,17 @@ class Choices {
 
   late final List<Choice> items = List.unmodifiable(_build());
 
+  /// The same list without [value].
+  Choices without(String value) => Choices.of(items.where((Choice choice) => choice.key != value), open: open);
+
   late final Map<String, Choice> _byKey = {
     for (final Choice choice in items.reversed) _same(choice.key): choice,
   };
 
   late final bool described = items.any((Choice c) => c.detail.isNotEmpty);
+
+  /// The letters of the longest description.
+  late final int longest = items.fold(0, (int most, Choice c) => math.max(most, c.detail.length));
   late final bool pictured = items.any((Choice c) => c.file != null);
 
   late final List<_Entry> _entries = [

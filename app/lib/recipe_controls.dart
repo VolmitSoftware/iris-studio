@@ -7,6 +7,7 @@ IconData partIcon(String kind) => switch (kind) {
   'cluster' => ArcaneIcon.boxes,
   'colony' => ArcaneIcon.treeDeciduous,
   'field' => ArcaneIcon.mountain,
+  'hand' => ArcaneIcon.hand,
   'object' => ArcaneIcon.package,
   'box' => ArcaneIcon.box,
   'wall' => ArcaneIcon.brickWall,
@@ -61,6 +62,8 @@ extension _RecipeControls on _Studio {
             part: part.data,
             key: ValueKey<String>('drawing/$path/${part.key}'),
           )
+        else if (part.kind == 'hand')
+          handControls(recipe, part)
         else
           settingForm(doc, <dynamic>[...part.trail, part.kind]),
       ],

@@ -649,19 +649,15 @@ Future<RegionVolume> estimateRegion(
   final Map<int, List<PlacementRule>> placements = <int, List<PlacementRule>>{};
   SurfaceLayers strata(Json doc) => SurfaceLayers(pack, doc, dimension, styles, top,
       (Object? layer, CaveField? pattern) => material(layer, 'minecraft:stone', pattern));
-  bool Function(int x, int z) sown(Json row) {
-    final num chance = numberOr(row['chance'], IrisDecorator.chance);
-    final Object? style = row['style'];
-    // Iris divides by the zoom of the style once more here.
-    final CaveField? pattern = styles.pattern(style,
-        zoom: numberOr(resolveMaterial(pack, style)?['zoom'], IrisGeneratorStyle.zoom), seed: 41 + (row['palette'] as List<dynamic>).length);
-    return pattern == null ? (int x, int z) => rng.nextDouble() < chance : (int x, int z) => pattern(x, 0, z, 0) <= chance;
+  bool Function(int x, int z) sown(Json row, int index) {
+    final PlantSpots spots = styles.plants(row, seed: 41 + (row['palette'] as List<dynamic>).length);
+    return (int x, int z) => spots.grows(x, 0, z, 9000 + index);
   }
 
   List<GroundCover> growth(Json doc) => <GroundCover>[
-        for (final Object? item in layersFor(doc, 'decorators'))
+        for (final (int i, Object? item) in layersFor(doc, 'decorators').indexed)
           if (resolveMaterial(pack, item) case final Json row when row['palette'] is List)
-            if ((row['partOf'] ?? IrisDecorator.partOf) == IrisDecorator.partOf) (grows: sown(row), pick: material(row, 'minecraft:air')),
+            if ((row['partOf'] ?? IrisDecorator.partOf) == IrisDecorator.partOf) (grows: sown(row, i), pick: material(row, 'minecraft:air')),
       ];
   void collect(int id, Json doc) => placements[id] = PlacementRule.of(pack, doc);
 
@@ -711,7 +707,7 @@ Future<RegionVolume> estimateRegion(
       final rows = course.decorators!;
       vegetation.putIfAbsent(
         rows,
-        () => WaterPlants<int>(pack, rows, register),
+        () => WaterPlants<int>(pack, rows, register, sown),
       );
     }
   }
@@ -814,13 +810,13 @@ Future<RegionVolume> estimateRegion(
               ? null
               : vegetation[course.decorators];
           final start =
-              plants?.place('SEA_FLOOR', rng, h + 1, wet, emit) ?? h + 1;
+              plants?.place('SEA_FLOOR', rng, wx, wz, h + 1, wet, emit) ?? h + 1;
           emit(start, liquid);
           if (fall != null) {
             emit(wet + 1, falling[id]);
             air = fall.top + 1;
           } else if (plants != null && still(column, wet)) {
-            air = plants.place('SEA_SURFACE', rng, air, top + 1, emit);
+            air = plants.place('SEA_SURFACE', rng, wx, wz, air, top + 1, emit);
           }
         }
         if (wet <= h && air <= top) {
@@ -828,6 +824,8 @@ Future<RegionVolume> estimateRegion(
               vegetation[shores[column]]?.place(
                 'SHORE_LINE',
                 rng,
+                wx,
+                wz,
                 air,
                 top + 1,
                 emit,

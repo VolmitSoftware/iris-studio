@@ -100,11 +100,12 @@ class _Columns {
 
 class _Step {
   final _Columns volume;
-  final _Columns? caves;
+  final _Columns? caves, joined;
+  final Uint16List? roots;
   final bool? openings;
   final int land, complete;
   final bool estimated;
-  _Step(this.volume, this.caves, this.openings, this.land, this.complete, this.estimated);
+  _Step(this.volume, this.caves, this.openings, this.joined, this.roots, this.land, this.complete, this.estimated);
 
   RegionStep read() {
     Uint32List own(int address, int length) => NativeColumns.own(address, length);
@@ -115,6 +116,13 @@ class _Step {
         openings: openings, stages: volume.stages, prints: volume.prints);
     NativeColumns.remember(area, volume.addresses);
     if (caves case final _Columns caves?) NativeColumns.remember(area.cavities, caves.addresses);
+    final _Columns? joined = this.joined;
+    final RegionVolume? shown = joined == null
+        ? null
+        : RegionVolume.arrays(joined.x, joined.z, joined.floor, joined.height, joined.palette, own(joined.addresses.$1, joined.lengths.$1),
+            own(joined.addresses.$2, joined.lengths.$2), stages: joined.stages, prints: joined.prints);
+    if (shown != null) NativeColumns.remember(shown, joined!.addresses);
+    area.join(shown, roots);
     return (volume: area, land: land, complete: complete, estimated: estimated);
   }
 }
@@ -126,6 +134,11 @@ void _serve((SendPort answers, int x, int z, _Columns? behind) start) {
     final (Uint32List list, int address) = NativeColumns.lend(length);
     made.add(address);
     return list;
+  }
+
+  _Columns lent(RegionVolume volume) {
+    volume.move((Uint32List from) => allocate(from.length)..setAll(0, from));
+    return _Columns.of(volume, (made[made.length - 2], made.last));
   }
 
   final RegionStream stream = RegionStream(x, z, behind: behind?.view(), allocate: allocate);
@@ -141,14 +154,14 @@ void _serve((SendPort answers, int x, int z, _Columns? behind) start) {
         _ => throw ArgumentError.value(message),
       };
       final _Columns volume = _Columns.of(step.volume, (made[0], made[1]));
+      final RegionVolume joined = step.volume.joined;
       _Columns? caves;
       // The last picture stays, so a later look under the ground needs no work of the interface.
       if (caved || step.complete == RegionStream.chunks) {
-        final RegionVolume cavities = step.volume.cavities;
-        cavities.move((Uint32List from) => allocate(from.length)..setAll(0, from));
-        caves = _Columns.of(cavities, (made[2], made[3]));
+        caves = lent(step.volume.cavities);
       }
-      answers.send(_Step(volume, caves, caves == null ? null : step.volume.cavities.hasOpenings, step.land, step.complete, step.estimated));
+      answers.send(_Step(volume, caves, caves == null ? null : step.volume.cavities.hasOpenings,
+          identical(joined, step.volume) ? null : lent(joined), joined.roots, step.land, step.complete, step.estimated));
     } catch (error, stack) {
       answers.send((error, stack));
     }

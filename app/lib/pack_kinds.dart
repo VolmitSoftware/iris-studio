@@ -24,6 +24,10 @@ String words(String key) {
   return capital(spaced);
 }
 
+/// The caption of the setting [key] of a [definition]. One whose key says too little gets a longer one.
+String settingCaption(String key, String? definition) =>
+    key == 'apart' && (definition ?? '').endsWith('structurelayout') ? 'Blocks to next site' : words(key);
+
 /// [text] with a capital at its start.
 String capital(String text) => text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
 

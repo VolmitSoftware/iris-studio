@@ -21,7 +21,7 @@ class IoRangeReader implements RangeReader {
       final HttpClientResponse response = await request.close().timeout(const Duration(seconds: 30));
       final int expected = start == null ? HttpStatus.ok : HttpStatus.partialContent;
       if (response.statusCode != expected) {
-        throw HttpException('Mojang returned ${response.statusCode}', uri: url);
+        throw HttpException('${url.host} returned ${response.statusCode}', uri: url);
       }
       final BytesBuilder data = BytesBuilder(copy: false);
       await for (final List<int> chunk in response.timeout(const Duration(seconds: 30))) {

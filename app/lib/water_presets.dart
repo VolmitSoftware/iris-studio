@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'atlas.dart';
+import 'iris_values.dart';
 import 'schema.dart';
 import 'water_config.dart';
 
@@ -206,3 +209,33 @@ void applyWaterTemplate(Json hydro, String name) {
   merge(hydro, preset);
   hydro['enabled'] = true;
 }
+
+/// Adds water, or lava with its crust, to these [fluids] and returns its name.
+String addFluid(List<Json> fluids, {required bool lava}) {
+  final Set<Object?> names = <Object?>{for (final Json fluid in fluids) fluid['name']};
+  String free(String name) => names.contains(name) ? Iterable<String>.generate(names.length + 1, (int i) => '$name-${i + 2}').firstWhere((String each) => !names.contains(each)) : name;
+  final String stem = lava ? 'lava' : 'water', name = free(stem);
+  final String? crust = lava ? free('crust') : null;
+  fluids.add(waterFluid(name, stem, crust));
+  if (crust != null) fluids.add(waterFluid(crust, 'obsidian'));
+  return name;
+}
+
+/// Turns on the lava caves of a dimension whose world begins at [floor] and ends at [top].
+void startLavaCaves(Json hydrology, int floor, int top) {
+  final Json underground = hydrology.putIfAbsent('underground', () => <String, dynamic>{}) as Json;
+  final Json lava = underground.putIfAbsent('lavaCaves', () => <String, dynamic>{}) as Json;
+  lava['enabled'] = true;
+  if (!activeFluids(hydrology).contains(lava['fluid'] ?? IrisLavaCaves.fluid)) {
+    final List<Json> fluids = waterRows(hydrology, 'fluids');
+    final String name = addFluid(fluids, lava: true);
+    hydrology['fluids'] = fluids;
+    if (name != IrisLavaCaves.fluid) lava['fluid'] = name;
+  }
+  if (floor != _usualFloor) {
+    lava.putIfAbsent('height', () => <num>[for (final num y in IrisLavaCaves.height) math.min(floor + y - _usualFloor, top)]);
+  }
+}
+
+/// Where the world begins that the usual height of lava caves is for.
+const int _usualFloor = -256;

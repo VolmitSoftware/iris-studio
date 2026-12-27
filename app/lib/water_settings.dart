@@ -377,7 +377,8 @@ extension _WaterSettings on _Studio {
   Widget waterCaves(_Fields hydro, Json dimension) {
     final u = hydro.child('underground'),
         pool = u.child('cavePools', prefix: 'Pool'),
-        spring = u.child('caveSprings', prefix: 'Spring');
+        spring = u.child('caveSprings', prefix: 'Spring'),
+        lava = u.child('lavaCaves', prefix: 'Lava');
     final data = objectOrEmpty(hydro.object);
     final world = WorldHeight.read(dimension, pack);
     final floor = world.floor, top = world.ceiling - 1;
@@ -440,33 +441,35 @@ extension _WaterSettings on _Studio {
       spring.number('density', IrisCaveSprings.density),
       waterFluidRow(spring, data, fallback: IrisCaveSprings.fluid),
       spring.number('minDepthBelowSurface', IrisCaveSprings.minDepthBelowSurface, title: 'Min cover'),
+      group('Lava caves', flush: true),
+      _switch(
+        label: 'Generate lava caves',
+        value: lava.get('enabled', IrisLavaCaves.enabled) == true,
+        onChanged: (bool on) => on ? hydro.update((Json d) => startLavaCaves(d, floor, top)) : lava.set('enabled', false),
+      ),
+      lava.number('spacing', IrisLavaCaves.spacing),
+      waterFluidRow(lava, data, fallback: IrisLavaCaves.fluid),
+      lava.pair('height', IrisLavaCaves.height, min: floor, max: math.max(top, floor), title: 'Lake Y'),
+      lava.pair('area', IrisLavaCaves.area, min: 1, max: HydrologySettings.MAX_LAVA_AREA, title: 'Lake area'),
+      lava.number('floodChance', IrisLavaCaves.floodChance),
+      lava.number('floodArea', IrisLavaCaves.floodArea),
+      lava.pair('streams', IrisLavaCaves.streams, min: 0, max: HydrologySettings.MAX_LAVA_WAYS),
+      lava.pair('falls', IrisLavaCaves.falls, min: 0, max: HydrologySettings.MAX_LAVA_WAYS),
+      ...cavePalette(lava, 'shore', 'Shore', (IrisLavaCaves.shore, null)),
+      ...cavePalette(lava, 'crust', 'Crust', (IrisLavaCaves.crust, null)),
+      lava.number('crustCover', IrisLavaCaves.crustCover),
     ], gap: 7);
   }
 
   Widget waterFluids(_Fields hydro) {
     final profiles = waterRows(objectOrEmpty(hydro.object), 'fluids');
-    final names = {for (final p in profiles) p['name']},
-        seams = {
-          for (final p in profiles)
-            if (p['seam'] != null) p['seam'],
-        };
+    final Set<Object?> seams = <Object?>{
+      for (final Json p in profiles)
+        if (p['seam'] != null) p['seam'],
+    };
     void add(bool lava) {
-      final rows = [...profiles];
-      var name = lava ? 'lava' : 'water';
-      final stem = name;
-      for (int i = 2; names.contains(name); i++) {
-        name = '$stem-$i';
-      }
-      if (lava) {
-        var seam = 'crust';
-        for (int i = 2; names.contains(seam); i++) {
-          seam = 'crust-$i';
-        }
-        rows.add(waterFluid(name, stem, seam));
-        rows.add(waterFluid(seam, 'obsidian'));
-      } else {
-        rows.add(waterFluid(name, stem));
-      }
+      final List<Json> rows = <Json>[...profiles];
+      addFluid(rows, lava: lava);
       hydro.set('fluids', rows);
     }
 

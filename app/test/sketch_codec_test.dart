@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/cave_water.dart';
 import 'package:iris_studio/host.dart';
+import 'package:iris_studio/iris_noise.dart' show NoiseProblem;
 import 'package:iris_studio/land_map.dart';
 import 'package:iris_studio/noise_grid.dart';
 import 'package:iris_studio/pack.dart';
@@ -98,6 +99,15 @@ void main() {
       expect(files[e.key], e.value);
     }
     expect(files.values.map((Uint8List b) => b.buffer).toSet(), hasLength(1));
+  });
+
+  test('a problem arrives with its place and whether it is a limit', () {
+    for (final bool limit in <bool>[true, false]) {
+      final Object there = Parcel.failure(NoiseProblem('dimensions/a.json', r'$.landmarks', 'Not shown', limit: limit)).toFailure();
+      expect(there, isA<NoiseProblem>()
+          .having((NoiseProblem it) => (it.file, it.at, it.message), 'problem', ('dimensions/a.json', r'$.landmarks', 'Not shown'))
+          .having((NoiseProblem it) => it.limit, 'limit', limit));
+    }
   });
 
   test('a cancelled sketch fails instead of publishing', () async {

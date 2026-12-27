@@ -39,11 +39,11 @@ class RegionLooks {
   final List<bool> _holes = <bool>[];
   final Map<String, int> _tileIds = <String, int>{}, _shared = <String, int>{};
   final List<int> _planeSides = <int>[], _kinds = <int>[], _thin = <int>[], _looks = <int>[], _shapeStart = <int>[];
-  final int? _only;
+  final Uint8List? _only;
   bool _wetShapes = false;
 
   /// [only] leaves a single material, for the highlighted layer of a view.
-  RegionLooks(this.scene, {String? only}) : _only = only == null ? null : scene.area.palette.indexOf(only) {
+  RegionLooks(this.scene, {String? only}) : _only = only == null ? null : scene.area._marks(only) ?? Uint8List(scene.area.palette.length) {
     _add(_bare, 0, 256);
   }
 
@@ -69,7 +69,7 @@ class RegionLooks {
 
   void _entry(int id) {
     _shapeStart.add(_planeSides.length);
-    final bool skip = area._air[id] != 0 || _only != null && _only != id;
+    final bool skip = area._air[id] != 0 || _only != null && !_has(_only, id);
     // _color also fills in the coverage.
     final int color = skip ? 0 : scene.region._color(id) & 0xffffff;
     final int cover = scene.region._coverage[id];

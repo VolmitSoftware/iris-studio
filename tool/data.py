@@ -250,6 +250,12 @@ def options(document, blocks):
         f"PartShape({dart(shape['id'])}, built: {dart(shape['built'])}, copies: {dart(shape['copy'] is not None)},"
         f" needsCopy: {dart(shape['copy'] == 'required')}, roles: <String>[{', '.join(map(dart, shape['roles']))}])"
         for shape in document["partShapes"]))
+    add("The ways to hold a hand.", "HandPose", "handPoses", (
+        "HandPose({}, pair: {}, partner: {}, numbers: <String, List<num>>{{{}}})".format(
+            dart(pose["id"]), dart(pose["pair"]), dart(pose["partner"]), ", ".join(
+                f"{dart(name)}: <num>[{', '.join(map(dart, short(value if isinstance(value, list) else [value])))}]"
+                for name, value in pose["numbers"].items()))
+        for pose in document["handPoses"]))
     add("The roles that built parts paint with.", "BuildRole", "buildRoles", (
         "BuildRole({}{})".format(dart(role["id"]), "".join(
             f", {name}: {dart(role[name])}" for name in ("next", "block") if role[name] is not None))
@@ -263,7 +269,14 @@ def options(document, blocks):
             ("Those of them that leaves carry.", "clingingBlocks"),
             ("Those of them that the end of a post carries.", "standingBlocks"),
             ("The posts.", "postBlocks"),
-            ("The blocks that stand or lie along an axis.", "axisBlocks")):
+            ("The blocks that stand or lie along an axis.", "axisBlocks"),
+            ("The whole blocks that fences, walls and panes do not join.", "joinRefusingBlocks"),
+            ("The blocks that a wall keeps its post under.", "wallPostBlocks"),
+            ("The blocks that raise the sides of a wall by their looks.", "wallSideBlocks"),
+            ("The ground of a chorus plant.", "chorusSoilBlocks"),
+            ("The fences that join each other. The rest join their own kind.", "woodenFences")):
+        if name not in document:
+            raise SystemExit(f"The Iris data has no {name}. Build it with an Iris that exports it: ./gradlew :probe:studioData")
         add(doc, "String", name, map(dart, document[name]))
 
     def words(names):
@@ -283,7 +296,9 @@ def options(document, blocks):
     lines += ["", "/// The settings of a region that have to be empty once it takes its land from elsewhere.",
               f"const Set<String> replacedByLand = <String>{{{', '.join(map(dart, document['replacedByLand']))}}};",
               "", "/// The settings of a dimension that no region with land from elsewhere goes with, also not in one of its layers.",
-              f"const Set<String> refusedBesideLand = <String>{{{', '.join(map(dart, document['refusedBesideLand']))}}};"]
+              f"const Set<String> refusedBesideLand = <String>{{{', '.join(map(dart, document['refusedBesideLand']))}}};",
+              "", "/// The settings of a site that a ground which stays as it is refuses.",
+              f"const Set<String> laidOnLand = <String>{{{', '.join(map(dart, document['laidOnLand']))}}};"]
     add("The Minecraft versions that Iris exports for.", "String", "exportTargets", map(dart, document["exportTargets"]))
     add("What Iris exports.", "String", "exportModes", map(dart, document["exportModes"]))
     lines += ["", "/// How Iris exports unless told otherwise.",

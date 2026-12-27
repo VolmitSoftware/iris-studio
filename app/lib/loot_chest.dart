@@ -27,7 +27,7 @@ extension _LootRules on _Studio {
         for (final (int i, RuleRow row) in table.rows.indexed)
           _ruleRow(known == null
               ? row
-              : (name: row.name, value: '${row.value}  ·  ${small ? known.percent(i) : known.text(i)}', share: known.of(i))),
+              : (name: row.name, value: '${row.value}  ·  ${small ? known.percent(i) : known.text(i)}', share: known.of(i), item: row.item)),
       ], gap: 0);
     }),
     height,
@@ -119,53 +119,27 @@ class _LootChestState extends State<_LootChest> {
         return stack(<Widget>[
           for (int row = 0; row < ChestFilling.slots; row += columns)
             Row(spacing: _LootChest._gap, children: <Widget>[
-              for (int slot = row; slot < row + columns; slot++) _slot(filled.itemIn(slot), filled.amountIn(slot), side),
+              for (int slot = row; slot < row + columns; slot++) _slot(filled.faceIn(slot), filled.amountIn(slot), side),
             ]),
         ], gap: _LootChest._gap);
       }),
     ], gap: 8);
   }
 
-  Widget _slot(String? item, int amount, double side) {
+  Widget _slot(ItemFace? item, int amount, double side) {
     final StudioColors paint = widget.app.paint;
     return Container(
       width: side,
       height: side,
       decoration: BoxDecoration(color: paint.panel, border: Border.all(color: paint.border), borderRadius: Radius.xs),
-      child: item == null ? null : Tooltip(message: '${_name(item)}  ·  $amount', child: _held(item, amount, side - 2)),
+      child: item == null ? null : Tooltip(message: '${words(item.name.split(':').last)}  ·  $amount', child: _held(item, amount, side - 2)),
     );
   }
 
-  static String _name(String item) => words(item.split(':').last);
-
-  /// [name] as large as its longest word allows, above the amount.
-  Widget _written(String name, double side, double below) {
-    final bool long = name.split(' ').any((String word) => word.length > 8);
-    final double size = side < 44 || long ? 9 : 11;
-    return Padding(
-      padding: EdgeInsets.only(bottom: below),
-      child: Text(
-        name,
-        style: TextStyle(fontSize: size, height: 1.1),
-        textAlign: TextAlign.center,
-        maxLines: math.min(3, (side - below) ~/ (size * 1.1)),
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-  }
-
-  Widget _held(String item, int amount, double side) {
+  Widget _held(ItemFace item, int amount, double side) {
     final _Studio app = widget.app;
     return Stack(children: <Widget>[
-      SizedBox(
-        width: side,
-        height: side,
-        child: Center(
-          child: app.widget.atlas.showsItem(item)
-              ? app.itemIcon(item, side * .8)
-              : _written(_name(item), side, amount > 1 ? 11 : 0),
-        ),
-      ),
+      SizedBox(width: side, height: side, child: Center(child: app.itemPicture(item, side * .8))),
       if (amount > 1)
         Positioned(
           right: 0,

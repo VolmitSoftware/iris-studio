@@ -7,8 +7,8 @@ class _Peaks {
   final RegionVolume area;
   final _Overhangs? overhangs;
 
-  /// The only material that counts, or -1.
-  final int material;
+  /// The only blocks that count, or null for all.
+  final Uint8List? marks;
 
   /// A cell holds [unknown] less its peak, so a new table is all unknown.
   final int pad, span, mask, unknown;
@@ -17,13 +17,13 @@ class _Peaks {
   /// Null while every column stands on the floor. Zero is a column that does.
   Uint16List? floors;
 
-  factory _Peaks(RegionVolume area, {_Overhangs? overhangs, int material = -1}) {
+  factory _Peaks(RegionVolume area, {_Overhangs? overhangs, Uint8List? marks}) {
     final int pad = overhangs?.pad ?? 0, span = area.width + 2 * pad;
     final bool dense = span <= 2048 && area.height <= 16000;
-    return _Peaks._(area, overhangs, material, pad, span, dense ? -1 : 0, dense ? 49152 : 65536,
+    return _Peaks._(area, overhangs, marks, pad, span, dense ? -1 : 0, dense ? 49152 : 65536,
         Uint16List(dense ? span * span : 1));
   }
-  _Peaks._(this.area, this.overhangs, this.material, this.pad, this.span, this.mask, this.unknown, this.cells);
+  _Peaks._(this.area, this.overhangs, this.marks, this.pad, this.span, this.mask, this.unknown, this.cells);
 
   /// One past the highest block. An empty column is far below the volume.
   int measure(int x, int z, int cell) {
@@ -49,7 +49,7 @@ class _Peaks {
     }
     if (overhangs?.target(x, z) case final _Target target?) {
       for (final _ExtensionRun run in target.runs) {
-        if (material >= 0 && run.part.id != material) continue;
+        if (marks != null && !_has(marks!, run.part.id)) continue;
         peak = math.max(peak, run.hi);
         floor = math.min(floor, run.lo);
       }
@@ -61,7 +61,7 @@ class _Peaks {
     return peak;
   }
 
-  bool _counts(int id) => material < 0 ? area._air[id] == 0 : id == material;
+  bool _counts(int id) => marks == null ? area._air[id] == 0 : _has(marks!, id);
 }
 
 /// Nearest row inside the frame.
@@ -102,7 +102,7 @@ class _OrbitPainter {
   double _left = 0, _top = 0, _scale = 1, _unit = 1, _centerX = 0, _centerZ = 0, _sx = 0, _sz = 0;
   double _vertical = 0, _depth = 0, _midY = 0, _ax = 0, _az = 0;
   double _enter = 0, _leave = 0;
-  int _selected = -1;
+  Uint8List? _selected;
   bool _textured = false, _rising = false;
   _OverhangView? _view;
   _Peaks? _marked;
@@ -140,7 +140,7 @@ class _OrbitPainter {
       _next = Int32List(frame.height + 1) {
     final OrbitLens lens = _lens;
     final (double, double, double)? pick = _pick;
-    final double scale = _scale = pick?.$3 ?? crop?.scale.toDouble() ?? _w / lens.width;
+    final double scale = _scale = pick?.$3 ?? crop?.scale ?? _w / lens.width;
     _left = (pick == null ? crop?.left ?? 0 : pick.$1 - .5 / scale) - lens.width / 2 + lens.shiftU;
     final double top = _top =
         (pick == null ? crop?.top ?? 0 : pick.$2 - .5 / scale) - lens.height / 2 + lens.shiftV;
@@ -158,8 +158,7 @@ class _OrbitPainter {
     _box = lens.box;
     _bottom = _box.y.$1;
     _limitY = _box.y.$2 + 1;
-    final String? highlight = scene.highlight;
-    _selected = highlight == null ? -1 : area.palette.indexOf(highlight);
+    _selected = scene._marks;
     _textured = px >= 3 && area.diagnosticColors == null;
     final _OverhangView? view = _view = _textured ? scene._overhangs.slice(_box) : null;
     _minX = view?.minX ?? _box.x.$1;
@@ -168,9 +167,9 @@ class _OrbitPainter {
     _maxZ = (view?.maxZ ?? _box.z.$2) + 1;
     _base = math.min(_bottom, view?.low ?? _bottom);
     _summit = math.max(math.min(_limitY, region._summit), view?.high ?? 0);
-    _peaks = scene._peaks(view != null, -1);
-    _marked = _selected < 0 ? null : scene._peaks(view != null, _selected);
-    if (!_textured && !_rising && _selected < 0 && pick == null && _peaks.mask != 0) _tops = region._tops;
+    _peaks = scene._peaks(view != null);
+    _marked = _selected == null ? null : scene._peaks(view != null, _selected);
+    if (!_textured && !_rising && _selected == null && pick == null && _peaks.mask != 0) _tops = region._tops;
     // Distances at which the volume enters and leaves the rows of the frame.
     final bool level = _depth.abs() < 1e-9;
     final double over = level ? 0 : (_midY - _summit * _vertical - _h) / _depth;
@@ -360,6 +359,13 @@ class _OrbitPainter {
         : covered <= _deepest && _below == double.infinity;
   }
 
+  /// Whether the chosen blocks show through this one.
+  @pragma('dart2js:prefer-inline')
+  bool _fades(int id) {
+    final Uint8List? selected = _selected;
+    return selected != null && !_has(selected, id);
+  }
+
   /// Runs that start above this height end before the first open row.
   double get _cut => (_last - _open0 - .5) / _vertical + 1e-6;
 
@@ -370,7 +376,7 @@ class _OrbitPainter {
       if (view.column(x, z) case final List<_DrawRun> split?) {
         for (int i = 0; i < split.length && _open0 < _lowest; i++) {
           final _DrawRun run = split[rising ? i : split.length - 1 - i];
-          if (chosen && run.id != _selected && !run.holds(_selected)) continue;
+          if (chosen && !run.shows(_selected!)) continue;
           _run(u, x, z, 0, run.id, run, run.lo, run.hi, east, chosen);
         }
         return;
@@ -394,7 +400,7 @@ class _OrbitPainter {
       for (; k < stop && lo < limit && lo <= cut; k++) {
         final int id = runs[k] >>> 16;
         final int hi = k + 1 == stop ? limit : math.min(limit, runs[k + 1] & 65535);
-        if (air[id] == 0 && (!chosen || id == _selected)) {
+        if (air[id] == 0 && (!chosen || _has(_selected!, id))) {
           _run(u, x, z, k, id, null, lo, hi, east, chosen);
           cut = _cut;
         }
@@ -408,7 +414,7 @@ class _OrbitPainter {
       final int entry = runs[k], id = entry >>> 16;
       final int lo = math.max(bottom, entry & 65535);
       if (lo <= cut) {
-        if (air[id] == 0 && (!chosen || id == _selected)) {
+        if (air[id] == 0 && (!chosen || _has(_selected!, id))) {
           _run(u, x, z, k, id, null, lo, hi, east, chosen);
           if (_open0 >= _lowest) return;
           cut = _cut;
@@ -445,7 +451,7 @@ class _OrbitPainter {
       _open0 = _open(_next, _open0);
       return;
     }
-    final bool faded = _selected >= 0 && id != _selected;
+    final bool faded = _fades(id);
     int top = row;
     while (top < until) {
       final int face = top < upper ? 0 : top >= lower ? 1 : wall;
@@ -535,7 +541,8 @@ class _OrbitPainter {
     final Uint32List data = _data;
     final Int32List next = _next;
     final VoxelHit hit = scene._hit;
-    final int w = _w, selected = _selected;
+    final int w = _w;
+    final Uint8List? selected = _selected;
     final double near = _near, back = _back, midY = _midY, vertical = _vertical;
     ray[0] = _x0 - x;
     ray[2] = _z0 - z;
@@ -548,7 +555,7 @@ class _OrbitPainter {
       if (!strip.enter(shape, ray)) return;
       if (strip.layered && hi - lo == 1) {
         for (int i = 0; i < strip.count; i++) {
-          _sheet(u, strip, strip.layer(i), lo, row, until, shade, selected >= 0 && id != selected);
+          _sheet(u, strip, strip.layer(i), lo, row, until, shade, _fades(id));
         }
         return;
       }
@@ -561,9 +568,9 @@ class _OrbitPainter {
       ray[7] = back;
       final int face = i < upper ? 0 : i >= lower ? 1 : wall;
       if (scene._intersectRun(shape, strip, id, parts, selected, face, lo, hi) &&
-          (!chosen || hit.id == selected)) {
+          (!chosen || _has(selected!, hit.id))) {
         final int lit = RegionRenderer._shade(hit.color, _lights[hit.side] - shade);
-        data[i * w + u] = selected >= 0 && hit.id != selected ? (lit & 0xffffff) | 0x28000000 : lit;
+        data[i * w + u] = _fades(hit.id) ? (lit & 0xffffff) | 0x28000000 : lit;
         next[i] = after;
         if (_pick != null) _pin(hit.t);
       } else {

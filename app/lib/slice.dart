@@ -19,6 +19,9 @@ extension SliceBounds on SliceBox {
     _ => throw const FormatException('Expected X, Y or Z.'),
   };
 
+  bool inside(SliceBox other) =>
+      x.$1 >= other.x.$1 && x.$2 <= other.x.$2 && y.$1 >= other.y.$1 && y.$2 <= other.y.$2 && z.$1 >= other.z.$1 && z.$2 <= other.z.$2;
+
   SliceBox withRange(String axis, SliceRange range) => (
     x: axis == 'X' ? range : x,
     y: axis == 'Y' ? range : y,

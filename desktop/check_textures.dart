@@ -35,7 +35,7 @@ Map<String, Uint8List> fixture(int red) {
 }
 
 Future<StudioMedia> client(Map<String, Uint8List> files) async =>
-    StudioMedia(Atlas.blockImages(files), const <String, String>{}, 'Minecraft ${TextureSource.version}');
+    StudioMedia(Atlas.gameImages(files), const <String, String>{}, 'Minecraft ${TextureSource.version}');
 
 Future<void> main() async {
   final Directory support = await Directory.systemTemp.createTemp('iris-texture-test-');

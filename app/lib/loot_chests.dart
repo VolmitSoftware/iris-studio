@@ -1,13 +1,25 @@
 import 'dart:typed_data';
 
-import 'atlas.dart' show Json;
+import 'atlas.dart' show ItemFace, Json, itemFace;
+import 'entity_textures.dart' show dyeColors;
 import 'iris_noise.dart' show IrisPack;
 import 'iris_values.dart' show IrisLoot;
 import 'pack.dart';
 
+/// What the item of a loot entry looks like.
+ItemFace lootFace(Json entry) {
+  final String base = '${entry['dyeColor']}'.trim().toLowerCase();
+  return (
+    name: itemFace('${entry['type'] ?? IrisLoot.type}').name,
+    dye: int.tryParse('${entry['leatherColor']}'.trim().replaceFirst(RegExp('^(#|0x)'), ''), radix: 16),
+    base: dyeColors.containsKey(base) ? base : null,
+    model: switch (entry['customModel']) { final num model => model, _ => null },
+  );
+}
+
 /// The entries of a loot table in the order of Iris. A row that names a shared file can stand for several.
 class LootEntries {
-  final List<Json> _entries = <Json>[];
+  final List<ItemFace> _faces = <ItemFace>[];
 
   /// The first entry of each row, and the end.
   final List<int> _rows = <int>[0];
@@ -21,16 +33,18 @@ class LootEntries {
     }
     if (rows is! List<dynamic>) return;
     for (final Object? row in rows) {
-      _entries.addAll(snippetEntries(pack, 'snippet/loot', row));
-      _rows.add(_entries.length);
+      _faces.addAll(snippetEntries(pack, 'snippet/loot', row).map(lootFace));
+      _rows.add(_faces.length);
     }
   }
 
-  int get length => _entries.length;
+  int get length => _faces.length;
+
+  ItemFace face(int entry) => _faces[entry];
 
   /// The id of the item, empty where the entry has none.
   String item(int entry) {
-    final String id = '${_entries[entry]['type'] ?? IrisLoot.type}'.trim().toLowerCase();
+    final String id = _faces[entry].name;
     return id.isEmpty || id.contains(':') ? id : 'minecraft:$id';
   }
 
@@ -74,5 +88,6 @@ class ChestFilling {
 
   /// The id of the item in [slot], or null for none.
   String? itemIn(int slot) => _numbers[slot * 2] < 0 ? null : _entries.item(_numbers[slot * 2]);
+  ItemFace? faceIn(int slot) => _numbers[slot * 2] < 0 ? null : _entries.face(_numbers[slot * 2]);
   int amountIn(int slot) => _numbers[slot * 2 + 1];
 }

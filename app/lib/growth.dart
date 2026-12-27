@@ -21,7 +21,7 @@ typedef _Curve = double Function(double t);
 const double _golden = 137.50776405003785;
 
 /// How many blocks a sketch looks at before it stops.
-const int _mostSamples = 1250000;
+const int _mostSamples = 6000000;
 
 /// How many seeds there are for the noise of a part.
 const int _seeds = 1 << 16;
@@ -412,7 +412,7 @@ class Growth {
 
   bool get _full {
     if (_samples > _mostSamples || _remaining <= 0 ||
-        math.max(_cells.length, _blocks.length) > 130000) {
+        math.max(_cells.length, _blocks.length) > 400000) {
       clipped = true;
     }
     return clipped;
@@ -470,6 +470,8 @@ class Growth {
         host = _blob(brush);
       case 'colony':
         host = _colony(brush, depth);
+      case 'hand':
+        host = _hand(brush, depth);
       case 'field':
         host = _field(brush);
       case 'object':

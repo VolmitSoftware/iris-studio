@@ -34,7 +34,11 @@ Future<void> main() async {
       .write('objects/cube.iob', encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:stone')]))
       .write('procedural/wall.json', _wall)
       .write('loot/stone.json', <String, dynamic>{
-        'loot': <dynamic>[<String, dynamic>{'type': 'minecraft:bone'}, <String, dynamic>{'type': 'STONE'}],
+        'loot': <dynamic>[<String, dynamic>{'type': 'oraxen:ruby'}, 'snippet/loot/stone', <String, dynamic>{'type': 'bone'}],
+      })
+      .write('snippet/loot/stone.json', <String, dynamic>{'type': 'STONE'})
+      .write('loot/foreign.json', <String, dynamic>{
+        'loot': <dynamic>[<String, dynamic>{'type': 'oraxen:ruby'}],
       })
       .write('structures/site.json', <String, dynamic>{
         'layout': <String, dynamic>{
@@ -118,8 +122,12 @@ Future<void> main() async {
     expect(await drawn('images/huge.png'), isNull);
   });
 
+  test('a loot table shows its first item that has a picture', () async {
+    expect((await drawn('loot/stone.json'))!.pixels().rgba, atlas.item(itemFace('stone'))!.rgba);
+  });
+
   test('what has nothing to show is left to its icon', () async {
-    for (final String file in <String>['spawners/night.json', 'loot/drops.json', 'structures/plan.json', 'procedural/broken.json', 'caves/off.json']) {
+    for (final String file in <String>['spawners/night.json', 'loot/foreign.json', 'structures/plan.json', 'procedural/broken.json', 'caves/off.json']) {
       expect(await drawn(file), isNull, reason: file);
     }
   });

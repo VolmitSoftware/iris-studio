@@ -125,8 +125,16 @@ class _Reach {
 }
 
 /// What one file says about the layout of a structure: the pieces that name no
-/// object, the settings of a site or an assembly and how many entries a list has.
-typedef _LayoutFacts = ({List<List<dynamic>> nameless, Json? site, Json? assembly, int entries});
+/// object, the ones that may follow the ground nowhere, the settings of a site, a
+/// compound or an assembly and how many entries a list has.
+typedef _LayoutFacts = ({
+  List<List<dynamic>> nameless,
+  List<(List<dynamic>, Object)> level,
+  Json? site,
+  Json? compound,
+  Json? assembly,
+  int entries, //
+});
 
 final Expando<_LayoutFacts> _layoutFacts = Expando<_LayoutFacts>();
 
@@ -140,12 +148,16 @@ _LayoutFacts _layoutOf(Pack pack, String path) {
     // The facts of the damaged file already report it.
   }
   final List<List<dynamic>> nameless = <List<dynamic>>[];
+  final List<(List<dynamic>, Object)> level = <(List<dynamic>, Object)>[];
   void scan(Object? value, List<dynamic> trail) {
     if (value is List<dynamic>) {
       for (final (int i, Object? item) in value.indexed) {
         scan(item, <dynamic>[...trail, i]);
       }
+    } else if (value is String) {
+      if (value.startsWith('snippet/') && !mayFollowGround(trail)) level.add((trail, value));
     } else if (value is Json) {
+      if (value.containsKey('followGround') && !mayFollowGround(trail)) level.add((trail, value));
       value.forEach((String key, Object? item) {
         final List<dynamic> at = <dynamic>[...trail, key];
         if (key == 'place' && item is List<dynamic>) {
@@ -161,7 +173,9 @@ _LayoutFacts _layoutOf(Pack pack, String path) {
   path.startsWith('structures/') ? scan(layout, const <dynamic>['layout']) : scan(doc, const <dynamic>[]);
   return _layoutFacts[file] = (
     nameless: nameless,
+    level: level,
     site: layout is Json && layout['site'] is Json ? layout['site'] as Json : null,
+    compound: layout is Json && layout['compound'] is Json ? layout['compound'] as Json : null,
     assembly: layout is Json && layout['assembly'] is Json ? layout['assembly'] as Json : null,
     entries: doc is List<dynamic> ? doc.length : 1,
   );
@@ -188,6 +202,18 @@ Map<String, SettingLocation> _layoutProblems(Pack pack, Map<String, ResourceFact
     }
   }
 
+  void keep(String path, Json site) {
+    for (final String key in laidOnLand) {
+      if (site[key] != null) report(path, <dynamic>['layout', 'site', key], 'does not go with ground $keptGround');
+    }
+    for (final String list in const <String>['center', 'objects']) {
+      for (final _PlacedPiece piece in _placedIn(pack, facts, site, list)) {
+        if (piece.doors.isEmpty) continue;
+        report(path, <dynamic>['layout', 'site', list, piece.entry, 'place', piece.place], '${piece.key} has doors, which do not go with ground $keptGround');
+      }
+    }
+  }
+
   bool holds(Object? list) =>
       list is List<dynamic> &&
       list.any((Object? entry) {
@@ -198,10 +224,20 @@ Map<String, SettingLocation> _layoutProblems(Pack pack, Map<String, ResourceFact
 
   for (final String path in structures) {
     pieces(path);
-    if (_layoutOf(pack, path).site case final Json site when !holds(site['objects']) && !holds(site['center'])) {
-      report(path, const <dynamic>['layout', 'site'], 'needs objects or a center');
+    final _LayoutFacts layout = _layoutOf(pack, path);
+    if (layout.site case final Json site) {
+      if (!holds(site['objects']) && !holds(site['center'])) report(path, const <dynamic>['layout', 'site'], 'needs objects or a center');
+      if (keepsLand(site)) keep(path, site);
     }
-    if (_layoutOf(pack, path).assembly case final Json assembly) {
+    if (layout.compound case final Json compound when keepsLand(compound)) {
+      report(path, const <dynamic>['layout', 'compound', 'ground'], '$keptGround only goes with a site');
+    }
+    for (final (List<dynamic> trail, Object piece) in layout.level) {
+      if (snippetEntries(pack, 'snippet/layout-piece', piece).any((Json each) => flagOr(each['followGround'], IrisLayoutPiece.followGround))) {
+        report(path, <dynamic>[...trail, 'followGround'], 'works only in an assembly and for the buildings of a town');
+      }
+    }
+    if (layout.assembly case final Json assembly) {
       _AssemblyCheck(pack, facts, assembly, (List<dynamic> trail, String text) {
         report(path, <dynamic>['layout', 'assembly', ...trail], text);
       });

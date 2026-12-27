@@ -110,34 +110,25 @@ void main() {
     expect(camera.pitch, pitch);
   });
 
-  test('camera accounts for fit, density, overscan and bounds', () {
-    RegionCrop? view(
-      double z,
-      double dx,
-      double dy, {
-      bool pad = true,
-      double ratio = 1,
-    }) => RegionCrop.visible(1000, 800, 800, 400, z, dx, dy, ratio, pad: pad);
-    expect(view(5, -2000, -1000), isNull);
-    expect(view(5, -2000, -1000, ratio: 2), isNotNull);
-    expect(view(8, 900, 0), isNull);
-    expect(view(8, -1200, -3200), isNull);
-    final corner = view(8, -1200, 0, pad: false)!;
-    expect(
-      (corner.left, corner.top, corner.width, corner.height),
-      (0, 0, 200, 100),
-    );
-    final padded = view(8, -1200, 0)!;
-    expect(padded.contains(view(8, -1220, -14, pad: false)!), isTrue);
-    expect(padded.contains(view(8, -1600, -300, pad: false)!), isFalse);
-    final center = view(20, -7600, -3800, pad: false)!;
-    expect(
-      (center.left, center.top, center.right, center.bottom),
-      (460, 380, 540, 420),
-    );
-    expect(center.scale, 16);
-    expect(view(20, -7600, -3800, ratio: 2)!.scale, 32);
-    expect(view(64, -25200, -12600)!.scale, 32);
+  test('the picture accounts for fit, density, overscan and the reach of the land', () {
+    final RegionOrbit scene = RegionOrbit(RegionVolume.read(volume('grass_block')).renderer(_TestAtlas()));
+    final int width = scene.width, height = scene.height;
+    RegionCrop? view(double zoom, double dx, double dy, {bool pad = true, double ratio = 1, double least = 1}) =>
+        RegionCrop.visible(scene.lens(), 2.0 * width, 2.0 * height, zoom, dx, dy, ratio, pad: pad, least: least);
+    // Two pixels for a unit, all of the frame.
+    final RegionCrop all = view(1, 0, 0)!;
+    expect((all.left, all.top, all.width, all.height, all.scale), (0, 0, width, height, 2));
+    expect(view(.5, .5 * width, .5 * height), isNull);
+    expect(view(.5, .5 * width, .5 * height, ratio: 2)!.scale, 2);
+    expect(view(.5, .5 * width, .5 * height, least: 0)!.scale, 1);
+    expect(view(8, 2.0 * width, 0), isNull);
+    expect(view(8, 0, -16.0 * height), isNull);
+    final RegionCrop corner = view(4, 0, 0, pad: false)!;
+    expect((corner.left, corner.top, corner.width, corner.height, corner.scale), (0, 0, (width / 4).ceil(), (height / 4).ceil(), 8));
+    final RegionCrop wide = view(4, -3.0 * width, -3.0 * height)!;
+    expect(wide.contains(view(4, -3.05 * width, -3.05 * height, pad: false)!), isTrue);
+    expect(wide.contains(view(4, -4.0 * width, -3.0 * height, pad: false)!), isFalse);
+    expect(view(64, -63.0 * width, -63.0 * height)!.scale, 128);
   });
 
   for (final terrace in [false, true]) {
@@ -163,7 +154,7 @@ void main() {
               y,
               math.min(26, base.width - x),
               17,
-              scale,
+              scale.toDouble(),
             );
             final part = (await renderer.detail(
               base,

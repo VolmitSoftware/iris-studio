@@ -138,10 +138,12 @@ void main() {
         <String>['snow_block', 'dirt', 'dirt', 'tuff', 'tuff', 'calcite', 'calcite', 'calcite', 'basalt', 'basalt']);
   });
 
-  test('plants and objects of the biome stand on the islands, recipes do not', () async {
+  test('plants, objects and recipes of the biome stand on the islands', () async {
     final Json extra = <String, dynamic>{
       'decorators': <Json>[<String, dynamic>{'chance': 1, 'palette': <Json>[<String, dynamic>{'block': 'minecraft:poppy'}]}],
-      'proceduralObjects': <String, dynamic>{},
+      'proceduralObjects': <String, dynamic>{
+        'recipes': <Json>[<String, dynamic>{'place': <String>['procedural/slab'], 'chance': 1, 'density': 2}],
+      },
       'objects': <Json>[<String, dynamic>{'place': <String>['test'], 'chance': 1, 'density': 3}],
     };
     int count(RegionVolume area, String block) {
@@ -154,12 +156,17 @@ void main() {
       return found;
     }
 
-    final RegionVolume grown = await draw(sky(flat(200), extra));
+    Pack planted(Json entry) => sky(entry, extra).write('procedural/slab.json', <String, dynamic>{
+          'materials': <Json>[<String, dynamic>{'role': 'wall', 'block': 'minecraft:tuff'}],
+          'parts': <Json>[<String, dynamic>{'role': 'wall', 'box': <String, dynamic>{'width': 3, 'height': 2, 'depth': 3}}],
+        });
+    final RegionVolume grown = await draw(planted(flat(200)));
     expect(count(grown, 'poppy'), greaterThan(50000));
     expect(count(grown, 'oak_stairs'), greaterThan(1000));
-    final RegionVolume bare = await draw(sky(flat(200, <String, dynamic>{'inheritDecorators': false, 'inheritObjects': false}), extra));
-    expect(count(bare, 'poppy') + count(bare, 'oak_stairs'), 0);
-    final Pack undecorated = sky(flat(200), extra);
+    expect(count(grown, 'tuff'), greaterThan(1000));
+    final RegionVolume bare = await draw(planted(flat(200, <String, dynamic>{'inheritDecorators': false, 'inheritObjects': false})));
+    expect(count(bare, 'poppy') + count(bare, 'oak_stairs') + count(bare, 'tuff'), 0);
+    final Pack undecorated = planted(flat(200));
     final RegionVolume still = await draw(undecorated.write(undecorated.dimension, <String, dynamic>{...undecorated.read(undecorated.dimension), 'decorate': false}));
     expect(count(still, 'poppy'), greaterThan(50000), reason: 'Decorate only stops plants on the land');
   });

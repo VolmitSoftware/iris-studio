@@ -127,7 +127,7 @@ class PackNoise {
       world = _files.world(key, seed);
     } on NoiseProblem catch (problem) {
       if (region == null) rethrow;
-      throw NoiseProblem(problem.file, problem.at, problem.message.replaceAll(key, _dimensionOf(pack)));
+      throw NoiseProblem(problem.file, problem.at, problem.message.replaceAll(key, _dimensionOf(pack)), limit: problem.limit);
     }
     final Land? known = _lands[key];
     if (known != null && known.seed == seed && known.world.revision == world.revision) return known;

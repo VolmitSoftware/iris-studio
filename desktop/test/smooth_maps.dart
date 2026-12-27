@@ -50,7 +50,7 @@ class SmoothMaps {
         ..add(body);
     } on NoiseProblem catch (problem) {
       out.addByte(1);
-      <String>[problem.file, problem.at, problem.message].forEach(string);
+      <String>[problem.file, problem.at, problem.message, problem.limit ? 'limit' : ''].forEach(string);
     }
     return 'STUDIO_MAPS ${base64.encode(out.takeBytes())}';
   }

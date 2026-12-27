@@ -18,10 +18,11 @@ class _DrawRun {
   final List<_Fragment> parts;
   const _DrawRun(this.lo, this.hi, this.id, this.parts);
 
-  /// Whether a part from another cell is made of the material.
-  bool holds(int material) {
+  /// Whether its block or a part from another cell is one of the marked ones.
+  bool shows(Uint8List marks) {
+    if (_has(marks, id)) return true;
     for (int i = 0; i < parts.length; i++) {
-      if (parts[i].id == material) return true;
+      if (_has(marks, parts[i].id)) return true;
     }
     return false;
   }

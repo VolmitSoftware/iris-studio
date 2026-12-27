@@ -40,6 +40,10 @@ class _Brush {
 
   double read(String name, num fallback) => growth._v(shape[name], fallback, from.t);
   double portion(String name, num fallback) => read(name, fallback).clamp(0, 1).toDouble();
+
+  /// A group of settings of the shape, and a number in it.
+  Json held(String group) => shape[group] is Json ? shape[group] as Json : const <String, dynamic>{};
+  double of(String group, String name, num fallback) => growth._v(held(group)[name], fallback, from.t);
   double? given(String name, [double? at]) => growth._given(shape[name], at ?? from.t);
 
   /// A setting that changes along the shape. A range in it is drawn once.

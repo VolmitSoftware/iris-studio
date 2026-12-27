@@ -164,6 +164,46 @@ void main() {
     expect(errors, hasLength(1));
   });
 
+  test('missing media is asked for again until it is there', () async {
+    assets.dispose();
+    final List<AssetsUnavailable> errors = <AssetsUnavailable>[];
+    assets = StudioAssets(source, pauses: const <Duration>[Duration(milliseconds: 10), Duration(milliseconds: 100)])
+      ..changed = (() => changes++)
+      ..failed = errors.add;
+    int asked() => source.asked.where((String name) => name == 'minecraft').length;
+    Future<void> until(int count) async {
+      for (int i = 0; i < 400 && asked() < count; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(asked(), count);
+      await pumpEventQueue();
+    }
+
+    source.minecraft.completeError(AssetsUnavailable('media', StateError('404')));
+    await assets.media();
+    final Atlas offline = assets.atlas;
+    await until(3);
+    expect(errors, hasLength(1), reason: 'the same problem is reported once');
+    expect(assets.atlas, same(offline), reason: 'nothing on the screen draws again');
+    source.minecraft = Completer<StudioMedia>()..complete(_media());
+    await until(4);
+    expect(assets.mediaProblem, isNull);
+    expect(assets.atlas.sourceLabel, 'Minecraft test');
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(asked(), 4);
+  });
+
+  test('nothing asks for media after the app is closed', () async {
+    assets.dispose();
+    assets = StudioAssets(source, pauses: const <Duration>[Duration(milliseconds: 5)]);
+    final Future<void> pending = assets.media();
+    assets.dispose();
+    source.minecraft.completeError(StateError('offline'));
+    await pending;
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(source.asked, <String>['minecraft']);
+  });
+
   test('a missing file fails the view and the next attempt loads it', () async {
     source.broken.add('iris/shapes');
     await expectLater(assets.shapes(), throwsA(isA<AssetsUnavailable>()));

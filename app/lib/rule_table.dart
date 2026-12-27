@@ -2,8 +2,9 @@ import 'dart:math' as math;
 
 import 'package:image/image.dart' as im;
 
-import 'atlas.dart' show Json;
+import 'atlas.dart' show Atlas, ItemFace, ItemPictures, Json;
 import 'iris_values.dart';
+import 'loot_chests.dart' show lootFace;
 import 'materials.dart';
 import 'pack.dart';
 import 'pack_kinds.dart';
@@ -13,7 +14,7 @@ import 'population.dart';
 import 'water_config.dart' show numberOr;
 
 /// [share] is how likely the row is.
-typedef RuleRow = ({String name, String value, double? share});
+typedef RuleRow = ({String name, String value, double? share, ItemFace? item});
 
 /// What a file says that has no picture of its own.
 class RuleTable {
@@ -70,10 +71,11 @@ class RuleTable {
       ? <Json>[for (final Object? item in items) ?resolveMaterial(_pack, item)]
       : const <Json>[];
 
-  void _add(String name, String value, [num? rarity]) => rows.add((
+  void _add(String name, String value, [num? rarity, Json? item]) => rows.add((
     name: name,
     value: rarity == null ? value : <String>[if (value.isNotEmpty) value, '1/$rarity'].join('  ·  '),
     share: rarity == null ? null : 1 / rarity,
+    item: item == null ? null : lootFace(item),
   ));
 
   static String _thing(Object? id) => words('$id'.replaceFirst('minecraft:', ''));
@@ -100,6 +102,7 @@ class RuleTable {
             if (group == 'initialSpawns') 'initial',
           ].join('  ·  '),
           share: 1 / rarity,
+          item: null,
         ));
       }
     }
@@ -117,6 +120,7 @@ class RuleTable {
     _thing(item['type']),
     _range(item['minAmount'] ?? IrisLoot.minAmount, item['maxAmount'] ?? IrisLoot.maxAmount),
     _rarity(item, IrisLoot.rarity),
+    item,
   );
 
   void _equipment(Json doc) {
@@ -124,7 +128,7 @@ class RuleTable {
     _add('Surface', '${doc['surface'] ?? IrisEntity.surface}');
     for (final String slot in <String>['helmet', 'chestplate', 'leggings', 'boots', 'mainHand', 'offHand']) {
       final Json? item = resolveMaterial(_pack, doc[slot]);
-      if (item != null) _add(words(slot), _thing(item['type']), _rarity(item, IrisLoot.rarity));
+      if (item != null) _add(words(slot), _thing(item['type']), _rarity(item, IrisLoot.rarity), item);
     }
     if (resolveMaterial(_pack, doc['loot'])?['tables'] case final List<dynamic> tables) {
       for (final Object? key in tables) {
@@ -156,14 +160,16 @@ class RuleTable {
             final num number when number >= 0 && number <= 1 => number.toDouble(),
             _ => null,
           },
+          item: null,
         ));
     }
   }
 
   /// The first [most] rows as a picture to save.
-  Pixels picture(int most) {
+  Pixels picture(int most, Atlas atlas) {
     const int width = 600;
     final List<RuleRow> shown = rows.take(most).toList();
+    final int left = shown.any((RuleRow row) => row.item != null) ? 66 : 14;
     final int header = hours == null ? 0 : 88;
     final im.Image canvas = im.Image(width: width, height: header + shown.length * 54 + 16, numChannels: 4);
     void rect(int x, int y, int w, int h, int rgb) => fillOpaque(canvas, x, y, x + w - 1, y + h - 1, rgb);
@@ -178,10 +184,18 @@ class RuleTable {
     for (final (int i, RuleRow row) in shown.indexed) {
       final int y = header + 8 + i * 54;
       rect(0, y, width, 52, i.isEven ? 0x292d33 : 0x22262c);
-      text(row.name, 14, y + 7, 290, 0xdde3ed);
+      text(row.name, left, y + 7, 304 - left, 0xdde3ed);
       text(row.value, 320, y + 7, 270, 0x9cc2ff);
+      if (row.item case final ItemFace item) {
+        if (atlas.item(item) case final Pixels picture) {
+          Pixels.of(canvas).draw(picture.scaled(48, 48), 10, y + 2);
+        } else {
+          rect(18, y + 10, 32, 32, 0x68717d);
+          rect(20, y + 12, 28, 28, i.isEven ? 0x292d33 : 0x22262c);
+        }
+      }
       if (row.share case final double share? when share > 0) {
-        rect(14, y + 43, math.max(1, (572 * math.min(1, share)).round()), 5, 0x62afa8);
+        rect(left, y + 43, math.max(1, ((586 - left) * math.min(1, share)).round()), 5, 0x62afa8);
       }
     }
     return Pixels.of(canvas);

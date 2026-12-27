@@ -48,10 +48,10 @@ void main() {
 
   /// What a view of 700 x 560 shows, at a scale that these digests were made with.
   RegionCrop close(RegionOrbit camera, double zoom, double dx, double dy) {
-    final RegionCrop seen = RegionCrop.visible(camera.width, camera.height, 700, 560, zoom, dx, dy, 1, pad: false, modelScale: 1)!;
-    int scale = seen.scale;
+    final RegionCrop seen = RegionCrop.visible(camera.lens(), 700, 560, zoom, dx, dy, 1, pad: false)!;
+    double scale = seen.scale;
     while (scale > 1 && seen.width * seen.height * scale * scale > 220000) {
-      scale ~/= 2;
+      scale /= 2;
     }
     return RegionCrop(seen.left, seen.top, seen.width, seen.height, scale);
   }

@@ -206,6 +206,13 @@ void main() {
       },
       'field': <String, Object>{'profile': 'boulder', 'facing': 'outward'},
       'object': <String, Object>{'facing': 'outward'},
+      'hand': <String, Object>{
+        'into': 'none', 'pair': as('pose'), 'otherPose': as('pose'), 'gap': as('pair'), 'apart': 'fitted', 'bend': as('pose'), //
+        'curl': as('pose'), 'spread': as('pose'), 'claws': as('pose'), 'cup': as('pose'), 'wrist': as('pose'), 'tilt': as('pose'), //
+        'twist': as('pose'), 'elbow': as('pose'), 'lean': as('pose'), 'buried': as('pose'), 'pitch': 'parent', //
+        'azimuth': as('facing'), 'facing': 'outward', 'armRole': 'parent', 'palmRole': 'parent', 'fingerRole': 'parent', //
+        'jointRole': 'parent', 'sinewRole': 'parent', 'nailRole': 'parent', 'poolRole': 'none', 'fallRole': 'none', //
+      },
       'box': <String, Object>{'walls': 'none'},
       'wall': <String, Object>{'pillars': 'none'},
       'roof': <String, Object>{'width': 'parent', 'depth': 'parent', 'finial': 'fitted'},
@@ -854,6 +861,8 @@ void main() {
   test('decorations stand and hang as Iris places them', () => growAsInIris('strands', least: 50));
 
   test('blocks that meet at an edge or corner are joined as in Iris', () => growAsInIris('joined', least: 50));
+
+  test('hands stand, hold and meet as in Iris', () => growAsInIris('hands', least: 30));
 
   test('a decoration has no more blocks than its most', () {
     final Json post = doc(<String, dynamic>{'box': <String, dynamic>{'width': 1, 'depth': 1, 'height': 6}}, <String, dynamic>{

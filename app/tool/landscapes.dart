@@ -147,7 +147,7 @@ const regions = {
   'fallen': (
     'The Fallen Lands',
     'fallen-lands',
-    'fallen/sweeping-arms fallen/finger-forest fallen/pouring-hands fallen/valley-of-skulls',
+    'fallen/clutching-ridge fallen/finger-karst fallen/unmet-hills fallen/rib-glades',
     'fallen/sea/sunken-hands',
     'fallen/shore/fingertip-beach',
     'fallen/carving/ossuary fallen/carving/reaching-dark',

@@ -16,10 +16,10 @@ import 'render_scene.dart';
 
 /// Recorded frames. A change that only makes the renderer faster keeps them.
 const Map<String, String> recorded = <String, String>{
-  'standard': 'bf2d37abd9b4da7e8aca',
-  'skylands': 'bb37c718398bbc68ecb1',
-  'cavernous': '6585f131c6bd69e08185',
-  'cavities': '60dd8743c51d39a7dc74',
+  'standard': 'cf61621237f93eec3c5d',
+  'skylands': 'e0404170c50eaa1a5f22',
+  'cavernous': '0308a64826b067d328e9',
+  'cavities': 'fcfd4c7f5e1c400a6b82',
   'object': 'b5114b86e5761105ff76',
   'wide': 'f3ab5c9162b6568f1822',
   'tall': 'fd5f7b64271725cef633',
@@ -117,7 +117,7 @@ Future<void> main() async {
         ..add(full)
         ..add(view.render(shrink: 3));
       expect((await view.finish(() => true))!.rgba, full.rgba);
-      for (final (int wide, int scale) in <(int, int)>[(150, 4), (36, 16), (9, 40)]) {
+      for (final (int wide, double scale) in const <(int, double)>[(150, 4), (36, 16), (9, 40)]) {
         final RegionCrop crop = RegionCrop(
           (view.width - wide) ~/ 2, (view.height - wide) ~/ 2, wide, wide * 3 ~/ 4, scale,
         );

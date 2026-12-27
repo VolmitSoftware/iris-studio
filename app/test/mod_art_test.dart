@@ -80,13 +80,13 @@ void main() {
     expect(Model.materialColor('spice:marble'), Model.materialColor('marble'));
   });
 
+  Pixels? item(Atlas atlas, String id) => atlas.item(itemFace(id));
+
   test('items show their layers or their block', () {
-    expect(atlas.item('tinker:tin_ingot')!.rgba.toSet(), <int>{0xffff8000});
-    expect(atlas.item('tinker:tin_ingot')!.width, 64, reason: 'rows draw it larger than its texture');
-    expect(atlas.item('tinker:tin_ore')!.rgba, atlas.icon('tinker:tin_ore').rgba);
-    expect(atlas.item('tinker:nothing'), isNull);
-    expect(atlas.item('minecraft:stone')!.rgba, atlas.icon('stone').rgba);
-    expect(atlas.item('minecraft:diamond'), isNull);
+    expect(item(atlas, 'tinker:tin_ingot')!.rgba.toSet(), <int>{0xffff8000});
+    expect(item(atlas, 'tinker:tin_ingot')!.width, 64, reason: 'rows draw it larger than its texture');
+    expect(item(atlas, 'tinker:tin_ore')!.blank, isFalse);
+    expect(item(atlas, 'tinker:nothing'), isNull);
   });
 
   test('blocks of a mod look the same without the files of the game', () {
@@ -97,9 +97,8 @@ void main() {
       expect(offline.drawnIcon(block)!.rgba, atlas.icon(block).rgba, reason: block);
       expect(offline.face(block, const <String, String>{}, 'south'), atlas.face(block, const <String, String>{}, 'south'), reason: block);
     }
-    expect(offline.item('tinker:tin_ingot')!.rgba, atlas.item('tinker:tin_ingot')!.rgba);
-    expect(offline.showsItem('tinker:tin_ingot'), isTrue);
-    expect(offline.item('tinker:tin_ore')!.rgba, atlas.item('tinker:tin_ore')!.rgba);
+    expect(item(offline, 'tinker:tin_ingot')!.rgba, item(atlas, 'tinker:tin_ingot')!.rgba);
+    expect(item(offline, 'tinker:tin_ore')!.rgba, item(atlas, 'tinker:tin_ore')!.rgba);
     expect(offline.icon('tinker:tin_engine').rgba, Model.diagramBlock('tinker:tin_engine').rgba);
     expect(offline.icon('stone').rgba, Model.diagramBlock('stone').rgba);
   });

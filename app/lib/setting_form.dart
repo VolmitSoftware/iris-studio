@@ -85,8 +85,7 @@ class _FormRow {
   static List<dynamic> _items(Object? value) => value is List ? value : const <dynamic>[];
   late final List<dynamic> items = _items(value);
 
-  /// The caption of a setting. One whose key says too little gets a longer one.
-  static String _title(Object? key) => key == 'apart' ? 'Blocks to next site' : words('$key');
+  String _title(Object? key) => settingCaption('$key', c.schema.definition);
 
   /// The setting with its place, for the labels that are read out.
   late final String name = <String>[
@@ -244,7 +243,12 @@ class _FormRow {
         blocks ? text.replaceFirst('minecraft:', '') : choices == null ? text : app.choiceName(choices!, text),
         muted: unset,
         unknown: !unset && choices != null && !choices!.has('$value'),
-        leading: blocks && text.contains(':') ? app.faceIcon(app.blockFace(text), 22) : null,
+        leading: blocks && text.contains(':')
+            ? app.faceIcon(app.blockFace(text), 22)
+            : switch (app._itemOf(c, form, value)) {
+                final ItemFace item => app.itemPicture(item, 22),
+                null => null,
+              },
       );
     }
     if (form['type'] == 'boolean' && form.unset != null) {
@@ -311,6 +315,7 @@ class _FormRow {
           (open ? ArcaneIcon.chevronDown : ArcaneIcon.chevronRight)(size: IconSize.xs),
           label(text, size: 12),
           const SizedBox(width: 4),
+          if (app._itemOf(c, form, value) case final ItemFace item) app.itemPicture(item, 22),
           Expanded(child: label(about, size: 12, muted: true)),
         ],
       ),

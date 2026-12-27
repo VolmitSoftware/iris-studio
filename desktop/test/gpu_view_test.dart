@@ -272,7 +272,8 @@ void main() {
     _view(tester).zoom(4);
     expect((await turned()).anchor, isNotNull);
     _view(tester).zoom(1);
-    expect((await turned()).anchor, isNull);
+    final OrbitAnchor middle = (await turned()).anchor!;
+    expect((middle.x, middle.y, middle.z), (4.5, 4.5, 4.5));
     await desk.close();
   });
 

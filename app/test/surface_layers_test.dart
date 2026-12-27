@@ -63,13 +63,14 @@ void main() {
     expect(wide, inInclusiveRange(close ~/ 8, close ~/ 2));
   });
 
-  test('plants stand in the patches of their style, as often as its low numbers', () async {
-    Future<({double share, double beside})> flowers(String style, double chance, [double zoom = .7]) async {
+  test('plants stand in the patches of their style, as often as its low numbers and as thickly as the fill', () async {
+    Future<({double share, double beside})> flowers(String style, double chance, {double? fill}) async {
       final RegionVolume area = await draw(land(surface: <String, dynamic>{
         'decorators': <Json>[
           <String, dynamic>{
             'chance': chance,
-            'style': <String, dynamic>{'style': style, 'zoom': zoom},
+            'patchFill': ?fill,
+            'style': <String, dynamic>{'style': style, 'zoom': .7},
             'palette': <Json>[<String, dynamic>{'block': 'minecraft:poppy'}],
           },
         ],
@@ -91,9 +92,11 @@ void main() {
     expect(even.share, closeTo(.15, .01));
     expect(even.beside, closeTo(.15, .02));
     expect((await flowers('SIMPLEX', .15)).share, lessThan(.03));
-    final ({double beside, double share}) patches = await flowers('SIMPLEX', .3);
-    expect(patches.share, inInclusiveRange(.05, .3));
-    expect(patches.beside, greaterThan(.6));
+    final ({double beside, double share}) loose = await flowers('SIMPLEX', .22), solid = await flowers('SIMPLEX', .22, fill: 1);
+    expect(solid.share, inInclusiveRange(.05, .22));
+    expect(solid.beside, greaterThan(3 * solid.share));
+    expect(loose.share, closeTo(solid.share, .02));
+    expect(loose.beside, inExclusiveRange(1.2 * loose.share, .6 * solid.beside));
   });
 
   test('a layer without a zoom takes the smallest one', () async {

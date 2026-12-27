@@ -108,6 +108,15 @@ void main() {
       expect(distance(found[home]!, none[home]!), lessThan(12), reason: 'nine rare entries');
     });
 
+    test('recipes count like objects', () async {
+      Json grown(num density, num chance) => <String, dynamic>{'proceduralObjects': <String, dynamic>{'recipes': <Json>[place(density, chance)]}};
+      final Map<String, int> found = await colors(
+          pair(<String, dynamic>{'objects': <Json>[place(1, .5)], ...grown(3, .5)}, <String, dynamic>{'objects': <Json>[], ...grown(4, 1)}), 'OBJECT_LOAD');
+      final Map<String, int> same = await colors(
+          pair(<String, dynamic>{'objects': <Json>[place(2, 1)]}, <String, dynamic>{'objects': <Json>[place(4, 1)]}), 'OBJECT_LOAD');
+      expect(found, same);
+    });
+
     test('decorators count with their chance and their height', () async {
       final Map<String, int> found = await colors(
           pair(<String, dynamic>{'decorators': <Json>[grow(.5, 1)]}, <String, dynamic>{'decorators': <Json>[grow(.25, 4)]}), 'DECORATOR_LOAD');
