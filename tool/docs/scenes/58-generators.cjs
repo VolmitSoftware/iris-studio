@@ -918,7 +918,7 @@ module.exports = {
     ]}}, dimension: {entitySpawners: ['hills/guard']}}));
     await open(s, 'Loot', 'Hill Guard');
     await s.roll();
-    await s.say('The chest above the list is filled as Iris fills it in a world.');
+    await s.say('The chest above the list shows what the table gives.');
     await s.wait(.6);
     await s.say('Roll shows the next one.');
     for (let i = 0; i < 4; i++) await s.click('Roll', {after: .7});

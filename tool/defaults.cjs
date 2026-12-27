@@ -78,7 +78,11 @@ async function check() {
     await shows({'Light min':3,'Light max':iris.IrisRange.max});
 
     await file('dimensions/plain.json');
-    for (const tab of ['Water','Caves']) await page.getByRole('button',{name:tab,exact:true}).first().click();
+    const tab = name => page.getByRole('button',{name,exact:true}).first();
+    await tab('Water').click();
+    // The list on the left has a Caves entry too, and it is there before the tabs.
+    await tab('Climate').waitFor();
+    await tab('Caves').click();
     await shows({'Pool deepFluidMaxY':iris.IrisCavePools.deepFluidMaxY});
 
     await file('procedural/plain.json');

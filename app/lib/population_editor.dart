@@ -625,6 +625,7 @@ extension _PopulationEditor on _Studio {
         f.number('minPicked', IrisLootTable.minPicked, title: 'Minimum picks'),
         f.number('maxPicked', IrisLootTable.maxPicked, title: 'Maximum picks'),
         f.number('maxTries', IrisLootTable.maxTries, title: 'Attempts'),
+        f.toggle('rerollable', IrisLootTable.rerollable),
       ]),
     );
   }

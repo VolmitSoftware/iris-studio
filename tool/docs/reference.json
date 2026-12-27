@@ -1172,6 +1172,7 @@
     "The maximum amount of loot that can be picked in this table at a time, from 1 to 64": "The most items that one container gets from this table.",
     "The minimum amount of loot that can be picked in this table at a time, from 0 to 64": "The fewest items that one container gets from this table.",
     "The maximum amount of tries to generate loot, from 1 to 256": "How often Iris tries to draw an item before it stops.",
+    "Containers name this table, so that Minecraft rolls the loot when a player first opens or breaks them, and plugins can roll it again or once for each player. When false, Iris rolls the loot once and puts the items in.": "Chests keep the name of the table, and Minecraft rolls the items when a player first opens them. Plugins can roll it again, or for each player. When off, Iris puts the items in once.",
     "The loot in this table": "The items in this table.",
     "A list of spawners to add to anywhere this marker is.": "The spawners that work at every place with this marker.",
     "Remove this marker when the block it's assigned to is changed.": "Removes the marker when a player changes the block that it sits on.",
