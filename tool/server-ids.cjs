@@ -24,7 +24,8 @@ async function choose(browser,width,catalog) {
   await search.press('Enter');
   await page.locator('input[name="Find a setting"]').fill('derivative');
   await button('Edit derivative').waitFor();
-  assert.equal(server.catalogs(),1);
+  // A busy server is asked again.
+  assert(catalog===200 ? server.catalogs()===1 : server.catalogs()>0);
 
   if(catalog===200) {
     await list();

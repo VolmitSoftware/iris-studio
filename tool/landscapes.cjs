@@ -44,6 +44,12 @@ async function main() {
       await page.waitForFunction(data=>document.querySelector('canvas')?.toDataURL()!==data,before);
     };
     await rotate();
+    // The turned land still sharpens.
+    await page.waitForFunction(()=>{
+      const now=performance.now(), data=document.querySelector('canvas').toDataURL();
+      if(window.land!==data) Object.assign(window,{land:data,since:now});
+      return now-window.since>600;
+    });
     const original=await canvas.evaluate(c=>{
       window.original=c;
       window.paints=0;
