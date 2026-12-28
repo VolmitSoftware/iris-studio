@@ -52,6 +52,26 @@ void main() {
     expect(commit.title, 'Overworld 7a4c9b4');
   });
 
+  test('every pack comes from the branch that its repository has', () async {
+    for (final (OfficialPack pack, String branch) in <(OfficialPack, String)>[
+      (OfficialPack.overworld, 'master'), (OfficialPack.underworld, 'master'), (OfficialPack.end, 'main'), //
+    ]) {
+      final String name = pack.name;
+      final _GitHub host = _GitHub()
+        ..answer = (200, githubZip(<String, Uint8List>{'dimensions/$name.json': _json(pack.title)}, root: '$name-$branch'));
+      final (Pack opened, PackCommit commit) = await pack.download(host);
+      expect((opened.key, opened.files.keys.single, commit), (name, 'dimensions/$name.json', PackCommit(pack, firstSha)));
+      host.answer = (200, utf8.encode(firstSha));
+      expect(await pack.newest(host), PackCommit(pack, firstSha));
+      expect(<String>['${pack.archive}', for (final Uri asked in host.asked) '$asked'], <String>[
+        'https://github.com/IrisDimensions/$name/archive/refs/heads/$branch.zip',
+        'https://codeload.github.com/IrisDimensions/$name/zip/refs/heads/$branch',
+        'https://api.github.com/repos/IrisDimensions/$name/commits/$branch',
+      ]);
+    }
+    expect(OfficialPack.values, hasLength(3));
+  });
+
   test('another ZIP is refused', () async {
     final _GitHub host = _GitHub();
     Future<void> refuses(Uint8List zip) => expectLater(

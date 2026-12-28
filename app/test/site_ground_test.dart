@@ -69,4 +69,30 @@ void main() {
     expect(placement('floatingObjects'), isNot(contains('mode')));
     expect(placement('floatingObjects'), contains('translate'));
   });
+
+  Set<String> dimension(Json document, [List<dynamic> trail = const <dynamic>[]]) => <String>{
+    for (final SettingPath each in SettingPath.discover(schemas, 'dimensions', document, from: trail))
+      if (each.steps.length == trail.length + 1) '${each.steps.last}',
+  };
+
+  test('only a world with a dragon lists its crystals and gateways', () {
+    expect(IrisEnums.IrisEnvironment, contains(dragonWorld));
+    for (final String key in <String>['dragonCrystals', 'dragonGateways']) {
+      expect(dimension(const <String, dynamic>{}), isNot(contains(key)));
+      expect(dimension(const <String, dynamic>{'environment': 'NETHER'}), isNot(contains(key)));
+      expect(dimension(const <String, dynamic>{'environment': 'THE_END'}), contains(key));
+      expect(dimension(const <String, dynamic>{'borrowedDimensionType': 'minecraft:the_end'}), contains(key));
+      expect(dimension(<String, dynamic>{key: <Json>[]}), contains(key));
+    }
+  });
+
+  test('an object of a landmark lists no regions, because Iris refuses them there', () {
+    const List<Json> objects = <Json>[<String, dynamic>{'object': 'rock'}];
+    expect(dimension(const <String, dynamic>{'staticObjects': objects}, <dynamic>['staticObjects', 0]), contains('regions'));
+    final Set<String> landmark = dimension(const <String, dynamic>{
+      'landmarks': <Json>[<String, dynamic>{'variants': <Json>[<String, dynamic>{'objects': objects}]}],
+    }, <dynamic>['landmarks', 0, 'variants', 0, 'objects', 0]);
+    expect(landmark, contains('rotation'));
+    expect(landmark, isNot(contains('regions')));
+  });
 }

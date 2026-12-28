@@ -22,12 +22,12 @@ extension OfficialSource on OfficialPack {
   static const int _largest = 256 << 20;
 
   /// What a browser downloads for the user. A page may not read it.
-  Uri get archive => Uri.https('github.com', '/IrisDimensions/$name/archive/refs/heads/master.zip');
+  Uri get archive => Uri.https('github.com', '/IrisDimensions/$name/archive/refs/heads/$branch.zip');
 
   /// The commit that GitHub has now.
   Future<PackCommit> newest(StudioHost host) async {
     final Uint8List answer = await _ask(
-      host, Uri.https('api.github.com', '/repos/IrisDimensions/$name/commits/master'),
+      host, Uri.https('api.github.com', '/repos/IrisDimensions/$name/commits/$branch'),
       accept: 'application/vnd.github.sha', limit: 1 << 10,
     );
     return PackCommit.read(this, latin1.decode(answer).trim()) ?? (throw const GitHubProblem('GitHub sent no commit.'));
@@ -36,7 +36,7 @@ extension OfficialSource on OfficialPack {
   Future<(Pack, PackCommit)> download(StudioHost host, {void Function(int bytes)? report}) async => read(
     host,
     await _ask(
-      host, Uri.https('codeload.github.com', '/IrisDimensions/$name/zip/refs/heads/master'),
+      host, Uri.https('codeload.github.com', '/IrisDimensions/$name/zip/refs/heads/$branch'),
       limit: _largest, report: report,
     ),
   );
@@ -44,7 +44,7 @@ extension OfficialSource on OfficialPack {
   /// The pack in a ZIP from GitHub, which has the commit as its comment.
   Future<(Pack, PackCommit)> read(StudioHost host, Uint8List zip) async {
     final PackCommit? commit = PackCommit.read(this, zipComment(zip));
-    final String root = '$name-master/';
+    final String root = '$name-$branch/';
     final Map<String, Uint8List> files = <String, Uint8List>{
       if (commit != null)
         for (final MapEntry<String, Uint8List> file in (await host.readArchive(zip)).entries)

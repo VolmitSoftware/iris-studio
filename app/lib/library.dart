@@ -248,6 +248,7 @@ extension _Library on _Studio {
       group('Official packs'),
       officialRow('Overworld', OfficialPack.overworld),
       officialRow('Underworld', OfficialPack.underworld),
+      officialRow('End', OfficialPack.end),
       rule(),
       group('Library'),
       rowItem(

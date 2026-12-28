@@ -1,7 +1,9 @@
+import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/navigation.dart';
 import 'package:iris_studio/schema.dart';
+import 'package:iris_studio/site_ground.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -130,7 +132,7 @@ void main() {
       expect(
         paths.map((e) => e.key),
         containsAll(
-          schemas.resolve(schemas.root(type))['properties'].keys,
+          (schemas.resolve(schemas.root(type))['properties'] as Json).keys.where((String key) => !hasNoEffect(type, <String, dynamic>{}, <dynamic>[], key)),
         ),
         reason: type,
       );

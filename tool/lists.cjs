@@ -64,6 +64,11 @@ async function check(width) {
     await button('Open Overworld from GitHub').last().waitFor();
     await shot('start');
 
+    await click('Open End from GitHub');
+    assert.equal(await page.getByRole('link',{name:'Download ZIP'}).getAttribute('href'),'https://github.com/IrisDimensions/end/archive/refs/heads/main.zip');
+    await page.keyboard.press('Escape');
+    await page.getByRole('link',{name:'Download ZIP'}).waitFor({state:'detached'});
+
     // The page cannot read the archive, so it links it and opens what was downloaded.
     await click('Open Overworld from GitHub');
     const link = page.getByRole('link',{name:'Download ZIP'});

@@ -1040,6 +1040,7 @@
         "Connect to server": "Opens the window where you paste the code from your server to work on its pack.",
         "Overworld": "Opens the newest state of the official Overworld from GitHub as a project. On the website you download the ZIP first and then open it.",
         "Underworld": "Opens the newest state of the official Underworld from GitHub as a project. On the website you download the ZIP first and then open it.",
+        "End": "Opens the newest state of the official End from GitHub as a project. On the website you download the ZIP first and then open it.",
         "My templates": "Opens the window with the templates that you saved.",
         "Browse blocks": "Opens the block browser to look up blocks and their states. No project is needed.",
         "Use …": "Opens the dimension wizard with this template.",

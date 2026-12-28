@@ -705,8 +705,8 @@ module.exports = {
     await s.move({x: 700, y: 712, width: 4, height: 4});
     await s.wait(1);
     await picture(s, 'start-page', [
-      ...['Create dimension', 'Open folder', 'Open ZIP', 'Connect to server', 'Open Overworld from GitHub', 'Open Underworld from GitHub', 'My templates', 'Browse blocks'].map(name => [name, 'within']),
-      [{x: 14, y: 421, width: 204, height: 88}, 'foot'], [{x: 244, y: 80, width: 262, height: 612}, 'inside'], ['Use template', 'right'], [{x: 534, y: 118, width: 372, height: 28}, 'right'], [{x: 534, y: 598, width: 592, height: 52}, 'right'],
+      ...['Create dimension', 'Open folder', 'Open ZIP', 'Connect to server', 'Open Overworld from GitHub', 'Open Underworld from GitHub', 'Open End from GitHub', 'My templates', 'Browse blocks'].map(name => [name, 'within']),
+      [{x: 14, y: 451, width: 204, height: 88}, 'foot'], [{x: 244, y: 80, width: 262, height: 612}, 'inside'], ['Use template', 'right'], [{x: 534, y: 118, width: 372, height: 28}, 'right'], [{x: 534, y: 598, width: 592, height: 52}, 'right'],
     ]);
   },
   'workspace/template': async s => {

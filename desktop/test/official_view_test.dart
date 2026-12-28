@@ -120,7 +120,7 @@ void main() {
   testWidgets('an official pack opens from GitHub and keeps its commit', (WidgetTester tester) async {
     final _Start app = _Start(tester, _GitHub());
     await app.show();
-    expect((app.has('Official packs'), app.has('Overworld'), app.has('Underworld')), (true, true, true));
+    expect(<String>['Official packs', 'Overworld', 'Underworld', 'End'].every(app.has), isTrue);
     expect(app.github.requests, isEmpty);
     await app.press('Open Overworld from GitHub');
     await app.until(() => app.has('Overworld 7a4c9b4'));

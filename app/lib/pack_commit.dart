@@ -1,10 +1,14 @@
 /// The packs of the IrisDimensions project on GitHub.
 enum OfficialPack {
-  overworld('Overworld'),
-  underworld('Underworld');
+  overworld('Overworld', 'master'),
+  underworld('Underworld', 'master'),
+  end('End', 'main');
 
   final String title;
-  const OfficialPack(this.title);
+
+  /// The branch of its repository that Studio reads.
+  final String branch;
+  const OfficialPack(this.title, this.branch);
 }
 
 /// One commit of an official pack.

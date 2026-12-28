@@ -59,7 +59,9 @@
         "generation-terrain-irisdimensionstack",
         "generation-terrain-transform-",
         "generation-decoration-tree-iristreesettings",
-        "generation-decoration-tree-iristreemodes"
+        "generation-decoration-tree-iristreemodes",
+        "structure-object-irisdragoncrystal",
+        "structure-object-irisdragongateway"
       ],
       "notes": {
         "name": "The name that people see.",
@@ -860,6 +862,14 @@
       "Turning around an axis",
       "The angles that an object can have around one axis."
     ],
+    "structure-object-irisdragoncrystal": [
+      "End crystal",
+      "One end crystal at one place in the world. It heals the dragon while the dragon is near."
+    ],
+    "structure-object-irisdragongateway": [
+      "End gateway",
+      "One end gateway at one place in the world. It opens when the dragon dies for the first time and leads to the outer End."
+    ],
     "structure-object-irisobjectlimit": [
       "Heights of an object",
       "The lowest and highest height in the world at which an object can stand."
@@ -1601,6 +1611,8 @@
     "Minimum surface-support buffer, in blocks, applied to every surface object placement in this dimension. A placement may ask for more but never less.": "How many blocks around the foot of every object have to be solid ground. An object can ask for more, not for less.",
     "Default size factor for objects in this dimension. 0.5 halves their size and 2 doubles it. Any explicit object or placement scale, including 1, overrides this factor. Structures are excluded.": "The size of all objects that do not set their own. 0.5 makes them half as large and 2 twice as large. Structures keep their size.",
     "Static objects placed at absolute world coordinates in newly generated chunks. Each entry transforms its own copy; later entries win where objects overlap. Reloading does not rewrite existing chunks or repair player edits.": "Objects at fixed places in the world, such as a spawn building. They are placed when the chunk is generated. Where two of them overlap, the later one in the list wins.",
+    "End crystals of the dragon fight, in place of those on the obsidian pillars of Minecraft. Each one appears once, when its chunk generates, and a destroyed one stays gone. When players summon the dragon again, the ones of the fight return. Used only with the environment THE_END. When empty, summoning the dragon builds the pillars of Minecraft.": "End crystals that heal the dragon. They take the place of the ones on the obsidian pillars of Minecraft. Each one appears when its chunk is generated, and a destroyed one stays gone until players summon the dragon again. Only for a world whose environment is `THE_END`. When the list is empty, summoning the dragon builds the pillars of Minecraft.",
+    "End gateways that open together when the dragon dies for the first time, in place of the one that each dragon opens on a ring 96 blocks from the middle. Later dragons open no more. A missing one opens again while players are in the End. Used only with the environment THE_END. When empty, the dragon opens the gateways of Minecraft.": "End gateways that open together when the dragon dies for the first time. They replace the ones that Minecraft opens on a ring 96 blocks from the middle. Later dragons open no more, and a missing one opens again while players are in the End. Only for a world whose environment is `THE_END`. When the list is empty, each dragon opens a gateway of Minecraft.",
     "Minimum air gap in blocks between the lower terrain surface and the upper terrain surface.": "The fewest blocks of air between the ground and the terrain that hangs above it.",
     "When true, cave carving cuts through the upper dimension terrain. When false, cave carving leaves the upper terrain unchanged, including its biome terrain3D openings.": "When true, caves also cut through the terrain above. When false, it stays whole.",
     "Euclidean raw sRGB distance accepted by tolerant color matching; zero is exact": "How far a color can be from the one in the list and still count. 0 needs the exact color.",
@@ -1654,6 +1666,7 @@
     "If set to true, this object will place from the ground up instead of height checks when not y locked to the surface. This is not compatable with X and Z axis rotations (it may look off)": "Counts the height of the spot from the lowest block of the object instead of from its middle. It does not go well with an object that is tilted.",
     "Object load key under objects/, without the .iob extension": "The object, by its name in the objects folder without `.iob`.",
     "Absolute world X, Y and Z for the object's saved origin. Rotation and scaling keep this origin fixed.": "The place in the world for the origin of the object.",
+    "Region load keys. The object is placed only when the region at its X and Z is one of these. Empty accepts every region.": "The object is placed only when the region at its X and Z is one of these, so the seed can choose between several landmarks. When the list is empty, any region will do. In a landmark, use several variants instead.",
     "Fixed rotation around the saved object origin, in degrees. All axes default to zero.": "How the object is turned around its origin, in degrees.",
     "Explicit fixed size multiplier. When omitted, the dimension's allObjectScaleFactor applies. An explicit 1 preserves the saved size.": "The size of the object. 1 is as it was saved. Left out, the allObjectScaleFactor of the dimension counts.",
     "Interpolation used when enlarging the object. NONE preserves blocky shapes.": "How the object is smoothed when it is enlarged. `NONE` keeps large cubes.",
@@ -1661,6 +1674,12 @@
     "Replace blocks inside the object's transformed bounding box with air before placing its blocks": "Clears the whole box of the object before it is placed.",
     "Fill enclosed rooms and pockets with air before placement, preserving their empty interiors": "Clears the rooms and pockets inside the object before it is placed.",
     "Fixed seed for block replacement palettes and probabilities, independent of the world seed and chunk generation order.": "A number that decides how edit draws its blocks. The same number always gives the same result, whatever the seed of the world.",
+    "Absolute world X, Y and Z of the block the crystal stands in. No blocks are placed: the pack's objects hold the bedrock below it and the fire around it.": "The block in the world that the crystal stands in. Iris places only the crystal. The bedrock below it and the fire around it belong in an object of the pack.",
+    "Region load keys. The crystal exists only when the region at its X and Z is one of these. Empty accepts every region.": "The crystal exists only when the region at its X and Z is one of these. When the list is empty, any region will do.",
+    "Count the crystal in the dragon fight and bring it back when players summon the dragon again. X and Z of such a crystal must be between -144 and 159. When false, the crystal heals the dragon until it is destroyed.": "Whether the crystal counts in the dragon fight and returns when players summon the dragon again. Its X and Z must then be between -144 and 159. When false, it can stand anywhere, and a destroyed one never returns.",
+    "Absolute world X, Y and Z of the gateway itself. X and Z must be between -512 and 511. When it opens, Minecraft builds the bedrock around it and clears the rest of the box that is 3 blocks wide and reaches from 2 below to 2 above it.": "The block in the world that is the gateway. X and Z must be between -512 and 511. When the gateway opens, Minecraft builds bedrock around it and clears the rest of a box that is 3 blocks wide and reaches from 2 below to 2 above it.",
+    "Absolute world X, Y and Z of the block a player's feet are in after coming back through the gateway. It must be outside the box of the gateway.": "The block in the world where a player's feet are after coming back through the gateway. It must be outside the box of the gateway.",
+    "Region load keys. The gateway exists only when the region at its X and Z is one of these. Empty accepts every region.": "The gateway exists only when the region at its X and Z is one of these. When the list is empty, any region will do.",
     "Fixed X-axis rotation in degrees, including negative and fractional angles": "Degrees around the X axis.",
     "Fixed Y-axis rotation in degrees, including negative and fractional angles": "Degrees around the Y axis, the upright one.",
     "Fixed Z-axis rotation in degrees, including negative and fractional angles": "Degrees around the Z axis.",
