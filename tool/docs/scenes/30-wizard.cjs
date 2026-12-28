@@ -231,7 +231,7 @@ module.exports = {
   'wizard/foundations': async s => {
     await s.open();
     for (const name of ['Blank', 'Rolling hills', 'Desert', 'Frozen', 'Volcanic', 'Archipelago', 'Standard Overworld', 'Continental',
-      'Skylands', 'Cavernous', 'Tropical', 'Fantasy', 'Underworld']) {
+      'Skylands', 'Cavernous', 'Tropical', 'Fantasy', 'Underworld', 'End']) {
       await press(s, name);
       await s.wait(1);
       await calm(s);
@@ -317,6 +317,12 @@ module.exports = {
     await s.still('wizard/offsets', [['Low offset', 'Low'], ['High offset', 'High']], {crop: {x: 206, y: 44, width: 540, height: 300}, pad: 0});
     await press(s, 'Foundation', 'Skylands', 'Geography');
     await s.still('wizard/skylands', [
+      ['Minimum island Y', 'Minimum'], ['Maximum island Y', 'Maximum'], ['Island threshold', 'Threshold'],
+    ], {crop: {x: 206, y: 44, width: 540, height: 410}, pad: 0});
+  },
+  'wizard/end-islands': async s => {
+    await design(s, 'End', 'Geography');
+    await s.still('wizard/end-islands', [
       ['Minimum island Y', 'Minimum'], ['Maximum island Y', 'Maximum'], ['Island threshold', 'Threshold'],
     ], {crop: {x: 206, y: 44, width: 540, height: 410}, pad: 0});
   },
