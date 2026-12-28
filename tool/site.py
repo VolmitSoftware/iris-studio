@@ -79,6 +79,8 @@ for name, data in studio_fonts(root).items():
     put(f"packages/arcane_ui_jaspr/fonts/{name}", data)
 for file in sorted((assets / "icons").iterdir()):
     put(f"packages/iris_studio/icons/{file.name}", file.read_bytes())
+for file in sorted((root / "web/web/brand").iterdir()):
+    put(f"brand/{file.name}", file.read_bytes())
 
 
 def fill(match):
