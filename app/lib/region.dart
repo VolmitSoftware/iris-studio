@@ -92,8 +92,9 @@ class RegionVolume {
   /// The tile data of an object, at the coordinates of its blocks.
   List<BlockTile> tiles = const <BlockTile>[];
   late final int width = modelSpan ?? chunks * 16;
-  int get regionX => x ~/ chunks;
-  int get regionZ => z ~/ chunks;
+  // A square can start halfway through a region file.
+  int get regionX => ((x + chunks ~/ 2) / chunks).floor();
+  int get regionZ => ((z + chunks ~/ 2) / chunks).floor();
   bool containsChunk(int chunkX, int chunkZ) =>
       chunkX >= x && chunkX < x + chunks && chunkZ >= z && chunkZ < z + chunks;
   late final _air = Uint8List.fromList([
@@ -335,8 +336,8 @@ class RegionVolume {
         height < 1 ||
         height > 4064 ||
         ![4, 8, 32].contains(chunks) ||
-        x % chunks != 0 ||
-        z % chunks != 0 ||
+        x % math.min(chunks, 16) != 0 ||
+        z % math.min(chunks, 16) != 0 ||
         count < 1 ||
         count > 65535) {
       throw error;

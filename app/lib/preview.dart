@@ -499,8 +499,25 @@ Model illustrateWorld(Creation draft) {
       ground[x][z] = h;
     }
   }
+  void islands(int x, int z, List<(int, int, int)> centers) {
+    for (final (i, j, r) in centers) {
+      final mass = r * r - (x - i) * (x - i) - (z - j) * (z - j);
+      if (mass <= r * r * (draft.footprint - .52)) continue;
+      final top = 14 + ((draft.skyTop - (draft.end ? kind.skyHigh : 160)) / 14).round().clamp(draft.end ? -7 : 0, 9) + (i == 8 ? 4 : 0);
+      final bottom = top - 1 - (mass / r).round().clamp(0, 7);
+      for (int y = bottom; y <= top; y++) {
+        place(x, y, z, y == top ? surface : y == top - 1 && !draft.end ? 'dirt' : rock);
+      }
+      if (draft.trees && x == i && z == j) tree(i, top, j);
+    }
+  }
+
   for (int x = 0; x < w; x++) {
     for (int z = 0; z < d; z++) {
+      if (draft.end) {
+        islands(x, z, const <(int, int, int)>[(8, 8, 7), (19, 12, 5), (5, 17, 2), (22, 3, 2)]);
+        continue;
+      }
       final h = ground[x][z];
       final edge = x == 0 || z == 0 || x == w - 1 || z == d - 1;
       final lower = edge
@@ -549,30 +566,7 @@ Model illustrateWorld(Creation draft) {
           );
         }
       }
-      if (kind == Foundation.skylands) {
-        for (final (i, j, r) in [(8, 8, 6), (19, 13, 4)]) {
-          final mass = r * r - (x - i) * (x - i) - (z - j) * (z - j);
-          if (mass <= r * r * (draft.footprint - .52)) continue;
-          final top =
-              14 +
-              ((draft.skyTop - 160) / 14).round().clamp(0, 9) +
-              (i == 8 ? 4 : 0);
-          final bottom = top - 1 - (mass / r).round().clamp(0, 7);
-          for (int y = bottom; y <= top; y++) {
-            place(
-              x,
-              y,
-              z,
-              y == top
-                  ? surface
-                  : y == top - 1
-                  ? 'dirt'
-                  : rock,
-            );
-          }
-          if (draft.trees && x == i && z == j) tree(i, top, j);
-        }
-      }
+      if (kind == Foundation.skylands) islands(x, z, const <(int, int, int)>[(8, 8, 6), (19, 13, 4)]);
       if (kind.roof && x + z < 24) {
         final ceiling = 22 - (ridgeHeight(x, z) * 4).round();
         for (int y = ceiling; y <= 24; y++) {

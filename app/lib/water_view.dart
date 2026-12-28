@@ -321,7 +321,7 @@ class _DraftFieldState extends State<_DraftField> {
                 if (ui == null) {
                   app.setState(() => app.wizardUI.measure(frame, box));
                 } else {
-                  ui.measuredRegion = box == null ? null : frame.regionAt(box);
+                  ui.measuredRegion = box == null ? null : frame.regionAt(box, RegionGrid.of(widget.pack));
                 }
               }),
             ),

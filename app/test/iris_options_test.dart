@@ -458,9 +458,12 @@ void main() {
 
   test('the tabs of the templates', () {
     final LandscapeCatalog catalog = LandscapeCatalog(repositoryBundle('..', 'landscapes'));
-    expect(catalog.types, everyElement(isIn(resourceTypes.map((ResourceType type) => type.folder))));
-    expect(catalog.types, orderedEquals(catalog.types.toList()..sort()));
-    expect(catalog.types, containsAll(<String>['biomes', 'caves', 'objects', 'structures']));
+    for (final String edition in const <String>['overworld', 'underworld', 'end']) {
+      final List<String> types = catalog.types(edition);
+      expect(types, everyElement(isIn(resourceTypes.map((ResourceType type) => type.folder))));
+      expect(types, orderedEquals(types.toList()..sort()));
+      expect(types, containsAll(<String>['biomes', 'objects', 'regions', 'structures']));
+    }
   });
 
   test('the river sketch draws the water of Iris', () {

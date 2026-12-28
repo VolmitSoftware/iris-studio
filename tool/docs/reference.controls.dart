@@ -17,12 +17,12 @@ import 'reference.dart';
 /// Something on screen with a name, where the source writes it.
 typedef Control = ({String kind, String name, String file, int line});
 
-/// The files that draw Studio, by name: the library studio.dart with its parts.
+/// The files that draw Studio, by name: the library studio.dart with its parts, and the names of the packs.
 Map<String, String> studioSource(String repository) {
   final Directory app = Directory('$repository/app/lib');
   final String studio = File('${app.path}/studio.dart').readAsStringSync();
   final List<String> names = <String>[
-    'studio.dart',
+    'studio.dart', 'landscapes.dart',
     for (final RegExpMatch part in RegExp(r"^part '([^']+)';", multiLine: true).allMatches(studio)) part[1]!,
   ]..sort();
   return <String, String>{for (final String name in names) name: File('${app.path}/$name').readAsStringSync()};

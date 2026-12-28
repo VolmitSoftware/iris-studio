@@ -18,7 +18,8 @@ void main() {
 
   test('every landscape states the size of its continents and regions', () {
     expect(build(Foundation.blank).read('dimensions/example.json').keys, isNot(contains('regionZoom')));
-    for (final Foundation base in Foundation.values.skip(1)) {
+    // The regions of the End are cells around the middle, so it has no continents.
+    for (final Foundation base in Foundation.values.skip(1).where((Foundation base) => base != Foundation.end)) {
       final Json dimension = build(base).read('dimensions/example.json');
       expect(dimension['continentZoom'], closeTo(6 * base.scale, .001), reason: base.title);
       expect(dimension['regionZoom'], 8, reason: base.title);

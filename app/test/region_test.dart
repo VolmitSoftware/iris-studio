@@ -4,7 +4,10 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/landscapes.dart';
+import 'package:iris_studio/preview.dart' show Chunk;
 import 'package:iris_studio/region.dart';
+import 'package:iris_studio/region_grid.dart';
 import 'package:iris_studio/samples.dart';
 import 'package:test/test.dart';
 
@@ -94,20 +97,21 @@ void main() {
     expect(terrain.caveFluids, same(fluids));
   });
 
+  final LandscapeCatalog catalog = LandscapeCatalog(repositoryBundle('..', 'landscapes'));
   for (final type in Foundation.values) {
     test('${type.title} covers one complete MCA footprint', () {
       final samples = TerrainSamples(repositoryBundle('..', 'samples/${type.name}'));
       final data = File('lib/assets/regions/${type.name}.gz').readAsBytesSync();
       final area = RegionVolume.read(Uint8List.fromList(gzip.decode(data)));
       expect(area.width, 512);
-      expect(area.x % 32, 0);
-      expect(area.z % 32, 0);
-      expect(area.floor, -64);
-      expect(area.height, 384);
-      expect(area.block(511, 511, -64), isNotEmpty);
+      final Creation draft = Creation(type, catalog: catalog);
+      final RegionGrid grid = RegionGrid(centered: type == Foundation.end);
+      expect((grid.start(area.x), grid.start(area.z)), (area.x, area.z));
+      expect((area.floor, area.height), (draft.floor, draft.ceiling - draft.floor));
+      expect(area.block(511, 511, area.floor), isNotEmpty);
       final matches = [
         for (int i = 0; i < samples.count; i++) samples.chunk(i),
-      ].where((c) => c.x >> 5 == area.x >> 5 && c.z >> 5 == area.z >> 5);
+      ].where((Chunk c) => area.containsChunk(c.x, c.z));
       expect(matches, isNotEmpty);
       final chunk = matches.first;
       int total = 0, same = 0;

@@ -210,6 +210,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('desktop/engine', <String>{'*'}, 'what Studio saves for itself'),
   ('desktop/pack_folder', <String>{'*'}, 'what Studio saves for itself'),
   ('app/landscapes', <String>{'*'}, 'the app data'),
+  ('app/end_islands', <String>{'cell', 'middle', 'corners'}, 'the app data'),
   ('app/mojang_assets', <String>{'*'}, 'the app data'),
   ('app/studio_icons', <String>{'*'}, 'the app data'),
   ('web/archive_streams', <String>{'*'}, 'the app data'),
@@ -313,7 +314,7 @@ const List<(String, Set<String>, String)> mixed = <(String, Set<String>, String)
   ('app/water_sketch', <String>{'section'}, 'a river or a pond'),
   ('app/noise_editor', <String>{'doc'}, 'a generator or an expression'),
   ('app/noise_designer', <String>{'data'}, 'a variable or a function'),
-  ('app/landscapes', <String>{'entry.value'}, 'the app data'),
+  ('app/landscapes', <String>{'entry.value', '_editions[\'end\']'}, 'the app data'),
   ('app/mod_structure_spot', <String>{'placement'}, 'the placement of Minecraft'),
   ('desktop/mcp_edit', <String>{'value'}, 'a request to a tool'),
 ];

@@ -240,7 +240,7 @@ class LocalPreview implements PreviewShare {
           x > 1875000 ||
           z < -1875000 ||
           z > 1875000 ||
-          region is int && (x % 32 != 0 || z % 32 != 0)) {
+          region is int && (x % 16 != 0 || z % 16 != 0)) {
         await send(400);
         return;
       }

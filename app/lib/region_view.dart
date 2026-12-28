@@ -72,7 +72,8 @@ extension _Regions on _Studio {
     session.follow(pack, seed, cx, cz, link: previewLink);
     heardRegion(regionView, session);
     final input = session.input!;
-    final x = input.x ~/ 32, z = input.z ~/ 32;
+    final RegionGrid grid = regionGrid;
+    final int x = grid.at(input.x * 16), z = grid.at(input.z * 16);
     final area = caves ? session.cavities : session.area;
     final name = caves ? _caveWindow : _worldWindow;
     final extraRows = width < 420
@@ -85,8 +86,8 @@ extension _Regions on _Studio {
     final double trouble = error == null || area == null ? 0 : problemHeight(error, session.problem, room) + 8;
     final viewportHeight = math.max(100.0, room - trouble);
     void move(int rx, int rz) => setState(() {
-      cx = rx.clamp(-58594, 58593) * 32;
-      cz = rz.clamp(-58594, 58593) * 32;
+      cx = grid.chunk(rx.clamp(-58594, 58593));
+      cz = grid.chunk(rz.clamp(-58594, 58593));
       numbers.remove('Region X');
       numbers.remove('Region Z');
     });
@@ -186,7 +187,7 @@ extension _Regions on _Studio {
         Tooltip(
           message: session.status,
           child: label(
-            'r.$x.$z   ·   512 × 512 blocks${area == null ? "" : "   ·   ${session.status}"}',
+            '${grid.name(x, z)}   ·   512 × 512 blocks${area == null ? "" : "   ·   ${session.status}"}',
             size: 12,
             muted: true,
           ),
@@ -196,7 +197,7 @@ extension _Regions on _Studio {
   }
 
   void generateArea() {
-    final int x = cx - cx % 32, z = cz - cz % 32, worldSeed = seed;
+    final int x = regionGrid.start(cx), z = regionGrid.start(cz), worldSeed = seed;
     final Pack source = pack;
     void receive(RegionStep step) {
       generatedArea = (step, worldSeed);
@@ -1920,11 +1921,12 @@ class _DraftWorldState extends State<_DraftWorld> {
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
+    final RegionGrid grid = RegionGrid.of(widget.pack);
     void follow({bool force = false}) => region.follow(
       widget.pack,
       widget.seed,
-      widget.rx * 32,
-      widget.rz * 32,
+      grid.chunk(widget.rx),
+      grid.chunk(widget.rz),
       force: force,
     );
     follow();

@@ -17,6 +17,7 @@ import 'recipes.dart' show layoutTemplate, layoutTemplates;
 import 'structure_placement.dart';
 import 'water_config.dart';
 import 'water_presets.dart';
+part 'end_islands.dart';
 part 'world_profiles.dart';
 
 enum Foundation {
@@ -32,7 +33,8 @@ enum Foundation {
   cavernous('Cavernous', 'moss_block', 'lush_caves', 6, 31),
   tropical('Tropical', 'grass_block', 'jungle', 1, 49),
   fantasy('Fantasy', 'moss_block', 'cherry_grove', 18, 108),
-  underworld('Underworld', 'crimson_nylium', 'crimson_forest', 1, 43);
+  underworld('Underworld', 'crimson_nylium', 'crimson_forest', 1, 43),
+  end('End', 'end_stone', 'end_highlands', 3, 40);
 
   final String title, surface, derivative;
   final int low, high;
@@ -164,7 +166,7 @@ class Creation {
       ? const []
       : catalog!.formations(edition, selectedHabitats, floor, sea);
   String get edition =>
-      base == Foundation.underworld ? 'underworld' : 'overworld';
+      base == Foundation.underworld ? 'underworld' : end ? 'end' : 'overworld';
   Iterable<Habitat> get availableHabitats => catalog == null
       ? const []
       : [
@@ -195,6 +197,8 @@ class Creation {
     if (rock == before.rock && rockState.isEmpty) rock = base.rock;
     if (fluid == before.fluid) fluid = base.fluid;
     if (environment == before.environment) environment = base.environment;
+    if (floor == before.floor) floor = base.floor;
+    if (ceiling == before.ceiling) ceiling = base.ceiling;
     if (sea == before.sea) sea = base.sea;
     if (scale == before.scale) scale = base.scale;
     if (rivers == before.rivers) rivers = base.rivers;
@@ -211,6 +215,13 @@ class Creation {
     if (treeHeight == before.treeHeight) treeHeight = base.treeHeight;
     if (rainfall == before.rainfall) rainfall = base.rainfall;
     if (landShare == before.chance) landShare = null;
+    if (skyBottom == before.skyLow) skyBottom = base.skyLow;
+    if (skyTop == before.skyHigh) skyTop = base.skyHigh;
+    if (!end) return;
+    // Nothing holds water or caves between the islands.
+    rivers = caves = false;
+    customCoast = null;
+    waterStyles.clear();
   }
 
   void preset(Foundation next) {
@@ -225,7 +236,7 @@ class Creation {
   }
 
   /// Ready-made regions bring their own heights, and the starter land keeps those of its foundation.
-  bool get ownHeights => habitats.isEmpty;
+  bool get ownHeights => habitats.isEmpty && !end;
   (int, int) get heights {
     if (ownHeights) return (low, high);
     final Foundation kind = base == Foundation.blank ? Foundation.overworld : base;
@@ -264,10 +275,17 @@ class Creation {
         regions.any((id) => id == 'starter' || !identifier.hasMatch(id)))
       'Choose distinct names for regions and biomes.',
     ?WorldHeight(floor, ceiling, ceiling - floor, sea).boundsIssue,
-    if (sea < floor || sea >= ceiling) 'Sea level must be inside the world.',
-    if (heights case (final int low, final int high) when low > high || low + sea < floor || high + sea >= ceiling)
-      'Keep terrain above the floor and below the ceiling.',
-    if (sea < 0 || sea > 1024) 'Iris sea level must be between Y 0 and 1024.',
+    if (end) ...[
+      if (habitats.isNotEmpty && (floor, ceiling) != (base.floor, base.ceiling))
+        'The End regions need Y ${base.floor} to ${base.ceiling}.',
+      if (islandSpan case (final int low, final int high) when skyBottom < low || skyTop < skyBottom || skyTop > high)
+        low < high ? 'Keep the starter islands between Y $low and $high.' : 'Leave room for islands between the floor and the ceiling.',
+    ] else ...[
+      if (sea < floor || sea >= ceiling) 'Sea level must be inside the world.',
+      if (heights case (final int low, final int high) when low > high || low + sea < floor || high + sea >= ceiling)
+        'Keep terrain above the floor and below the ceiling.',
+      if (sea > IrisDimension.fluidHeightRange.max) 'Iris sea level must be at most Y ${IrisDimension.fluidHeightRange.max}.',
+    ],
     if (base == Foundation.skylands &&
         (skyBottom < 0 ||
             skyTop < skyBottom ||
@@ -450,21 +468,24 @@ class Creation {
     ];
     add('dimensions/$key', {
       if (habitats.isNotEmpty) ...{
-        'blockFallbacks': catalog!.fallbacks(edition),
-        if (regionalLoot) 'loot': catalog!.loot(edition),
+        'blockFallbacks': ?catalog!.fallbacks(edition),
+        if (regionalLoot) 'loot': ?catalog!.loot(edition),
         if (rooms.isNotEmpty) 'subterrainFeatures': rooms,
       },
       if (deposits.isNotEmpty) 'deposits': deposits,
       'name': name,
       'version': 1,
       'mode': {'type': 'OVERWORLD'},
-      'regions': [
-        ...regionKeys,
-        for (final region in selectedHabitats) region.key,
-      ],
+      if (end) ..._dimensionOfIslands(),
+      'regions': _cells
+          ? _listedIslands
+          : [
+              ...regionKeys,
+              for (final region in selectedHabitats) region.key,
+            ],
       'logicalHeight': ceiling - floor,
       'dimensionHeight': {'min': floor, 'max': ceiling},
-      if (!starter || sea != 63) 'fluidHeight': sea,
+      if (!starter || sea != 63) 'fluidHeight': end ? floor : sea,
       if (environment != 'NORMAL') 'environment': environment,
       if (!starter || landShare != null) 'landChance': landShare ?? base.chance,
       if (base.roof) ...{
@@ -478,11 +499,11 @@ class Creation {
         },
       },
       if (fluid != 'water') 'fluidPalette': palette(fluid),
-      if (varied) ...{
+      if (varied && !end) ...{
         'continentalStyle': {'style': 'NOWHERE_CELLULAR'},
         'continentZoom': continents,
-        'regionZoom': regionZoom,
       },
+      if (varied && !_cells) 'regionZoom': regionZoom,
       if (rock != 'stone' || rockState.isNotEmpty)
         'rockPalette': palette(rock, rockState),
       if (rivers) 'hydrology': _hydrology(),
@@ -502,6 +523,7 @@ class Creation {
               'separation': 8,
               'salt': 463075321,
               'anchor': 'SURFACE',
+              if (end) 'minHeight': floor + EndWorld.clearance,
             },
           if (model != null && asStructure)
             {
@@ -510,9 +532,12 @@ class Creation {
               'spacing': spacing,
               'separation': 8,
               'anchor': 'SURFACE',
+              if (end) 'minHeight': floor + EndWorld.clearance,
             },
         ],
     });
+    if (end) _islandExpressions().forEach((String expression, Json data) => add('expressions/$expression', data));
+    if (_cells) catalog!.addCells(files);
     if (author.isNotEmpty || description.isNotEmpty) {
       files['README.txt'] = Uint8List.fromList(
         utf8.encode('$name\n$author\n\n$description\n'),
@@ -529,7 +554,7 @@ class Creation {
           'seaBiomeZoom': biomeZoom,
         },
         if (coast) 'shoreMinimumWidth': shoreWidth,
-        if (regionClimates[region] case final climate?)
+        if (regionClimates[region] case final climate? when !end)
           'hydrologyPolicy': climatePolicy(climate)
         else if (rivers)
           'hydrologyPolicy': {'rainfall': rainfall, 'pondDensity': rainfall},
@@ -540,7 +565,11 @@ class Creation {
       final (int low, int high) = primary ? heights : _heightsOf(kind);
       add('biomes/${entry.key}', {
         'name': primary ? (starter ? 'Starter Plains' : base.title) : biomeName(entry.key),
-        ...kind.biomeFeatures,
+        if (end) ...{
+          'terrain3D': _islandTerrain,
+          'ores': [_clearFloor],
+        } else
+          ...kind.biomeFeatures,
         if (rivers && biomePolicies[entry.key] != null)
           'hydrologyPolicy': waterPolicies[biomePolicies[entry.key]],
         'layers': kind.strata(
@@ -550,7 +579,7 @@ class Creation {
         if (primary && base == Foundation.skylands)
           'floatingChildBiomes': [floating],
         'generators': [
-          {'generator': gen, 'min': low, 'max': high},
+          {'generator': gen, 'min': end ? _islandMiddle : low, 'max': end ? _islandMiddle : high},
         ],
         'derivative': 'minecraft:${kind.derivative}',
         'vanillaDerivative': 'minecraft:${kind.derivative}',
@@ -561,13 +590,23 @@ class Creation {
                 'place': ['procedural/trees/canopy'],
                 'chance': .4,
                 'density': 2,
+                if (end) 'clamp': {'minimumHeight': EndWorld.clearance},
               },
             ],
           },
         if (flowers || kind.decorations.isNotEmpty)
           'decorators': [
-            ...kind.decorations,
-            if (flowers) {'chance': .15, ...palette('poppy')},
+            for (final Json plant in [
+              ...kind.decorations,
+              if (flowers) {'chance': .15, ...palette('poppy')},
+            ])
+              {
+                ...plant,
+                if (end)
+                  'whitelist': [
+                    {'block': 'minecraft:${primary ? surface : kind.surface}'},
+                  ],
+              },
           ],
         if (model != null && !asStructure)
           'objects': [
@@ -575,6 +614,7 @@ class Creation {
               'place': ['landmark'],
               'chance': .03,
               'density': 1,
+              if (end) 'clamp': {'minimumHeight': EndWorld.clearance},
             },
           ],
       });
@@ -583,13 +623,14 @@ class Creation {
       add('biomes/coast/sea', seaBiome(gen));
       add('biomes/coast/shore', shoreBiome(gen));
     }
+    final bool level = flat || end;
     add('generators/$gen', {
       'interpolator': {
-        'function': flat ? 'NONE' : 'BILINEAR_STARCAST_9',
-        'horizontalScale': flat ? 1 : 12,
+        'function': level ? 'NONE' : 'BILINEAR_STARCAST_9',
+        'horizontalScale': level ? 1 : 12,
       },
       'seed': seed,
-      'composite': !flat && base.noise != null
+      'composite': !level && base.noise != null
           ? [
               for (final (i, c) in noiseTemplates[base.noise]!.indexed)
                 {...c, 'seed': _defaultSeed + i},
@@ -598,8 +639,8 @@ class Creation {
               {
                 'seed': _defaultSeed,
                 'style': {
-                  'style': flat ? 'FLAT' : 'SIMPLEX',
-                  if (!flat) 'zoom': scale,
+                  'style': level ? 'FLAT' : 'SIMPLEX',
+                  if (!level) 'zoom': scale,
                 },
               },
             ],
@@ -660,7 +701,7 @@ class Creation {
     for (final MapEntry<String, Object> file in layoutTemplate(template!, templateKey, assemblies).entries) {
       result = result.write(file.key, file.value);
     }
-    return result.placeStructure(templateKey, result.dimension, spacing: spacing);
+    return result.placeStructure(templateKey, result.dimension, spacing: spacing, above: end ? floor + EndWorld.clearance : null);
   }
 
   Json tree() => {

@@ -5,12 +5,13 @@ import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/landscapes.dart';
 import 'package:iris_studio/region.dart';
+import 'package:iris_studio/region_grid.dart';
 import 'package:iris_studio/samples.dart';
 
 import '../app/tool/showcase.dart';
 import 'lib/engine.dart';
 
-/// Rebuild aligned region samples, optionally limiting to named foundations.
+/// Rebuild region samples, optionally limiting to named foundations.
 /// Without --write the checked-in volumes are left untouched.
 Future<void> main(List<String> args) async {
   const assets = '../app/lib/assets';
@@ -33,13 +34,14 @@ Future<void> main(List<String> args) async {
         throw StateError('Rebuild the ${type.name} chunk samples first.');
       }
       final (int x, int z) = places(type).first;
+      final RegionGrid grid = RegionGrid.of(source);
       final timer = Stopwatch()..start();
-      final data = await engine.generateRegion(source, 1337, x, z);
+      final data = await engine.generateRegion(source, 1337, grid.start(x), grid.start(z));
       final region = RegionVolume.read(data);
       final chunk = await engine.generate(source, 1337, x, z);
       if (region.width != 512 ||
-          region.x != (x >> 5) * 32 ||
-          region.z != (z >> 5) * 32 ||
+          region.x != grid.start(x) ||
+          region.z != grid.start(z) ||
           region.height != chunk.height ||
           region.floor != chunk.minY) {
         throw StateError('Unexpected ${type.name} dimensions');

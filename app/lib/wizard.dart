@@ -15,6 +15,15 @@ const _steps = [
   'Review',
 ];
 
+/// The steps of [_steps] that shape a draft. The End has neither water nor caves.
+List<int> _stepsOf(Creation draft) => <int>[
+  for (int step = 0; step < _steps.length; step++)
+    if (!draft.end || step != 7 && step != 8) step,
+];
+
+String _heightsOf(Creation draft) =>
+    'Y ${draft.floor} to ${draft.ceiling - 1}${draft.end ? '' : '   /   Sea Y ${draft.sea}'}';
+
 extension _Wizard on _Studio {
   List<String> get environments {
     final Schemas schemas = widget.schemas;
@@ -103,6 +112,8 @@ extension _Wizard on _Studio {
     final bool ready = errors.isEmpty;
     if (step > 0 || d.nameIssue == null) ui.named = true;
     final review = step == _steps.length - 1;
+    final List<int> shown = _stepsOf(d);
+    final int position = shown.indexOf(step);
     const previewPane = 'Wizard preview';
     final maxSide = width - 232 - 410;
     final side = paneWidth(previewPane, (width - 232) / 2, 350, maxSide);
@@ -114,7 +125,7 @@ extension _Wizard on _Studio {
       Row(
         children: [
           Expanded(child: title(_steps[step])),
-          label('Step ${step + 1} of ${_steps.length}', size: 12, muted: true),
+          label('Step ${position + 1} of ${shown.length}', size: 12, muted: true),
         ],
       ),
       rule(),
@@ -155,6 +166,8 @@ extension _Wizard on _Studio {
                     'Low offset',
                     'High offset',
                     ..._coastFields,
+                    'Floor',
+                    'Ceiling',
                     'Sea level',
                     'Terrain scale',
                     'Land chance',
@@ -184,7 +197,7 @@ extension _Wizard on _Studio {
           bar([
             number('Floor', d.floor, (v) => d.floor = v.toInt()),
             number('Ceiling', d.ceiling, (v) => d.ceiling = v.toInt()),
-            number('Sea level', d.sea, (v) => d.sea = v.toInt()),
+            if (!d.end) number('Sea level', d.sea, (v) => d.sea = v.toInt()),
           ]),
           bar([
             for (final String env in environments)
@@ -212,31 +225,32 @@ extension _Wizard on _Studio {
               decimal: true,
               min: .01,
             ),
-            number(
-              'Land chance',
-              d.landShare ?? d.base.chance,
-              (v) => d.landShare = v.toDouble(),
-              decimal: true,
-              min: 0,
-              max: 1,
-            ),
+            if (!d.end)
+              number(
+                'Land chance',
+                d.landShare ?? d.base.chance,
+                (v) => d.landShare = v.toDouble(),
+                decimal: true,
+                min: 0,
+                max: 1,
+              ),
             number('Generator seed', d.seed, (v) => d.seed = v.toInt()),
             number('World seed', seed, (v) => seed = v.toInt()),
           ]),
-          if (d.base == Foundation.skylands) ...[
-            group('Floating meadows'),
+          if (d.end || d.base == Foundation.skylands) ...[
+            group(d.end ? 'Starter islands' : 'Floating meadows'),
             bar([
               number(
                 'Minimum island Y',
                 d.skyBottom,
                 (v) => d.skyBottom = v.toInt(),
-                min: 0,
+                min: d.end ? null : 0,
               ),
               number(
                 'Maximum island Y',
                 d.skyTop,
                 (v) => d.skyTop = v.toInt(),
-                min: 0,
+                min: d.end ? null : 0,
               ),
               number(
                 'Island threshold',
@@ -274,26 +288,31 @@ extension _Wizard on _Studio {
                   : null,
             ),
           ]),
-          number(
-            'Rainfall',
-            d.rainfall,
-            (v) => d.rainfall = v.toDouble(),
-            decimal: true,
-            min: 0,
-            max: 16,
-          ),
-          group('Regional climate'),
-          hint(
-            'Default uses Rainfall for both rain and pond density. Choose a local override for any region.',
-          ),
-          for (final key in ['starter', ...d.regions]) regionClimate(d, key),
-          if (!d.rivers)
-            hint(
-              'Enable rivers, ponds and lakes in Water to see these settings in the landscape.',
+          if (d.end)
+            for (final String key in d.regions)
+              Row(children: [Expanded(child: label(d.regionName(key))), removeRegion(d, key)])
+          else ...[
+            number(
+              'Rainfall',
+              d.rainfall,
+              (v) => d.rainfall = v.toDouble(),
+              decimal: true,
+              min: 0,
+              max: 16,
             ),
+            group('Regional climate'),
+            hint(
+              'Default uses Rainfall for both rain and pond density. Choose a local override for any region.',
+            ),
+            for (final key in ['starter', ...d.regions]) regionClimate(d, key),
+            if (!d.rivers)
+              hint(
+                'Enable rivers, ponds and lakes in Water to see these settings in the landscape.',
+              ),
+          ],
         ],
         5 => [
-          if (d.habitats.isNotEmpty) habitatBiomes(d),
+          if (d.habitats.isNotEmpty && !d.end) habitatBiomes(d),
           group('Custom biomes'),
           TextInput(
             label: 'Biome name',
@@ -613,12 +632,14 @@ extension _Wizard on _Studio {
             ),
           group('Creatures and loot'),
           if (d.habitats.isNotEmpty) ...[
-            _switch(
-              label: '${words(d.edition)} container loot',
-              value: d.regionalLoot,
-              onChanged: (v) => setState(() => d.regionalLoot = v),
-            ),
-            hint('Fill containers that have no assigned loot table.'),
+            if (d.catalog!.loot(d.edition) != null) ...[
+              _switch(
+                label: '${words(d.edition)} container loot',
+                value: d.regionalLoot,
+                onChanged: (v) => setState(() => d.regionalLoot = v),
+              ),
+              hint('Fill containers that have no assigned loot table.'),
+            ],
             if (d.edition == 'underworld') ...[
               _switch(
                 label: 'Underworld biome spawners',
@@ -667,9 +688,9 @@ extension _Wizard on _Studio {
       if (review || step == 2 || step == 3 || step == 7)
         for (final String error in review ? errors : landErrors) Text(error, color: TextColor.warning),
       bar([
-        if (step > 0) action('Back', () => setState(() => step--)),
+        if (step > 0) action('Back', () => setState(() => step = shown[position - 1])),
         if (!review)
-          action('Next', () => setState(() => step++), primary: true),
+          action('Next', () => setState(() => step = shown[position + 1]), primary: true),
         if (!review)
           action('Review', () => setState(() => step = 11), quiet: true)
         else
@@ -683,14 +704,14 @@ extension _Wizard on _Studio {
                     load(created);
                     final bool close = ui._camera != null || d.rivers || d.hasStructures;
                     if (close || ui.home != (0, 0)) {
-                      cx = ui.rx * 32;
-                      cz = ui.rz * 32;
+                      cx = ui.grid.chunk(ui.rx);
+                      cz = ui.grid.chunk(ui.rz);
                       mapX = ui.selectedRegion == null
                           ? ui.camera(7).x
-                          : ui.rx * 512 + 256;
+                          : ui.grid.middle(ui.rx);
                       mapZ = ui.selectedRegion == null
                           ? ui.camera(7).z
-                          : ui.rz * 512 + 256;
+                          : ui.grid.middle(ui.rz);
                       if (close) {
                         mapScale = ui.selectedRegion == null
                             ? ui.camera(7).span / 512
@@ -706,13 +727,13 @@ extension _Wizard on _Studio {
     final wide = width >= 800;
     final steps = stack([
       group('Dimension'),
-      for (final (i, name) in _steps.indexed)
-        rowItem(
+      for (final (int i, String name) in _steps.indexed)
+        if (shown.contains(i)) rowItem(
           name,
           () => setState(() => step = i),
           leading: SizedBox(
             width: 20,
-            child: label('${i + 1}', muted: i != step, mono: true, size: 12),
+            child: label('${shown.indexOf(i) + 1}', muted: i != step, mono: true, size: 12),
           ),
           height: 32,
           active: i == step,
@@ -749,8 +770,8 @@ extension _Wizard on _Studio {
                   if (!wide)
                     bar([
                       tool('Cancel', cancel),
-                      for (final (i, name) in _steps.indexed)
-                        tool(
+                      for (final (int i, String name) in _steps.indexed)
+                        if (shown.contains(i)) tool(
                           name,
                           () => setState(() => step = i),
                           active: i == step,
@@ -913,14 +934,16 @@ extension _Wizard on _Studio {
         if (key == 'starter')
           const SizedBox(width: 28)
         else
-          tool(
-            'Remove ${d.regionName(key)}',
-            () => setState(() => d.removeRegion(key)),
-            icon: ArcaneIcon.x,
-          ),
+          removeRegion(d, key),
       ],
     );
   }
+
+  Widget removeRegion(Creation d, String key) => tool(
+    'Remove ${d.regionName(key)}',
+    () => setState(() => d.removeRegion(key)),
+    icon: ArcaneIcon.x,
+  );
 }
 
 extension _Habitats on _Studio {
@@ -1062,11 +1085,13 @@ extension _Habitats on _Studio {
                   fill: true,
                   height: 52,
                   padding: 8,
-                  tip: [
-                    ...r.land,
-                    ...r.coast,
-                    if (d.caves) ...r.caves,
-                  ].join('  ·  '),
+                  tip: d.end
+                      ? null
+                      : [
+                          ...r.land,
+                          ...r.coast,
+                          if (d.caves) ...r.caves,
+                        ].join('  ·  '),
                   child: Row(
                     spacing: 8,
                     children: [
@@ -1074,7 +1099,11 @@ extension _Habitats on _Studio {
                       Expanded(
                         child: stack([
                           label(r.name, bold: true),
-                          label(r.land.join('  ·  '), size: 11, muted: true),
+                          label(
+                            d.end ? d.catalog!.placeOf(r) : r.land.join('  ·  '),
+                            size: 11,
+                            muted: true,
+                          ),
                         ], gap: 2),
                       ),
                       if (d.habitats.contains(r.id))
@@ -1087,9 +1116,10 @@ extension _Habitats on _Studio {
             id: 'regions-${d.edition}-${ui.regionQuery}',
           ),
         ),
-      hint(
-        'Select regions here, then choose their land biomes in Biomes. Each region brings its own coast and terrain.',
-      ),
+      if (!d.end)
+        hint(
+          'Select regions here, then choose their land biomes in Biomes. Each region brings its own coast and terrain.',
+        ),
     ], gap: 7);
   }
 
@@ -1233,8 +1263,8 @@ extension _LandmarkPicker on _Studio {
       return scroll(
         stack([
           bar([
-            for (final edition in ['overworld', 'underworld'])
-              tool(
+            for (final String edition in editions)
+              if (all.values.any((Landmark item) => item.source == edition)) tool(
                 words(edition),
                 () => select(
                   all.values.firstWhere((item) => item.source == edition),

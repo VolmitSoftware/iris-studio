@@ -17,6 +17,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       widget.path,
       widget.app.cx,
       widget.app.cz,
+      grid: RegionGrid.of(widget.source),
       sketches: widget.app.sketches,
     ),
   );
@@ -131,7 +132,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       return '${preview.status}   ·   $detail   ·   X ${frame!.request.x}   Z ${frame.request.z}   ·   Seed ${preview.seed + preview.variation}';
     }
     final location = preview.in3D
-        ? 'r.${preview.rx}.${preview.rz} · 512 × 512'
+        ? '${preview.grid.name(preview.rx, preview.rz)} · 512 × 512'
         : 'X ${preview.area.x}   Z ${preview.area.z} · ${preview.area.span.round()} blocks';
     final seed = 'Seed ${preview.seed + preview.variation}';
     if (apart) return '${preview.status}   ·   $seed';
@@ -154,11 +155,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       if (!apart) preview.terrain.terrainSlice = null;
     } else {
       final x = widget.app.cx, z = widget.app.cz;
-      preview.move((
-        x: (x - x % 32) * 16 + 256,
-        z: (z - z % 32) * 16 + 256,
-        span: 512.0,
-      ));
+      preview.move(preview.grid.area(preview.grid.at(x * 16), preview.grid.at(z * 16)));
     }
     setState(() {
       selection = null;
@@ -216,7 +213,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
             tip: layer == preview.layer && preview.retryable
                 ? 'Retry ${layer.title}'
                 : layer == GeographyLayer.terrain
-                ? 'Open 3D terrain at r.$rx.$rz · Selection or map center'
+                ? 'Open 3D terrain at ${preview.grid.name(rx, rz)} · Selection or map center'
                 : layer.title,
             child: app.art(layer.icon),
           ),

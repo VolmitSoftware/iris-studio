@@ -382,7 +382,7 @@ extension _ExportEditor on _Studio {
     panel('Region screenshot', (width, height) {
       session.follow(pack, seed, cx, cz, link: previewLink);
       final input = session.input!;
-      final region = 'r.${input.x ~/ 32}.${input.z ~/ 32}';
+      final region = squareOf(input);
       final area = session.area;
       final String? error = session.error;
       final double trouble = error == null || area == null ? 0 : problemHeight(error, session.problem, height - 132) + 12;

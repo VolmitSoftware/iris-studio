@@ -19,6 +19,19 @@ Json newPlacement(List<String> keys) => <String, dynamic>{'place': <dynamic>[...
 
 /// A guided insertion writes all dependencies in a single undoable revision.
 extension Components on Pack {
+  /// What gives the biomes of a region in the End their shape. A new biome beside them lies on the same islands.
+  Json? _islandLand(Json region) {
+    if (!files.containsKey(dimension) || read(dimension)['environment'] != Foundation.end.environment) return null;
+    for (final Object? key in region['landBiomes'] is List<dynamic> ? region['landBiomes'] as List<dynamic> : const <dynamic>[]) {
+      if (!files.containsKey('biomes/$key.json')) continue;
+      final Json land = read('biomes/$key.json');
+      if (land case {'terrain3D': final Json shape, 'generators': final List<dynamic> ground}) {
+        return <String, dynamic>{'generators': ground, 'terrain3D': shape};
+      }
+    }
+    return null;
+  }
+
   Pack insertBiome(String region, String id, Foundation preset) {
     if (!identifier.hasMatch(id)) {
       throw const FormatException('Invalid biome key');
@@ -27,12 +40,20 @@ extension Components on Pack {
     if (files.containsKey(path) || files.containsKey(generator)) {
       throw StateError('Choose a key with no biome or terrain generator.');
     }
-    final template =
-        (Creation(preset)
-              ..name = preset.title
-              ..key = 'sample')
-            .build();
-    final biome = template.read('biomes/starter.json');
+    final parent = read(region);
+    final Json? islands = _islandLand(parent);
+    // Land of the End has no ground of its own, so another world gets it as one more biome of rolling hills.
+    final Foundation world = islands != null
+        ? Foundation.end
+        : preset == Foundation.end
+        ? Foundation.overworld
+        : preset;
+    final Creation sample = Creation(world)
+      ..name = preset.title
+      ..key = 'sample';
+    if (world != preset) sample.biomes[sample.key] = preset;
+    final template = sample.build();
+    final biome = template.read('biomes/${world == preset ? 'starter' : sample.key}.json');
     // A single biome assistant imports terrain and layers. Vegetation
     // and model placements are optional additions with their own files.
     biome.remove('proceduralObjects');
@@ -41,6 +62,16 @@ extension Components on Pack {
           in (biome['floatingChildBiomes'] as List).whereType<Json>()) {
         if (island['biome'] == 'starter') island['biome'] = id;
       }
+    }
+    final roots = parent.putIfAbsent('landBiomes', () => <dynamic>[]);
+    if (roots is! List) {
+      throw const FormatException('Region needs a land biome list');
+    }
+    if (!roots.contains(id)) roots.add(id);
+    biome['name'] = id.replaceAll('_', ' ');
+    if (islands != null) {
+      biome.addAll(islands);
+      return write(path, biome).write(region, parent);
     }
     final link = biome['generators'].first as Json;
     final source = template.read('generators/${link["generator"]}.json');
@@ -63,13 +94,6 @@ extension Components on Pack {
     }
     source['seed'] = seed;
     link['generator'] = 'terrain/$id';
-    biome['name'] = id.replaceAll('_', ' ');
-    final parent = read(region);
-    final roots = parent.putIfAbsent('landBiomes', () => <dynamic>[]);
-    if (roots is! List) {
-      throw const FormatException('Region needs a land biome list');
-    }
-    if (!roots.contains(id)) roots.add(id);
     return write(generator, source).write(path, biome).write(region, parent);
   }
 

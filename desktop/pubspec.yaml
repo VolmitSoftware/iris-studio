@@ -38,6 +38,7 @@ flutter:
     - packages/iris_studio/assets/regions/cavernous.gz
     - packages/iris_studio/assets/regions/continental.gz
     - packages/iris_studio/assets/regions/desert.gz
+    - packages/iris_studio/assets/regions/end.gz
     - packages/iris_studio/assets/regions/fantasy.gz
     - packages/iris_studio/assets/regions/frozen.gz
     - packages/iris_studio/assets/regions/islands.gz
@@ -51,6 +52,7 @@ flutter:
     - packages/iris_studio/assets/samples/cavernous.gz
     - packages/iris_studio/assets/samples/continental.gz
     - packages/iris_studio/assets/samples/desert.gz
+    - packages/iris_studio/assets/samples/end.gz
     - packages/iris_studio/assets/samples/fantasy.gz
     - packages/iris_studio/assets/samples/frozen.gz
     - packages/iris_studio/assets/samples/islands.gz
@@ -72,6 +74,9 @@ flutter:
     - packages/iris_studio/assets/stills/desert-2x.webp
     - packages/iris_studio/assets/stills/desert-places.webp
     - packages/iris_studio/assets/stills/desert.webp
+    - packages/iris_studio/assets/stills/end-2x.webp
+    - packages/iris_studio/assets/stills/end-places.webp
+    - packages/iris_studio/assets/stills/end.webp
     - packages/iris_studio/assets/stills/fantasy-2x.webp
     - packages/iris_studio/assets/stills/fantasy-places.webp
     - packages/iris_studio/assets/stills/fantasy.webp

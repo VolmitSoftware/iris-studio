@@ -6,6 +6,7 @@ import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/pack_files.dart';
 import 'package:iris_studio/iob.dart';
+import 'package:iris_studio/object_doors.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/setting_options.dart';
@@ -187,6 +188,67 @@ const regions = {
 };
 const nether = {'embers', 'souls', 'warped', 'basalt'};
 
+/// The regions of the End pack, which come as they are. The main islands differ
+/// only in where their towers stand, so one of each is enough.
+const Map<String, String> endRegions = <String, String>{
+  'galaxy': 'end-a1',
+  'maelstrom': 'end-b1',
+  'last-hour': 'end-c1',
+  'starfall': 'shore',
+  'helix': 'helix',
+  'groves': 'groves',
+  'hours': 'hours',
+  'sails': 'sails',
+  'rift': 'rift',
+  'falls': 'falls',
+  'dimming': 'dimming',
+  'orrery': 'orrery',
+  'organ': 'organ',
+  'unmaking': 'unmaking',
+};
+
+/// The structures of the End pack that the library has room for.
+const Set<String> endStructures = <String>{
+  'end/city/burst-1',
+  'end/city/echoes-1',
+  'end/city/ribbon-2',
+  'end/city/slices-2',
+  'end/site/corners-1',
+  'end/site/field-1',
+  'end/site/frames-1',
+  'end/site/loaf-1',
+  'end/wonder/sky-stack-1',
+  'end/wonder/sky-stair-1',
+  'end/wonder/stack-2',
+  'end/wonder/stair-2',
+};
+
+/// What the End pack ties to a place of a main island.
+const List<String> _fixtures = <String>['staticObjects', 'dragonCrystals', 'dragonGateways'];
+
+/// The formula that gives each island of the End its region, in the parts that a new list of regions needs.
+/// The islands lie around the [corners] of a grid.
+Json endCells(Json pick, List<Json> corners) {
+  final RegExpMatch? parts = RegExp(
+    r'^\(if\(r<(\d+),floor\(8\.9999\*(.+?\))\),if\(r<(\d+),9,10\+floor\((.+)\*10\)\)\)\+\.5\)/20$',
+  ).firstMatch(pick['expression'] as String);
+  if (parts == null) throw StateError('The End pack picks its regions in another way.');
+  return <String, dynamic>{
+    'middle': int.parse(parts[1]!),
+    'seed': parts[2],
+    'edge': int.parse(parts[3]!),
+    'cell': parts[4],
+    'variables': pick['variables'],
+    'functions': pick['functions'],
+    'ring': 'starfall',
+    'corners': <String>[
+      for (final Json corner in corners)
+        // The regions are flat. Terrain calls the same direction z.
+        (corner['expression'] as String).replaceAll('(y)', '(z)'),
+    ],
+  };
+}
+
 // Group the original IrisDimensions builds by silhouette. Each group becomes
 // a structure that places one of its models.
 const landmarks = {
@@ -228,6 +290,13 @@ const landmarks = {
       'Crimson spires',
       'crimson/trees/jungle/spire1 crimson/trees/jungle/spire3 crimson/trees/jungle/spire6',
     ),
+  },
+  // These are the objects of its small places.
+  'end': {
+    'end-corners': ('Corners of a cube', 'end/site/corners-1'),
+    'end-cubes': ('Hovering cubes', 'end/site/field-1'),
+    'end-frames': ('Turned frames', 'end/site/frames-1'),
+    'end-slices': ('Sliced block', 'end/site/loaf-1'),
   },
 };
 
@@ -301,7 +370,8 @@ void main(List<String> args) {
     bundle[path] = bytes;
   }
 
-  for (final source in ['overworld', 'underworld']) {
+  for (final source in ['overworld', 'underworld', 'end']) {
+    final bool end = source == 'end';
     final dir = '$root/$source';
     final files = <String, Uint8List>{};
     final graph = <String, Json>{};
@@ -342,10 +412,17 @@ void main(List<String> args) {
       checkPath(path);
       if (path.endsWith('.iob')) {
         files[path] = File('$dir/$path').readAsBytesSync();
+        final String doors = partnerOf(path)!;
+        if (File('$dir/$doors').existsSync()) {
+          graph[path] = <String, dynamic>{doorType: <String>[doors]};
+          collect(doors);
+        }
         return;
       }
       final doc = initial ?? read(path.substring(0, path.length - 5));
-      if (path.startsWith('biomes/')) {
+      if (end && path.startsWith('biomes/')) {
+        names[loadKey(path)] = doc['name'];
+      } else if (path.startsWith('biomes/')) {
         // Keep an independent, finite pool. The source packs' child links
         // otherwise pull in whole continents, towns and their loot tables.
         for (final key in [
@@ -386,8 +463,48 @@ void main(List<String> args) {
       }
     }
 
+    final dimension = read('dimensions/$source');
+    final Map<String, Json> places = <String, Json>{};
+    if (end) {
+      for (final MapEntry<String, String> region in endRegions.entries) {
+        final String key = 'wild/${region.key}';
+        final Json data = read('regions/end/${region.value}');
+        final Json land = read('biomes/${(data['landBiomes'] as List<dynamic>).single}');
+        final List<Json> placed = <Json>[
+          for (final Json row in (data.remove('structures') as List<dynamic>? ?? const <dynamic>[]).cast<Json>())
+            if ((row['structures'] as List<dynamic>).where(endStructures.contains).toList() case final List<dynamic> kept
+                when kept.isNotEmpty)
+              <String, dynamic>{...row, 'structures': kept},
+        ];
+        collect('regions/$key.json', <String, dynamic>{
+          ...data,
+          'color': land['color'],
+          if (placed.isNotEmpty) 'structures': placed,
+        });
+        final Json fixed = <String, dynamic>{
+          for (final String list in _fixtures)
+            if (<Json>[
+                  for (final Json entry in (dimension[list] as List<dynamic>).cast<Json>())
+                    if ((entry['regions'] as List<dynamic>).contains('end/${region.value}'))
+                      <String, dynamic>{...entry, 'regions': <String>[key]},
+                ]
+                case final List<Json> entries when entries.isNotEmpty)
+              list: entries,
+        };
+        if (fixed.isEmpty) continue;
+        places[region.key] = fixed;
+        final Set<String> objects = <String>{
+          for (final Json entry in (fixed['staticObjects'] as List<dynamic>).cast<Json>()) 'objects/${entry['object']}.iob',
+        };
+        (graph['regions/$key.json'] as Json)['staticObjects'] = objects.toList();
+        objects.forEach(collect);
+      }
+      for (final Object? variable in read('expressions/end/pick/d/v')['variables'] as List<dynamic>) {
+        collect('expressions/${((variable! as Json)['styleValue'] as Json)['expression']}.json');
+      }
+    }
     for (final e in regions.entries) {
-      if (nether.contains(e.key) != (source == 'underworld')) continue;
+      if (end || nether.contains(e.key) != (source == 'underworld')) continue;
       final (title, climate, land, sea, shore, caves) = e.value;
       final reference = read('regions/$climate');
       final data = <String, dynamic>{
@@ -428,11 +545,10 @@ void main(List<String> args) {
       };
       collect('regions/wild/${e.key}.json', data);
     }
-    final dimension = read('dimensions/$source');
-    collect('loot/global-clutter.json');
+    if (!end) collect('loot/global-clutter.json');
     final features = <Json>[];
     for (final feature
-        in (dimension['subterrainFeatures'] as List).cast<Json>()) {
+        in (dimension['subterrainFeatures'] as List? ?? const []).cast<Json>()) {
       if (!names.containsKey(feature['biome'])) continue;
       final child = feature['childBiome'];
       if (child is String && child.isNotEmpty) collect('biomes/$child.json');
@@ -440,7 +556,7 @@ void main(List<String> args) {
     }
     // These bands have no dependencies on the full source packs' biome pools.
     final deposits = <String, Json>{};
-    for (final key in (dimension['deposits'] as List).cast<String>()) {
+    for (final key in (dimension['deposits'] as List? ?? const []).cast<String>()) {
       final band = read(key);
       if (band.containsKey('includedBiomes') ||
           band.containsKey('excludedBiomes')) {
@@ -453,6 +569,15 @@ void main(List<String> args) {
       final id = 'wild/${entry.key}';
       final (name, variants) = entry.value;
       final Map<String, Uint8List> objects = <String, Uint8List>{};
+      if (end) {
+        for (final String variant in variants.split(' ')) {
+          collect('objects/$variant.iob');
+          objects[variant] = files['objects/$variant.iob']!;
+        }
+        collect('structures/$id.json', standingStructure(objects));
+        builds[id] = {'name': name, 'models': <String>[for (final String key in objects.keys) 'objects/$key.iob']};
+        continue;
+      }
       final prefix = source == 'overworld' ? 'structures' : 'underworld';
       // The packs themselves no longer have these models.
       final from = '$root/landmarks/$source';
@@ -477,6 +602,12 @@ void main(List<String> args) {
       'height': dimension['dimensionHeight'],
       'fallbacks': dimension['blockFallbacks'],
       'loot': dimension['loot'],
+      if (end) ...<String, dynamic>{
+        'places': places,
+        'cells': endCells(read('expressions/end/pick/d/v'), <Json>[
+          for (int corner = 0; corner < 4; corner++) read('expressions/end/pick/d/wd$corner'),
+        ]),
+      },
     };
     add('$source/catalog.json', utf8.encode(jsonEncode(metadata)));
     for (final e in files.entries) {

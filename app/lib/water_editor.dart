@@ -106,10 +106,10 @@ extension _WaterEditor on _Studio {
               if (ui.view == name) return;
               if (name == '3D' || name == 'Region caves') {
                 final (x, z) = ui.measuredRegion ?? (
-                  ((ui.area?.x ?? cx * 16) / 512).floor(),
-                  ((ui.area?.z ?? cz * 16) / 512).floor(),
+                  regionGrid.at(ui.area?.x ?? cx * 16),
+                  regionGrid.at(ui.area?.z ?? cz * 16),
                 );
-                ui.area = (x: x * 512 + 256, z: z * 512 + 256, span: 512);
+                ui.area = regionGrid.area(x, z);
               }
               ui.measuredRegion = null;
               ui.view = name;
@@ -136,11 +136,11 @@ extension _WaterEditor on _Studio {
             () => setState(() {
               final area = ui.area;
               final (rx, rz) = ui.measuredRegion ?? (
-                ((area?.x ?? mapX) / 512).floor(),
-                ((area?.z ?? mapZ) / 512).floor(),
+                regionGrid.at(area?.x ?? mapX),
+                regionGrid.at(area?.z ?? mapZ),
               );
               ui.measuredRegion = null;
-              ui.area = (x: rx * 512 + 256, z: rz * 512 + 256, span: 512);
+              ui.area = regionGrid.area(rx, rz);
             }),
             icon: ArcaneIcon.focus,
           ),

@@ -135,7 +135,7 @@ extension _WorldSpot on _Studio {
         child: Row(children: <Widget>[
           Expanded(child: label('X ${at.x}   Z ${at.z}', bold: true, size: 12)),
           if (!inRegion)
-            tool('View in 3D', () => openMapRegion((at.x / 512).floor(), (at.z / 512).floor()), icon: ArcaneIcon.box),
+            tool('View in 3D', () => openMapRegion(regionGrid.at(at.x), regionGrid.at(at.z)), icon: ArcaneIcon.box),
           tool('Clear place', clearSpot, icon: ArcaneIcon.x),
         ]),
       ),

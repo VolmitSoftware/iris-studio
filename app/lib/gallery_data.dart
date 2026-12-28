@@ -129,4 +129,17 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
     ],
     places: 9, x: -160, z: 0, floor: -64, height: 384, cut: 85,
   ),
+  Foundation.end: (
+    edition: 'end',
+    counts: '7 regions   ·   7 biomes   ·   2 generators   ·   56 models   ·   0 recipes',
+    habitats: <(String, int)>[
+      ('Galaxy', 0xd9c8ff),
+      ('Helix Reach', 0xd9b8ff),
+      ('Violet Groves', 0xc06ae0),
+      ('Shattered Hours', 0xf2d9a0),
+      ('The Orrery', 0xffe6b0),
+      ('The Organ', 0xe0a0ff),
+    ],
+    places: 9, x: -16, z: -16, floor: -128, height: 576, cut: null,
+  ),
 };

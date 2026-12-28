@@ -243,7 +243,7 @@ extension _Panes on _Studio {
     final area = cave ? session.cavities : session.area;
     final input = session.input!;
     final title =
-        '$name   ·   r.${input.x ~/ 32}.${input.z ~/ 32}   ·   ${session.status}';
+        '$name   ·   ${squareOf(input)}   ·   ${session.status}';
     final dockButton = tool(
       'Dock $name',
       () => dock(name),

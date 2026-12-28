@@ -276,7 +276,7 @@ extension _Picks on _Studio {
     ],gap:3),y:6);
     final summarySpace=math.min(headerHeight,math.max(0.0,height-110));
     if (rivers) {
-      final (rx, rz) = map.regionAt(measured?.box);
+      final (rx, rz) = map.regionAt(measured?.box, regionGrid);
       final byBlock = showSurfaceMaterials(map, riverMaterialOverride);
       final fractions = {
         for (final row in shares) row.subject.path: row.fraction,
@@ -329,7 +329,7 @@ extension _Picks on _Studio {
               bar([
                 tool('View in 3D', () => inspectRiverRegion(map, measured?.box),
                     icon: ArcaneIcon.box,
-                    tip: 'Open r.$rx.$rz at the selection or map center'),
+                    tip: 'Open ${regionGrid.name(rx, rz)} at the selection or map center'),
               ]),
             ], gap: 4),
           ),

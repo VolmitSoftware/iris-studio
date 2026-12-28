@@ -23,11 +23,10 @@ class _WaterState {
   PreviewLink? link;
   late final cameras = <String, SliceCamera>{};
   WaterPolicy? resolved;
-  _FieldArea currentArea(int cx, int cz) => area ??= (
-    x: (cx - cx % 32) * 16 + 256,
-    z: (cz - cz % 32) * 16 + 256,
-    span: 512,
-  );
+  _FieldArea currentArea(int cx, int cz) {
+    final RegionGrid grid = RegionGrid.of(source);
+    return area ??= grid.area(grid.at(cx * 16), grid.at(cz * 16));
+  }
 
   /// Shows what [tab] sets.
   void look(String tab) {
@@ -82,7 +81,7 @@ extension _WaterPicture on _Studio {
     if (ui.volume) {
       final area = ui.currentArea(cx, cz);
       return _DraftWorld(
-        this, ui.source, seed, (area.x / 512).floor(), (area.z / 512).floor(),
+        this, ui.source, seed, regionGrid.at(area.x), regionGrid.at(area.z),
         host.hasEngine && !ui.underground ? terrainRoofCut(ui.source) : null,
         cavities: ui.underground,
         height: height,

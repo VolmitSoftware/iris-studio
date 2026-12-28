@@ -5,6 +5,7 @@ class _WizardState {
   final LatestSketch<CaveScene> _shape = LatestSketch<CaveScene>();
   final LatestSketch<BlockSketch> _ground = LatestSketch<BlockSketch>();
   Pack? pack;
+  RegionGrid get grid => pack == null ? const RegionGrid() : RegionGrid.of(pack!);
   Pixels? image;
   Model? model;
   RegionVolume? caves;
@@ -56,7 +57,7 @@ class _WizardState {
 
   _FieldArea? _camera;
   _FieldArea camera(int step) =>
-      _camera ?? (x: home.$1 * 512 + 256, z: home.$2 * 512 + 256, span: step == 7 ? 512.0 : 3072.0);
+      _camera ?? (x: grid.middle(home.$1), z: grid.middle(home.$2), span: step == 7 ? 512.0 : 3072.0);
   void move(_FieldArea area) {
     _camera = area;
     selection = null;
@@ -68,14 +69,14 @@ class _WizardState {
     final r = frame.request;
     move((x: r.x, z: r.z, span: r.scale * r.size));
     selection = box;
-    selectedRegion = box == null ? null : frame.regionAt(box);
+    selectedRegion = box == null ? null : frame.regionAt(box, grid);
   }
 
-  void fit() => move((x: rx * 512 + 256, z: rz * 512 + 256, span: 512));
+  void fit() => move(grid.area(rx, rz));
   MapBounds? selection;
   (int, int)? selectedRegion;
-  int get rx => selectedRegion?.$1 ?? (camera(7).x / 512).floor();
-  int get rz => selectedRegion?.$2 ?? (camera(7).z / 512).floor();
+  int get rx => selectedRegion?.$1 ?? grid.at(camera(7).x);
+  int get rz => selectedRegion?.$2 ?? grid.at(camera(7).z);
   bool singleTree = false;
   bool caveRegion = false;
   // The wizard rebuilds its scroll pane for each step. Keep one stream and
@@ -228,20 +229,24 @@ class _WizardState {
     }
 
     stripe(d.floor, d.ceiling, 0x506883);
-    stripe(d.floor, d.sea + low, 0x686264);
-    stripe(d.sea + low, d.sea + high, 0x60a265);
+    if (!d.end) {
+      stripe(d.floor, d.sea + low, 0x686264);
+      stripe(d.sea + low, d.sea + high, 0x60a265);
+    }
     if (d.base.roof) {
       stripe(d.ceiling - (d.sea + low - d.floor), d.ceiling, 0x686264);
     }
-    if (d.base == Foundation.skylands) stripe(d.skyBottom, d.skyTop, 0x8fca7c);
-    stripe(d.sea, d.sea, d.fluid == 'lava' ? 0xff6935 : 0x55aafa);
+    if (d.end || d.base == Foundation.skylands) stripe(d.skyBottom, d.skyTop, d.end ? 0xd9dc9c : 0x8fca7c);
+    if (!d.end) stripe(d.sea, d.sea, d.fluid == 'lava' ? 0xff6935 : 0x55aafa);
     final labels = [
       ('Floor', d.floor),
       ('Ceiling', d.ceiling),
-      ('Sea level', d.sea),
-      ('High', d.sea + high),
-      ('Low', d.sea + low),
-      if (d.base == Foundation.skylands) ('Islands', d.skyTop),
+      if (!d.end) ...[
+        ('Sea level', d.sea),
+        ('High', d.sea + high),
+        ('Low', d.sea + low),
+      ],
+      if (d.end || d.base == Foundation.skylands) ('Islands', d.skyTop),
     ]..sort((a, b) => b.$2.compareTo(a.$2));
     int previous = 0;
     for (final (i, (name, height)) in labels.indexed) {
@@ -478,7 +483,7 @@ extension _WizardPreview on _Studio {
       ],
       rule(),
       if (d.name.isNotEmpty) label(d.base.title, bold: true),
-      hint('Y ${d.floor} to ${d.ceiling - 1}   /   Sea Y ${d.sea}'),
+      hint(_heightsOf(d)),
       if (source != null)
         hint(
           '$regions ${regions == 1 ? "region" : "regions"}   /   $names ${names == 1 ? "biome" : "biomes"}',

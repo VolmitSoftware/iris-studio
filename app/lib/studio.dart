@@ -23,6 +23,7 @@ import 'landscapes.dart';
 import 'gallery.dart';
 import 'samples.dart';
 import 'region.dart';
+import 'region_grid.dart';
 import 'live_region.dart';
 import 'live_geography.dart';
 import 'live_noise.dart';
@@ -555,6 +556,7 @@ class _Studio extends State<Studio> {
   /// The official pack on its way, and how much of it is here.
   (OfficialPack, String)? downloading;
   Pack get pack => history!.current;
+  RegionGrid get regionGrid => RegionGrid.of(pack);
   _Document? _document;
   void Function(String)? choose;
   Future<void> saving = Future.value();

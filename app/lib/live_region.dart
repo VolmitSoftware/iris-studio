@@ -22,6 +22,7 @@ import 'preview_inputs.dart';
 import 'preview_link.dart';
 import 'problem.dart';
 import 'region.dart';
+import 'region_grid.dart';
 import 'region_steps.dart';
 import 'sketches.dart';
 import 'surface.dart' show TerrainLens;
@@ -142,6 +143,11 @@ class SliceCamera {
 
 typedef RegionInput = ({Pack pack, int seed, int x, int z});
 
+String squareOf(RegionInput input) {
+  final RegionGrid grid = RegionGrid.of(input.pack);
+  return grid.name(grid.at(input.x * 16), grid.at(input.z * 16));
+}
+
 /// One pending edit and one visible frame. All callbacks are scoped to the
 /// request that started them, including errors and late engine progress.
 class LiveRegion {
@@ -227,7 +233,8 @@ class LiveRegion {
     PreviewLink? link,
   }) {
     if (link?.supportsRegions != true || host.hasEngine) link = null;
-    final RegionInput next = (pack: pack, seed: seed, x: cx - cx % 32, z: cz - cz % 32);
+    final RegionGrid grid = RegionGrid.of(pack);
+    final RegionInput next = (pack: pack, seed: seed, x: grid.start(cx), z: grid.start(cz));
     if (_closed ||
         input == next && _link == link && !force && !(exact && area == null)) {
       return;

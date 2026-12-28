@@ -14,13 +14,15 @@ import 'package:iris_studio/samples.dart';
 import 'bundle.dart';
 import 'showcase.dart';
 
-/// Pack the chunk samples made by desktop/check_foundations.dart --samples.
-void main() {
+/// Pack the chunk samples made by desktop/check_foundations.dart --samples,
+/// optionally limited to named foundations.
+void main(List<String> only) {
   const path = '../build/foundations';
   final catalog = LandscapeCatalog(
     repositoryBundle('..', 'landscapes'),
   );
   for (final type in Foundation.values) {
+    if (only.isNotEmpty && !only.contains(type.name)) continue;
     final key = type.name;
     final draft = Creation(type, catalog: catalog)
       ..key = key

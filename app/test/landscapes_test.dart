@@ -52,8 +52,8 @@ void main() {
       for (var i = 0; i < count; i++) {
         final chunk = samples.chunk(i);
         expect(seen.add((chunk.x, chunk.z)), isTrue);
-        expect(chunk.minY, -64);
-        expect(chunk.height, 384);
+        final Creation draft = start(kind);
+        expect((chunk.minY, chunk.height), (draft.floor, draft.ceiling - draft.floor));
         expect(chunk.block(0, chunk.surface(0, null)), isNotEmpty);
       }
     }
@@ -61,7 +61,7 @@ void main() {
   test('fresh projects and components open without warnings', () {
     final Map<String, Pack> packs = <String, Pack>{
       for (final Foundation kind in Foundation.values) kind.title: start(kind).build(),
-      for (final String source in <String>['overworld', 'underworld']) source: catalog.components(source),
+      for (final String source in <String>['overworld', 'underworld', 'end']) source: catalog.components(source),
     };
     for (final MapEntry<String, Pack> entry in packs.entries) {
       final ResourceIndex index = inspector.index(entry.value);
@@ -104,20 +104,23 @@ void main() {
         } else {
           expect(
             index.targets('biomes').length,
-            greaterThanOrEqualTo(10),
+            greaterThanOrEqualTo(kind == Foundation.end ? 6 : 10),
             reason: kind.title,
           );
-          expect(index.targets('generators').length, greaterThan(2));
+          expect(index.targets('generators').length, greaterThan(kind == Foundation.end ? 0 : 2));
           expect(index.targets('objects'), isNotEmpty, reason: kind.title);
           if (d.caves) expect(index.targets('caves').length, greaterThan(1));
         }
       }
       final Set<String> others = catalog.regions.keys.toSet().difference(seen);
-      expect(others, {'fallen'});
-      final Pack extended = Pack.unzip((start(Foundation.standard)..habitats.addAll(others)).build().zip());
-      final ResourceIndex index = inspector.index(extended);
-      expect(index.exportErrors, isEmpty);
-      expect(index.reachable, containsAll(extended.files.keys));
+      final Set<String> islands = <String>{for (final String id in others) if (catalog.regions[id]!.source == 'end') id};
+      expect(others.difference(islands), {'fallen'});
+      for (final (Foundation kind, Set<String> rest) in <(Foundation, Set<String>)>[(Foundation.standard, {'fallen'}), (Foundation.end, islands)]) {
+        final Pack extended = Pack.unzip((start(kind)..habitats.addAll(rest)).build().zip());
+        final ResourceIndex index = inspector.index(extended);
+        expect(index.exportErrors, isEmpty);
+        expect(index.reachable, containsAll(extended.files.keys));
+      }
     },
   );
   test(
@@ -155,7 +158,7 @@ void main() {
   test('all regional biomes have a preview and searchable names', () async {
     for (final r in catalog.regions.values) {
       final pack = catalog.components(r.source, only: r);
-      expect(r.matches(r.caves.first.toUpperCase()), isTrue);
+      expect(r.matches((r.caves.firstOrNull ?? r.name).toUpperCase()), isTrue);
       for (final key in r.keys) {
         final model = await biomeSketch(pack, pack.read('biomes/$key.json'), 310, noise, (Set<String> _) async => pack.files);
         expect(model.voxels, isNotEmpty, reason: key);
@@ -320,7 +323,7 @@ void main() {
     expect(index.exportErrors, isEmpty);
     expect(index.reachable, containsAll(pack.files.keys));
     expect(pack.read(pack.dimension)['structures'], hasLength(3));
-    expect(catalog.landmarks, hasLength(17));
+    expect(catalog.landmarks, hasLength(21));
     for (final item in catalog.landmarks.values) {
       final Json structure = pack.read('structures/${item.id}.json');
       final Json site = structure['layout']['site'] as Json;

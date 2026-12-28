@@ -14,8 +14,8 @@ extension _StructureField on _Studio {
   ) {
     final wizard = target == '*';
     final area = ui.area ??= (
-      x: wizard ? wizardUI.rx * 512 + 256 : cx * 16 + 256,
-      z: wizard ? wizardUI.rz * 512 + 256 : cz * 16 + 256,
+      x: wizard ? wizardUI.grid.middle(wizardUI.rx) : cx * 16 + 256,
+      z: wizard ? wizardUI.grid.middle(wizardUI.rz) : cz * 16 + 256,
       span: 2048.0,
     );
     final link = !wizard && ui.link == previewLink ? ui.link : null;
@@ -67,13 +67,14 @@ extension _StructureField on _Studio {
 extension _PlacementView on _DraftFieldState {
   Widget placementView(WorldMap frame, _PlacementState ui) {
     final app = widget.app, r = frame.request, wizard = r.structure == '*';
+    final RegionGrid grid = RegionGrid.of(widget.pack);
     final area = (x: r.x, z: r.z, span: r.scale * r.size);
     final box = measurement?.box;
     final count = frame.within(box).length;
     final start = selected;
     final (rx, rz) = start == null
-        ? frame.regionAt(box)
-        : ((start.x / 32).floor(), (start.z / 32).floor());
+        ? frame.regionAt(box, grid)
+        : (grid.at(start.x * 16), grid.at(start.z * 16));
     void inspect(_Coordinate cell) {
       if (pending || error != null) return;
       final next = frame.nearest(cell.x, cell.z);
@@ -88,11 +89,7 @@ extension _PlacementView on _DraftFieldState {
     void openRegion() {
       if (wizard) {
         app.setState(() {
-          app.wizardUI.move((
-            x: rx * 512 + 256,
-            z: rz * 512 + 256,
-            span: 512.0,
-          ));
+          app.wizardUI.move(grid.area(rx, rz));
           app.step = 11;
         });
       } else {

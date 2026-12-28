@@ -255,8 +255,8 @@ extension _WorldMaps on _Studio {
   }
 
   void centerRivers() {
-    mapX = (cx - cx % 32) * 16 + 256;
-    mapZ = (cz - cz % 32) * 16 + 256;
+    mapX = regionGrid.middle(regionGrid.at(cx * 16));
+    mapZ = regionGrid.middle(regionGrid.at(cz * 16));
     mapScale = 1;
     highlighted = null;
     measured = null;
@@ -269,14 +269,14 @@ extension _WorldMaps on _Studio {
   }
 
   void inspectRiverRegion(WorldMap map, MapBounds? bounds) {
-    final (int x, int z) = map.regionAt(bounds);
+    final (int x, int z) = map.regionAt(bounds, regionGrid);
     openMapRegion(x, z);
   }
 
-  /// Opens region r.[x].[z] in 3D.
+  /// Opens square [x], [z] in 3D.
   void openMapRegion(int x, int z) {
-    cx = x * 32;
-    cz = z * 32;
+    cx = regionGrid.chunk(x);
+    cz = regionGrid.chunk(z);
     numbers
       ..remove('Region X')
       ..remove('Region Z');

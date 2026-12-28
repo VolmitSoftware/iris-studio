@@ -8,6 +8,9 @@ import 'iris_options.dart';
 import 'iris_values.dart';
 import 'pack.dart';
 
+/// The packs that ship with templates.
+const List<String> editions = <String>['overworld', 'underworld', 'end'];
+
 /// Offline selection of IrisDimensions habitats. Only the files reached from
 /// the selected regions are copied. The exported pack has no catalog dependency.
 class LandscapeCatalog {
@@ -16,7 +19,7 @@ class LandscapeCatalog {
   final regions = <String, Habitat>{};
   final landmarks = <String, Landmark>{};
   LandscapeCatalog(this._files) {
-    for (final source in ['overworld', 'underworld']) {
+    for (final String source in editions) {
       final manifest = _editions[source] = _read('$source/catalog.json');
       for (final entry in (manifest['landmarks'] as Json).entries) {
         final id = entry.key;
@@ -34,10 +37,10 @@ class LandscapeCatalog {
     }
   }
 
-  /// The resources with a template.
-  late final List<String> types = <String>[
+  /// The resources of an edition that have a template.
+  List<String> types(String source) => <String>[
     for (final ResourceType type in resourceTypes)
-      if (_files.keys.any((String path) => path.split('/')[1] == type.folder)) type.folder,
+      if (_files.keys.any((String path) => path.startsWith('$source/${type.folder}/'))) type.folder,
   ];
   Json _read(String path) => jsonDecode(utf8.decode(_files[path]!));
 
@@ -100,8 +103,38 @@ class LandscapeCatalog {
     }
   }
 
-  Json fallbacks(String edition) => _editions[edition]!['fallbacks'];
-  Json loot(String edition) => _editions[edition]!['loot'];
+  Json? fallbacks(String edition) => _editions[edition]!['fallbacks'] as Json?;
+  Json? loot(String edition) => _editions[edition]!['loot'] as Json?;
+
+  /// How the End hands out its regions, one for each group of islands.
+  Json get cells => _editions['end']!['cells'] as Json;
+
+  /// What a main island of the End ties to places of the world, such as its pillars. No other region has any.
+  Json? places(String id) => (_editions['end']!['places'] as Json)[id] as Json?;
+
+  /// Where a region of the End lies.
+  String placeOf(Habitat region) => places(region.id) != null
+      ? 'Main island'
+      : region.id == cells['ring']
+      ? 'Around the main island'
+      : 'Outer islands';
+
+  /// The formulas that [cells] refers to.
+  void addCells(Map<String, Uint8List> files) {
+    for (final Object? variable in cells['variables'] as List<dynamic>) {
+      _addExpression(files, 'expressions/${((variable! as Json)['styleValue'] as Json)['expression']}.json');
+    }
+  }
+
+  void _addExpression(Map<String, Uint8List> files, String path) {
+    files[path] = _files['end/$path']!;
+    final Json? links = (_editions['end']!['graph'] as Json)[path] as Json?;
+    for (final Object? targets in links?.values ?? const <Object?>[]) {
+      for (final Object? target in targets! as List<dynamic>) {
+        _addExpression(files, target! as String);
+      }
+    }
+  }
 
   /// Deposit heights count up from the floor. Scale the source distributions
   /// as a whole, including triangular tails that extend beyond the world.
@@ -256,7 +289,7 @@ class LandscapeCatalog {
     }
 
     if (sources.isEmpty) return;
-    if (loot) copy(sources.single!, 'loot/global-clutter.json');
+    if (loot && this.loot(sources.single!) != null) copy(sources.single!, 'loot/global-clutter.json');
     if (caves) {
       for (final key in extraBiomes) {
         copy(sources.single!, 'biomes/$key.json');
@@ -276,12 +309,15 @@ class Habitat {
   String get key => 'wild/$id';
   String get name => _doc['name'];
   List<String> labels(String field) => [
-    for (final key in _doc[field]) _names[key] as String,
+    for (final key in _doc[field] ?? const <dynamic>[]) _names[key] as String,
   ];
   List<String> get keys => List<String>.from(_doc['landBiomes']);
   String title(String key) => _names[key];
   List<String> get land => labels('landBiomes');
-  List<String> get coast => [...labels('seaBiomes'), ...labels('shoreBiomes')];
+  List<String> get coast => <String>[
+    for (final String name in <String>[...labels('seaBiomes'), ...labels('shoreBiomes')])
+      if (!land.contains(name)) name,
+  ];
   bool matches(String query) => [
     name,
     ...land,

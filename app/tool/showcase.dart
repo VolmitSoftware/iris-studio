@@ -39,6 +39,9 @@ const Map<Foundation, List<(int, int)>> showcases = <Foundation, List<(int, int)
   Foundation.underworld: <(int, int)>[
     (-159, 18), (191, 90), (190, -199), (29, 326), (25, 350), (211, -178), (173, -215), (110, 175), (60, -187), //
   ],
+  Foundation.end: <(int, int)>[
+    (0, -3), (74, 26), (-69, 53), (72, -40), (10, -69), (-75, 60), (-80, -15), (-31, 55), (31, 73), //
+  ],
 };
 
 const List<(int, int)> _elsewhere = <(int, int)>[

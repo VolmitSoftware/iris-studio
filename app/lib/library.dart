@@ -154,9 +154,7 @@ extension _Library on _Studio {
           blockIcon(draft.rock, 26),
           label(words(draft.rock)),
         ]),
-        hint(
-          'Terrain sketch   /   Y ${draft.floor} to ${draft.ceiling - 1}   /   Sea Y ${draft.sea}',
-        ),
+        hint('Terrain sketch   /   ${_heightsOf(draft)}'),
       ], gap: 9);
     },
     reload: host.reload,
@@ -177,17 +175,18 @@ extension _Library on _Studio {
       return stack(<Widget>[
         _ResourcePreview(this, examplePack(type), 'biomes/$key.json', draft.seed,
             height, false, embedded: true, key: ValueKey((type,key))),
-        bar(<Widget>[
-          for (final (int i, String name) in region.land.indexed)
-            tool(
-              name.replaceFirst('Underworld ', ''),
-              () => setState(() => galleryBiome = i),
-              active: galleryBiome == i,
-              tab: true,
-              tip: region.keys[i],
-            ),
-        ], gap: 3),
-        hint('Coast   /   ${region.coast.join("   ·   ")}'),
+        if (region.land.length > 1)
+          bar(<Widget>[
+            for (final (int i, String name) in region.land.indexed)
+              tool(
+                name.replaceFirst('Underworld ', ''),
+                () => setState(() => galleryBiome = i),
+                active: galleryBiome == i,
+                tab: true,
+                tip: region.keys[i],
+              ),
+          ], gap: 3),
+        if (region.coast.isNotEmpty) hint('Coast   /   ${region.coast.join("   ·   ")}'),
         if (draft.caves)
           hint('Underground   /   ${region.caves.join("   ·   ")}'),
       ], gap: 9);

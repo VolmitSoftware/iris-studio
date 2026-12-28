@@ -13,6 +13,7 @@ import 'problem.dart';
 import 'sketches.dart';
 import 'pack.dart';
 import 'preview.dart';
+import 'region_grid.dart';
 
 enum GeographyLayer {
   room('', 'Cave room', 'caves'),
@@ -42,6 +43,7 @@ class LiveGeography {
   GeographyLayer layer;
   Model? materialLayers;
   GeographyArea area;
+  RegionGrid grid;
   int variation = 0;
   int seed = 0;
   int? roofCut;
@@ -63,17 +65,16 @@ class LiveGeography {
     this.path,
     int cx,
     int cz, {
+    this.grid = const RegionGrid(),
     required this.sketches,
     this.delay = const Duration(milliseconds: 220),
   }) : layer = path.startsWith('biomes/')
            ? GeographyLayer.terrain
            : GeographyLayer.biomes,
-       area = _center((cx - cx % 32) ~/ 32, (cz - cz % 32) ~/ 32);
+       area = grid.area(grid.at(cx * 16), grid.at(cz * 16));
 
-  static GeographyArea _center(int x, int z) =>
-      (x: x * 512 + 256, z: z * 512 + 256, span: 512.0);
-  int get rx => (area.x / 512).floor();
-  int get rz => (area.z / 512).floor();
+  int get rx => grid.at(area.x);
+  int get rz => grid.at(area.z);
   bool get biome => path.startsWith('biomes/');
   Iterable<GeographyLayer> get availableLayers {
     final bool alone = biome && _region == null;
@@ -90,7 +91,7 @@ class LiveGeography {
   bool get in3D => layer == GeographyLayer.terrain;
   bool get retryable => error != null || (!pending && frame?.complete == false && settles(frame!.request));
   (int, int) target(MapBounds? selection) =>
-      selection == null ? (rx, rz) : frame?.regionAt(selection) ?? (rx, rz);
+      selection == null ? (rx, rz) : frame?.regionAt(selection, grid) ?? (rx, rz);
 
   void _refresh() {
     for (final listener in listeners.toList()) {
@@ -126,6 +127,7 @@ class LiveGeography {
     try {
       final source = terrainSource(draft, region ?? path);
       _source = source;
+      grid = RegionGrid.of(source);
       roofCut = worker.hasEngine ? terrainRoofCut(source) : null;
     } on FormatException catch (e) {
       _source = null;
@@ -150,9 +152,9 @@ class LiveGeography {
     }
     if (next == GeographyLayer.terrain) {
       final (x, z) = target(selection);
-      area = _center(x, z);
+      area = grid.area(x, z);
     } else if (in3D) {
-      area = _center(rx, rz);
+      area = grid.area(rx, rz);
     } else if (next == GeographyLayer.rivers && area.span > 8192) {
       area = (x: area.x, z: area.z, span: 8192.0);
     }
@@ -198,8 +200,8 @@ class LiveGeography {
       terrain.follow(
         source,
         currentSeed,
-        rx * 32,
-        rz * 32,
+        grid.chunk(rx),
+        grid.chunk(rz),
         force: terrain.error != null,
       );
       status = terrain.status;

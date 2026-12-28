@@ -31,7 +31,8 @@ class _ObjectTrialState extends State<_ObjectTrial> {
   String stands = IrisObjectPlacement.caveAnchorMode, lowest = '${IrisHeadroom.min}', highest = '${IrisHeadroom.max}';
   bool get caves => anchor == 'In caves' || mode == 'CEILING_HANG';
   bool waterloggable = false;
-  late final cx = app.cx - app.cx % 32, cz = app.cz - app.cz % 32;
+  late final RegionGrid grid = app.regionGrid;
+  late final int cx = grid.start(app.cx), cz = grid.start(app.cz);
   late final worldSeed = app.seed;
   late final source = app.pack;
   Pack? original;
@@ -462,7 +463,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
         ),
         if (widget.width >= 525)
           label(
-            'r.${cx ~/ 32}.${cz ~/ 32}   ·   Seed $worldSeed',
+            '${grid.name(grid.at(cx * 16), grid.at(cz * 16))}   ·   Seed $worldSeed',
             size: 11,
             muted: true,
           ),

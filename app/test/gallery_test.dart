@@ -49,7 +49,7 @@ void main() {
       final RegionOrbit resting = RegionOrbit(type.blankRegion.renderer(atlas));
       expect(resting.area.limits, area.limits);
       expect((resting.width, resting.height), (stillWidth, stillHeight));
-      expect(resting.area.hasOpenings, isFalse);
+      expect(resting.area.cavities.hasOpenings, isFalse);
       final (Pixels frame, Pixels sharp) = await still(area, atlas, entry.cut);
       expect(difference(frame, image(type.name)), lessThan(4));
       expect(difference(sharp, image('${type.name}-2x')), lessThan(4));

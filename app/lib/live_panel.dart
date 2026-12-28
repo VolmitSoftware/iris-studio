@@ -24,7 +24,7 @@ extension _LivePanel on _Studio {
     final source = session.input!;
     final area = session.area;
     final location =
-        'r.${source.x ~/ 32}.${source.z ~/ 32}  ·  Seed ${source.seed}';
+        '${squareOf(source)}  ·  Seed ${source.seed}';
     final state = session.status;
     // The view beside it can show the same region, and with it what is wrong.
     final bool shown = inRegion && session == explorer && !windows.containsKey(view == regionView ? _worldWindow : _caveWindow);

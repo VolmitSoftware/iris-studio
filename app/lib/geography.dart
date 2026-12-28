@@ -311,9 +311,9 @@ class BiomePlan {
     final issue = error(source);
     if (issue != null) throw FormatException(issue);
     var next = source.insertBiome(region, id, Foundation.overworld);
-    final biome = next.read(biomePath), gen = next.read(generatorPath);
-    final noise = terrainShapes[terrain]!.$3;
-    if (noise != null) gen['composite'] = noiseTemplates[noise];
+    final Json biome = next.read(biomePath);
+    // The biomes of an island share its shape and have no generator of their own.
+    final bool shaped = next.files.containsKey(generatorPath);
     biome.addAll({
       'name': name.trim(),
       'layers': materialLayers(surface),
@@ -322,8 +322,14 @@ class BiomePlan {
       'hydrologyPolicy': policy,
       if (cover != 'None') 'decorators': [coverRecipe(cover)],
     });
-    biome['generators'].first.addAll({'min': low, 'max': high});
-    next = next.write(biomePath, biome).write(generatorPath, gen);
+    if (shaped) {
+      biome['generators'].first.addAll({'min': low, 'max': high});
+      final Json gen = next.read(generatorPath);
+      final noise = terrainShapes[terrain]!.$3;
+      if (noise != null) gen['composite'] = noiseTemplates[noise];
+      next = next.write(generatorPath, gen);
+    }
+    next = next.write(biomePath, biome);
     if (vegetation != 'None') {
       next = next
           .write(treePath, recipeTemplate(vegetation))

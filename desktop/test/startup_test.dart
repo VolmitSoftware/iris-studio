@@ -244,6 +244,7 @@ void main() {
       expect(loaded.atlas.blocks, contains('stone'));
       expect(await packed.bundle('media'), contains('index.json'));
       for (final Foundation type in Foundation.values) {
+        await rootBundle.load('packages/iris_studio/assets/regions/${type.name}.gz');
         for (final String kind in <String>['', '-2x', '-places']) {
           await rootBundle.load('packages/iris_studio/assets/stills/${type.name}$kind.webp');
         }

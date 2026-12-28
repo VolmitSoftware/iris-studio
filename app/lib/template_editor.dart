@@ -298,7 +298,7 @@ extension _Templates on _Studio {
           stack([
             bar([
               if (widget.catalog != null &&
-                  (type == null || widget.catalog!.types.contains(type)))
+                  (type == null || editions.where(_fits).any((String source) => widget.catalog!.types(source).contains(type))))
                 action(
                   'Browse Iris templates',
                   () => builtIns(show, type: type, linked: linked),
@@ -422,15 +422,18 @@ extension _Templates on _Studio {
     show();
   });
 
+  /// Whether the templates of [edition] fit. What the End has only grows in the End.
+  bool _fits(String edition) => edition != 'end' || history != null && regionGrid.centered;
+
   void builtIns(void Function() back, {String? type, _LinkTemplate? linked}) {
     String source = type == 'spawners' || type == 'entities'
         ? 'underworld'
-        : 'overworld';
+        : _fits('end') ? 'end' : editions.first;
     String kind = type ?? 'regions', query = '';
-    final editions = <String, ResourceIndex>{};
+    final Map<String, ResourceIndex> libraries = <String, ResourceIndex>{};
     final catalog = widget.catalog!;
     void show() => panel('Iris templates', (w, h) {
-      final library = editions.putIfAbsent(
+      final library = libraries.putIfAbsent(
         source,
         () => PackInspector(widget.schemas).index(catalog.components(source)),
       );
@@ -446,8 +449,8 @@ extension _Templates on _Studio {
         stack([
           bar([
             tool('Back', back),
-            for (final s in ['overworld', 'underworld'])
-              tool(
+            for (final String s in editions)
+              if (_fits(s)) tool(
                 words(s),
                 () => setPanel(() => source = s),
                 active: source == s,
@@ -456,7 +459,7 @@ extension _Templates on _Studio {
           ]),
           if (type == null || type == 'objects')
             bar([
-              for (final t in catalog.types)
+              for (final t in catalog.types(source))
                 if (type == null || t == 'objects' || t == 'procedural')
                   tool(
                     typeTitle(t),

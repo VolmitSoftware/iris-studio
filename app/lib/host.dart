@@ -27,6 +27,7 @@ import 'land_source.dart';
 import 'vanilla_land.dart';
 import 'caves.dart';
 import 'region.dart' show RegionVolume, SliceBox;
+import 'region_grid.dart';
 import 'zip.dart';
 
 typedef Report = void Function(String activity, [double? fraction]);
@@ -272,9 +273,8 @@ class WorldMap {
 
   /// Selection bounds are half-open. Use the middle sample, with floor
   /// division so that block -1 belongs to region -1.
-  (int, int) regionAt(MapBounds? bounds) {
-    int axis(int origin, int sum) =>
-        ((origin + (sum ~/ 2 - request.size ~/ 2) * request.scale) / 512).floor();
+  (int, int) regionAt(MapBounds? bounds, [RegionGrid grid = const RegionGrid()]) {
+    int axis(int origin, int sum) => grid.at(origin + (sum ~/ 2 - request.size ~/ 2) * request.scale);
     return (
       axis(request.x, bounds == null ? request.size : bounds.x0 + bounds.x1),
       axis(request.z, bounds == null ? request.size : bounds.z0 + bounds.z1),

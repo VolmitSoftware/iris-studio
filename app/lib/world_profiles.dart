@@ -40,6 +40,7 @@ extension WorldProfile on Foundation {
     Foundation.desert => ['dunes', 'mesas'],
     Foundation.volcanic => ['caldera', 'glass'],
     Foundation.skylands => ['needles', 'orchid'],
+    Foundation.end => ['galaxy', 'helix', 'groves', 'hours', 'orrery', 'organ'],
   };
   String get summary => switch (this) {
     Foundation.blank => 'Four starter resources',
@@ -55,6 +56,7 @@ extension WorldProfile on Foundation {
     Foundation.desert => 'Sand dunes over sandstone',
     Foundation.fantasy => 'Pink trees, ledges and spires',
     Foundation.underworld => 'Emberbark, soul glass and lava',
+    Foundation.end => 'Spires and rings over the void',
   };
   bool get roof =>
       this == Foundation.cavernous || this == Foundation.underworld;
@@ -70,7 +72,7 @@ extension WorldProfile on Foundation {
   double get chance => switch (this) {
     Foundation.blank => .625,
     Foundation.islands => .31,
-    Foundation.skylands || Foundation.cavernous => 1,
+    Foundation.skylands || Foundation.cavernous || Foundation.end => 1,
     Foundation.desert => .94,
     Foundation.underworld => .54,
     Foundation.continental => .83,
@@ -84,7 +86,17 @@ extension WorldProfile on Foundation {
     Foundation.tropical => .81,
     _ => 1,
   };
-  int get sea => this == Foundation.underworld ? 36 : 63;
+  int get sea => switch (this) {
+    Foundation.underworld => 36,
+    Foundation.end => floor,
+    _ => 63,
+  };
+  int get floor => this == Foundation.end ? -128 : -64;
+  int get ceiling => this == Foundation.end ? 448 : 320;
+
+  /// The heights of the floating land.
+  int get skyLow => this == Foundation.end ? 52 : 155;
+  int get skyHigh => this == Foundation.end ? 84 : 196;
   bool get caves =>
       roof ||
       const [
@@ -139,17 +151,23 @@ extension WorldProfile on Foundation {
     Foundation.frozen => const <String>{'Mountain stream'},
     _ => const <String>{},
   };
-  String get environment => this == Foundation.underworld ? 'NETHER' : 'NORMAL';
-  String get fluid =>
-      this == Foundation.underworld || this == Foundation.volcanic
-      ? 'lava'
-      : 'water';
+  String get environment => switch (this) {
+    Foundation.underworld => 'NETHER',
+    Foundation.end => 'THE_END',
+    _ => 'NORMAL',
+  };
+  String get fluid => switch (this) {
+    Foundation.underworld || Foundation.volcanic => 'lava',
+    Foundation.end => 'air',
+    _ => 'water',
+  };
   String get rock => switch (this) {
     Foundation.underworld => 'netherrack',
     Foundation.desert => 'sandstone',
     Foundation.volcanic => 'blackstone',
     Foundation.cavernous => 'deepslate',
     Foundation.fantasy => 'calcite',
+    Foundation.end => 'end_stone',
     _ => 'stone',
   };
   String? get noise => switch (this) {
@@ -195,6 +213,9 @@ extension WorldProfile on Foundation {
     ],
     Foundation.cavernous => [
       {'chance': .07, ...Creation.palette('red_mushroom')},
+    ],
+    Foundation.end => [
+      {'chance': .003, ...Creation.palette('chorus_flower')},
     ],
     _ => [],
   };

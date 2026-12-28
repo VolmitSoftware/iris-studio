@@ -24,6 +24,7 @@ import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/preview_map.dart';
 import 'package:iris_studio/preview_tools.dart';
 import 'package:iris_studio/region.dart';
+import 'package:iris_studio/region_grid.dart';
 import 'package:iris_studio/resource_render.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -348,7 +349,8 @@ class McpWorkspace {
           final key = (pack, seed, x, z, path);
           if (key != _regionKey) {
             final source = path == null ? pack : terrainSource(pack, path);
-            _region = await engine.region(source, seed, x * 32, z * 32);
+            final RegionGrid grid = RegionGrid.of(source);
+            _region = await engine.region(source, seed, grid.chunk(x), grid.chunk(z));
             _regionKey = key;
           }
           area = args['caves'] == true ? _region!.cavities : _region!;

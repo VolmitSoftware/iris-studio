@@ -32,7 +32,7 @@ int _longSide(Uint8List object) {
 
 extension StructurePlacing on Pack {
   /// Places the structure [key] in the dimension, region or biome [host].
-  Pack placeStructure(String key, String host, {int spacing = IrisStructurePlacement.spacing, bool underground = false}) {
+  Pack placeStructure(String key, String host, {int spacing = IrisStructurePlacement.spacing, bool underground = false, int? above}) {
     final Json owner = read(host);
     final Object? placed = owner.putIfAbsent('structures', () => <dynamic>[]);
     if (placed is! List<dynamic>) throw const FormatException('Expected a structure list.');
@@ -48,6 +48,7 @@ extension StructurePlacing on Pack {
       'spacing': spacing,
       'separation': IrisStructurePlacement.separation,
       'anchor': underground ? _underground : 'SURFACE',
+      'minHeight': ?above,
     });
     return write(host, owner);
   }
