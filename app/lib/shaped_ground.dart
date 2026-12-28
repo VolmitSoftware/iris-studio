@@ -8,6 +8,7 @@ import 'materials.dart';
 import 'pack.dart';
 import 'pack_noise.dart';
 import 'preview.dart' show isAir;
+import 'region_grid.dart';
 import 'water_config.dart' show flagOr, numberOr, objectOrEmpty;
 
 /// The name of 3D terrain in [IrisWorld.missing].
@@ -157,6 +158,38 @@ class SolidRows {
       _rows[from + row] = count == 1 ? numbers : numbers.sublist(start, at);
     }
   }
+}
+
+/// The square with land nearest to [x], [z], which can be that one. 3D terrain leaves the rest of a world of islands
+/// empty down to its lowest blocks. Null once [active] is false.
+Future<(int, int)?> squareWithLand(IrisWorld world, RegionGrid grid, int x, int z, bool Function() active) async {
+  const int far = 4, across = 4, apart = ShapedGround.width ~/ across, enough = across;
+  (int, int) best = (x, z);
+  int most = 0;
+  for (int ring = 0; ring <= far && most < enough; ring++) {
+    final List<(int, int)> squares = <(int, int)>[
+      for (int v = -ring; v <= ring; v++)
+        for (int u = -ring; u <= ring; u++)
+          if (math.max(u.abs(), v.abs()) == ring) (u, v),
+    ]..sort(((int, int) a, (int, int) b) => a.$1 * a.$1 + a.$2 * a.$2 - b.$1 * b.$1 - b.$2 * b.$2);
+    final bool done = await inPieces(0, squares.length, 1, active, (int from, int _) {
+      final int u = x + squares[from].$1, v = z + squares[from].$2;
+      final int west = grid.chunk(u) * 16 + apart ~/ 2, north = grid.chunk(v) * 16 + apart ~/ 2;
+      final List<int> tops = <int>[];
+      int land = 0;
+      for (int i = 0; i < across * across; i++) {
+        final Int32List runs = world.solids(west + i % across * apart, north + i ~/ across * apart, 1, 1);
+        runs[0] > 1 ? land++ : tops.add(runs[0] == 0 ? -1 : runs[2]);
+      }
+      if (tops.isNotEmpty) {
+        final int lowest = tops.reduce(math.min);
+        land += tops.where((int top) => top > lowest).length;
+      }
+      if (land > most) (best, most) = ((u, v), land);
+    });
+    if (!done) return null;
+  }
+  return best;
 }
 
 /// The ores of a column that lie on the surface, the first ones before the others.

@@ -48,6 +48,19 @@ class _Worker implements MapWorker, RegionWorker {
   }
 }
 
+/// Finds land one square further east each time.
+class _Isles extends LocalSketches {
+  final List<(int, int, int)> asked = <(int, int, int)>[];
+  Object? failure;
+  _Isles() : super(() async => SmoothIris());
+
+  @override
+  SketchJob<(int, int)> nearestLand(Pack pack, int seed, int x, int z) {
+    asked.add((seed, x, z));
+    return SketchJob<(int, int)>(failure == null ? Future<(int, int)>.value((x + 1, z)) : Future<(int, int)>.error(failure!), () {});
+  }
+}
+
 void main() {
   final pack =
       (Creation(Foundation.blank)
@@ -108,6 +121,66 @@ void main() {
       expect(preview.error, contains('Missing preview resource'));
     },
   );
+  group('a biome with 3D terrain', () {
+    const String starter = 'biomes/starter.json';
+    final Pack isles = pack.write(starter, <String, dynamic>{...pack.read(starter), 'terrain3D': <String, dynamic>{'amplitude': 40}});
+    late _Isles sketches;
+    LiveGeography open(String path) => LiveGeography(worker, path, -1, -33, sketches: sketches, delay: Duration.zero);
+    (int, int, int)? shown() => switch (preview.terrain.input) {
+          final input? => (input.seed, input.x, input.z),
+          null => null,
+        };
+    setUp(() {
+      preview.dispose();
+      sketches = _Isles();
+      preview = open(starter);
+    });
+
+    test('opens at the nearest region with land', () async {
+      preview.follow(isles, 7);
+      expect((preview.pending, preview.status, shown()), (true, 'Finding land', null));
+      await pumpEventQueue();
+      expect(sketches.asked, <(int, int, int)>[(7, -1, -2)]);
+      expect((preview.rx, preview.rz), (0, -2));
+      expect(shown(), (7, 0, -64));
+    });
+
+    test('stays where it is after an edit or a move, and looks again for another seed', () async {
+      preview.follow(isles, 7);
+      await pumpEventQueue();
+      preview.follow(isles.write(starter, <String, dynamic>{...isles.read(starter), 'rarity': 2}), 7);
+      preview.move(preview.grid.area(5, 5));
+      await pumpEventQueue();
+      expect(sketches.asked, hasLength(1));
+      expect(shown(), (7, 160, 160));
+      preview.nextSeed();
+      await pumpEventQueue();
+      preview.follow(isles, 20);
+      await pumpEventQueue();
+      expect(sketches.asked.skip(1), <(int, int, int)>[(8, 5, 5), (21, 6, 5)]);
+      expect(shown(), (21, 224, 160));
+    });
+
+    test('takes a move during the search', () async {
+      preview.follow(isles, 7);
+      preview.move(preview.grid.area(5, 5));
+      await pumpEventQueue();
+      expect(shown(), (7, 160, 160));
+    });
+
+    test('opens at its place where the search fails', () async {
+      sketches.failure = const FormatException('No noise');
+      preview.follow(isles, 7);
+      await pumpEventQueue();
+      expect(shown(), (7, -32, -64));
+    });
+
+    test('is the only one that looks for land', () async {
+      preview.follow(pack, 7);
+      expect(shown(), (7, -32, -64));
+      expect(sketches.asked, isEmpty);
+    });
+  });
   test('cave biomes open in a room, regions add a cave map', () async {
     preview.dispose();
     preview = LiveGeography(worker, 'biomes/starter.json', -1, -33, sketches: sketches, delay: Duration.zero);

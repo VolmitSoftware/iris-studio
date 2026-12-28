@@ -161,6 +161,8 @@ class SketchServer {
         _sketches.region((pack: pack!, seed: seed!, x: parcel.meta['x'], z: parcel.meta['z']),
             onLand: parcel.meta['land'] != true ? null : (RegionVolume land) =>
                 _send('part', id, Parcel.region((volume: land, pools: null, sampled: false, missing: const <String>[])))), Parcel.region),
+      'nearestLand' => _do(_sketches.nearestLand(pack!, seed!, parcel.meta['x'], parcel.meta['z']),
+        ((int, int) square) => Parcel(<String, dynamic>{'x': square.$1, 'z': square.$2})),
       'land' => _do(
         _sketches.land(pack!, seed!, parcel.toMapRequest(),
             rough: parcel.meta['rough'],

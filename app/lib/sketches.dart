@@ -35,7 +35,8 @@ import 'region.dart';
 import 'region_steps.dart';
 import 'schema.dart' show Schemas;
 import 'sketch_codec.dart' show Parcel;
-import 'shaped_ground.dart' show shapedTerrain;
+import 'region_grid.dart';
+import 'shaped_ground.dart' show shapedTerrain, squareWithLand;
 import 'terrain_grid.dart';
 import 'turn.dart';
 
@@ -199,6 +200,9 @@ abstract interface class Sketches {
   /// objects and islands.
   SketchJob<RegionSketch> region(RegionInput input, {void Function(RegionVolume land)? onLand});
 
+  /// The numbers of the square with land nearest to [x], [z] in the [RegionGrid] of [pack].
+  SketchJob<(int, int)> nearestLand(Pack pack, int seed, int x, int z);
+
   /// [onPart] gets the map again and again while it becomes finer.
   SketchJob<WorldMap> map(Pack pack, int seed, MapRequest request, {CaveWater? pools, void Function(WorldMap part)? onPart});
 
@@ -341,6 +345,14 @@ class LocalSketches with MapDrawing implements Sketches {
       ],
     );
   });
+
+  @override
+  SketchJob<(int, int)> nearestLand(Pack pack, int seed, int x, int z) =>
+      _world(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
+        final IrisWorld world = noise.land(pack, seed).world;
+        if (!world.missing.contains(shapedTerrain)) return (x, z);
+        return await squareWithLand(world, RegionGrid.of(pack), x, z, active) ?? (throw const SketchCancelled());
+      });
 
   @override
   SketchJob<List<StartChunk>> land(Pack pack, int seed, MapRequest request,

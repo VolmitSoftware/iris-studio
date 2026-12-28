@@ -2,13 +2,16 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/live_region.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pack_noise.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/region.dart';
+import 'package:iris_studio/region_grid.dart';
 import 'package:iris_studio/region_steps.dart';
+import 'package:iris_studio/shaped_ground.dart';
 import 'package:iris_studio/sketches.dart';
 import 'package:test/test.dart';
 
@@ -20,6 +23,25 @@ const String _air = 'minecraft:air', _grass = 'minecraft:grass_block', _dirt = '
 /// In the world of the tests the ground lies at 159. Columns with an x below 32 have a ledge from 159 to 169 over a gap
 /// that goes down to 119, the next 32 end at 119.
 const int _top = 169, _ledge = 159, _under = 119;
+
+/// A world with a floor of four blocks. Where [land] says so an island lies over it.
+class _Isles implements IrisWorld {
+  final bool Function(int x, int z) land;
+  int asked = 0;
+  _Isles(this.land);
+
+  @override
+  Int32List solids(int x, int z, int width, int depth) {
+    asked += width * depth;
+    return Int32List.fromList(<int>[
+      for (int i = 0; i < width * depth; i++)
+        ...land(x + i % width, z + i ~/ width) ? const <int>[2, 0, 3, 90, 120] : const <int>[1, 0, 3],
+    ]);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   late SmoothIris iris;
@@ -240,6 +262,29 @@ void main() {
       final Json there = <String, dynamic>{'position': <String, dynamic>{'x': 40, 'y': 150, 'z': 20}};
       expect(at(await placed(<String, dynamic>{...there, 'regions': <String>['starter']}), 40, 20, 150), 'minecraft:gold_block');
       expect(at(await placed(<String, dynamic>{...there, 'regions': <String>['other']}), 40, 20, 150), _air);
+    });
+  });
+
+  group('the nearest square with land', () {
+    const RegionGrid middle = RegionGrid(centered: true);
+    Future<(int, int)?> from(_Isles world, int x, int z, {RegionGrid grid = middle, bool active = true}) =>
+        squareWithLand(world, grid, x, z, () => active);
+
+    test('is the own one where that has an island', () async {
+      final _Isles world = _Isles((int x, int z) => x < 0);
+      expect(await from(world, 0, 0), (0, 0));
+      expect(world.asked, lessThan(100));
+    });
+
+    test('lies past an empty middle, and has the most land there', () async {
+      expect(await from(_Isles((int x, int z) => x * x + z * z > 1200 * 1200 && z > 0), 0, 0), anyOf((2, 2), (-2, 2)));
+      expect(await from(_Isles((int x, int z) => x > 1300 && z < 0), 0, 0), (3, -1));
+      expect(await from(_Isles((int x, int z) => x > 1100 && z > 520), 1, 0, grid: const RegionGrid()), (2, 1));
+    });
+
+    test('is the own one in a world without islands', () async {
+      expect(await from(_Isles((int x, int z) => false), 4, -2), (4, -2));
+      expect(await from(_Isles((int x, int z) => true), 4, -2, active: false), isNull);
     });
   });
 

@@ -71,7 +71,7 @@ async function check() {
     await click('Previous slice');
     await click('3D cutaway');
     const earlier=await pixels(region);
-    for (const [list,name] of [['Biomes','Rolling hills'],['Objects','Obelisk 1'],['Caves','Halls']]) {
+    for (const [list,name] of [['Biomes','Rolling hills'],['Trees','Young yellow'],['Caves','Halls']]) {
       await openEntry(page,list,name);
       await click('Preview');
       await page.getByRole('button',{name:/^(Save preview PNG|Download)$/}).first().waitFor();

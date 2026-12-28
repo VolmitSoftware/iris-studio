@@ -110,6 +110,13 @@ Pack _borrowing() {
 }
 
 void main() {
+  test('the nearest land comes from the thread', () async {
+    final _Sketches s = _Sketches();
+    final Pack flat = create();
+    expect(await s.remote.nearestLand(flat, 7, -3, 4).result, (-3, 4));
+    expect(s.wire.answered.last.$1, 'done');
+  });
+
   test('costs arrive while they are measured, and a noise that Iris cannot run stops no other', () async {
     final _Sketches s = _Sketches();
     final Pack pack = mixedWaterPack();

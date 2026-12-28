@@ -50,6 +50,9 @@ class LiveGeography {
   Pack? _draft, _source;
   String? _region;
   bool _underground = false;
+
+  /// Whether nobody chose [area], so that it goes to the nearest land.
+  bool _adrift = true;
   int _version = 0;
   Timer? _timer;
   WorldMap? frame;
@@ -122,6 +125,7 @@ class LiveGeography {
         materialLayers = null;
       }
     }
+    if (worldSeed != seed) _adrift = true;
     seed = worldSeed;
     _draft = draft;
     try {
@@ -152,6 +156,7 @@ class LiveGeography {
     }
     if (next == GeographyLayer.terrain) {
       final (x, z) = target(selection);
+      if (selection != null) _adrift = false;
       area = grid.area(x, z);
     } else if (in3D) {
       area = grid.area(rx, rz);
@@ -168,12 +173,14 @@ class LiveGeography {
   void move(GeographyArea next) {
     if (next == area) return;
     area = next;
+    _adrift = false;
     _queue();
     _refresh();
   }
 
   void nextSeed() {
     variation++;
+    _adrift = true;
     _queue();
     _refresh();
   }
@@ -197,15 +204,11 @@ class LiveGeography {
       return;
     }
     if (in3D) {
-      terrain.follow(
-        source,
-        currentSeed,
-        grid.chunk(rx),
-        grid.chunk(rz),
-        force: terrain.error != null,
-      );
-      status = terrain.status;
-      pending = !terrain.ready;
+      if (_adrift && biome && _region == null && source.read(path)['terrain3D'] != null) {
+        unawaited(_land(source, currentSeed, version));
+      } else {
+        _show(source, currentSeed);
+      }
       return;
     }
     final request = MapRequest(
@@ -271,6 +274,36 @@ class LiveGeography {
         _refresh();
       }
     });
+  }
+
+  void _show(Pack source, int worldSeed) {
+    terrain.follow(
+      source,
+      worldSeed,
+      grid.chunk(rx),
+      grid.chunk(rz),
+      force: terrain.error != null,
+    );
+    status = terrain.status;
+    pending = !terrain.ready;
+  }
+
+  Future<void> _land(Pack source, int worldSeed, int version) async {
+    pending = true;
+    status = 'Finding land';
+    final SketchJob<(int, int)> job = sketches.nearestLand(source, worldSeed, rx, rz);
+    _job = job;
+    try {
+      final (int x, int z) = await job.result;
+      if (version != _version) return;
+      area = grid.area(x, z);
+    } catch (_) {
+      // The terrain fails at the same fault and names it.
+      if (version != _version) return;
+    }
+    _adrift = false;
+    _show(source, worldSeed);
+    _refresh();
   }
 
   Future<void> _drawLayers(Pack source, int worldSeed, int version) async {

@@ -354,6 +354,12 @@ class RemoteSketches with MapDrawing implements Sketches {
     (Parcel p) => p.toRegion(), () => page.region(input, onLand: onLand),
     part: onLand == null ? null : (Parcel p) => onLand(p.toRegion().volume));
 
+  // The region that comes next needs the same world.
+  @override
+  SketchJob<(int, int)> nearestLand(Pack pack, int seed, int x, int z) => terrain.run<(int, int)>(
+    'nearestLand', pack, () => Parcel(<String, dynamic>{'seed': seed, 'x': x, 'z': z}),
+    (Parcel p) => (p.meta['x'], p.meta['z']), () => page.nearestLand(pack, seed, x, z));
+
   @override
   SketchJob<List<StartChunk>> land(Pack pack, int seed, MapRequest request,
       {required bool rough, required void Function(MapHead head) onHead, required void Function(MapRows rows) onRows}) {
