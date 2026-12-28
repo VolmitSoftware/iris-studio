@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'direct.dart';
 import 'host.dart';
 import 'preview_map.dart';
 import 'preview_tools.dart';
@@ -10,9 +9,15 @@ import 'pack.dart';
 import 'preview.dart';
 import 'samples.dart';
 
+/// Asks Studio desktop on this computer.
+typedef PreviewRequest = Future<(int, String)> Function(Uri uri, {String? body, String? bearer});
+
+/// The most an answer may weigh.
+const int previewResponseLimit = 8 << 20;
+
 class PreviewLink {
   static const route = '/iris/v1/preview';
-  final DirectRequest _request;
+  final PreviewRequest _request;
   final Uri _address;
   final String _token;
   final Pack _source;
@@ -39,7 +44,7 @@ class PreviewLink {
   static Future<PreviewLink> connect(
     String code,
     Pack pack,
-    DirectRequest request, {
+    PreviewRequest request, {
     RegionDownload? download,
   }) async {
     final match = RegExp(r'^IRP1\.([1-9][0-9]{0,4})\.([A-Za-z0-9_-]{43})$')
@@ -77,7 +82,7 @@ class PreviewLink {
   }
 
   static Future<Map> _post(
-    DirectRequest request,
+    PreviewRequest request,
     Uri uri,
     String token,
     Map data,

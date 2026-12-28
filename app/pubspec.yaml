@@ -6,6 +6,7 @@ dependencies:
   arcane_ui: ^0.6.1
   archive: ^4.0.9
   crypto: ^3.0.7
+  cryptography: 2.9.0
   image: ^4.12.0
 dev_dependencies:
   analyzer: ^14.8.0

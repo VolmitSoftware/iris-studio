@@ -1,246 +1,217 @@
-import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
-import 'package:iris_studio/direct.dart';
 import 'package:iris_studio/iris_data.dart';
+import 'package:iris_studio/mod_link.dart';
+import 'package:iris_studio/server/server_files.dart';
+import 'package:iris_studio/server/server_hub.dart';
+import 'package:iris_studio/server/transport.dart';
 import 'package:iris_studio/server_catalog.dart';
 import 'package:test/test.dart';
 
-/// Answers every catalog request when a test says so.
-class _Server {
-  final List<Completer<(int, String)>> catalogs = <Completer<(int, String)>>[];
+import 'server_fake.dart';
+import 'server_iris.dart';
 
-  void answer(int read, String digest, {int status = 200}) => catalogs[read].complete((
-    status,
-    jsonEncode(<String, dynamic>{
-      'version': '0.0.1',
-      'minecraft': '26.4',
-      'digest': digest,
-      'registries': <String, dynamic>{
-        'item': <String>['craft:$digest'],
+Map<String, Object?> _catalog(String digest) => <String, Object?>{
+  'version': '0.0.1',
+  'minecraft': '26.4',
+  'digest': digest,
+  'registries': <String, Object?>{
+    'item': <String>['craft:$digest'],
+    'block': <String, Object?>{
+      'craft:lamp': <String, Object?>{
+        'lit': <String>['true', 'false'],
       },
-      'providers': <String, dynamic>{
-        'special-entity': <String>[],
-        'terrain-transform': <String, dynamic>{},
-      },
-      'incompleteBlocks': <String>[],
-    }),
-  ));
-
-  Future<DirectSession> pair({Duration lasts = const Duration(hours: 1)}) {
-    final List<int> key = List<int>.filled(32, 7);
-    final String raw = base64Url.encode(key).replaceAll('=', '');
-    final String fingerprint = 'sha256:${sha256.convert(key)}';
-    final DateTime now = DateTime.now().toUtc();
-    final String payload = jsonEncode(<String, dynamic>{
-      'v': 1,
-      'directUrl': 'http://127.0.0.1:1234',
-      'scopes': <String>['read'],
-      'folders': <String>['demo'],
-      'serverKey': raw,
-      'secret': raw,
-      'tokenId': 'tok_abcdefgh',
-      'fingerprint': fingerprint,
-      'expiresAt': now.add(const Duration(minutes: 10)).toIso8601String(),
-    });
-    final StudioCode code = StudioCode.parse(
-      'IRS1.${base64Url.encode(utf8.encode(payload)).replaceAll('=', '')}',
-    );
-    return code.exchange((Uri uri, {String? body, String? bearer}) async {
-      if (uri.path == '/iris/v1/catalog') {
-        final Completer<(int, String)> next = Completer<(int, String)>();
-        catalogs.add(next);
-        return next.future;
-      }
-      return (
-        200,
-        jsonEncode(<String, dynamic>{
-          'token': 'irs_tok_abcdefgh.$raw',
-          'expiresAt': now.add(lasts).toIso8601String(),
-          'pack': 'demo',
-          'fingerprint': fingerprint,
-        }),
-      );
-    });
-  }
-}
+    },
+  },
+  'providers': <String, Object?>{
+    'special-entity': <String>[],
+    'terrain-transform': <String, Object?>{},
+  },
+  'incompleteBlocks': <String>[],
+};
 
 void main() {
-  late _Server server;
+  late MemoryIris iris;
+  late ServerHub hub;
+  late ServerFiles files;
   late List<String?> used;
+  late Map<String, String> stored;
   late ServerCatalog catalog;
+
+  ServerCatalog reader() => ServerCatalog(
+    (LiveCatalog? next) => used.add(next?.digest),
+    (String key) async => stored[key],
+    (String key, String value) async => stored[key] = value,
+  );
+
   setUp(() {
-    server = _Server();
+    iris = MemoryIris(<String, Map<String, Uint8List>>{});
+    iris.documents['catalog'] = _catalog('one');
+    hub = pairedHub(iris);
+    addTearDown(hub.dispose);
+    files = ServerFiles(hub, bothPaths.id);
     used = <String?>[];
-    catalog = ServerCatalog((LiveCatalog? next) => used.add(next?.digest));
-  });
-  tearDown(() => catalog.follow(null));
-
-  test('the ids arrive after the project is open', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    expect(used, isEmpty);
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    expect(used, <String?>['one']);
+    stored = <String, String>{};
+    catalog = reader();
   });
 
-  test('a read that ends after the link does nothing', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    catalog.follow(null);
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    expect(used, isEmpty);
-  });
-
-  test('a read for the last project does nothing in the next one', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    catalog.follow(null);
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    server.answer(1, 'two');
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    expect(used, <String?>['two']);
-  });
-
-  test('the ids go with the link', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    catalog.follow(null);
-    catalog.follow(null);
-    expect(used, <String?>['one', null]);
-  });
-
-  test('the ids go when the link expires', () async {
-    catalog.follow(await server.pair(lasts: const Duration(milliseconds: 300)));
-    await pumpEventQueue();
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    expect(used, <String?>['one']);
-    final Stopwatch watch = Stopwatch()..start();
-    while (used.length < 2 && watch.elapsed < const Duration(seconds: 5)) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    expect(used, <String?>['one', null]);
-    await catalog.refresh();
-    expect(server.catalogs, hasLength(1));
-  });
-
-  test('a link that ends in many years stays', () async {
-    catalog.follow(await server.pair(lasts: const Duration(days: 20000)));
-    await pumpEventQueue();
-    server.answer(0, 'one');
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(used, <String?>['one']);
-  });
-
-  test('an answer counts when a later request fails', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    unawaited(catalog.refresh());
-    await pumpEventQueue();
-    server.answer(1, 'busy', status: 503);
-    await pumpEventQueue();
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    expect(used, <String?>['one']);
-  });
-
-  test('an answer does not wait for a later request', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    unawaited(catalog.refresh());
-    await pumpEventQueue();
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    expect(used, <String?>['one']);
-    server.answer(1, 'two');
-    await pumpEventQueue();
-    expect(used, <String?>['one', 'two']);
-  });
-
-  test('a link refused while another read waits keeps no ids', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    unawaited(catalog.refresh());
-    unawaited(catalog.refresh());
-    await pumpEventQueue();
-    server.answer(2, 'x', status: 401);
-    await pumpEventQueue();
-    server.answer(1, 'two');
-    await pumpEventQueue();
-    expect(used, <String?>['one', null]);
-  });
-
-  test('an answer over the size limit keeps the ids of the app', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    server.catalogs.single.completeError(const FormatException('Unexpected Studio response size.'));
-    await pumpEventQueue();
-    expect(used, isEmpty);
-  });
-
-  for (final int status in <int>[409, 503, 200]) {
-    test('a first answer $status without a catalog keeps the ids of the app', () async {
-      catalog.follow(await server.pair());
-      await pumpEventQueue();
-      server.catalogs.single.complete((status, 'x'));
-      await pumpEventQueue();
-      expect(used, isEmpty);
-    });
+  Future<void> online() async {
+    hub.keep(<String>{bothPaths.id});
+    expect(await until(() => files.online), isTrue);
   }
 
-  test('an update that fails keeps the last ids, and a refused one drops them', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    for (final (int read, int status) in <(int, int)>[(1, 503), (2, 401)]) {
-      final Future<void> update = catalog.refresh();
-      await pumpEventQueue();
-      server.answer(read, 'late', status: status);
-      await update;
-      expect(used, <String?>['one', if (status == 401) null]);
-    }
+  int asked() => iris.network.sent
+      .where(
+        ((ConnectionPath, ApiRequest) sent) =>
+            sent.$2.path.startsWith(ServerFiles.catalog),
+      )
+      .length;
+
+  test('the ids arrive after the project is open', () async {
+    await online();
+    catalog.follow(files);
+    expect(used, isEmpty);
+    expect(await until(() => used.isNotEmpty), isTrue);
+    expect(used, <String?>['one']);
   });
 
-  test('an update replaces the ids only when they changed', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    server.answer(0, 'one');
-    await pumpEventQueue();
-    for (final (int read, String digest) in <(int, String)>[(1, 'one'), (2, 'two')]) {
-      final Future<void> update = catalog.refresh();
-      await pumpEventQueue();
-      server.answer(read, digest);
-      await update;
-    }
+  test('the ids of another server or of none replace them', () async {
+    await online();
+    catalog.follow(files);
+    await until(() => used.isNotEmpty);
+    catalog.follow(null);
+    expect(used, <String?>['one', null]);
+  });
+
+  test('a read that ends after the project does nothing', () async {
+    await online();
+    catalog
+      ..follow(files)
+      ..follow(null);
+    await settle();
+    await settle();
+    expect(used, isEmpty);
+  });
+
+  test('ids that are the same are not sent and not used again', () async {
+    await online();
+    catalog.follow(files);
+    await until(() => used.isNotEmpty);
+    await catalog.refresh();
+    expect(used, <String?>['one']);
+    expect(iris.network.sent.last.$2.path, contains('?have='));
+    iris.documents['catalog'] = _catalog('two');
+    await catalog.refresh();
     expect(used, <String?>['one', 'two']);
   });
 
-  test('an older answer does not replace a newer one', () async {
-    catalog.follow(await server.pair());
-    await pumpEventQueue();
-    unawaited(catalog.refresh());
-    await pumpEventQueue();
-    server.answer(1, 'new');
-    await pumpEventQueue();
-    server.answer(0, 'old');
-    await pumpEventQueue();
-    expect(used, <String?>['new']);
+  test('a server that is back is asked once, also after it was forgotten', () async {
+    await online();
+    catalog.follow(files);
+    await until(() => used.isNotEmpty);
+    catalog.answers(files);
+    expect(await until(() => asked() == 2), isTrue);
+    await settle();
+    catalog
+      ..follow(null)
+      ..answers(ServerFiles(hub, bothPaths.id));
+    expect(await until(() => used.length == 3), isTrue);
+    await settle();
+    expect(used, <String?>['one', null, 'one']);
+    expect(asked(), 3);
   });
 
-  test('without a link there is nothing to read', () async {
-    await catalog.refresh();
-    expect(server.catalogs, isEmpty);
+  test('a land that Iris cannot read is told in words', () async {
+    await online();
+    final Matcher told = throwsA(
+      isA<FormatException>().having(
+        (FormatException error) => error.message,
+        'message',
+        'Iris cannot read the land of this server.',
+      ),
+    );
+    await expectLater(files.land(), told);
+    await expectLater(files.landFiles('minecraft:overworld'), told);
+  });
+
+  test('ids that cannot be read change nothing', () async {
+    await online();
+    iris.documents['catalog'] = <String, Object?>{'version': 3};
+    catalog.follow(files);
+    await until(() => asked() > 0);
+    await settle();
     expect(used, isEmpty);
+  });
+
+  test('the ids of the last session count without the server', () async {
+    await online();
+    catalog.follow(files);
+    await until(() => stored.isNotEmpty);
+    final MemoryIris away = MemoryIris(<String, Map<String, Uint8List>>{});
+    final ServerHub later = pairedHub(away);
+    addTearDown(later.dispose);
+    used.clear();
+    reader().follow(ServerFiles(later, bothPaths.id));
+    expect(await until(() => used.isNotEmpty), isTrue);
+    expect(used, <String?>['one']);
+    expect(away.network.sent, isEmpty);
+  });
+
+  test('the mods and the land come as lists and archives', () async {
+    await online();
+    iris.documents['mods'] = <String, Object?>{
+      'format': 110,
+      'worldgen': <String, Object?>{},
+      'mods': <Object?>[
+        <String, Object?>{
+          'id': 'sails',
+          'kind': 'mod',
+          'name': 'Sails',
+          'version': '1.2',
+          'namespaces': <String>['sails'],
+          'size': 12,
+          'sha256': hashOf(<int>[1]),
+        },
+      ],
+    };
+    iris.documents['land'] = <String, Object?>{
+      'digest': hashOf(<int>[2]),
+    };
+    iris.archives['sails'] = Uint8List.fromList(utf8.encode('the archive'));
+    final ServerMods mods = await files.mods();
+    expect(mods.mods.single.name, 'Sails');
+    expect(utf8.decode(await files.modFiles(mods.mods.single)), 'the archive');
+    expect((await files.land())['digest'], hashOf(<int>[2]));
+    iris.documents['land'] = <String, Object?>{'digest': 'no'};
+    await expectLater(files.land(), throwsFormatException);
+  });
+
+  test('a server that does not answer is named and not waited for', () async {
+    await expectLater(
+      files.mods(),
+      throwsA(
+        isA<FormatException>().having(
+          (FormatException error) => error.message,
+          'message',
+          'Twin Peaks not reachable',
+        ),
+      ),
+    );
+  });
+
+  test('the list of linked drafts survives being written down', () {
+    const Map<String, LinkedDraft> drafts = <String, LinkedDraft>{
+      'pack-1': LinkedDraft(
+        server: fakeFingerprint,
+        pack: 'pine-coast',
+        name: 'Twin Peaks',
+        changed: true,
+      ),
+    };
+    expect(LinkedDraft.read(LinkedDraft.encode(drafts)), drafts);
+    expect(LinkedDraft.read(null), isEmpty);
+    expect(LinkedDraft.read('{'), isEmpty);
+    expect(drafts['pack-1']!.id, bothPaths.id);
   });
 }

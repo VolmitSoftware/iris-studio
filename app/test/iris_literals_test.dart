@@ -178,7 +178,25 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/region', <String>{'air'}, 'a block'),
   ('app/tile_entity', <String>{'UUID'}, 'the data of a block entity'),
   ('app/object_build', <String>{'*'}, 'a build of another program'),
-  ('app/direct', <String>{'*'}, 'an answer of Iris'),
+  ('app/connection_session', <String>{'*'}, 'a message of a server'),
+  ('app/direct_transport', <String>{'*'}, 'a message of a server'),
+  ('app/error_copy', <String>{'*'}, 'a message of a server'),
+  ('app/handshake', <String>{'*'}, 'a message of a server'),
+  ('app/pack_change', <String>{'*'}, 'a message of a server'),
+  ('app/pack_transfer', <String>{'*'}, 'a message of a server'),
+  ('app/pair_server', <String>{'*'}, 'a message of a server'),
+  ('app/pairing', <String>{'*'}, 'a message of a server'),
+  ('app/relay_transport', <String>{'*'}, 'a message of a server'),
+  ('app/server_connection', <String>{'*'}, 'a message of a server'),
+  ('app/server_draft', <String>{'*'}, 'a message of a server'),
+  ('app/server_files', <String>{'*'}, 'a message of a server'),
+  ('app/server_follow', <String>{'*'}, 'a message of a server'),
+  ('app/server_hub', <String>{'*'}, 'a message of a server'),
+  ('app/server_profiles', <String>{'*'}, 'a message of a server'),
+  ('app/server_state', <String>{'*'}, 'a message of a server'),
+  ('app/transport', <String>{'*'}, 'a message of a server'),
+  ('app/server_rows', <String>{'iris'}, 'a message of a server'),
+  ('app/server_catalog', <String>{'sha', 'document', 'registries'}, 'what Studio saves for itself'),
   ('app/distribution', <String>{'errors', 'warnings', 'limits'}, 'an answer of Iris'),
   ('app/export_editor', <String>{'*'}, 'an answer of Iris'),
   ('app/export_limits', <String>{'*'}, 'an answer of Iris'),
@@ -340,7 +358,7 @@ void main() {
       ('web', '../web/web'),
       ('desktop', '../desktop/lib'),
     ])
-      for (final File file in Directory(folder).listSync().whereType<File>())
+      for (final File file in Directory(folder).listSync(recursive: true).whereType<File>())
         if (file.path.endsWith('.dart') && !RegExp(r'iris_(values|options|release|engine|tiles)\.dart$').hasMatch(file.path))
           '$name/${file.uri.pathSegments.last.replaceFirst('.dart', '')}': file.readAsStringSync(),
   };

@@ -7,7 +7,6 @@ import 'package:arcane_ui_jaspr/arcane_ui_jaspr.dart';
 import 'package:iris_studio/block_cut.dart' show BlockFormat;
 import 'package:iris_studio/choice_box.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/direct.dart';
 import 'package:iris_studio/drafts.dart';
 import 'package:iris_studio/mod_build.dart';
 import 'package:iris_studio/mod_captured.dart' show CapturedLand;
@@ -20,8 +19,12 @@ import 'package:iris_studio/noise_designer_sheet.dart';
 import 'package:iris_studio/object_import.dart' show NamedFile;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/pack_files.dart';
+import 'package:iris_studio/preview_link.dart' show PreviewRequest, previewResponseLimit;
 import 'package:iris_studio/region.dart' show RegionVolume, SliceBox;
 import 'package:iris_studio/screen_part.dart';
+import 'package:iris_studio/server/pair_problem.dart' show browserName;
+import 'package:iris_studio/server/pairing.dart' show desktopLink;
+import 'package:iris_studio/server/server_hub.dart' show ServerHub;
 import 'package:iris_studio/still.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
@@ -42,6 +45,7 @@ import 'noise_sheet.dart';
 import 'surface.dart';
 import 'region_download.dart';
 import 'screen_part.dart';
+import 'servers.dart';
 import 'start.dart';
 import 'still.dart';
 import 'still_pointer.dart';
@@ -98,35 +102,46 @@ class Browser extends StudioHost {
   @override
   Future<Uint8List> sampleRegion(String name) => appData('regions/$name', seconds: 180);
 
-  JSFunction? _pairingListener;
+  @override
+  ServerHub createServers() => browserServers();
 
   @override
-  void watchPairing(void Function(String code)? show) {
-    if (_pairingListener case final previous?) {
-      web.window.removeEventListener('hashchange', previous);
-      _pairingListener = null;
-    }
-    if (show == null) return;
-    void review() {
-      if (web.window.location.hash != '#connect') return;
+  String get editorName => browserName(web.window.navigator.userAgent);
+
+  @override
+  bool get hasTabs => true;
+
+  StreamSubscription<web.Event>? _links;
+
+  @override
+  void watchPairing(void Function(String link)? open) {
+    unawaited(_links?.cancel());
+    _links = null;
+    if (open == null) return;
+    void read() {
+      final String link = web.window.location.hash;
+      if (!link.startsWith('#/pair/')) return;
+      // The code in it is a secret: it leaves the address and the history.
       web.window.history.replaceState(
         web.window.history.state,
         '',
         web.window.location.href.split('#').first,
       );
-      show('');
+      open(link);
     }
 
-    _pairingListener = ((web.Event _) => review()).toJS;
-    web.window.addEventListener('hashchange', _pairingListener);
-    review();
+    _links = const web.EventStreamProvider<web.Event>('hashchange').forTarget(web.window).listen((web.Event _) => read());
+    read();
   }
 
   @override
-  void Function()? get openDesktop =>
+  void Function(String link)? get openDesktop =>
       web.window.navigator.platform.startsWith('Mac')
-          ? () => web.window.location.assign('iris-studio://connect')
+          ? (String link) => web.window.location.assign(desktopLink(link))
           : null;
+
+  @override
+  Future<void> copy(String text) => web.window.navigator.clipboard.writeText(text).toDart;
 
   @override
   void Function()? get reload => () => web.window.location.reload();
@@ -182,35 +197,28 @@ class Browser extends StudioHost {
     });
   }
   @override
-  Future<(int, String)> direct(Uri uri, {String? body, String? bearer}) async {
-    final headers = web.Headers();
+  PreviewRequest get askDesktop => _askDesktop;
+
+  static Future<(int, String)> _askDesktop(Uri address, {String? body, String? bearer}) async {
+    final web.Headers headers = web.Headers();
     if (body != null) headers.set('Content-Type', 'application/json');
     if (bearer != null) headers.set('Authorization', 'Bearer $bearer');
-    final stop = web.AbortController();
-    final timer = Timer(const Duration(seconds: 95), () => stop.abort());
-    try {
-      final response = await web.window
-          .fetch(
-            uri.toString().toJS,
-            web.RequestInit(
-              method: body == null ? 'GET' : 'POST',
-              headers: headers,
-              body: body?.toJS,
-              credentials: 'omit',
-              redirect: 'error',
-              cache: 'no-store',
-              referrerPolicy: 'no-referrer',
-              signal: stop.signal,
-            ),
-          )
-          .toDart;
-      return (response.status, utf8.decode(await _limited(response, directResponseLimit(uri))));
-    } catch (_) {
-      stop.abort();
-      rethrow;
-    } finally {
-      timer.cancel();
-    }
+    final web.Response response = await web.window
+        .fetch(
+          address.toString().toJS,
+          web.RequestInit(
+            method: body == null ? 'GET' : 'POST',
+            headers: headers,
+            body: body?.toJS,
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-store',
+            referrerPolicy: 'no-referrer',
+            signal: web.AbortSignal.timeout(95000),
+          ),
+        )
+        .toDart;
+    return (response.status, utf8.decode(await _limited(response, previewResponseLimit)));
   }
 
   // A proxy may drop Content-Length, so the limit applies while reading.

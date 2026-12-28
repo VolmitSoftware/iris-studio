@@ -26,7 +26,7 @@ extension _ModList on _Studio {
         .where((ProjectMod mod) => wanted(mod.name, mod.contents.map((ModContent each) => each.id)))
         .toList();
     final List<(ServerMod, ProjectMod?)> offered = _offered.where(((ServerMod, ProjectMod?) each) => wanted(each.$1.name, each.$1.namespaces)).toList();
-    final bool connected = mods.problem.isNotEmpty || offered.isNotEmpty || session != null && mods.server == null;
+    final bool connected = mods.problem.isNotEmpty || offered.isNotEmpty || servers.follow != null && mods.server == null;
     final List<Widget Function()> rows = <Widget Function()>[
       for (final String name in mods.reading) () => _modLine(name, 'Reading'),
       for (final ProjectMod mod in shown) () => _modEntry(mod),
@@ -139,7 +139,7 @@ extension _ModList on _Studio {
 
   /// Asks a new server for its mods, and takes its plugins into the list.
   void _meetServer() {
-    final DirectSession? current = session;
+    final ServerFiles? current = servers.files;
     if (current == null) return;
     if (!identical(mods.asked, current)) {
       mods
@@ -168,8 +168,8 @@ extension _ModList on _Studio {
     return lost.isEmpty ? '' : '${lost.map(words).join(', ')} could not be read. Add the file again.';
   }
 
-  Future<void> _askServer(DirectSession current) async {
-    bool here() => mounted && identical(session, current);
+  Future<void> _askServer(ServerFiles current) async {
+    bool here() => mounted && identical(servers.files, current);
     try {
       final ServerMods found = await current.mods();
       if (here()) setState(() => mods.server = found);
@@ -199,7 +199,7 @@ extension _ModList on _Studio {
   Future<ProjectMod> _open(NamedFile file) async => ProjectMod.of(await _readMod(file.bytes), file: file.name);
 
   Future<void> _addFromServer(List<ServerMod> wanted) {
-    final DirectSession from = session!;
+    final ServerFiles from = servers.files!;
     final ServerMods server = mods.server!;
     final Set<String> problems = <String>{};
     Future<ProjectMod> open(ServerMod mod) async {
@@ -219,7 +219,7 @@ extension _ModList on _Studio {
   }
 
   /// The land that the server has now. It is only fetched when neither the project nor the last mod brought it.
-  Future<KeptLand> _landOf(DirectSession from, ServerMods server, ModJar jar) async {
+  Future<KeptLand> _landOf(ServerFiles from, ServerMods server, ModJar jar) async {
     final _ModState ui = mods;
     final Json list = await from.land();
     final KeptLand? known = ui.land;

@@ -1,0 +1,77 @@
+import 'dart:async';
+
+import 'server_profiles.dart';
+
+/// The calls a browser storage area answers. Each may throw: storage that is
+/// disabled refuses every call, a full quota refuses [setItem].
+abstract interface class StorageArea {
+  String? getItem(String key);
+
+  void setItem(String key, String value);
+
+  void removeItem(String key);
+}
+
+/// localStorage or sessionStorage as a [KeyValueStore]. A value the browser
+/// refuses (a private window, a full quota) is kept for this page only. It
+/// lasts until the browser stores that key, the page removes it, or another
+/// tab changes or clears it.
+class StorageAreaKeyValueStore implements KeyValueStore {
+  /// [otherTabs] names the keys another tab changed (null: it cleared all).
+  StorageAreaKeyValueStore(this._area, {Stream<String?>? otherTabs}) {
+    otherTabs?.listen((String? key) {
+      if (key == null) {
+        _refused.clear();
+      } else {
+        _refused.remove(key);
+      }
+      _changes.add(key);
+    });
+  }
+
+  final StorageArea? _area;
+
+  /// Values the browser would not store, by key.
+  final Map<String, String> _refused = <String, String>{};
+  final StreamController<String?> _changes =
+      StreamController<String?>.broadcast(sync: true);
+
+  @override
+  Stream<String?> get changes => _changes.stream;
+
+  @override
+  String? read(String key) {
+    final String? refused = _refused[key];
+    if (refused != null) return refused;
+    try {
+      return _area?.getItem(key);
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  void write(String key, String value) {
+    final StorageArea? area = _area;
+    if (area != null) {
+      try {
+        area.setItem(key, value);
+        _refused.remove(key);
+        return;
+      } on Object {
+        // Kept in memory below.
+      }
+    }
+    _refused[key] = value;
+  }
+
+  @override
+  void remove(String key) {
+    _refused.remove(key);
+    try {
+      _area?.removeItem(key);
+    } on Object {
+      // Nothing stored.
+    }
+  }
+}

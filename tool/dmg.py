@@ -28,7 +28,7 @@ for required in ["runtime/bin/java", "lib/registries.json", f"lib/probe-{version
         parser.error(f"Missing engine component {required}")
 for item in app.rglob("*"):
     name = item.name.lower()
-    if (name.endswith(".pair") or "service-account" in name or "firebase-adminsdk" in name
+    if (name == "iris-servers.json" or "service-account" in name or "firebase-adminsdk" in name
             or name.startswith("minecraft-client-") or name in {"minecraft-blocks.zip", "resource-pack.zip", ".cache"}):
         parser.error("Private file detected in the application bundle.")
 run(["codesign", "--verify", "--strict", app], check=True)

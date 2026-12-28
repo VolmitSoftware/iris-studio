@@ -11,9 +11,6 @@ service-account-*.json
 .firebase/
 firebase-debug*.log
 
-# Single-use Studio credentials
-*.pair
-
 # Minecraft media fetched from Mojang at build or run time
 .cache/
 

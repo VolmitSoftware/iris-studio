@@ -216,7 +216,8 @@ extension _Library on _Studio {
   Widget welcome(double w, double h) {
     final side = w >= 800 ? paneWidth('Projects',232,202,w-556) : 0.0;
     final usable=w-side;
-    final wide=side > 0 && usable >= 698;
+    final String? server = servers.page;
+    final wide=side > 0 && usable >= 698 && server == null;
     final templatesWidth=paneWidth('Foundations',284,230,usable-418);
     final chosen = Foundation.values[templateIndex];
     final Map<String, String> drafts = draftNames(recent);
@@ -238,11 +239,9 @@ extension _Library on _Studio {
         leading: ArcaneIcon.archive(size: IconSize.sm),
         tip: 'Open an Iris pack ZIP or compiled .iris file',
       ),
-      rowItem(
-        'Connect to server',
-        busy ? null : connect,
-        leading: ArcaneIcon.link(size: IconSize.sm),
-      ),
+      rule(),
+      group('Servers'),
+      ...serverRows(),
       rule(),
       group('Official packs'),
       officialRow('Overworld', OfficialPack.overworld),
@@ -396,7 +395,12 @@ extension _Library on _Studio {
     ], gap: 9);
     Widget home() => scroll(
       inset(
-        wide
+        server != null
+            ? stack(<Widget>[
+                bar(<Widget>[tool('Back', () => setState(() => servers.page = null), icon: ArcaneIcon.arrowLeft)]),
+                serverPage(server),
+              ])
+            : wide
             ? preview()
             : stack([
                 if (side == 0) recentList,
@@ -408,10 +412,10 @@ extension _Library on _Studio {
                 preview(),
               ]),
         x: side > 0 ? 18 : 12,
-        y: wide ? 12 : 6,
+        y: wide || server != null ? 12 : 6,
       ),
       h,
-      id: 'home',
+      id: server == null ? 'home' : 'server-$server',
     );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

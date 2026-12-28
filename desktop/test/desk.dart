@@ -136,9 +136,23 @@ class Desk {
 
   /// Opens [pack], or what the host has kept, with access to its draft.
   Future<void> start(Pack? pack, {Size size = const Size(1500, 1000)}) async {
-    tester.view.devicePixelRatio = 1;
     // The footer with the access has no room on a phone.
-    tester.view.physicalSize = const Size(1500, 1000);
+    await launch(pack, const Size(1500, 1000));
+    await access();
+    tester.view.physicalSize = size;
+    await settle();
+  }
+
+  /// Gives the test the open draft.
+  Future<void> access() async {
+    await press('Agent access (MCP)');
+    await press('Edit draft');
+    await press('Close');
+  }
+
+  Future<void> launch(Pack? pack, Size size) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await tester.runAsync(() => _letters);
@@ -147,11 +161,6 @@ class Desk {
       slots: slots,
       child: Studio(assets, host, initialPack: pack),
     ));
-    await settle();
-    await press('Agent access (MCP)');
-    await press('Edit draft');
-    await press('Close');
-    tester.view.physicalSize = size;
     await settle();
   }
 

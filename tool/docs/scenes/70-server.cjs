@@ -2,21 +2,33 @@
 const fs = require('node:fs');
 const {join} = require('node:path');
 const apps = require('../apps.cjs');
+const {Server, connect, relay} = require('../../fake-iris.cjs');
+
+/** Shows the server that [link] leads to, as a click on it in the chat would. */
+async function follow(s, link) {
+  await s.click('Pair a server');
+  await (await s.find('Pairing link')).fill(link);
+  await s.find('Pair');
+}
 
 /** Pairs with the server off camera and stops in the workspace. */
-async function pair(s, options = 'apply=true pregen=true') {
+async function pair(s) {
   await s.open();
-  await s.click('Connect to server');
-  await (await s.find('Studio code')).fill(await apps.code(options));
-  await s.click('Open server draft');
+  await follow(s, await apps.link());
+  await s.click('Pair');
+  await workspace(s);
+}
+
+/** Waits for the pack of a server. */
+async function workspace(s) {
   await s.find('Search everywhere', {limit: 60});
   await s.quiet();
   await s.move(land);
 }
 const land = {x: 560, y: 260, width: 60, height: 60};
 
-/** The window over the workspace, and the upper left part of a page of the side Iris. */
-const upper = {x: 300, y: 34, width: 680, height: 380}, page = {x: 272, y: 34, width: 680, height: 380};
+/** The upper left part of a page of the side Iris. */
+const page = {x: 272, y: 34, width: 680, height: 380};
 const sheet = {x: 272, y: 34, width: 760, height: 440}, wide = {x: 272, y: 34, width: 1000, height: 560};
 /** A picture of the window from one height to another, with room for numbers on both sides. */
 const slice = (y, height) => ({x: 276, y, width: 728, height});
@@ -38,6 +50,35 @@ async function part(s, from, to = from, {x = 306, width = 668} = {}) {
 async function around(s, first, last) {
   const a = await s.area(first), b = await s.area(last);
   return {x: a.x, y: a.y, width: b.x + b.width - a.x, height: a.height};
+}
+const {server} = apps;
+/** The open window, with some room below it. */
+const panel = async (s, below = 0) => (await s.find('Cancel')).evaluate((e, below) => {
+  let box = e;
+  while (getComputedStyle(box).position !== 'absolute') box = box.parentElement;
+  const {x, y, width, height} = box.getBoundingClientRect();
+  return {x, y, width, height: height + below};
+}, below);
+/** What stands beside a name such as Allows. */
+const value = async (s, name) => (await s.find(app => app.getByText(name, {exact: true}))).evaluate(e => {
+  let row = e;
+  while (!row.nextElementSibling) row = row.parentElement;
+  const range = document.createRange(), texts = document.createTreeWalker(row.nextElementSibling, NodeFilter.SHOW_TEXT), boxes = [];
+  while (texts.nextNode()) {
+    range.selectNodeContents(texts.currentNode);
+    boxes.push(range.getBoundingClientRect());
+  }
+  const x = Math.min(...boxes.map(box => box.left)), y = Math.min(...boxes.map(box => box.top));
+  return {x, y, width: Math.max(...boxes.map(box => box.right)) - x, height: Math.max(...boxes.map(box => box.bottom)) - y};
+});
+/** From one row to another. */
+async function rows(s, from, to) {
+  const a = await s.area(from), b = await s.area(to);
+  return {x: a.x, y: a.y, width: a.width, height: b.y + b.height - a.y};
+}
+/** Waits until a text is not on screen any more. */
+async function gone(s, target) {
+  while (await s.has(target)) await s.wait(.3);
 }
 /** The picture of a structure in the app, down to a control below it. A plan of one step has none. */
 async function picture(s, below) {
@@ -61,7 +102,6 @@ async function side(s, name) {
   await s.click(name);
   await s.quiet();
 }
-const secret = app => app.locator('input[type=password]');
 
 /**
  * The desktop app on film. `node tool/docs/apps.cjs draw` keeps pictures of the real app with the place of every
@@ -172,61 +212,69 @@ class Desk {
 
 module.exports = {
   'server/cards': async s => {
-    const code = await apps.code('apply=true pregen=true');
+    const link = await apps.link();
     await s.open();
-    await s.click('Connect to server');
+    await s.click('Pair a server');
     await s.still('server/connect-form', [
-      ['/iris studio editor pack=overworld', 'The command', 'within'],
-      [secret, 'The code', 'within'],
-      ['Open .pair file', 'The file with the code', 'right'],
-    ], {crop: slice(34, 366)});
-    await (await s.find('Studio code')).fill(code);
-    await s.wait(.5);
+      [await words(s, '/iris editor pair'), 'The command', 'right'],
+      ['Copy', 'Copy it', 'left'],
+      ['Pairing link', 'The link', 'within'],
+    ], {crop: await panel(s)});
+    await (await s.find('Pairing link')).fill(link);
+    await s.click('Details');
     await s.still('server/connect-card', [
-      ['Pack pine-coast', 'Pack', 'within'],
-      ['http://127.0.0.1:25672', 'Address', 'left'],
-      [app => app.getByText(/^sha256:/), 'Fingerprint', 'within'],
-      ['Apply and pregeneration control', 'Access', 'left'],
-      ['Open server draft', 'Connect', 'below'],
-    ], {crop: slice(262, 330)});
+      [await value(s, 'Link'), 'Time left', 'right'],
+      [await value(s, 'Allows'), 'Rights', 'right'],
+      ['True', 'Keep the pairing', 'left'],
+      [await value(s, 'Fingerprint'), 'Fingerprint', 'right'],
+      [await value(s, 'Direct'), 'Address', 'right'],
+      ['Browser name', 'Your name on the server', 'within'],
+      ['Pair', 'Open the pack', 'below'],
+    ], {crop: await panel(s, 20)});
   },
   'server/connect': {after: 'server/cards', play: async s => {
-    const code = await apps.code('apply=true pregen=true');
+    const link = await apps.link();
     await s.open();
     await s.roll();
-    await s.say('The pack lives on your server. Choose Connect to server.');
-    await s.click('Connect to server');
-    await s.zoom(upper);
-    await s.say('Run this command on the server. It makes a code that works once.');
-    await s.mark('/iris studio editor pack=overworld', 'On the server');
+    await s.say('The pack lies on your server. Choose Pair a server.');
+    await s.click('Pair a server');
+    await s.zoom(await panel(s));
+    await s.say('Run this command on the server. It answers with a link.');
+    await s.mark('/iris editor pair', 'On the server');
     await s.wait(1);
-    await s.say('Paste the code here, or open the file the server console names.');
-    await s.click(secret);
-    await (await s.find(secret)).fill(code);
+    await s.say('Click the link in the chat, or paste it here.');
+    await s.click('Pairing link');
+    await (await s.find('Pairing link')).fill(link);
     await s.wait(.4);
-    await s.zoom({x: 300, y: 250, width: 680, height: 310});
-    await s.say('Studio reads the pack, the address and the rights from the code.');
-    await s.mark(await part(s, 'Pack pine-coast', 'Apply and pregeneration control'), '');
+    await s.say('Studio shows what the link allows. It works once.');
+    await s.mark(await value(s, 'Allows'), '');
     await s.wait(1);
-    await s.say('Open server draft copies the pack into Studio.');
-    await s.click('Open server draft');
+    await s.say('Pair opens the pack.');
+    await s.click('Pair');
     await s.cut(async () => {
       await s.whole();
-      await s.find('Search everywhere', {limit: 60});
-      await s.quiet();
+      await workspace(s);
     });
-    await s.move(land);
     await s.say('This is a copy. The server changes only when you apply something.');
     await s.wait(.6);
-    await s.say('Click Iris in the sidebar. The first line names the server.');
+    await s.say('Click Iris in the sidebar, then Connection.');
     await s.click('Iris');
-    await s.mark('Server pine-coast', 'Connected');
-    await s.wait(1);
-    await s.say('Connection shows what you may do and when the connection ends.');
     await s.click('Connection');
-    await s.zoom(page);
-    await s.mark(app => app.getByText(/control until \d\d:\d\d$/), '');
-    await s.wait(1.8);
+    await s.zoom({...page, y: 220});
+    await s.say('The pairing stays. It ends after seven days without use.');
+    await s.mark(await value(s, 'Pairing ends'), '');
+    await s.wait(1);
+    await s.cut(async () => {
+      await s.whole();
+      await s.still('server/connection', [
+        [await words(s, 'Online'), 'State', 'right'],
+        [`Open pine-coast of ${server}`, 'Packs', 'within'],
+        [await value(s, 'Allows'), 'Rights', 'right'],
+        [await value(s, 'Pairing ends'), 'End', 'right'],
+        ['Forget server', 'End it now', 'right'],
+      ], {crop: paper(560)});
+      await s.zoom({...page, y: 220});
+    });
   }},
   'server/apply': {after: 'server/connect', play: async s => {
     await pair(s);
@@ -239,80 +287,95 @@ module.exports = {
     await s.click('Iris');
     await s.click('Server changes');
     await s.zoom(sheet);
-    await s.say('Studio counts one local change. Review Apply shows it.');
-    await s.move('Review Apply');
-    await s.cut(async () => {
-      await s.whole();
-      await s.still('server/snapshot', [
-        [await words(s, app => app.getByText(/^pine-coast\s+·/)), 'Pack and address', 'right'],
-        [await words(s, app => app.getByText(/^Revision/)), 'Revision and local changes', 'right'],
-        ['Check for updates', 'Compare', 'below'],
-        ['Review Apply', 'Send', 'right'],
-      ], {crop: paper(180)});
-      await s.zoom(sheet);
-    });
-    await s.click('Review Apply');
-    await s.wait(.4);
-    await s.say('Here is the value on the server, then yours.');
-    await s.mark(app => app.getByText(/^Rarity\s+1\s+→\s+3$/), 'From 1 to 3');
+    await s.say('Your changes are listed with the value on the server, then yours.');
+    await s.mark(await words(s, app => app.getByText(/^Rarity\s+1\s+→\s+3$/)), 'From 1 to 3');
     await s.wait(1);
     await s.cut(async () => {
       await s.whole();
       await s.still('server/review-apply', [
-        [app => app.getByText(/^Outgoing changes/), 'Changed files', 'right'],
+        [app => app.getByText(/^Local changes/), 'Changed files', 'right'],
         [await words(s, app => app.getByText(/^Rarity\s+1\s+→\s+3$/)), 'Server value, then yours', 'right'],
-        [await words(s, app => app.getByText('Replace these files on the server')), 'Your yes', 'right'],
-        ['Apply to server', 'Send', 'below'],
-      ], {crop: paper(450, 1010)});
+        ['Apply to server', 'Send', 'right'],
+      ], {crop: paper(300, 1010)});
       await s.zoom(sheet);
     });
-    await s.say('Tick the box, then choose Apply to server.');
-    await s.click('Replace these files on the server');
+    await s.say('Apply to server sends them.');
     await s.click('Apply to server', {after: .1});
     await s.cut(async () => {
-      await s.find(app => app.getByText(/^Iris verified/), {limit: 60});
-      await s.whole();
+      await s.find('Applied', {limit: 60});
+      await s.quiet();
       await s.move({x: 700, y: 420, width: 60, height: 40});
     });
     await s.say('Iris checked the pack and kept the old one as a backup.');
-    await s.zoom(app => app.getByText(/^Iris verified/), 1.7);
+    await s.mark(await part(s, 'Applied', app => app.getByText(/^Backup/), {x: 280, width: 560}), '');
     await s.wait(2);
   }},
   'server/update': {after: 'server/apply', play: async s => {
     await pair(s);
     await hills(s);
     await s.type(rarity, '3', {enter: true});
-    await apps.change();
-    await side(s, 'Server changes');
+    await s.quiet();
     await s.roll();
-    await s.say('Somebody else changed the pack on the server while you worked.');
+    await s.say('Somebody else changes the pack on the server while you work.');
+    await apps.change();
+    const line = `1 conflict with ${server}`;
+    await s.cut(async () => { await s.find(line, {limit: 30}); await s.quiet(); });
+    await s.say('Two files came in by themselves. The third you changed too. Click the line below.');
+    await s.mark(line, '');
+    await s.click(line);
     await s.zoom(wide);
-    await s.click('Check for updates');
-    await s.find(app => app.getByText(/^Incoming changes/));
-    await s.say('Three files are different on the server. One of them you edited too.');
-    await s.mark('Frozen Hills', 'Edited on both sides', {hold: 1});
+    await s.say('Here is the value on your side, then the one on the server.');
+    await s.mark('Frozen Hills', 'Changed on both sides', {hold: 1});
     await s.cut(async () => {
       await s.whole();
       await s.still('server/incoming', [
-        [await words(s, 'Frozen Hills'), 'Conflict, not ticked', 'right'],
-        [await words(s, 'Ice Spikes'), 'Ticked, comes in', 'right'],
-        ['Compare Biome Frozen Hills', 'Show the difference', 'above'],
-        [app => app.getByText(/^Import selected/), 'Import', 'right'],
-      ], {crop: paper(500, 1010)});
+        [app => app.getByText(/^Changed in Studio and on/), 'Conflicts', 'right'],
+        [await words(s, 'Frozen Hills'), 'Click to take the one of the server', 'right'],
+        [await words(s, app => app.getByText('Studio → server')), 'Yours, then the one of the server', 'right'],
+        ['Keep local versions', 'Decide', 'right'],
+      ], {crop: paper(330, 1010)});
       await s.zoom(wide);
     });
-    await s.say('The compare button shows your value and the one on the server.');
-    await s.click('Compare Biome Winter Forest');
-    await s.wait(1.4);
-    await s.say('Ticked files come in. The file you edited stays as it is.');
-    await s.click(app => app.getByText(/^Import selected/));
+    await s.say('Keep yours, or click the file to take the one of the server.');
+    await s.click('Keep local versions');
     await s.cut(async () => { await s.whole(); await s.quiet(); });
-    await s.say('Both changes are in your draft. Undo takes them out again.');
+    await s.say('Undo also takes back what came in from the server.');
     await s.mark('Undo', 'One step back');
     await s.wait(1.4);
   }},
-  'server/monitor': {after: 'server/update', play: async s => {
-    await pair(s, 'pregen=true');
+  'server/break': {after: 'server/update', play: async s => {
+    await pair(s);
+    await hills(s);
+    await s.roll();
+    await s.say('The server restarts while you work.');
+    const line = `${server} not reachable`;
+    await s.cut(async () => { await apps.pauseServer(); await s.find(line, {limit: 30}); });
+    await s.say('Studio says so at the bottom. You go on working.');
+    await s.mark(line, '');
+    await s.wait(1);
+    await s.type(rarity, '3', {enter: true});
+    await s.cut(async () => {
+      await s.quiet();
+      await s.click(line);
+      await s.still('server/break', [[line, 'Below on every page', 'above'], ['Try now', 'At once', 'right']], {crop: {x: 0, y: 40, width: 1280, height: 688}});
+      await s.click('Pack');
+      await s.quiet();
+    });
+    await s.say('The server is back, and Studio finds it by itself.');
+    await s.cut(async () => {
+      await apps.resume();
+      await gone(s, line);
+      await s.quiet();
+    });
+    await s.click('Iris');
+    await s.click('Server changes');
+    await s.zoom(sheet);
+    await s.say('What you changed in between waits here for Apply to server.');
+    await s.mark(await words(s, app => app.getByText(/^Rarity\s+1\s+→\s+3$/)), '');
+    await s.wait(1.4);
+  }},
+  'server/monitor': {after: 'server/break', play: async s => {
+    await pair(s);
     // Land that exists goes by too fast, so every take fills another place.
     const far = 10_000 + Math.floor(Math.random() * 40) * 5000;
     await apps.pregen(`radius=1500 world=pine_coast center=${far},0`);
@@ -338,7 +401,7 @@ module.exports = {
     await s.click('Monitor');
     await s.find('Pause');
     await s.zoom(page);
-    await s.say('First comes the pack. A running world that uses it blocks applying.');
+    await s.say('First comes the pack: whether a world uses it, and the last check.');
     await s.mark(await part(s, 'Not in use', 'No studio world open', {x: 280, width: 230}), '');
     await s.wait(1);
     await s.say('A running pregeneration shows its progress, speed and time left.');
@@ -356,8 +419,47 @@ module.exports = {
     await s.click('Resume');
     await s.find('Pause');
     await s.wait(3.4);
-    await s.cut(apps.stopPregen);
+    await s.finish();
+    await apps.stopPregen();
   }},
+  // Shows only Studio, so its two servers are in the browser.
+  'server/servers': async s => {
+    const pack = name => ({[`dimensions/${name}.json`]: {name, regions: []}});
+    const servers = [
+      new Server({name: server, packs: {overworld: pack('overworld'), 'pine-coast': pack('pine-coast')}}),
+      new Server({name: 'Build server', packs: {'amber-hills': pack('amber-hills'), arena: pack('arena')}}),
+    ];
+    await s.page.routeWebSocket(relay + '/app', socket => connect(socket, servers));
+    await s.open();
+    for (const one of servers) {
+      await follow(s, one.link());
+      await s.click('Pair');
+      await s.click('Back');
+      await s.quiet();
+    }
+    await s.move(land);
+    await s.still('server/servers', [
+      [await words(s, app => app.getByText(server, {exact: true})), 'Server', 'right'],
+      [`Open overworld of ${server}`, 'One of its packs', 'within'],
+      [`Connection of ${server}`, 'Page of the server', 'right'],
+      ['Pair a server', 'One more', 'within'],
+    ], {crop: {x: 0, y: 54, width: 520, height: 460}});
+    await s.roll();
+    await s.say('Paired servers stay on the start page with their packs.');
+    await s.mark(await rows(s, server, 'Open arena of Build server'), '');
+    await s.wait(1);
+    await s.say('Click a pack to go on with it.');
+    await s.move(`Open overworld of ${server}`);
+    await s.wait(.6);
+    await s.say('The button beside a server opens its page.');
+    await s.click('Connection of Build server');
+    await s.wait(1);
+    await s.say('Forget server ends the pairing. Undo brings it back while the notice shows.');
+    await s.click('Forget server');
+    await s.wait(1);
+    await s.click('Undo');
+    await s.wait(1.2);
+  },
   'server/agent': async s => {
     const desk = await Desk.open(s, 'agent', 'map');
     await s.roll();
@@ -640,16 +742,17 @@ module.exports = {
     ], {crop: {x: 258, y: 40, width: 754, height: 400}});
     await desk.show('datapack');
     // A switch is the two words in front of its name.
-    const option = async name => { const {x, y, width, height} = await s.area(name); return {x: 313, y: y - 6, width: x + width - 307, height: height + 12}; };
+    const option = name => { const {x, y, width, height} = desk.area(name); return {x: 313, y: y - 6, width: x + width - 307, height: height + 12}; };
     await s.still('server/datapack', [
       [await around(s, '26.4.1', '26.3'), 'Version', 'right'], [await around(s, 'Preset', 'Overworld'), 'World type', 'right'],
-      ['Namespace', 'Prefix', 'within'], [await option('Include objects'), 'Objects', 'right'], [await option('Remove unused files'), 'Unused', 'right'],
+      ['Namespace', 'Prefix', 'within'], [option('Include objects'), 'Objects', 'right'], [option('Remove unused files'), 'Unused', 'right'],
       ['Different from Iris', 'Limits', 'right'], ['Build and review', 'Build', 'right'],
     ], {crop: slice(34, 660)});
     await desk.show('datapacked');
     await s.still('server/datapack-report', [], {crop: slice(34, 660)});
   },
   'server/share': async s => {
+    const secret = app => app.locator('input[type=password]');
     const code = await apps.share();
     await s.load(join(apps.pictures, 'packs/amber-hills.zip'));
     await s.move(land);

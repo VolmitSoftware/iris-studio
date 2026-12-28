@@ -228,21 +228,24 @@ extension _Folder on _Studio {
         return;
       }
     }
-    change(() {
-      _moveSteps(next, moved);
-      if (!files.containsKey(path)) return;
-      numbers.clear();
-      expandedSettings.remove(path);
-      if (files[path] == null || !path.endsWith('.json') || document.problem != null) {
-        crumbs.clear();
-      } else {
-        final List<dynamic> trail = validTrail(document.value, crumbs);
-        crumbs
-          ..clear()
-          ..addAll(trail);
-      }
-    });
+    changeBelow(files, () => _moveSteps(next, moved));
   }
+
+  /// Takes [files] of another place in with [move], and leaves the user where they are.
+  void changeBelow(Map<String, Uint8List?> files, void Function() move) => change(() {
+    move();
+    if (!files.containsKey(path)) return;
+    numbers.clear();
+    expandedSettings.remove(path);
+    if (files[path] == null || !path.endsWith('.json') || document.problem != null) {
+      crumbs.clear();
+    } else {
+      final List<dynamic> trail = validTrail(document.value, crumbs);
+      crumbs
+        ..clear()
+        ..addAll(trail);
+    }
+  });
 
   /// Takes the folder's version of the selected files and keeps Studio's version of the others.
   void _settleConflicts(_FolderLink link, List<FolderConflict> conflicts) {
@@ -411,34 +414,13 @@ extension _Folder on _Studio {
     ],
   ];
 
-  List<Widget> _folderConflicts(_FolderLink link, List<FolderConflict> conflicts) {
-    final Map<String, FolderConflict> byPath = <String, FolderConflict>{
-      for (final FolderConflict file in conflicts) file.path: file,
-    };
-    final int chosen = link.selected.length, kept = conflicts.length - chosen;
-    Uint8List? bytes(String? file, Uint8List? Function(String) read) => file == null ? null : read(file);
-    return <Widget>[
-      rule(),
-      group('Changed in Studio and in the folder   ·   ${conflicts.length}', flush: true),
-      _changeList(byPath.keys.toList(), link, choose: true, (String file) => switch (byPath[file]!) {
-        FolderConflict(theirs: null) => 'Deleted in the folder',
-        FolderConflict(mine: null) => 'Deleted in Studio',
-        _ => link.selected.contains(file) ? 'Folder' : 'Studio',
-      }),
-      if (byPath[link.compared] case final FolderConflict file?) ...<Widget>[
-        hint('Studio → folder'),
-        ...comparisonDetails(file.path, bytes(file.mine, (String name) => pack.files[name]),
-            bytes(file.theirs, link.sync.onDisk), link.shown, () => setState(() => link.shown += 30)),
-      ],
-      bar(<Widget>[
-        action(
-          chosen == 0
-              ? 'Keep Studio versions'
-              : kept == 0 ? 'Import selected ($chosen)' : 'Import $chosen, keep $kept',
-          busy ? null : () => _settleConflicts(link, conflicts),
-          primary: true,
-        ),
-      ]),
-    ];
-  }
+  List<Widget> _folderConflicts(_FolderLink link, List<FolderConflict> conflicts) => conflictList(
+    link,
+    conflicts,
+    _folderSide,
+    keep: 'Keep Studio versions',
+    theirs: link.sync.onDisk,
+    reading: (String _) => false,
+    settle: busy ? null : () => _settleConflicts(link, conflicts),
+  );
 }

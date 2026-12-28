@@ -9,40 +9,18 @@ class MainFlutterWindow: NSWindow {
   private var paneObservers: [Int64: NSObjectProtocol] = [:]
   private var paneChannel: FlutterMethodChannel?
   private var waitingForEditor = true
-  private var pendingCode: String?
+  private var pendingLink: String?
 
-  // Keep a single launch event while Flutter loads assets. URL launches
-  // contain no code. Files still require confirmation inside Studio.
+  // Keeps a link that arrives while Flutter loads. Studio asks before it pairs.
   func handleOpen(_ urls: [URL]) {
-    guard urls.count == 1, let url = urls.first else { return }
-    let code: String
-    if url.absoluteString == "iris-studio://connect" {
-      code = ""
-    } else if url.isFileURL && url.pathExtension.lowercased() == "pair" {
-      code = readPairFile(url) ?? "invalid"
-    } else {
-      return
-    }
+    guard urls.count == 1, let link = urls.first?.absoluteString,
+          link.hasPrefix("iris-studio://pair/"), link.utf8.count <= 4300 else { return }
     if waitingForEditor {
-      pendingCode = code
+      pendingLink = link
     } else {
-      pairing?.invokeMethod("review", arguments: code)
+      pairing?.invokeMethod("open", arguments: link)
     }
     makeKeyAndOrderFront(nil)
-  }
-
-  private func readPairFile(_ url: URL) -> String? {
-    let scoped = url.startAccessingSecurityScopedResource()
-    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-    guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
-          values.isRegularFile == true, values.isSymbolicLink != true,
-          let size = values.fileSize, (1...4098).contains(size),
-          let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-    defer { try? handle.close() }
-    guard let data = try? handle.read(upToCount: 4099), data.count == size,
-          let text = String(data: data, encoding: .utf8),
-          text.hasPrefix("IRS1.") else { return nil }
-    return text
   }
 
   override func awakeFromNib() {
@@ -134,8 +112,8 @@ class MainFlutterWindow: NSWindow {
         return
       }
       self.waitingForEditor = false
-      result(self.pendingCode)
-      self.pendingCode = nil
+      result(self.pendingLink)
+      self.pendingLink = nil
     }
 
     super.awakeFromNib()
@@ -144,12 +122,5 @@ class MainFlutterWindow: NSWindow {
         guard let self else { return }
         for pane in Array(self.panes.values) { pane.close() }
       }
-    // Shell launches can bypass Launch Services (for example a local build).
-    let args = CommandLine.arguments.dropFirst()
-    if args.count == 1 && args.first == "--connect" {
-      handleOpen([URL(string: "iris-studio://connect")!])
-    } else if args.count == 2 && args.first == "--pair-file", let path = args.last {
-      handleOpen([URL(fileURLWithPath: path)])
-    }
   }
 }

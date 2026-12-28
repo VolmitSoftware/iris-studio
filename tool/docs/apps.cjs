@@ -1,4 +1,4 @@
-// The programs that scenes/70-server.cjs needs beside the browser: the desktop app and a Paper server with Iris.
+// The programs that scenes/70-server.cjs needs beside the browser: the desktop app and a Purpur server with Iris.
 const {execFile, spawn} = require('node:child_process');
 const fs = require('node:fs');
 const {dirname, join, resolve} = require('node:path');
@@ -6,7 +6,7 @@ const {promisify} = require('node:util');
 
 const root = resolve(__dirname, '../..');
 const pictures = join(root, 'build/film-desktop');
-const pack = 'pine-coast', saved = join(pictures, 'packs', pack + '.zip');
+const pack = 'pine-coast', server = 'Survival', saved = join(pictures, 'packs', pack + '.zip');
 const ports = {game: 25671, studio: 25672};
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
@@ -59,7 +59,7 @@ function workspace() {
 }
 
 const minecraft = () => /minecraftVersion = '([^']+)'/.exec(fs.readFileSync(join(root, 'app/lib/iris_release.dart'), 'utf8'))[1];
-const instance = () => `iris-studio-pairing-paper-${minecraft().replaceAll('.', '-')}`;
+const instance = () => `iris-studio-pairing-purpur-${minecraft().replaceAll('.', '-')}`;
 
 async function multiplexor(...args) {
   const {stdout} = await promisify(execFile)('./multiplexor', args, {cwd: workspace(), maxBuffer: 1 << 26});
@@ -69,37 +69,54 @@ async function multiplexor(...args) {
 const type = command => multiplexor('runtime', 'command', instance(), ...command.split(' '));
 const plugin = async () => join(await multiplexor('instance', 'path', instance()), 'plugins/Iris');
 
-/** Waits for a line that the server writes from now on. */
+const latest = async () => join(await multiplexor('instance', 'path', instance()), 'logs/latest.log');
+
+/** Waits for a line that the server writes from now on, and gives what it found there. */
 async function logged(what, work, seconds) {
-  const log = join(await multiplexor('instance', 'path', instance()), 'logs/latest.log');
+  const log = await latest();
   const read = () => fs.existsSync(log) ? fs.readFileSync(log, 'utf8').replace(/\x1b\[[\d;]*m/g, '') : '';
   const before = read().length;
   await work();
-  await until(() => what.test(read().slice(before)), what, seconds);
+  return until(() => what.exec(read().slice(before)), what, seconds);
 }
 
 async function start() {
   const name = instance();
   if (!fs.existsSync(saved)) throw new Error('Run draw first. It makes the pack of the server');
   if ((await multiplexor('instance', 'list')).split('\n').includes(name)) throw new Error(`${name} exists. Stop it first`);
-  await multiplexor('server', 'create', name, '--type', 'paper', '--mc', minecraft(), '--isolated', '--artifact', 'iris.jar');
+  const jar = process.env.IRIS_JAR;
+  if (jar && !fs.existsSync(jar)) throw new Error(`There is no ${jar}`);
+  await multiplexor('server', 'create', name, '--type', 'purpur', '--mc', minecraft(), '--isolated', ...jar ? [] : ['--artifact', 'iris.jar']);
   await multiplexor('instance', 'port', name, String(ports.game));
   const iris = await plugin();
   fs.mkdirSync(iris, {recursive: true});
-  fs.writeFileSync(join(iris, 'iris.json'), JSON.stringify({studio: {editor: {port: ports.studio}}}));
+  if (jar) fs.copyFileSync(jar, join(dirname(iris), 'iris.jar'));
+  // Without the relay, the link has the address of this computer.
+  fs.writeFileSync(join(iris, 'iris.json'), JSON.stringify({editor: {serverName: server, port: ports.studio, relayEnabled: false}}));
   await fresh();
-  await logged(/Done \(/, () => multiplexor('runtime', 'start', name, '--no-console'), 180);
+  await resume();
   await logged(/Successfully created your world/, () => type(`iris create name=${pack.replace('-', '_')} type=${pack} seed=1337`), 180);
   console.log(`${name} runs on port ${ports.game} and answers Studio on port ${ports.studio}`);
 }
 
-/** Stops the server through its console and deletes it. */
-async function stop() {
-  const name = instance();
-  const running = async () => /^state:\s+running/m.test(await multiplexor('runtime', 'status', name));
+const running = async () => /^state:\s+running/m.test(await multiplexor('runtime', 'status', instance()));
+
+/** Stops the server through its console. */
+async function pauseServer() {
   if (await running()) await type('stop');
   await until(async () => !await running(), 'the server to stop');
-  await multiplexor('instance', 'delete', name);
+}
+
+/** Starts the server, with the worlds and pairings that it has. */
+async function resume() {
+  fs.rmSync(await latest(), {force: true});
+  await logged(/Done \(/, () => multiplexor('runtime', 'start', instance(), '--no-console'), 180);
+}
+
+/** Stops the server and deletes it. */
+async function stop() {
+  await pauseServer();
+  await multiplexor('instance', 'delete', instance());
 }
 
 /** Puts the pack on the server as the desktop app saved it. */
@@ -111,14 +128,11 @@ async function fresh() {
   await promisify(execFile)('unzip', ['-q', saved, '-d', packs]);
 }
 
-/** Restores the pack and gives a pairing code for it. */
-async function code(options) {
+/** Restores the pack and gives a pairing link for it. */
+async function link() {
   await fresh();
-  const iris = await plugin();
-  const codes = () => fs.readdirSync(iris).filter(file => file.endsWith('.pair')).map(file => join(iris, file));
-  for (const old of codes()) fs.rmSync(old);
-  await type(`iris studio editor pack=${pack} ${options}`);
-  return until(() => codes().map(file => fs.readFileSync(file, 'utf8').trim())[0], 'the code');
+  const [, url] = await logged(/Link ready\. Open it within \d+ minutes: (\S+)/, () => type(`iris editor pair pack=${pack}`), 30);
+  return url;
 }
 
 /** What another author does to the pack while Studio has it open. */
@@ -138,7 +152,7 @@ async function change() {
 const pregen = options => type(`iris pregen start ${options}`);
 const stopPregen = () => type('iris pregen stop');
 
-module.exports = {pictures, share, unshare, code, change, pregen, stopPregen};
+module.exports = {pictures, server, share, unshare, link, change, pregen, stopPregen, pauseServer, resume};
 
 /** node apps.cjs draw [scene ...] | start | stop */
 if (require.main === module) {

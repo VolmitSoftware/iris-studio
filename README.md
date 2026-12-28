@@ -50,7 +50,7 @@ node tool/browser.cjs
 tool/verify-export.sh
 python3 tool/hosting.py
 IRIS_WEB_ROOT=build/hosting node tool/startup.cjs
-node tool/connect.cjs && node tool/server-ids.cjs
+node tool/connect.cjs && node tool/server-ids.cjs && node tool/mods.cjs
 node tool/landscapes.cjs
 node tool/foundations.cjs
 node tool/health.cjs
@@ -88,7 +88,7 @@ node tool/webgl.cjs
 
 ## Versions
 
-Studio has the version of the Iris it was built from. `tool/data.sh` reads it from `iris/gradle.properties` and writes `app/lib/iris_release.dart`. The home screen, the application files and the MCP adapter show it. A connected server needs the same version for **Apply**. Reading a pack, checking for updates and pregeneration control work with any version.
+Studio has the version of the Iris it was built from. `tool/data.sh` reads it from `iris/gradle.properties` and writes `app/lib/iris_release.dart`. The home screen, the application files and the MCP adapter show it. A paired server needs the same version for **Apply**. Reading a pack, following its changes and controlling a pregeneration work with any version.
 
 To move Studio to another Iris, run
 
@@ -155,37 +155,34 @@ Open an authoring ZIP on desktop, choose **3D world → Share preview** and save
 
 The desktop app links a draft to a pack folder on disk. `app/lib/folder_sync.dart` compares the last common state, the draft and the folder, and `desktop/lib/pack_folder.dart` reads, watches and writes the folder. What a link has to remember is in `folders/<draft>` of the app data. On macOS that includes a security-scoped bookmark, for which both entitlement files need `com.apple.security.files.bookmarks.app-scope`. `cd desktop && flutter test test/pack_folder_test.dart` runs the file operations on temporary folders.
 
-`app/lib/schema_export.dart` writes the project files of VSCode and Zed: JSON schemas with the keys of the pack and the ids of Minecraft or a connected server. `desktop/lib/code_editors.dart` finds the editors. Both read JSON with the same language server. To check a pack with it, write the files into a copy of the pack and open every document in the server that comes with VSCode:
+`app/lib/schema_export.dart` writes the project files of VSCode and Zed: JSON schemas with the keys of the pack and the ids of Minecraft or a paired server. `desktop/lib/code_editors.dart` finds the editors. Both read JSON with the same language server. To check a pack with it, write the files into a copy of the pack and open every document in the server that comes with VSCode:
 
 ```sh
 (cd app && dart run tool/editor_project.dart /path/to/copy)
 node tool/editors.cjs "<VSCode>/resources/app/extensions/json-language-features/server/dist/node/jsonServerMain.js" /path/to/copy
 ```
 
-## Test a local server connection
+## Paired servers
 
-Open `build/preview/index.html#connect` or use **Open Studio desktop** from the Mac browser’s connection panel. The only desktop URL is `iris-studio://connect`. Both links open an empty form. To prefill the review, open a private `.pair` file with Iris Studio in Finder. A shell launch supports `--connect` or `--pair-file <path>` for sandbox-accessible files. If macOS denies access, use **Open .pair file** inside the app. No pairing request goes out until you choose **Open server draft**. Run `node tool/check-launch.cjs` against the staged browser build to check initial launch, navigation and reload offline.
+`/iris editor pair` on a server prints a link to `https://iris.volmitsoftware.com/#/pair/<code>`. The page that opens takes the code out of the address, asks once and pairs. Studio desktop takes the same link by pasting it, and on macOS from **Open Studio desktop** on that page, as `iris-studio://pair/<code>`.
 
-Use a disposable server with Iris and an installed authoring pack. Run `iris studio editor pack=standard` in the server console for the Standard Overworld fixture. Use the reported file once per check.
+The code for this is in `app/lib/server`:
+
+- `server_connection.dart` keeps one connection to a server. It tries the relay and the direct address together, checks the signature of the server before it sends a secret, and connects again after a break. `relay_transport.dart` and `direct_transport.dart` are the two ways. The sockets and requests below them are in `web/web/transports.dart` and `desktop/lib/transports.dart`.
+- `server_hub.dart` holds all paired servers. The browser stores them in its local storage, or for one tab in its session storage. The desktop app stores them in `iris-servers.json` in the app data, which only the user can read.
+- `pack_transfer.dart` reads the files of a pack and sends changes, in pieces that go on after a break.
+- `server_draft.dart` compares the last common state, the draft and the server. `server_follow.dart` takes in what only the server changed, names what both changed and applies.
+
+`cd app && dart test` runs all of it against a server in memory. The browser checks have a server behind a relay in `tool/fake-iris.cjs`, without a port:
 
 ```sh
-IRIS_PAIR_FILE=/path/to/one-use.pair node tool/pairing.cjs
-app=$(cat build/app-path)
-IRIS_STUDIO_CHECK=pair "$app/Contents/MacOS/iris_studio_desktop" < /path/to/another.pair
+node tool/connect.cjs && node tool/server-ids.cjs && node tool/mods.cjs
+(cd desktop && flutter test test/server_pages_test.dart test/server_apply_test.dart test/transports_test.dart test/server_file_test.dart)
 ```
 
-The browser check opens the local build and exercises pairing, snapshot refresh, draft persistence and export. The native check generates a chunk from the received pack. While an isolated test job is running, request a separate code with `pregen=true` and set `IRIS_PREGEN_CHECK=1`. That check pauses, resumes and cancels the job. Set `IRIS_STUDIO_URL` to test a deployed site instead of the local build. Close the listener with `iris studio editor stop=true`. A connected browser draft suspends development refresh until disconnected.
+To try a real server, use a disposable one with Iris and an authoring pack, open the link of `iris editor pair` from its console, and forget the server in Studio when you are done. A server without a relay is reached at its own address, which has to be HTTPS unless it is on the same computer. The [guide](https://github.com/VolmitSoftware/docs/blob/master/iris/studio.md) lists the settings.
 
-### Connect to a server on another computer
-
-Browsers only allow plain HTTP to the same computer, so a remote server needs HTTPS. Configure `studio.editor` in the Iris settings in one of two ways.
-
-- Behind a reverse proxy or tunnel with a certificate, set `advertisedUrl` to its `https://` address and `port` to the fixed local port it forwards to. Keep `listenAddress` on `127.0.0.1`.
-- Without a proxy, set `listenAddress`, `port`, `tlsCertificate` and `tlsPrivateKey`. Both PEM files are relative to the Iris folder. Browsers reject self-signed certificates.
-
-The next `iris studio editor` code carries the new address.
-
-### Verify a visual project from Blank
+## Verify a visual project from Blank
 
 Set `IRIS_MODEL` to a valid local IOB file. This exercise uses the visual controls to build a dimension, save the ZIP, reopen the local draft and generate terrain with Iris. The second check compiles the exported pack and reopens it for generation.
 
@@ -265,7 +262,7 @@ node tool/docs/film.cjs                # all scenes
 
 The results are in `build/film`. Look at them, then copy the `.webm` and `.webp` files to the same paths in `docs/iris-assets/studio`. The README of the docs repository explains how to upload them. A scene with `after` opens the pack that another scene saved, so film that one first. `IRIS_FILM_PLACES` sets how many scenes one computer films at a time, half its threads otherwise.
 
-The `server/` scenes show the desktop app and a paired server. On macOS or Linux, `tool/docs/apps.cjs` prepares both. It needs Flutter, the engine, `unzip` and [ServerMultiplexor](https://github.com/VolmitSoftware/ServerMultiplexor) in a folder above this one or in `IRIS_MULTIPLEXOR`, with this version of Iris as `iris.jar` in its plugin drop-ins. Ports 25671 and 25672 must be free.
+The `server/` scenes show the desktop app and a paired server. On macOS or Linux, `tool/docs/apps.cjs` prepares both. It needs Flutter, the engine, `unzip` and [ServerMultiplexor](https://github.com/VolmitSoftware/ServerMultiplexor) in a folder above this one or in `IRIS_MULTIPLEXOR`, with this version of Iris as `iris.jar` in its plugin drop-ins, or in the file that `IRIS_JAR` names. Ports 25671 and 25672 must be free.
 
 ```sh
 tool/engine.sh && node tool/docs/apps.cjs draw   # pictures of the app, or name some: draw live checks

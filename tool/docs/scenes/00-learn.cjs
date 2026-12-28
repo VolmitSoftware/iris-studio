@@ -411,10 +411,11 @@ module.exports = {
     await tap(s, 'Projects');
     await s.wait(1);
     await s.still('learn/start', [
-      [{x: 10, y: 54, width: 212, height: 142}, 'Project'],
-      [{x: 10, y: 207, width: 212, height: 112}, 'Official packs'],
-      [{x: 10, y: 330, width: 212, height: 82}, 'Library'],
-      [{x: 10, y: 423, width: 212, height: 70}, 'Recent projects'],
+      [{x: 10, y: 54, width: 212, height: 110}, 'Project'],
+      [{x: 10, y: 175, width: 212, height: 52}, 'Servers'],
+      [{x: 10, y: 238, width: 212, height: 112}, 'Official packs'],
+      [{x: 10, y: 361, width: 212, height: 82}, 'Library'],
+      [{x: 10, y: 454, width: 212, height: 70}, 'Recent projects'],
       [{x: 240, y: 54, width: 268, height: 640}, 'Templates'],
       [{x: 526, y: 54, width: 742, height: 640}, 'Preview', 'end'],
       ['Theme', 'Theme'],
@@ -577,7 +578,7 @@ module.exports = {
     await s.say('Projects brings you back to the start page.');
     await s.click('Projects');
     await s.quiet();
-    await s.mark({x: 10, y: 423, width: 212, height: 70}, 'Your project', {side: 'below'});
+    await s.mark({x: 10, y: 454, width: 212, height: 70}, 'Your project', {side: 'below'});
     await s.wait(1.4);
   },
 };

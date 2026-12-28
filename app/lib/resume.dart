@@ -7,7 +7,6 @@ extension _Resume on _Studio {
     if (!mounted ||
         busy ||
         generating ||
-        session != null ||
         previewLink != null ||
         dirty ||
         invalid.isNotEmpty ||
@@ -72,7 +71,7 @@ extension _Resume on _Studio {
   // Keep UI preferences separate from the pack and its undo journal. Queue
   // the write so an immediate reopen waits for it, even on slow storage.
   void saveWorkspace() {
-    if (dirty || session != null || !recent.containsKey(draftId)) return;
+    if (dirty || !recent.containsKey(draftId)) return;
     final key = 'workspace-$draftId', snapshot = workspaceState();
     saving = saving.then((_) => host.write(key, snapshot)).catchError((
       Object _,
@@ -109,6 +108,7 @@ extension _Resume on _Studio {
     load(saved.pack, id, saved);
     if (workspace != null) restoreWorkspace(workspace, saved);
     lookForCommit();
+    await servers.attach();
     await attachFolder(path: folder);
   }
 
@@ -130,6 +130,7 @@ extension _Resume on _Studio {
       load(saved.pack, state['id'], saved);
       restoreWorkspace(state, saved);
     });
+    await servers.attach();
   }
 
   static const Set<String> _packTabs = <String>{'Resources', 'Objects', 'Overview', 'History', 'Linked folder', 'Export'};

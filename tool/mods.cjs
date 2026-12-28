@@ -1,8 +1,11 @@
 // Mods and datapacks from files and from a server: the list, the page of a mod, its edits, the storage and the undo.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
-const {open,close,site,zip}=require('./fake-iris.cjs');
+const {resolve}=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {open,close,zip}=require('./fake-iris.cjs');
 
+const site=pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href;
 const placed=(feature,...chain)=>({feature,placement:[...chain,{type:'minecraft:in_square'},{type:'minecraft:biome'}]});
 const ore={type:'minecraft:ore',config:{size:9,discard_chance_on_air_exposure:0,
   targets:[{target:{predicate_type:'minecraft:tag_match',tag:'minecraft:stone_ore_replaceables'},state:{Name:'tinker:tin_ore'}}]}};

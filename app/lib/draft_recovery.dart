@@ -115,8 +115,7 @@ extension _DraftRecovery on _Studio {
     cancelGeneration();
     stopSharing();
     host.releaseInputs();
-    session = null;
-    serverCopy = null;
+    servers.leave();
     history = null;
     world = null;
     draft = null;

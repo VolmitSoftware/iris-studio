@@ -1,11 +1,10 @@
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
 import 'package:iris_studio/folder_sync.dart';
 
+import 'file_mode.dart';
 import 'folder_look.dart';
 
 /// What [storeFiles] did. A null mark stands for a deleted file.
@@ -189,7 +188,7 @@ class _Store {
     try {
       next.writeAsBytesSync(bytes, flush: true);
       final int mode = File(target).statSync().mode & 0xfff;
-      if (!Platform.isWindows && mode != 0 && mode != next.statSync().mode & 0xfff) _setMode(next.path, mode);
+      if (!Platform.isWindows && mode != 0 && mode != next.statSync().mode & 0xfff) setFileMode(next.path, mode);
       next.renameSync(target);
     } catch (_) {
       if (next.existsSync()) next.deleteSync();
@@ -198,15 +197,6 @@ class _Store {
   }
 
   static final math.Random _random = math.Random.secure();
-
-  static void _setMode(String path, int mode) {
-    final Pointer<Utf8> name = path.toNativeUtf8();
-    _chmod(name, mode);
-    malloc.free(name);
-  }
-
-  static final int Function(Pointer<Utf8>, int) _chmod = DynamicLibrary.process()
-      .lookupFunction<Int32 Function(Pointer<Utf8>, Uint32), int Function(Pointer<Utf8>, int)>('chmod');
 
   void _removeEmpty(String folder) {
     try {

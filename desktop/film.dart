@@ -56,6 +56,8 @@ class _Host extends Desktop {
   @override
   bool get systemDark => true;
   @override
+  void watchPairing(void Function(String link)? open) {}
+  @override
   DesktopAgentPort get agent => _agent;
   late final DesktopAgentPort _agent = _Agent(support, engine, terrainCaptures);
   @override

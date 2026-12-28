@@ -6,6 +6,7 @@ extension _IrisSide on _Studio {
     leaveScreen();
     setState(() {
       irisPage = page;
+      servers.page = null;
       tab = 'Iris';
       drawer = '';
       dialog = null;
@@ -17,7 +18,7 @@ extension _IrisSide on _Studio {
   /// What answers at the moment.
   String get connected => <String>[
     if (host.hasEngine) 'Iris on this computer' else if (previewLink != null) 'Iris on Studio desktop',
-    if (session case final DirectSession server?) 'Server ${server.key}',
+    if (servers.files?.online ?? false) servers.nameOf(servers.follow!.id),
   ].join('  ·  ');
 
   Widget irisSide(double h) => part((irisPage, connected, h), () => scroll(
@@ -61,7 +62,10 @@ extension _IrisSide on _Studio {
     inset(switch (irisPage) {
       connectionPage => connectionContent(),
       changesPage => serverChanges(),
-      monitorPage => session == null ? _noServer(monitorPage) : _ServerMonitor(this, session!, key: ValueKey<Object>(session!)),
+      monitorPage => switch (servers.follow) {
+        final ServerFollow follow? => _ServerMonitor(this, follow, key: ValueKey<Object>(follow)),
+        null => _noServer(monitorPage),
+      },
       _ => generation(h, batch: irisPage == 'Pregeneration'),
     }, x: 16, y: 14),
     h,
@@ -72,16 +76,12 @@ extension _IrisSide on _Studio {
   Widget _noServer(String page) => stack(<Widget>[
     heading(page),
     hint('No server connected.'),
-    bar(<Widget>[action('Connect to server', _connectServer, primary: true)]),
+    bar(<Widget>[action('Connect', () => showIris(connectionPage), primary: true)]),
   ]);
 
-  void _connectServer() {
-    saveWorkspace();
-    connect();
-  }
-
   Widget connectionContent() {
-    final DirectSession? server = session;
+    final String? server = servers.page ?? servers.follow?.id;
+    final bool known = server != null && servers.hub.server(server) != null;
     final PreviewLink? link = previewLink;
     return stack(<Widget>[
       heading(connectionPage),
@@ -92,29 +92,19 @@ extension _IrisSide on _Studio {
       ] else if (link == null)
         _PairPreview(this)
       else ...<Widget>[
-        label('Studio desktop until ${_clock(link.expires)}'),
+        label('Studio desktop until ${clockTime(link.expires)}'),
         bar(<Widget>[action('End preview link', disconnectPreview)]),
       ],
       rule(),
-      group('Server', flush: true),
-      if (server == null)
-        bar(<Widget>[action('Connect to server', busy || dirty ? null : _connectServer)])
-      else ...<Widget>[
-        label('${server.key}   ·   ${server.address}', wrap: true),
-        label('${server.access} until ${_clock(server.expires)}', wrap: true),
-        bar(<Widget>[action('Disconnect', busy ? null : disconnectServer)]),
-      ],
+      if (known)
+        serverPage(server)
+      else
+        Container(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: stack(<Widget>[group('Servers', flush: true), ...serverRows()], gap: 2),
+        ),
     ], gap: 10);
   }
-
-  static String _clock(DateTime time) => time.toLocal().toString().substring(11, 16);
-
-  void disconnectServer() => setState(() {
-    session = null;
-    serverCopy = null;
-    serverReview = null;
-    message = 'Disconnected. Your local draft is still open.';
-  });
 
   void disconnectPreview() {
     final bool remote = previewLink != null;
@@ -149,7 +139,7 @@ extension _IrisSide on _Studio {
       if (share.connected)
         label('Browser connected')
       else ...<Widget>[
-        label('Preview code for a browser on this computer until ${_clock(share.expires)}', wrap: true),
+        label('Preview code for a browser on this computer until ${clockTime(share.expires)}', wrap: true),
         label(share.code, mono: true, selectable: true, wrap: true),
       ],
       bar(<Widget>[action('Stop sharing', disconnectPreview)]),
@@ -272,7 +262,7 @@ class _PairPreviewState extends State<_PairPreview> {
     unawaited(app.run(() async {
       try {
         final PreviewLink link =
-            await PreviewLink.connect(_code, source, app.host.direct, download: app.host.regionDownload);
+            await PreviewLink.connect(_code, source, app.host.askDesktop, download: app.host.regionDownload);
         if (!mounted || app.history?.current != source) {
           await link.close();
           return;

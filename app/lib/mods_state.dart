@@ -22,7 +22,7 @@ class _ModState {
 
   /// What the connected server has. Null until somebody looks at the list.
   ServerMods? server;
-  DirectSession? asked;
+  ServerFiles? asked;
   String problem = '';
 
   /// The land of the server, as the last mod that came from there needed it.
@@ -82,7 +82,7 @@ extension _Mods on _Studio {
     if (mounted && files.isNotEmpty) unawaited(bringMods(files));
   });
 
-  /// The plugins of a server are only there while it is connected.
+  /// The plugins of a server are only there while the project follows it.
   void _leaveServer() {
     mods
       ..server = null

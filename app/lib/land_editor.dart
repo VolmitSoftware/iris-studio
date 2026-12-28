@@ -2,7 +2,7 @@ part of 'studio.dart';
 
 /// The dimensions that a region can take its land from, as the server or the project has them.
 class _LandList {
-  /// The session, or the mods of the project without one.
+  /// What the server has, or the mods of the project without one.
   Object? source;
   bool ready = false;
   List<LandChoice> lands = const <LandChoice>[];
@@ -18,7 +18,7 @@ extension _LandEditor on _Studio {
   Future<Uint8List?> _readLand(String dimension) async {
     await mods.opened;
     Object? problem;
-    if (session case final DirectSession server?) {
+    if (servers.files case final ServerFiles server?) {
       try {
         if (CapturedLand.dimensionsIn(await server.land()).contains(dimension)) {
           return serverLand(dimension, await server.landFiles(dimension));
@@ -37,7 +37,7 @@ extension _LandEditor on _Studio {
 
   void _meetLands() {
     final _LandList list = mods.lands;
-    final Object source = session ?? mods.all;
+    final Object source = servers.files ?? mods.all;
     if (identical(list.source, source)) return;
     list
       ..source = source
@@ -49,7 +49,7 @@ extension _LandEditor on _Studio {
   Future<void> _askLands(_LandList list, Object source) async {
     List<LandChoice>? lands;
     String problem = '';
-    if (source case final DirectSession server) {
+    if (source case final ServerFiles server) {
       try {
         lands = landsOn(await server.land());
       } on Object catch (error) {

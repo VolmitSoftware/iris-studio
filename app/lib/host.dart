@@ -21,6 +21,7 @@ import 'distribution.dart';
 import 'drafts.dart';
 import 'folder_link.dart';
 import 'preview.dart';
+import 'preview_link.dart' show PreviewRequest;
 import 'sketches.dart';
 import 'studio_assets.dart' show StudioMedia;
 import 'land_source.dart';
@@ -28,6 +29,10 @@ import 'vanilla_land.dart';
 import 'caves.dart';
 import 'region.dart' show RegionVolume, SliceBox;
 import 'region_grid.dart';
+import 'server/server_hub.dart';
+import 'server/server_profiles.dart';
+import 'server/storage_area.dart';
+import 'server/transport.dart';
 import 'zip.dart';
 
 typedef Report = void Function(String activity, [double? fraction]);
@@ -406,9 +411,26 @@ abstract class StudioHost implements RegionWorker {
   String? Function()? onCheckpoint;
   String? takeCheckpoint() => null;
 
-  /// A launch can prefill the review panel. It never exchanges a code.
-  void watchPairing(void Function(String code)? show) {}
-  void Function()? get openDesktop => null;
+  /// The servers that this editor is paired with.
+  late final ServerHub servers = createServers();
+  ServerHub createServers() => ServerHub(
+    profiles: ServerProfileStore(local: StorageAreaKeyValueStore(null), session: StorageAreaKeyValueStore(null)),
+    open: (ConnectionPath path, String _, String _) => throw TransportFailure(path, 'unreachable'),
+  );
+
+  /// What a server calls this editor in its list of pairings.
+  String get editorName => 'Iris Studio';
+
+  /// Whether a pairing can end with this tab.
+  bool get hasTabs => false;
+
+  /// Hands over the pairing links that Studio is opened with.
+  void watchPairing(void Function(String link)? open) {}
+
+  /// Opens a pairing link in Studio desktop, where the system can.
+  void Function(String link)? get openDesktop => null;
+
+  Future<void> copy(String text) => throw UnimplementedError();
 
   /// Loads the page of a newer release. Null where app data ships with the app.
   void Function()? get reload => null;
@@ -417,8 +439,9 @@ abstract class StudioHost implements RegionWorker {
   Future<StudioMedia?> Function()? get chooseTextures => null;
   bool get systemDark => true;
   RegionDownload? get regionDownload => null;
-  Future<(int, String)> direct(Uri uri, {String? body, String? bearer}) =>
-      throw UnsupportedError('Direct connections unavailable');
+
+  /// Asks Studio desktop on this computer.
+  PreviewRequest get askDesktop => throw UnsupportedError('Direct connections unavailable');
 
   /// The answer of a public site, asked without credentials and under a general name. Throws
   /// when there is none, or when it has more than [limit] bytes.

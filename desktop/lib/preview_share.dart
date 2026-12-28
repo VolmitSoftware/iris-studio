@@ -6,10 +6,9 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/preview_link.dart' show PreviewLink;
+import 'package:iris_studio/preview_link.dart' show PreviewLink, previewResponseLimit;
 import 'package:iris_studio/preview_map.dart';
 import 'package:iris_studio/preview_tools.dart';
-import 'package:iris_studio/direct.dart' show directResponseLimit;
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/samples.dart';
 
@@ -106,7 +105,7 @@ class LocalPreview implements PreviewShare {
     final response = request.response;
     Future<void> send(int status, [Map data = const {}]) async {
       final bytes = utf8.encode(jsonEncode(data));
-      if (bytes.length > directResponseLimit(request.uri)) {
+      if (bytes.length > previewResponseLimit) {
         response.statusCode = 413;
         await response.close();
         return;

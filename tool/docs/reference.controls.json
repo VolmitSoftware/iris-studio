@@ -293,7 +293,7 @@
     },
     "Server connection": {
       "page": "70-connect-server",
-      "name": "Connect a server"
+      "name": "Pair a server"
     },
     "Server changes": {
       "page": "71-server-changes",
@@ -497,15 +497,29 @@
         "Compare": "Shows two models side by side. A second click ends the comparison."
       }
     },
-    "connection.dart": {
+    "server/pair_page.dart": {
       "Server connection": {
-        "Connect to server": "Links Studio with a server, so that you can open a pack that lies there.",
-        "Studio code": "The code that the server gives you. It works once, for ten minutes.",
-        "Open Studio desktop": "Starts the desktop app for the connection.",
-        "Open .pair file": "Takes the code from a file that the server wrote.",
-        "Open server draft": "Connects and opens a copy of the pack of the server. The server keeps its files as they are.",
-        "Connecting…": "Stands on the button while Studio fetches the pack.",
-        "Retry snapshot": "Fetches the pack again after a failed try. The connection is still open."
+        "Pair a server": "The window for a pairing link. Its title names the server once the link is there.",
+        "Pair …": "The window with the server that the link leads to, and what the pairing allows.",
+        "Copy": "Copies the command.",
+        "Copied": "Stands on the button for two seconds after the command is copied.",
+        "Pairing link": "The link that the server shows after the command. It works once, for ten minutes.",
+        "Pair": "Pairs with the server. When the link is for one pack, that pack opens.",
+        "Pairing": "Stands on the button while the server answers.",
+        "Open Studio desktop": "Pairs in the desktop app instead of the browser.",
+        "Remember this browser": "Keeps the pairing in this browser. Off, it ends with this tab, which is right for a shared computer.",
+        "Details": "Shows the fingerprint of the server, its addresses and the name that the server gets for this browser.",
+        "Browser name": "The name that `/iris editor tokens` shows for this pairing."
+      }
+    },
+    "server/server_rows.dart": {
+      "Server connection": {
+        "Pair a server": "Opens the window for a pairing link, with the command to run on the server.",
+        "Connection of …": "Opens the page of this server: its state, its packs, and what the pairing allows.",
+        "Try now": "Tries to reach the server at once, and not only after the next pause.",
+        "Pair again": "Opens the window for a new pairing link, with the command that allows the same as before.",
+        "Details": "Shows the address in use, the version of Iris, the fingerprint and the number of the pairing.",
+        "Forget server": "Ends the pairing here and on the server. **Undo** brings it back while the notice shows. Your copies of the packs stay."
       }
     },
     "curves.dart": {
@@ -782,9 +796,7 @@
         "Open in …": "Opens the pack in this text editor, with files that let it suggest settings and find mistakes. Without a linked folder, it asks for one first. The button is there for every VSCode, VSCodium and Zed on your computer.",
         "VSCode and Zed files": "Writes the project files of both editors into the folder without opening one.",
         "Unlink": "Ends the link. The files in the folder and the project in Studio both stay.",
-        "Keep Studio versions": "Writes the files as they are in Studio over those in the folder.",
-        "Import selected (…)": "Takes the files from the folder into the project.",
-        "Import …, keep …": "Takes the selected files from the folder and writes the others from Studio."
+        "Keep Studio versions": "Writes the files as they are in Studio over those in the folder."
       }
     },
     "geography_design.dart": {
@@ -962,19 +974,14 @@
     },
     "iris_server.dart": {
       "Server changes": {
-        "Check for updates": "Fetches the pack from the server again and lists what changed there.",
-        "Checking…": "Stands on the button while Studio compares the two copies.",
-        "Review Apply": "Lists every file that would change on the server, before anything is sent.",
+        "Connection": "Opens the page **Connection**. Shown while the server is away or its pairing ended.",
         "Compare …": "Shows below the list what is different in this file.",
-        "Replace these files on the server": "Your confirmation. **Apply to server** works after you turn it on.",
-        "Apply to server": "Sends the listed files. The server checks them first and keeps its old pack as a backup.",
-        "Applying…": "Stands on the button while the server checks the files and takes them.",
-        "Import selected (…)": "Takes the marked files from the server into your project, as one step that **Undo** takes back.",
-        "Keep local versions": "Keeps your files and counts the changes of the server as seen.",
-        "Mark reviewed": "Counts the state of the server as seen. There is nothing to take over."
+        "Import selected (…)": "Takes the marked files from the server into your project, as one step that **Undo** takes back. The list for a linked folder has the same button and takes them from the folder.",
+        "Import …, keep …": "Takes the marked files from the server and keeps your version of the others. In the list for a linked folder, it writes the others into the folder.",
+        "Keep local versions": "Keeps your files. They then stand under **Local changes**, and **Apply to server** writes them over those of the server.",
+        "Apply to server": "Sends the files under **Local changes**. The server checks them first and keeps its old pack as a backup."
       },
       "Server monitor": {
-        "Retry": "Asks the server for its state again.",
         "Pause": "Holds the pregeneration on the server.",
         "Resume": "Lets a paused pregeneration go on.",
         "Cancel pregeneration": "Ends the pregeneration on the server. Finished chunks stay."
@@ -982,9 +989,7 @@
     },
     "iris_side.dart": {
       "Server connection": {
-        "Disconnect": "Ends the connection. Your copy of the pack stays open.",
-        "Connect": "Opens the page **Connection**.",
-        "Connect to server": "Links Studio with a server, so that you can open a pack that lies there."
+        "Connect": "Opens the page **Connection**."
       },
       "Iris checks": {
         "Chunk X": "The chunk to make, counted to the east. One chunk is 16 blocks wide.",
@@ -1037,7 +1042,6 @@
         "Create dimension": "Opens the dimension wizard with the blank template.",
         "Open folder": "Opens a pack from a folder on your disk. The desktop app also links the folder and saves into it.",
         "Open ZIP": "Opens a pack from a ZIP file or a compiled `.iris` file.",
-        "Connect to server": "Opens the window where you paste the code from your server to work on its pack.",
         "Overworld": "Opens the newest state of the official Overworld from GitHub as a project. On the website you download the ZIP first and then open it.",
         "Underworld": "Opens the newest state of the official Underworld from GitHub as a project. On the website you download the ZIP first and then open it.",
         "End": "Opens the newest state of the official End from GitHub as a project. On the website you download the ZIP first and then open it.",

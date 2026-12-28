@@ -40,7 +40,19 @@ import 'picture_text.dart' show PictureFont;
 import 'pixels.dart';
 import 'distribution.dart';
 import 'drawings.dart';
-import 'direct.dart';
+import 'server/pack_transfer.dart';
+import 'server/pair_problem.dart';
+import 'server/pairing.dart';
+import 'server/scope_words.dart';
+import 'server/server_connection.dart';
+import 'server/server_draft.dart';
+import 'server/server_files.dart';
+import 'server/server_follow.dart';
+import 'server/server_hub.dart';
+import 'server/server_opening.dart';
+import 'server/server_profiles.dart';
+import 'server/server_state.dart';
+import 'server/transport.dart' show ConnectionPath;
 import 'server_catalog.dart';
 import 'drafts.dart';
 import 'code_editor.dart';
@@ -165,7 +177,10 @@ part 'draft_recovery.dart';
 part 'folder_panel.dart';
 part 'history_editor.dart';
 part 'recent_projects.dart';
-part 'connection.dart';
+part 'server/pair_page.dart';
+part 'server/server_line.dart';
+part 'server/server_rows.dart';
+part 'server/server_side.dart';
 part 'shell.dart';
 part 'views.dart';
 part 'thing_list.dart';
@@ -314,8 +329,7 @@ class _Studio extends State<Studio> {
   bool wholeSample = true, regionMode = false;
   String regionError = '';
   final recent = <String, String>{};
-  var message = '',
-      query = '',
+  var query = '',
       blockQuery = '',
       selectedBlock = 'minecraft:grass_block';
   bool editState = false, inspecting = false, packBlocksOnly = false;
@@ -504,7 +518,7 @@ class _Studio extends State<Studio> {
     _releaseFolder();
     _prefetch?.cancel();
     packPictures.close();
-    session = null;
+    servers.close();
     assets.dispose();
     wizardUI.release();
     host.agent?.stop();
@@ -527,20 +541,16 @@ class _Studio extends State<Studio> {
     super.dispose();
   }
 
-  late final ServerCatalog serverCatalog = ServerCatalog(assets.useCatalog);
-  DirectSession? _session;
-  DirectSession? get session => _session;
-  set session(DirectSession? next) {
-    if (!identical(_session, next)) _leaveServer();
-    _session = next;
-    serverCatalog.follow(next);
+  late final ServerCatalog serverCatalog = ServerCatalog(assets.useCatalog, host.read, host.write);
+  late final _Servers servers = _Servers(this);
+
+  /// What the line above the bottom bar says.
+  String _message = '';
+  String get message => _message;
+  set message(String text) {
+    _message = text;
+    servers.noticed(text);
   }
-
-  ServerCopy? serverCopy;
-  _ServerChanges? serverReview;
-
-  /// What kept the studio worlds of a server from reloading after the last Apply.
-  (DirectSession, List<ReloadProblem>)? serverReload;
   _FolderLink? folderLink;
   List<CodeEditor> codeEditors = const <CodeEditor>[];
 
@@ -593,19 +603,8 @@ class _Studio extends State<Studio> {
     }
     restore().whenComplete(() {
       if (!mounted) return;
-      host.watchPairing((code) {
-        if (!mounted) return;
-        if (history != null ||
-            draft != null ||
-            choose != null ||
-            dialog != null ||
-            busy) {
-          setState(
-            () => message = 'Return to Projects and choose Connect to server to open a new link.',
-          );
-          return;
-        }
-        connect(initial: code);
+      host.watchPairing((String link) {
+        if (mounted) openPairing(link: link);
       });
     });
   }
@@ -635,6 +634,7 @@ class _Studio extends State<Studio> {
           });
         }
       }
+      await servers.restore();
       final Map<String, String> stored = await host.drafts.list();
       if (stored.isNotEmpty && mounted) {
         setState(() => recent.addAll(stored));
@@ -703,6 +703,7 @@ class _Studio extends State<Studio> {
               }
             });
             followFolder();
+            servers.follow?.follow();
           }
         })
         .catchError((Object e) {
@@ -743,9 +744,7 @@ class _Studio extends State<Studio> {
     if (history != null) host.releaseInputs();
     stopSpeed();
     stopSharing();
-    session = null;
-    serverCopy = null;
-    serverReview = null;
+    servers.leave();
     invalid.clear();
     ignoredWarnings.clear();
     exportOptions = const ExportOptions();

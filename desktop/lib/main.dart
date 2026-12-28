@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -9,7 +8,7 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent;
+    show Clipboard, ClipboardData, HardwareKeyboard, KeyDownEvent;
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/surface.dart';
 
@@ -39,10 +38,14 @@ import 'package:iris_studio/vanilla_land.dart';
 import 'package:iris_studio/view_list.dart';
 import 'package:iris_studio/zip.dart';
 import 'package:iris_studio/distribution.dart';
-import 'package:iris_studio/direct.dart' show StudioCode;
 import 'package:iris_studio/preview.dart';
+import 'package:iris_studio/preview_link.dart' show PreviewRequest;
 import 'package:iris_studio/region.dart' show PaintHost, RegionCut, RegionIntake, RegionVolume, SliceBox;
 import 'package:iris_studio/caves.dart';
+import 'package:iris_studio/server/page_activity.dart';
+import 'package:iris_studio/server/server_hub.dart';
+import 'package:iris_studio/server/server_profiles.dart';
+import 'package:iris_studio/server/storage_area.dart';
 import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/sketches.dart';
@@ -53,7 +56,6 @@ import 'check_tour.dart';
 import 'check_walk.dart';
 import 'code_editors.dart';
 import 'datapack_folder.dart';
-import 'direct_client.dart';
 import 'draft_folder.dart';
 import 'engine.dart';
 import 'folder_access.dart';
@@ -71,10 +73,12 @@ import 'public_client.dart';
 import 'region_isolate.dart';
 import 'region_stage.dart';
 import 'river_jobs.dart';
+import 'server_file.dart';
 import 'sketch_isolate.dart';
 import 'speed_process.dart';
 import 'studio_slots.dart';
 import 'textures.dart';
+import 'transports.dart' as transports;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -84,7 +88,6 @@ Future<void> main() async {
     'ui',
     'pack',
     'water',
-    'pair',
     'gallery',
     'panes',
   ].contains(check);
@@ -175,20 +178,6 @@ Future<void> main() async {
   if (checking) {
     await WidgetsBinding.instance.endOfFrame;
     try {
-      if (check == 'pair') {
-        final code = StudioCode.parse(
-          await stdin.transform(utf8.decoder).join(),
-        );
-        final client = await code.exchange(host.direct);
-        final copy = await client.fetch();
-        final chunk = await host.generate(copy.source, 1337, 0, 0);
-        stdout.writeln(
-          'Paired ${client.key}, ${copy.source.files.length} files, ${chunk.height} levels',
-        );
-        await host.engine.close();
-        await host.support.delete(recursive: true);
-        exit(0);
-      }
       if (visual) {
         final _CheckedDesktop checked = host as _CheckedDesktop;
         final CheckWalk walk = CheckWalk(checked, stage, capture, checked.output);
@@ -292,8 +281,23 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
 
   final _launch = PairingLaunch();
   @override
-  void watchPairing(void Function(String code)? show) =>
-      unawaited(_launch.watch(show));
+  void watchPairing(void Function(String link)? open) =>
+      unawaited(_launch.watch(open));
+
+  @override
+  ServerHub createServers() => ServerHub(
+    profiles: ServerProfileStore(
+      local: StorageAreaKeyValueStore(ServerFile(File('${support.path}/iris-servers.json'))),
+      session: StorageAreaKeyValueStore(null),
+    ),
+    open: transports.openTransport,
+  );
+
+  @override
+  String get editorName => 'Iris Studio on ${Platform.isMacOS ? 'macOS' : Platform.isWindows ? 'Windows' : 'Linux'}';
+
+  @override
+  Future<void> copy(String text) => Clipboard.setData(ClipboardData(text: text));
 
   @override
   bool get systemDark =>
@@ -308,7 +312,11 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
       unawaited(engine.close());
       unawaited(_live.close());
     }
-    if (state == AppLifecycleState.resumed) folders.look();
+    PageActivity.hidden = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    if (state == AppLifecycleState.resumed) {
+      folders.look();
+      servers.wake();
+    }
   }
 
   @override
@@ -318,8 +326,7 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   }
 
   @override
-  Future<(int, String)> direct(Uri uri, {String? body, String? bearer}) =>
-      sendDirect(uri, body: body, bearer: bearer);
+  PreviewRequest get askDesktop => transports.askDesktop;
 
   @override
   Future<(int, Uint8List)> fetch(Uri address, {String? accept, required int limit, void Function(int bytes)? report}) =>

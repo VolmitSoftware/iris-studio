@@ -8,13 +8,16 @@ extension _RecentProjects on _Studio {
     if (mounted) setState(() => draftFolders = found);
   }
 
-  /// When the draft was saved, and the folder or the commit that it comes from.
+  /// When the draft was saved, and the server, the folder or the commit that it comes from.
   List<String> _draftNotes(String id) {
     final List<String> parts = recent[id]!.split('  ·  ');
     final List<String>? folder = draftFolders[id]?.split(RegExp(r'[/\\]'));
     return <String>[
       ...parts.skip(1).take(1),
-      ?(folder == null ? parts.elementAtOrNull(2) : folder.skip(math.max(0, folder.length - 2)).join('/')),
+      ?switch (servers.drafts[id]) {
+        final LinkedDraft server? => servers.nameOf(server.id),
+        null => folder == null ? parts.elementAtOrNull(2) : folder.skip(math.max(0, folder.length - 2)).join('/'),
+      },
     ];
   }
 
@@ -74,6 +77,7 @@ extension _RecentProjects on _Studio {
   Future<void> _removeDraft(String id) async {
     await saving;
     await folderClosed;
+    await servers.forgetDraft(id);
     await host.drafts.delete(id);
     recent.remove(id);
     draftFolders.remove(id);

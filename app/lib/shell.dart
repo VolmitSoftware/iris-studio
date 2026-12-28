@@ -35,6 +35,7 @@ extension _Shell on _Studio {
   Widget shell(double w, double h) {
     final project = history != null && draft == null && choose == null;
     if (project) visits.record(this);
+    servers.keep();
     if (project && !inRegion && dialog == null) restRegion();
     final contentH = math.max(1.0, h - 64);
     final side = project && !narrow && showSide ? panelWidth : 0.0;
@@ -145,6 +146,7 @@ extension _Shell on _Studio {
                       ),
                     ),
                     if (message == AssetsUnavailable.text) ?reloadTool(),
+                    if (servers.canRestore) action('Undo', servers.restoreForgotten),
                     tool(
                       'Dismiss',
                       () => setState(() => message = ''),
@@ -479,6 +481,7 @@ extension _Shell on _Studio {
               dirty,
               switch (folderLink) { final _FolderLink link? => folderState(link), null => null },
               switch (host.agent) { final port? => (port.active, port.status), null => null },
+              serverLine,
             )
           : null,
     ), () => _footer(w, project, text));
@@ -542,6 +545,7 @@ extension _Shell on _Studio {
             tool('Unsaved', () => recoverDraft(leaving: false), height: 22),
           if (folderLink case final _FolderLink link? when folderState(link).$2)
             tool(folderState(link).$1, () => navigate('Linked folder'), height: 22),
+          if (serverLine case final (String, String) line?) serverButton(line),
         ] else if (w > 540)
           label(
             host.hasEngine ? 'Local Iris engine' : 'Offline authoring',

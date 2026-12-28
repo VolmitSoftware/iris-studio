@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-import 'direct.dart' show ServerReview;
 import 'folder_link.dart';
 import 'pack.dart';
 import 'pack_files.dart';
@@ -41,17 +40,25 @@ class FolderPlan {
   /// Without its dimension a folder is not the pack. It may be moving or in the middle of a checkout.
   final bool paused;
   const FolderPlan._(this.incoming, this.outgoing, this.conflicts, this.same, this.waiting, {this.paused = false});
-  static const FolderPlan _none = FolderPlan._(
+  static const FolderPlan none = FolderPlan._(
     <String, Uint8List?>{}, <String, Uint8List?>{}, <FolderConflict>[], <String>[], <String>[],
     paused: true,
   );
 
-  factory FolderPlan._of(RevisionJournal journal, Pack base, Pack local, Pack disk, Iterable<String> unread) {
-    final ServerReview review = ServerReview(journal, base, local, disk);
+  /// [base] is what [local] and the other place, [disk], had in common last.
+  factory FolderPlan.between(
+    RevisionJournal journal,
+    Pack base,
+    Pack local,
+    Pack disk, [
+    Iterable<String> unread = const <String>[],
+  ]) {
+    final Set<String> apart = journal.changed(local, disk).toSet();
+    final List<String> fresh = journal.changed(base, disk).where(apart.contains).toList();
     Set<String> names(Iterable<String> paths) => <String>{for (final String path in paths) path.toLowerCase()};
     final Set<String> stuck = names(unread);
     final Set<String> mine = names(journal.changed(base, local).where(inFolder));
-    final Set<String> theirs = names(review.paths);
+    final Set<String> theirs = names(fresh);
     final Map<String, (String?, String?)> both = <String, (String?, String?)>{};
     void note(PackFiles files, {required bool draft}) {
       for (final String path in files.keys) {
@@ -60,7 +67,7 @@ class FolderPlan {
       }
     }
 
-    for (final String path in review.paths) {
+    for (final String path in fresh) {
       final String name = path.toLowerCase();
       if (mine.contains(name) && !stuck.contains(name)) both[name] = (null, null);
     }
@@ -74,7 +81,7 @@ class FolderPlan {
     ];
     return FolderPlan._(
       <String, Uint8List?>{
-        for (final String path in review.paths)
+        for (final String path in fresh)
           if (!mine.contains(path.toLowerCase()) && !stuck.contains(path.toLowerCase())) path: disk.files[path],
       },
       <String, Uint8List?>{
@@ -128,8 +135,8 @@ class FolderSync {
 
   FolderPlan plan(RevisionJournal journal, Pack local) {
     final String main = local.dimension;
-    if (missing || _base.containsKey(main) && !_disk.containsKey(main)) return FolderPlan._none;
-    return FolderPlan._of(journal, Pack(local.key, _base), local, Pack(local.key, _disk), unread.keys);
+    if (missing || _base.containsKey(main) && !_disk.containsKey(main)) return FolderPlan.none;
+    return FolderPlan.between(journal, Pack(local.key, _base), local, Pack(local.key, _disk), unread.keys);
   }
 
   /// The files of [plan] that could not be written last time, with the reason.

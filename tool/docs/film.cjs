@@ -143,6 +143,7 @@ class Scene {
       '-row-mt', '1', '-tile-columns', '2', '-threads', '6', '-deadline', 'good', '-cpu-used', '3', '-g', '240', film]);
     fs.rmSync(this.temp, {recursive: true, force: true});
     this.seconds = Math.round(end - this.frames[0].time);
+    this.rolling = false;
   }
 
   // Finding things

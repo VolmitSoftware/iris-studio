@@ -13,7 +13,9 @@ async function choose(browser,width,catalog) {
   };
   const disconnect=async()=>{
     await visit('Connection');
-    await click('Disconnect');
+    await click('Forget server');
+    // The ids go with the last chance to undo.
+    await click('Dismiss');
     await side('Pack');
   };
   await click('Search everywhere');

@@ -1,17 +1,12 @@
 /// What a connected server says about its mods and datapacks.
 library;
 
-import 'dart:convert';
-import 'dart:typed_data';
-
-import 'package:crypto/crypto.dart';
-
 import 'atlas.dart' show Json;
 
 class ServerMod {
   final String id, name, version;
 
-  /// Of the file on the server. What [readModArchive] reads is another archive.
+  /// Of the file on the server. What it sends of the mod is another archive.
   final String sha256;
   final bool datapack;
   final List<String> namespaces;
@@ -91,18 +86,4 @@ class ServerMods {
 String landDigest(Json list) {
   if (list['digest'] case final String digest when ServerMod._hash.hasMatch(digest)) return digest;
   throw const FormatException('Iris returned an unreadable list of its land.');
-}
-
-/// The ZIP of the mod or the dimension [id], which has the files that Studio reads.
-Uint8List readModArchive(Json answer, String id) {
-  try {
-    if (answer case {'id': final String own, 'sha256': final String hash, 'archive': final String archive}
-        when own == id && archive.length <= 64 << 20) {
-      final Uint8List bytes = base64Decode(archive);
-      if (sha256.convert(bytes).toString() == hash) return bytes;
-    }
-  } on FormatException {
-    // Reported below.
-  }
-  throw const FormatException('Iris returned an incomplete archive.');
 }

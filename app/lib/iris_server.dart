@@ -1,76 +1,57 @@
 part of 'studio.dart';
 
 /// What is chosen in a list of files that another place changed.
-abstract class _Review {
+class _Review {
   final Set<String> selected = <String>{};
   String? compared;
   int shown = 10;
+
+  /// Lets go of files that are not in the list any more.
+  void follow(Iterable<String> files) {
+    selected.retainWhere(files.contains);
+    if (!files.contains(compared)) compared = files.firstOrNull;
+  }
 }
 
-/// The changes on both sides of one server connection, for one revision of the draft.
-class _ServerChanges extends _Review {
-  final DirectSession client;
-  final ServerCopy base;
-  final Pack draft;
-  final List<String> outgoing;
-  ServerCopy? latest;
-  ServerReview? review;
-  bool applying = false, confirmed = false;
-  _ServerChanges(this.client, this.base, this.draft, this.outgoing);
-}
+/// Where the other version of a conflict lies, in the words of its list.
+typedef _OtherSide = ({String title, String deleted, String chosen, String compared});
+
+const _OtherSide _folderSide = (
+  title: 'Changed in Studio and in the folder',
+  deleted: 'Deleted in the folder',
+  chosen: 'Folder',
+  compared: 'Studio → folder',
+);
 
 extension _Server on _Studio {
-  _ServerChanges get _changes {
-    final _ServerChanges? known = serverReview;
-    if (known != null && known.client == session && known.base == serverCopy && known.draft == pack) return known;
-    return serverReview = _ServerChanges(session!, serverCopy!, pack, journal.changed(serverCopy!.source, pack));
-  }
-
-  void _checkServer(_ServerChanges changes) => run(() async {
-    unawaited(serverCatalog.refresh());
-    final ServerCopy incoming = await changes.client.fetch();
-    if (!mounted || serverReview != changes || pack != changes.draft) return;
-    final ServerReview review = ServerReview(journal, changes.base.source, changes.draft, incoming.source);
-    setState(() => changes
-      ..applying = false
-      ..latest = incoming
-      ..review = review
-      ..compared = review.conflicts.firstOrNull ?? review.paths.firstOrNull
-      ..shown = 10
-      ..selected.clear()
-      ..selected.addAll(review.paths.where((String file) => !review.conflicts.contains(file))));
-  });
-
   Widget serverChanges() {
-    if (session == null || serverCopy == null) return _noServer(changesPage);
-    final _ServerChanges changes = _changes;
-    final DirectSession client = changes.client;
-    final int count = changes.outgoing.length;
-    final bool stale = changes.latest != null && changes.latest!.revision != changes.base.revision;
+    final ServerFollow? follow = servers.follow;
+    if (follow == null) return _noServer(changesPage);
+    final String name = servers.nameOf(follow.id);
+    final ServerPlan plan = follow.plan;
+    final ServerState state = servers.hub.server(follow.id) == null ? ServerState.ended : servers.hub.state(follow.id);
+    final String? gone = follow.gone?.text ?? (plan.paused ? '${follow.draft.pack} is not on $name.' : null);
     return stack(<Widget>[
       heading(changesPage),
-      label('${client.key}   ·   ${client.address}', wrap: true),
-      label('Revision ${changes.base.revision.substring(0, 12)}   ·   ${counted(count, 'local change')}', wrap: true),
-      if (!client.sameVersion)
-        label('Iris ${client.version ?? "unknown"}   /   Studio $irisVersion', bold: true, wrap: true),
-      if (client.writable && !client.sameVersion) hint('Apply needs the same version of Iris and Studio.'),
+      label('$name   ·   ${follow.draft.pack}', wrap: true),
+      if (state != ServerState.online)
+        bar(<Widget>[label(state.word), action('Connection', () => showIris(connectionPage))])
+      else if (gone != null)
+        label(gone, wrap: true)
+      else if (follow.fetching case (final int done, final int of))
+        label('Reading ${grouped(done)} of ${grouped(of)}')
+      else if (follow.draft.revision == null)
+        label('Reading'),
+      if (follow.problem.isNotEmpty) label(readable(follow.problem), wrap: true, selectable: true),
+      if (follow.online && !follow.sameVersion) ...<Widget>[
+        label('Iris ${follow.iris ?? 'unknown'}   /   Studio $irisVersion', bold: true, wrap: true),
+        hint('Apply needs the same version of Iris and Studio.'),
+      ],
       if (assets.server?.registries.incomplete.join(', ') case final String plugins when plugins.isNotEmpty)
         label('Blocks not read   $plugins', wrap: true),
-      bar(<Widget>[
-        action(busy ? 'Checking…' : 'Check for updates', busy ? null : () => _checkServer(changes)),
-        if (client.writable && count > 0)
-          action('Review Apply', busy || !client.canApply || stale
-              ? null
-              : () => setState(() => changes
-                  ..applying = true
-                  ..confirmed = false
-                  ..compared = changes.outgoing.first
-                  ..shown = 12)),
-      ]),
-      if (serverReload case (final DirectSession last, final List<ReloadProblem> problems)
-          when last == client && problems.isNotEmpty)
-        ..._notReloaded(problems),
-      if (changes.applying) ..._outgoing(changes) else if (changes.review != null) ..._incoming(changes),
+      if (follow.applied case final ServerApply run?) ..._applied(follow, run),
+      if (plan.conflicts.isNotEmpty) ..._serverConflicts(follow, name),
+      ..._outgoing(follow),
     ]);
   }
 
@@ -102,71 +83,171 @@ extension _Server on _Studio {
         },
       );
 
-  List<Widget> _outgoing(_ServerChanges changes) {
-    final Pack draft = changes.draft, base = changes.base.source;
-    final List<IssueGroup> issues = index.errorGroups;
+  /// Files that changed in Studio and at [side]. [theirs] has the content there, null while it is read.
+  List<Widget> conflictList(
+    _Review review,
+    List<FolderConflict> conflicts,
+    _OtherSide side, {
+    required String keep,
+    required Uint8List? Function(String path) theirs,
+    required bool Function(String path) reading,
+    required void Function()? settle,
+  }) {
+    final Map<String, FolderConflict> byPath = <String, FolderConflict>{
+      for (final FolderConflict file in conflicts) file.path: file,
+    };
+    review.follow(byPath.keys);
+    final int chosen = review.selected.length, kept = conflicts.length - chosen;
     return <Widget>[
       rule(),
-      group('Outgoing changes   ·   ${changes.outgoing.length}'),
-      _changeList(changes.outgoing, changes, (String file) => !draft.files.containsKey(file)
-          ? 'Delete'
-          : base.files.containsKey(file) ? 'Replace' : 'Add'),
-      if (changes.compared case final String file?) ...<Widget>[
-        hint('Server → local draft'),
-        ...comparisonDetails(file, base.files[file], draft.files[file], changes.shown,
-            () => setState(() => changes.shown += 30)),
-      ],
-      rule(),
-      if (issues.isNotEmpty || invalid.isNotEmpty) ...<Widget>[
-        hint('Fix the project errors before applying.'),
-        for (final IssueGroup issue in issues.take(6)) issueRow(issue),
-      ] else ...<Widget>[
-        hint('Iris keeps the previous pack in packs/.backups. An open studio world reloads.'),
-        Checkbox(
-          label: 'Replace these files on the server',
-          value: changes.confirmed,
-          onChanged: (bool value) {
-            if (!busy) setState(() => changes.confirmed = value);
-          },
-        ),
+      group('${side.title}   ·   ${conflicts.length}', flush: true),
+      _changeList(byPath.keys.toList(), review, choose: true, (String file) => switch (byPath[file]!) {
+        FolderConflict(theirs: null) => side.deleted,
+        FolderConflict(mine: null) => 'Deleted in Studio',
+        _ => review.selected.contains(file) ? side.chosen : 'Studio',
+      }),
+      if (byPath[review.compared] case final FolderConflict file?) ...<Widget>[
+        hint(side.compared),
+        if (file.theirs case final String path when reading(path))
+          label('Reading')
+        else
+          ...comparisonDetails(
+            file.path,
+            file.mine == null ? null : pack.files[file.mine],
+            file.theirs == null ? null : theirs(file.theirs!),
+            review.shown,
+            () => setState(() => review.shown += 30),
+          ),
       ],
       bar(<Widget>[
         action(
-          busy ? 'Applying…' : 'Apply to server',
-          busy || !changes.confirmed || issues.isNotEmpty || invalid.isNotEmpty ? null : () => _apply(changes),
+          chosen == 0
+              ? keep
+              : kept == 0 ? 'Import selected ($chosen)' : 'Import $chosen, keep $kept',
+          settle,
           primary: true,
         ),
-        action('Back', busy ? null : () => setState(() => changes.applying = false)),
       ]),
     ];
   }
 
-  void _apply(_ServerChanges changes) => run(() async {
-    final DirectSession client = changes.client;
-    if (serverReview != changes || pack != changes.draft || client != session || changes.base != serverCopy) {
-      throw const FormatException('The draft changed. Review it again.');
-    }
-    final (:ServerCopy copy, :String backup, :List<String>? hotload) =
-        await client.apply(changes.base, changes.draft, journal);
-    if (!mounted || session != client) return;
-    setState(() {
-      serverCopy = copy;
-      serverReview = null;
-      serverReload = (
-        client,
-        <ReloadProblem>[for (final String problem in hotload ?? const <String>[]) reloadProblem(problem, copy.source.files)],
-      );
-      message = <String>[
-        'Iris verified ${copy.revision.substring(0, 12)}. Backup saved in packs/.backups/$backup.',
-        if (hotload != null) hotload.isEmpty ? 'Studio world reloaded.' : 'Studio world not reloaded.',
-      ].join(' ');
-    });
-  });
+  List<Widget> _serverConflicts(ServerFollow follow, String name) {
+    final List<FolderConflict> conflicts = follow.plan.conflicts;
+    final String? revision = follow.draft.revision;
+    return conflictList(
+      servers.conflicts,
+      conflicts,
+      (
+        title: 'Changed in Studio and on $name',
+        deleted: 'Deleted on the server',
+        chosen: 'Server',
+        compared: 'Studio → server',
+      ),
+      keep: 'Keep local versions',
+      theirs: follow.draft.there,
+      reading: (String path) => _reads(follow, path),
+      settle: busy
+          ? null
+          : () => run(() => follow.settle(conflicts, Set<String>.of(servers.conflicts.selected), revision)),
+    );
+  }
 
-  /// Why the studio worlds on the server still have the files from before the last Apply.
-  List<Widget> _notReloaded(List<ReloadProblem> problems) => <Widget>[
-    rule(),
-    group('Studio world not reloaded   ·   ${problems.length}', flush: true),
+  /// Whether the content of [path] on the server still has to come. Asks for it.
+  bool _reads(ServerFollow follow, String path) {
+    if (follow.draft.missing(<String>[path]).isEmpty) return false;
+    scheduleMicrotask(() => follow.need(path));
+    return true;
+  }
+
+  List<Widget> _outgoing(ServerFollow follow) {
+    final Map<String, String?> files = follow.plan.outgoing;
+    if (files.isEmpty) return const <Widget>[];
+    final ServerDraft draft = follow.draft;
+    final List<String> paths = files.keys.toList()..sort();
+    final _Review review = servers.outgoing..follow(paths);
+    final List<IssueGroup> issues = index.errorGroups;
+    final bool sound = issues.isEmpty && invalid.isEmpty;
+    return <Widget>[
+      rule(),
+      group('Local changes   ·   ${paths.length}', flush: true),
+      _changeList(paths, review, (String file) => files[file] == null ? 'Delete' : draft.has(file) ? 'Replace' : 'Add'),
+      if (review.compared case final String file?) ...<Widget>[
+        hint('Server → local draft'),
+        if (_reads(follow, file))
+          label('Reading')
+        else
+          ...comparisonDetails(
+            file,
+            draft.there(file),
+            pack.files[file],
+            review.shown,
+            () => setState(() => review.shown += 30),
+          ),
+      ],
+      if (!sound) ...<Widget>[
+        rule(),
+        hint('Fix the project errors before applying.'),
+        for (final IssueGroup issue in issues.take(6)) issueRow(issue),
+      ],
+      if (servers.hub.allows(follow.id, 'apply'))
+        bar(<Widget>[
+          action('Apply to server', follow.ready && sound && !dirty ? () => unawaited(follow.apply()) : null, primary: true),
+        ])
+      else ...<Widget>[
+        label('Not in this pairing: ${scopeWord('apply')}', wrap: true),
+        _CopyLine(_wider(follow, const <String>['apply']), host.copy),
+      ],
+    ];
+  }
+
+  /// The command for a pairing like the one of [follow] that also allows [more].
+  String _wider(ServerFollow follow, List<String> more) {
+    final ServerProfile? server = servers.hub.server(follow.id);
+    return pairCommand(
+      scopes: <String>{...?server?.scopes, ...more},
+      packs: server?.reach,
+      pack: follow.draft.pack,
+    );
+  }
+
+  /// How the last Apply goes or went.
+  List<Widget> _applied(ServerFollow follow, ServerApply run) {
+    final ChangeStatus? status = run.status;
+    if (!run.over) {
+      return <Widget>[
+        rule(),
+        label(switch (run.sent) {
+          (final int done, final int of) => 'Sending ${grouped(done)} of ${grouped(of)}',
+          null => run.state.word,
+        }),
+      ];
+    }
+    run.seen = true;
+    final List<ReloadProblem> problems = <ReloadProblem>[
+      for (final String text in run.done ? status?.hotload ?? const <String>[] : status?.named('problems') ?? const <String>[])
+        reloadProblem(text, pack.files),
+    ];
+    final List<String> commands = status?.named('files') ?? const <String>[];
+    return <Widget>[
+      rule(),
+      label(run.done ? 'Applied' : readable(run.problem), wrap: true, selectable: true),
+      if (run.done && status?.backup != null) label('Backup   packs/.backups/${status!.backup}', wrap: true, selectable: true),
+      if (run.done && status?.hotload != null)
+        label(problems.isEmpty ? 'Studio world reloaded' : 'Studio world not reloaded   ·   ${problems.length}'),
+      ..._named(problems),
+      for (final String file in commands)
+        rowItem(
+          'Open ${called(file)}',
+          pack.files.containsKey(file) ? () => openResource(file) : null,
+          text: nameOf(file).full,
+          leading: fileIcon(file),
+        ),
+      if (commands.isNotEmpty) _CopyLine(_wider(follow, const <String>['apply:commands']), host.copy),
+    ];
+  }
+
+  /// What Iris has against files of the pack, each with the way to the setting that it names.
+  List<Widget> _named(List<ReloadProblem> problems) => <Widget>[
     for (final ReloadProblem problem in problems) ...<Widget>[
       label(capital(readable(problem.text)), wrap: true, selectable: true),
       for (final (:String file, :List<Object> trail) in problem.places)
@@ -179,113 +260,36 @@ extension _Server on _Studio {
           ),
     ],
   ];
-
-  List<Widget> _incoming(_ServerChanges changes) {
-    final ServerReview review = changes.review!;
-    final Pack before = changes.draft, incoming = changes.latest!.source;
-    final Set<String> selected = changes.selected;
-    return <Widget>[
-      rule(),
-      if (review.paths.isEmpty)
-        hint('Your draft includes the latest server changes.')
-      else ...<Widget>[
-        group('Incoming changes   ·   ${review.paths.length}'),
-        if (review.conflicts.isNotEmpty) hint('A conflict replaces your edits when you select it.'),
-        _changeList(review.paths, changes, choose: true, (String file) =>
-            '${review.conflicts.contains(file) ? "Conflict · " : ""}${!incoming.files.containsKey(file)
-                ? "Delete"
-                : before.files.containsKey(file) ? "Update" : "Add"}'),
-        if (changes.compared case final String file?) ...<Widget>[
-          hint('Local draft → server'),
-          ...comparisonDetails(file, before.files[file], incoming.files[file], changes.shown,
-              () => setState(() => changes.shown += 30)),
-        ],
-      ],
-      bar(<Widget>[
-        action(
-          selected.isNotEmpty
-              ? 'Import selected (${selected.length})'
-              : review.paths.isEmpty ? 'Mark reviewed' : 'Keep local versions',
-          busy ? null : () => _import(changes),
-          primary: true,
-        ),
-      ]),
-    ];
-  }
-
-  void _import(_ServerChanges changes) {
-    if (serverReview != changes || pack != changes.draft) return;
-    final Pack next;
-    try {
-      next = changes.review!.merge(changes.selected);
-    } on FormatException catch (error) {
-      setState(() => message = readable(error.message));
-      return;
-    }
-    if (!next.files.containsKey(next.dimension)) return;
-    change(() {
-      if (changes.selected.isNotEmpty) history!.edit(next);
-      serverCopy = changes.latest;
-    });
-  }
 }
 
-/// What the server does. It asks every three seconds, as long as it is on screen.
+/// What the server does.
 class _ServerMonitor extends StatefulWidget {
   final _Studio app;
-  final DirectSession client;
-  const _ServerMonitor(this.app, this.client, {super.key});
+  final ServerFollow follow;
+  const _ServerMonitor(this.app, this.follow, {super.key});
   @override
   State<_ServerMonitor> createState() => _ServerMonitorState();
 }
 
 class _ServerMonitorState extends State<_ServerMonitor> {
-  ServerStatus? _status;
-  String _error = '', _refused = '';
+  String _refused = '';
   bool _sending = false;
-  Timer? _next;
-
-  /// Counts the answers to a control. A status that was asked for before one is old.
-  int _controls = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_refresh());
-  }
-
-  @override
-  void dispose() {
-    _next?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _refresh() async {
-    final int sent = _controls;
-    try {
-      final ServerStatus status = await widget.client.status();
-      if (!mounted) return;
-      setState(() {
-        _error = '';
-        if (sent == _controls) _status = status;
-      });
-      _next = Timer(const Duration(seconds: 3), () => unawaited(_refresh()));
-    } on FormatException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    }
-  }
 
   Future<void> _control(String job, PregenAction action) async {
+    final ServerHub hub = widget.app.servers.hub;
+    final String id = widget.follow.id;
     setState(() {
       _sending = true;
       _refused = '';
     });
     try {
-      _status = await widget.client.control(job, action);
+      final PregenStatus? now = await PackTransfer(hub.connection(id)).pregen(job, action);
+      hub.takePregen(id, now);
+    } on NotConnected {
+      _refused = '${widget.app.servers.nameOf(id)} not reachable';
     } on FormatException catch (error) {
       _refused = error.message;
     }
-    _controls++;
     _sending = false;
     if (mounted) setState(() {});
   }
@@ -293,31 +297,41 @@ class _ServerMonitorState extends State<_ServerMonitor> {
   @override
   Widget build(BuildContext context) {
     final _Studio app = widget.app;
-    final ServerStatus? status = _status;
-    if (_error.isNotEmpty) {
-      return stack(<Widget>[
-        heading(monitorPage),
-        hint(_error),
-        bar(<Widget>[action('Retry', () => unawaited(_refresh()))]),
-      ]);
-    }
-    if (status == null) return stack(<Widget>[heading(monitorPage), hint('Reading server status…')]);
+    final ServerFollow follow = widget.follow;
+    final ServerHub hub = app.servers.hub;
+    final String id = follow.id;
+    final ServerState state = hub.server(id) == null ? ServerState.ended : hub.state(id);
+    final ServerPack? pack = hub.packs(id).where((ServerPack each) => each.pack == follow.draft.pack).firstOrNull;
+    final ServerMonitor? monitor = hub.monitor(id);
     return stack(<Widget>[
       heading(monitorPage),
-      label('${widget.client.key}   ·   Iris ${status.version}'),
-      app.group('Pack', flush: true),
-      label(status.active ? 'In use by a running world' : 'Not in use', wrap: true),
-      label(status.studio ? 'Studio world open' : 'No studio world open'),
-      if (status.busy) label('Server operation in progress'),
-      app.group('Last server validation', flush: true),
-      label(switch (status.validated) {
-        final DateTime checked? =>
-          '${counted(status.errors, 'error')}   ·   ${counted(status.warnings, 'warning')}   ·   ${checked.toString().substring(0, 16)}',
-        null => 'None',
-      }),
-      app.group('Pregeneration', flush: true),
-      if (status.pregen case final PregenStatus task?) ..._task(task) else label('No job'),
-      if (_refused.isNotEmpty) hint(_refused),
+      label(<String>[app.servers.nameOf(id), if (follow.iris case final String version) 'Iris $version'].join('   ·   '), wrap: true),
+      if (state != ServerState.online)
+        bar(<Widget>[label(state.word), action('Connection', () => app.showIris(connectionPage))])
+      else ...<Widget>[
+        if (pack != null) ...<Widget>[
+          app.group('Pack', flush: true),
+          label(pack.active ? 'In use by a running world' : 'Not in use', wrap: true),
+          label(pack.studio ? 'Studio world open' : 'No studio world open'),
+          app.group('Last server validation', flush: true),
+          label(switch (pack.validated) {
+            final DateTime checked? =>
+              '${counted(pack.errors, 'error')}   ·   ${counted(pack.warnings, 'warning')}   ·   ${checked.toString().substring(0, 16)}',
+            null => 'None',
+          }),
+        ],
+        app.group('Pregeneration', flush: true),
+        if (!hub.allows(id, 'monitor')) ...<Widget>[
+          label('Not in this pairing'),
+          _CopyLine(app._wider(follow, const <String>['monitor']), app.host.copy),
+        ] else if (monitor == null)
+          label('Reading')
+        else ...<Widget>[
+          if (monitor.busy) label('Server operation in progress'),
+          if (monitor.pregen case final PregenStatus task?) ..._task(task) else label('No job'),
+        ],
+        if (_refused.isNotEmpty) hint(_refused),
+      ],
     ], gap: 8);
   }
 
@@ -327,7 +341,7 @@ class _ServerMonitorState extends State<_ServerMonitor> {
       '${task.stopping ? "Cancelling" : task.paused ? "Paused" : "Running"}   ·   ${(task.fraction * 100).toStringAsFixed(1)}%',
     ),
     label(
-      '${task.generated} of ${counted(task.total, 'chunk')}   ·   ${task.pending} in flight   ·   ${task.failed} failed',
+      '${grouped(task.generated)} of ${grouped(task.total)} chunks   ·   ${task.pending} in flight   ·   ${task.failed} failed',
       wrap: true,
     ),
     label('${task.rate.toStringAsFixed(1)} chunks per second', wrap: true),
@@ -346,7 +360,9 @@ class _ServerMonitorState extends State<_ServerMonitor> {
           _sending || task.stopping ? null : () => unawaited(_control(job, PregenAction.cancel)),
         ),
       ])
-    else
-      hint('Connect with pregen=true to pause or cancel this job.'),
+    else ...<Widget>[
+      label('Not in this pairing: ${scopeWord('pregen')}', wrap: true),
+      _CopyLine(widget.app._wider(widget.follow, const <String>['pregen']), widget.app.host.copy),
+    ],
   ];
 }
