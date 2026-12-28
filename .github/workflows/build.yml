@@ -96,6 +96,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: true
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
