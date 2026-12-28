@@ -93,6 +93,15 @@ abstract interface class IrisPack {
   /// Throws a [NoiseProblem]. A shape without a seed rolls from [key], [offset] moves it to another seed, and [ground] is
   /// the Y of the flat ground above it.
   IrisCarving cave(Json document, {required String key, required String dimension, required int seed, int offset = 0, required int ground});
+
+  /// Throws a [NoiseProblem]. [ores] is a list as a biome, a region or a dimension has it.
+  IrisOres ores(List<dynamic> ores, int seed);
+}
+
+abstract interface class IrisOres {
+  /// The place in the list of the ore at each block, -1 where none lies. [places] has x, z and the height above the
+  /// bottom of one block after the other.
+  Int32List read(Int32List places);
 }
 
 abstract interface class IrisField {
@@ -120,7 +129,7 @@ abstract interface class IrisWorld {
   /// `#rrggbb` for each of the [biomes] without a file, else empty.
   List<String> get colors;
 
-  /// What the pack has and this leaves out: rivers, terrain3D, terrainTransform.
+  /// What the pack has and [fill] leaves out: rivers, terrain3D, which [solids] has, terrainTransform.
   List<String> get missing;
 
   /// The most blocks between two cells of a map that shows how the ground bends where land from another dimension
@@ -133,6 +142,10 @@ abstract interface class IrisWorld {
 
   /// Writes the rows [from] to [to] of [area].
   void fill(Map<Ground, TypedData> targets, NoiseArea area, int from, int to);
+
+  /// The solid blocks with 3D terrain, by rows from the column [x], [z]: for each column how many runs it has, then the
+  /// lowest and the highest block of each above the bottom, from the lowest run up.
+  Int32List solids(int x, int z, int width, int depth);
 }
 
 extension IrisWorldGaps on IrisWorld {

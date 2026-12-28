@@ -35,6 +35,9 @@ typedef TerrainGrid = ({
   Map<int, Json> docs,
   Map<int, MapSubject> subjects,
   Int32List heights,
+
+  /// The heights before their water, the same list where the map has no rivers.
+  Int32List natural,
   Int32List water,
   List<WaterColumn?> courses,
   WaterMaterials? waterMaterials,
@@ -44,6 +47,22 @@ typedef TerrainGrid = ({
   /// The caves that hold water under dry ground, by their feature.
   Map<int, int> hidden,
 });
+
+/// The same land with other [heights], which has -1 for a column without ground, and without water where it is [dry].
+TerrainGrid raised(TerrainGrid grid, int Function(int column) heights, bool Function(int column) dry) => (
+  surface: grid.surface,
+  regions: grid.regions,
+  docs: grid.docs,
+  subjects: grid.subjects,
+  heights: Int32List.fromList(<int>[for (int column = 0; column < grid.heights.length; column++) heights(column)]),
+  natural: grid.natural,
+  water: Int32List.fromList(<int>[for (int column = 0; column < grid.water.length; column++) dry(column) ? -1 : grid.water[column]]),
+  courses: grid.courses,
+  falls: grid.falls,
+  waterMaterials: grid.waterMaterials,
+  plan: grid.plan,
+  hidden: grid.hidden,
+);
 
 /// The land before its water, for a first look. Heights are floor-relative.
 typedef TerrainShape = ({int Function(int u, int v) height, int Function(int u, int v) biome, Map<int, String> biomes});
@@ -182,6 +201,7 @@ Future<TerrainGrid> sampleTerrainGrid(
       regions[row + u] = around[from + u] + docs.regions;
     }
   }
+  final Int32List natural = inland ? Int32List.fromList(heights) : heights;
   // The water around the map shapes the ground along its edge.
   final int edge = meets ? (bankReach / scale).ceil() : 0, wide = width + 2 * edge;
   final double wideX = x0 - edge * scale, wideZ = z0 - edge * scale;
@@ -348,6 +368,7 @@ Future<TerrainGrid> sampleTerrainGrid(
     docs: <int, Json>{for (final int id in surface.toSet()) id: docs.doc(id)},
     subjects: docs.subjects,
     heights: heights,
+    natural: natural,
     water: water,
     courses: courses,
     falls: falls,

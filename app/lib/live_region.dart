@@ -9,7 +9,7 @@ import 'cave_styles.dart';
 import 'cave_water.dart';
 import 'floating_islands.dart';
 import 'host.dart';
-import 'iris_noise.dart' show NoiseProblem;
+import 'iris_noise.dart';
 import 'iris_values.dart';
 import 'kept_sketches.dart';
 import 'land_ground.dart';
@@ -24,6 +24,7 @@ import 'problem.dart';
 import 'region.dart';
 import 'region_grid.dart';
 import 'region_steps.dart';
+import 'shaped_ground.dart';
 import 'sketches.dart';
 import 'surface.dart' show TerrainLens;
 import 'surface_layers.dart';
@@ -487,11 +488,12 @@ Map<int, (int, int)> _flood(TerrainGrid grid, Map<int, List<(int, int)>> dug, Pa
 
 Json _document(Pack pack, String path) => pack.files.containsKey(path) ? pack.read(path) : <String, dynamic>{};
 
-/// The bare land in steps of four blocks, for a first look at a region.
-Future<RegionVolume> _outline(
-    RegionInput source, Json dimension, WorldHeight bounds, CaveStyles styles, TerrainShape shape, PackNoise noise, bool Function() active) async {
+/// The bare land in steps of four blocks, for a first look at a region. [shaped] has its columns where a biome has 3D terrain.
+Future<RegionVolume> _outline(RegionInput source, Json dimension, WorldHeight bounds, CaveStyles styles, TerrainShape shape,
+    ShapedLand? shaped, PackNoise noise, bool Function() active) async {
   const int n = 128;
   final Pack pack = source.pack;
+  final ShapedGround? solid = shaped?.ground;
   final int sea = bounds.sea - bounds.floor, top = bounds.span - 1;
   final Map<String, int> names = <String, int>{'minecraft:air': 0};
   int first(Object? raw, String fallback) {
@@ -519,7 +521,11 @@ Future<RegionVolume> _outline(
     for (final MapEntry<int, LandGround>(key: int id, value: LandGround ground) in lent.wet.entries)
       if (ground.fluid.isNotEmpty) id: names.putIfAbsent(ground.fluid, () => names.length),
   };
-  int surface(int u, int v) => lent.hollow(shape.biome(u, v), shape.height(u, v)) ? -1 : shape.height(u, v);
+  int surface(int u, int v) {
+    if (lent.hollow(shape.biome(u, v), shape.height(u, v))) return -1;
+    return solid == null ? shape.height(u, v) : solid.top((v >> 2) * n + (u >> 2));
+  }
+
   int level(int id) => lent.sealess(id) ? -1 : sea;
   // The depth and the block of every layer in a cell, from the ground down.
   final List<List<(int, int)>> cells = List<List<(int, int)>>.generate(n * n, (int i) {
@@ -529,13 +535,24 @@ Future<RegionVolume> _outline(
     return <(int, int)>[for (int k = 0; k < count; k++) (height + 1 - stack.starts[k], stack.blocks[k])];
   });
   final RegionVolume out = await RegionVolume.estimate(source.x, source.z, bounds.floor, bounds.span, names.keys.toList(), (int u, int v, void Function(int y, int id) emit) {
-    final int height = surface(u, v), id = shape.biome(u, v), sea = level(id);
-    final List<(int, int)> cell = cells[(v >> 2) * n + (u >> 2)];
-    if (height >= 0 && (cell.isEmpty || cell.last.$1 <= height)) emit(0, stone);
+    final int at = (v >> 2) * n + (u >> 2);
+    final int height = surface(u, v), id = shape.biome(u, v), sea = shaped != null && shaped.drained(at, level(id)) ? -1 : level(id);
+    final List<(int, int)> cell = cells[at];
+    int foot = 0;
+    if (solid != null && height >= 0) {
+      if (solid.low(at, 0) > 0) emit(0, 0);
+      for (int run = 0; run < solid.count(at) - 1; run++) {
+        emit(solid.low(at, run), stone);
+        emit(solid.high(at, run) + 1, 0);
+      }
+      foot = solid.low(at, solid.count(at) - 1);
+    }
+    if (height >= foot && (cell.isEmpty || height + 1 - cell.last.$1 > foot)) emit(foot, stone);
     for (int k = cell.length - 1, last = -1; k >= 0; k--) {
       final (int depth, int block) = cell[k];
-      if (height + 1 - depth <= last) continue;
-      last = height + 1 - depth;
+      final int start = math.max(foot, height + 1 - depth);
+      if (start <= last || k > 0 && height + 1 - cell[k - 1].$1 <= foot) continue;
+      last = start;
       emit(last, block);
     }
     if (height < sea) emit(height + 1, seas[id] ?? fluid);
@@ -549,6 +566,11 @@ Future<RegionVolume> _outline(
     ..mark(ChunkPrint.outline, (int chunk) => <int>[
       sea,
       for (int i = 0; i < 256; i++) shape.height((chunk >> 5 << 4) + (i >> 4), (chunk & 31) << 4 | i & 15),
+      if (solid != null)
+        for (int i = 0, at = ((chunk & 31) << 2) * n + (chunk >> 5 << 2); i < 16; i++) ...<int>[
+          shaped!.drained(at + (i & 3) * n + (i >> 2), sea) ? 1 : 0,
+          ...solid.column(at + (i & 3) * n + (i >> 2)),
+        ],
       for (int i = 0; i < 16; i++) biomes[shape.biome((chunk >> 5 << 4) + (i >> 2 << 2), (chunk & 31) << 4 | (i & 3) << 2)]!,
     ]);
 }
@@ -580,6 +602,19 @@ Future<RegionVolume> estimateRegion(
     final Json dimension = pack.read(pack.dimension);
     final Map<int, (Json, int)> banks = <int, (Json, int)>{};
     final Map<int, List<dynamic>> shores = <int, List<dynamic>>{};
+    final int west = source.x * 16, north = source.z * 16;
+    final Land known = noise.land(pack, source.seed);
+    final SolidRows? rows = known.world.missing.contains(shapedTerrain) ? known.solid(west, north) : null;
+    final bool hidden = flagOr(dimension['hideOresForHiddenOre'], IrisDimension.hideOresForHiddenOre);
+    Future<ShapedLand> shape(ShapedGround? ground, int Function(int column) area, List<String> Function(int area) files) async =>
+        (ground == null
+            ? null
+            : await ShapedLand.of(ground, noise, pack, source.seed, west, north, active,
+                area: area,
+                documents: (int id) => <Json>[
+                      if (!hidden) ...<Json>[for (final String file in files(id)) _document(pack, file), dimension],
+                    ])) ??
+        (throw const FormatException('Estimate cancelled'));
     final TerrainGrid grid = await sampleTerrainGrid(
       pack,
       source.seed,
@@ -591,8 +626,12 @@ Future<RegionVolume> estimateRegion(
       includeMaterials: true,
       onShape: onLand == null
           ? null
-          : (TerrainShape shape) async {
-              final RegionVolume bare = await _outline(source, dimension, bounds, styles, shape, noise, active);
+          : (TerrainShape look) async {
+              final ShapedLand? solid = rows == null
+                  ? null
+                  : await shape(await rows.every(4, active), (int column) => look.biome(column % n * 4, column ~/ n * 4),
+                      (int id) => <String>[look.biomes[id]!]);
+              final RegionVolume bare = await _outline(source, dimension, bounds, styles, look, solid, noise, active);
               outline = Uint32List.fromList(bare.prints);
               onLand(bare);
             },
@@ -601,9 +640,16 @@ Future<RegionVolume> estimateRegion(
           ? (int index, List<dynamic> rows) => shores[index] = rows
           : null,
     );
-    return (grid: grid, banks: banks, shores: shores, prints: outline);
+    if (rows == null) return (grid: grid, shape: null, banks: banks, shores: shores, prints: outline);
+    final ShapedGround? ground = await rows.every(1, active);
+    final ShapedLand solid = await shape(
+      ground?.flooded(grid.heights, grid.natural, (int column) => grid.courses[column] != null),
+      (int column) => grid.regions[column] << 16 | grid.surface[column],
+      (int id) => <String>[grid.subjects[id & 65535]!.path, grid.subjects[id >> 16]!.path],
+    );
+    return (grid: raised(grid, solid.ground.top, (int column) => solid.drained(column, grid.water[column])), shape: solid, banks: banks, shores: shores, prints: outline);
   });
-  final (:TerrainGrid grid, :Map<int, (Json, int)> banks, :Map<int, List<dynamic>> shores, :Uint32List? prints) = land;
+  final (:TerrainGrid grid, shape: ShapedLand? shape, :Map<int, (Json, int)> banks, :Map<int, List<dynamic>> shores, :Uint32List? prints) = land;
   final surface = grid.surface, regions = grid.regions;
   final Map<int, Json> docs = <int, Json>{
     for (final int id in grid.docs.keys) id: _document(pack, grid.subjects[id]!.path),
@@ -612,7 +658,7 @@ Future<RegionVolume> estimateRegion(
   final top = bounds.span - 1;
   final names = <String, int>{'minecraft:air': 0};
   int register(String key) => names.putIfAbsent(key, () => names.length);
-  late math.Random rng;
+  math.Random rng = math.Random(source.seed);
   BlockPick material(Object? raw, String fallback, [CaveField? pattern]) {
     final Object? palette = resolveMaterial(pack, raw)?['palette'];
     final List<(int, int)> choices = <(int, int)>[];
@@ -664,7 +710,17 @@ Future<RegionVolume> estimateRegion(
   List<GroundCover> growth(Json doc) => <GroundCover>[
         for (final (int i, Object? item) in layersFor(doc, 'decorators').indexed)
           if (resolveMaterial(pack, item) case final Json row when row['palette'] is List)
-            if ((row['partOf'] ?? IrisDecorator.partOf) == IrisDecorator.partOf) (grows: sown(row, i), pick: material(row, 'minecraft:air')),
+            if ((row['partOf'] ?? IrisDecorator.partOf) == IrisDecorator.partOf)
+              (
+                grows: sown(row, i),
+                pick: material(row, 'minecraft:air'),
+                hosts: row['whitelist'] is! List<dynamic>
+                    ? null
+                    : <String>{
+                        for (final Object? host in row['whitelist'] as List<dynamic>)
+                          if (resolveMaterial(pack, host) case final Json block) resolveBlock(pack, blockWithState(block)).id,
+                      },
+              ),
       ];
   void collect(int id, Json doc) => placements[id] = PlacementRule.of(pack, doc);
 
@@ -722,6 +778,7 @@ Future<RegionVolume> estimateRegion(
   for (final (palette, _) in banks.values) {
     coatings.putIfAbsent(palette, () => coat(palette, 'minecraft:stone'));
   }
+  final List<BlockPick> veins = <BlockPick>[for (final Json palette in shape?.palettes ?? const <Json>[]) coat(palette, 'minecraft:stone')];
   // The blocks that an image map lays on the ground.
   Int32List? painted;
   if (BlockMap.of(pack, dimension) case final BlockMap map) {
@@ -747,6 +804,30 @@ Future<RegionVolume> estimateRegion(
   double slope(int u, int v) {
     final int here = ground(u, v), east = ground(math.min(511, u + 3), v) - here, south = ground(u, math.min(511, v + 3)) - here;
     return math.sqrt(east * east + south * south);
+  }
+
+  String named(int id) => names.keys.elementAt(id);
+  final Map<GroundCover, Map<int, bool>> hosted = Map<GroundCover, Map<int, bool>>.identity();
+  bool standsOn(GroundCover plant, int soil) {
+    final Set<String>? hosts = plant.hosts;
+    return hosts == null || ((hosted[plant] ??= <int, bool>{})[soil] ??= hosts.contains(named(soil).split('[').first));
+  }
+
+  // The gaps under the ground of a column and the layers on what lies below them.
+  final List<int> spans = <int>[];
+  void ledges(int column, int wx, int wz, SurfaceLayers stack, double slope) {
+    final ShapedGround solid = shape!.ground;
+    int from = 0;
+    for (int run = 0; run < solid.count(column); run++) {
+      final int low = solid.low(column, run), high = solid.high(column, run);
+      if (low > from) spans..add(from)..add(low - 1)..add(0);
+      from = high + 1;
+      if (run == solid.count(column) - 1) return;
+      for (int layer = stack.lay(wx, wz, high, slope) - 1; layer >= 0; layer--) {
+        final int start = math.max(low, stack.starts[layer]), end = layer == 0 ? high : stack.starts[layer - 1] - 1;
+        if (start <= end) spans..add(start)..add(end)..add(stack.blocks[layer]);
+      }
+    }
   }
 
   Future<RegionVolume> build({
@@ -776,9 +857,11 @@ Future<RegionVolume> estimateRegion(
         if (u & 15 | v & 15 == 0) rng = math.Random(source.seed ^ (source.x + (u >> 4)) * 65537 ^ source.z + (v >> 4));
         final cells = props[v * 512 + u];
         final bool aloft = islands != null && islands.over(v * 512 + u);
-        final emit = cells == null && !aloft ? output : record;
         final int column = v * 512 + u, wx = source.x * 16 + u, wz = source.z * 16 + v, biome = surface[column];
         final int i = (v >> 2) * n + (u >> 2), h = lent.hollow(biome, ground(u, v)) ? -1 : ground(u, v);
+        final List<int>? ores = shape?.ores[column];
+        final bool carved = h >= 0 && shape != null && (ores != null || shape.ground.count(column) > 1 || shape.ground.low(column, 0) > 0);
+        final emit = cells == null && !aloft && !carved ? output : record;
         final int wet = lent.sealess(biome) ? -1 : water[column];
         final SurfaceLayers stack = (h < water[column] ? flooded[biome] : null) ?? layers[biome]!;
         final course = courses[column];
@@ -786,28 +869,33 @@ Future<RegionVolume> estimateRegion(
         final bank = banks[column];
         final coating = bed ?? coatings[bank?.$1];
         final thickness = bank?.$2 ?? 1;
-        final int drawn = painted?[column] ?? -1, crest = drawn < 0 ? h + 1 : h;
+        final int drawn = h < 0 ? -1 : painted?[column] ?? -1, crest = drawn < 0 ? h + 1 : h;
         final int base = coating == null ? crest : math.min(crest, math.max(0, h + 1 - thickness));
-        int count = stack.lay(wx, wz, h, stack.sloped ? slope(u, v) : 0);
+        final double steep = stack.sloped ? slope(u, v) : 0;
+        int count = stack.lay(wx, wz, h, steep);
+        // The highest block of the ground.
+        int soil = 0;
         final int y = math.min(base, count == 0 ? crest : stack.starts[count - 1]);
         if (y > 0) {
           final int stone = rock(wx, 0, wz);
-          emit(0, stone);
+          emit(0, soil = stone);
           for (final (int from, int id) in dug[i] ?? const <(int, int)>[]) {
             if (from >= y) break;
             emit(from, id < 0 ? stone : id);
           }
         }
+        if (count > 0) soil = stack.blocks[0];
         while (count > 0) {
           count--;
           if (stack.starts[count] < base) emit(stack.starts[count], stack.blocks[count]);
         }
         if (coating != null) {
           for (int layer = base; layer < crest; layer++) {
-            emit(layer, coating(wx, layer + bounds.floor, wz));
+            emit(layer, soil = coating(wx, layer + bounds.floor, wz));
           }
         }
-        if (drawn >= 0) emit(h, drawn);
+        if (drawn >= 0) emit(h, soil = drawn);
+        if (ores != null && ores.last >> 16 == h) soil = veins[ores.last & 65535](wx, h, wz);
         var air = (wet > h ? wet : h) + 1;
         if (wet > h) {
           final id = waterMaterials?.indices.getUint16(column * 2) ?? 0;
@@ -826,7 +914,7 @@ Future<RegionVolume> estimateRegion(
             air = plants.place('SEA_SURFACE', rng, wx, wz, air, top + 1, emit);
           }
         }
-        if (wet <= h && air <= top) {
+        if (h >= 0 && wet <= h && air <= top) {
           air =
               vegetation[shores[column]]?.place(
                 'SHORE_LINE',
@@ -839,14 +927,24 @@ Future<RegionVolume> estimateRegion(
               ) ??
               air;
           if (air == h + 1) {
-            for (final (:grows, :pick) in cover[surface[column]]!) {
-              if (!grows(wx, wz)) continue;
-              emit(air++, pick(wx, air, wz));
+            for (final GroundCover plant in cover[surface[column]]!) {
+              if (!standsOn(plant, soil) || !plant.grows(wx, wz)) continue;
+              emit(air++, plant.pick(wx, air, wz));
               break;
             }
           }
         }
         if (air <= top) emit(air, 0);
+        if (carved) {
+          ledges(column, wx, wz, layers[biome]!, steep);
+          if (spans.isNotEmpty) _cover(groundRuns, spans, top);
+          spans.clear();
+          for (final int ore in ores ?? const <int>[]) {
+            spans..add(ore >> 16)..add(ore >> 16)..add(veins[ore & 65535](wx, ore >> 16, wz));
+          }
+          if (spans.isNotEmpty) _cover(groundRuns, spans, top);
+          spans.clear();
+        }
         if (aloft) {
           final int wetTop = course == null ? -1 : wet;
           for (final (IslandSkin skin, int low, int high) in islands.at(column, skins)) {
@@ -862,7 +960,7 @@ Future<RegionVolume> estimateRegion(
         }
         if (cells != null) {
           _overlayObject(groundRuns, cells, top, output, waterIds, dryMaterials);
-        } else if (aloft) {
+        } else if (aloft || carved) {
           for (final int run in groundRuns) {
             output(run >> 16, run & 65535);
           }
@@ -898,14 +996,49 @@ Future<RegionVolume> estimateRegion(
   final Map<int, List<PlacementRule>> onIslands = <int, List<PlacementRule>>{
     for (final (int i, IslandKind kind) in (islands?.kinds ?? const <IslandKind>[]).indexed) i + 1: kind.objects(pack),
   };
+  final IrisWorld world = noise.land(pack, source.seed).world;
+  final _FixedObjects fixed = _FixedObjects(source, dimension, (int x, int z) {
+    final Uint16List region = Uint16List(1);
+    world.fill(<Ground, TypedData>{Ground.region: region}, NoiseArea(x: x.toDouble(), z: z.toDouble(), width: 1, height: 1), 0, 1);
+    return world.regions[region[0]];
+  });
   final Map<String, Uint8List> files = models == null
       ? pack.files
-      : await models(PlacementRule.files(<PlacementRule>[
-          for (final List<PlacementRule> rules in placements.values.followedBy(onIslands.values))
-            for (final PlacementRule rule in rules)
-              if (rule.onSurface) rule,
-        ]));
+      : await models(<String>{
+          ...PlacementRule.files(<PlacementRule>[
+            for (final List<PlacementRule> rules in placements.values.followedBy(onIslands.values))
+              for (final PlacementRule rule in rules)
+                if (rule.onSurface) rule,
+          ]),
+          ...fixed.files,
+        });
   if (!active()) throw const FormatException('Estimate cancelled');
+  final Map<PlacementRule, Float32List?> shares = Map<PlacementRule, Float32List?>.identity();
+  // The noise of a chance in the middle of every chunk.
+  Float32List? share(PlacementRule rule) {
+    final Object? style = rule.chanceStyle;
+    if (style == null) return null;
+    try {
+      final Float32List values = Float32List(32 * 32);
+      noise.field(pack, NoiseKind.style, style, source.seed).fill(
+          values, NoiseArea(x: source.x * 16 + 8, z: source.z * 16 + 8, step: 16, width: 32, height: 32), 0, 32);
+      return values;
+    } on NoiseProblem {
+      return null;
+    }
+  }
+
+  double shareOf(PlacementRule rule, int chunk) =>
+      (shares.containsKey(rule) ? shares[rule] : shares[rule] = share(rule))?[chunk].clamp(0, 1) ?? 1;
+  bool stands(PlacementRule rule, int u, int v) {
+    if (!rule.choosy) return true;
+    final int column = v * 512 + u, x = source.x * 16 + u, z = source.z * 16 + v, h = ground(u, v);
+    final List<int>? ores = shape?.ores[column];
+    if (ores != null && ores.last >> 16 == h) return rule.standsOn(named(veins[ores.last & 65535](x, h, z)));
+    final SurfaceLayers stack = (h < water[column] ? flooded[surface[column]] : null) ?? layers[surface[column]]!;
+    return rule.standsOn(named(stack.lay(x, z, h, stack.sloped ? slope(u, v) : 0) == 0 ? rock(x, 0, z) : stack.blocks[0]));
+  }
+
   final props = await _placeObjects(
     source,
     files,
@@ -917,16 +1050,18 @@ Future<RegionVolume> estimateRegion(
     ground,
     register,
     top,
-    bounds.floor,
     dryMaterials,
     onSampled,
+    shareOf,
+    stands,
   );
   for (final IslandSheet sheet in islands?.sheets ?? const <IslandSheet>[]) {
     final Map<int, List<int>> more = await _placeObjects(source, files, active, onIslands, surface, regions, Int32List(water.length),
-        (int u, int v) => sheet.high[v * 512 + u], register, top, bounds.floor, dryMaterials, onSampled,
-        sheet, <double>[for (final IslandKind kind in islands!.kinds) kind.shrink]);
+        (int u, int v) => sheet.high[v * 512 + u], register, top, dryMaterials, onSampled, (PlacementRule _, int _) => 1,
+        (PlacementRule _, int _, int _) => true, sheet, <double>[for (final IslandKind kind in islands!.kinds) kind.shrink]);
     more.forEach((int column, List<int> cells) => props[column] = <int>[...?props[column], ...cells]..sort(_ascending));
   }
+  _putOver(props, fixed.place(files, numberOr(dimension['allObjectScaleFactor'], IrisDimension.allObjectScaleFactor).toDouble(), bounds.floor, top, register));
   if (caves != null) {
     final Set<int> changed = <int>{};
     caves.contents((int u, int y, int v, String block) {

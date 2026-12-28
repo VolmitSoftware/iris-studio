@@ -37,6 +37,9 @@ class PlacementRule {
   final IrisHeadroomRule headroom;
   final int dx, dy, dz;
 
+  /// The most that chance adds to [dy], or takes from it.
+  final int lift;
+
   PlacementRule._(this._row, this.trail, this._seat, this._size, this.recipe, this.names, Json shift)
       : chance = numberOr(_row['chance'], IrisObjectPlacement.chance).clamp(0, 1).toDouble(),
         density = numberOr(_row['density'], IrisObjectPlacement.density).round(),
@@ -46,7 +49,8 @@ class PlacementRule {
         headroom = headroomRule(_row['headroom']),
         dx = _moved(shift['x'], IrisObjectTranslate.x, IrisObjectTranslate.xRange),
         dy = _moved(shift['y'], IrisObjectTranslate.y, IrisObjectTranslate.yRange),
-        dz = _moved(shift['z'], IrisObjectTranslate.z, IrisObjectTranslate.zRange);
+        dz = _moved(shift['z'], IrisObjectTranslate.z, IrisObjectTranslate.zRange),
+        lift = _moved(shift['yRandom'], IrisObjectTranslate.yRandom, IrisObjectTranslate.yRandomRange);
 
   static int _moved(Object? value, int usual, ({num min, num max}) range) =>
       numberOr(value, usual).round().clamp(range.min, range.max).toInt();
@@ -84,6 +88,29 @@ class PlacementRule {
   /// Whether the anchor is the foot of the object and not its middle.
   bool get bottom => flagOr(_row['bottom'], IrisObjectPlacement.bottom);
 
+  /// The noise that its [chance] is multiplied by, or null.
+  Object? get chanceStyle => _row['chanceStyle'];
+
+  /// Whether it does not stand on every block.
+  bool get choosy => _row['groundWhitelist'] is List<dynamic> || _row['groundBlacklist'] is List<dynamic>;
+
+  /// Whether it may stand on [block]. A list with a tag allows every block, because the pack does not say what is in it.
+  bool standsOn(String block) {
+    final String id = block.split('[').first;
+    final Map<String, String> states = inlineStates(block);
+    bool? listed(Object? raw) {
+      if (raw is! List<dynamic> || raw.isEmpty) return null;
+      final List<String> entries = <String>[for (final dynamic entry in raw) '$entry'];
+      if (entries.any((String entry) => entry.startsWith('#'))) return null;
+      return entries.any((String entry) =>
+          _named(entry.split('[').first) == id && inlineStates(entry).entries.every((MapEntry<String, String> state) => states[state.key] == state.value));
+    }
+
+    return listed(_row['groundBlacklist']) != true && listed(_row['groundWhitelist']) != false;
+  }
+
+  static String _named(String block) => block.contains(':') ? block : 'minecraft:$block';
+
   bool get onSurface => !hangs && support != 'CARVING_ONLY';
   bool get inCaves => support == 'CARVING_ONLY' || support == 'ANYWHERE';
 
@@ -92,7 +119,7 @@ class PlacementRule {
   int get jitter => math.max(0, numberOr(_seat['organicJitter'], IrisStiltSettings.organicJitter).round());
   Set<String> get excluded => <String>{
         if (_seat['exclude'] case final List<dynamic> blocks)
-          for (final dynamic block in blocks) '$block'.contains(':') ? '$block' : 'minecraft:$block',
+          for (final dynamic block in blocks) _named('$block'),
       };
   double get scratch => numberOr(_seat['organicScratch'], IrisStiltSettings.organicScratch).clamp(0, 1).toDouble();
 

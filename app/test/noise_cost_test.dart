@@ -59,6 +59,8 @@ class _Computer implements IrisNoise, IrisPack {
   @override
   Int32List chests(String table, int from, int to, List<int> sizes) => throw UnimplementedError();
   @override
+  IrisOres ores(List<dynamic> ores, int seed) => throw UnimplementedError();
+  @override
   IrisCarving cave(Json document, {required String key, required String dimension, required int seed, int offset = 0, required int ground}) =>
       throw UnimplementedError();
 

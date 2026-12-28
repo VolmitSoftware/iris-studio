@@ -47,7 +47,10 @@ enum _Operation {
   chests(11),
   cave(12),
   fillCave(13),
-  ground(14);
+  ground(14),
+  solids(15),
+  ores(16),
+  readOres(17);
 
   /// Its number in Iris.
   final int number;
@@ -100,15 +103,21 @@ class _ProcessPack implements IrisPack {
   @override
   Int32List chests(String table, int from, int to, List<int> sizes) => _within(() {
     _give();
-    final Uint8List numbers = _send(_Operation.chests, (_Request request) => request
+    return _integers(_send(_Operation.chests, (_Request request) => request
       ..string(utf8.encode(table))
       ..int32(from)
       ..int32(to)
       ..int32(sizes.length)
-      ..bytes(Uint8List.sublistView(Int32List.fromList(sizes))));
-    // The answer may not start at a multiple of four.
-    return Uint8List.fromList(numbers).buffer.asInt32List();
+      ..bytes(Uint8List.sublistView(Int32List.fromList(sizes)))));
   });
+
+  // The answer may not start at a multiple of four.
+  static Int32List _integers(Uint8List numbers) => Uint8List.fromList(numbers).buffer.asInt32List();
+
+  @override
+  IrisOres ores(List<dynamic> ores, int seed) => _ProcessOres(this, (_Request request) => request
+    ..string(utf8.encode(jsonEncode(ores)))
+    ..int64(seed));
 
   @override
   IrisCarving cave(Json document, {required String key, required String dimension, required int seed, int offset = 0, required int ground}) =>
@@ -230,6 +239,19 @@ class _ProcessField extends _Opened implements IrisField {
   }
 }
 
+class _ProcessOres extends _Opened implements IrisOres {
+  _ProcessOres(super._pack, super._source);
+  @override
+  _Operation get _operation => _Operation.ores;
+  @override
+  void _read(_Answer answer) {}
+
+  @override
+  Int32List read(Int32List places) => _ProcessPack._integers(_fill(_Operation.readOres, (_Request request) => request
+    ..int32(places.length ~/ 3)
+    ..bytes(Uint8List.sublistView(places))));
+}
+
 class _ProcessWorld extends _Opened implements IrisWorld {
   // The next process counts its revisions from the start.
   static const int _lives = 1 << 32;
@@ -257,6 +279,11 @@ class _ProcessWorld extends _Opened implements IrisWorld {
   List<String> ground(int x, int z) => _Answer(_fill(_Operation.ground, (_Request request) => request
     ..int32(x)
     ..int32(z))).strings();
+
+  @override
+  Int32List solids(int x, int z, int width, int depth) => _ProcessPack._integers(_fill(_Operation.solids, (_Request request) {
+    <int>[x, z, width, depth].forEach(request.int32);
+  }));
 
   @override
   void fill(Map<Ground, TypedData> targets, NoiseArea area, int from, int to) {

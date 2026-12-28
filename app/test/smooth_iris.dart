@@ -35,7 +35,7 @@ Uint8List landFile(List<String> biomes) => utf8.encode(jsonEncode(<String, dynam
 /// land of Iris.
 class SmoothIris implements IrisNoise {
   /// What was asked of it.
-  int packs = 0, opened = 0, worlds = 0, caves = 0, cells = 0, chests = 0;
+  int packs = 0, opened = 0, worlds = 0, caves = 0, cells = 0, chests = 0, solids = 0;
 
   /// The paths it was given.
   final List<String> put = <String>[];
@@ -161,6 +161,31 @@ class _SmoothPack implements IrisPack {
     final _SmoothCave cave = _SmoothCave(document, noise == null ? seed + offset + own : seed, bottom, ground);
     return CutCave(cave.cell, seed: '${cave._seed}', biomes: cave._biomes, density: noise == null ? null : cave.density);
   }
+
+  @override
+  IrisOres ores(List<dynamic> ores, int seed) => _SmoothOres(<({int min, int max, double share})>[
+        for (final (int i, Json ore) in ores.cast<Json>().indexed)
+          () {
+            _check(ore['chanceStyle'], '', '\$[$i].chanceStyle');
+            final Json range = ore['range'] as Json? ?? IrisOreGenerator.range;
+            return (min: range['min'] as int, max: range['max'] as int, share: (ore['threshold'] as num? ?? IrisOreGenerator.threshold).toDouble());
+          }(),
+      ], seed);
+}
+
+/// Every block of a range rolls for itself.
+class _SmoothOres implements IrisOres {
+  final List<({int min, int max, double share})> _ores;
+  final int _seed;
+  _SmoothOres(this._ores, this._seed);
+
+  @override
+  Int32List read(Int32List places) => Int32List.fromList(<int>[
+        for (int i = 0; i < places.length; i += 3)
+          _ores.indexWhere((({int min, int max, double share}) ore) =>
+              ore.share > 0 && places[i + 2] >= ore.min && places[i + 2] <= ore.max &&
+              math.Random(_seed ^ places[i] * 73856093 ^ places[i + 1] * 19349663 ^ places[i + 2] * 83492791).nextDouble() <= ore.share),
+      ]);
 }
 
 /// Oval rooms, straight tunnels and round pillars in a grid, or noise. It opens what the settings of a cave name, but it
@@ -397,7 +422,7 @@ class _SmoothWorld implements IrisWorld {
         _dimension['focus'],
         _dimension['focusRegion'],
         <Object?>[for (final Json region in _regions) <Object?>[region['shoreHeightMax'], region['shoreMinimumWidth'], for (final String list in _lists.values) region[list]]],
-        <Object?>[for (final Json biome in _biomes) <Object?>[biome['children'], biome['generators']]],
+        <Object?>[for (final Json biome in _biomes) <Object?>[biome['children'], biome['generators'], biome['terrain3D']]],
         _generators,
       ]);
 
@@ -424,8 +449,32 @@ class _SmoothWorld implements IrisWorld {
   @override
   List<String> get missing => <String>[
         if ((_dimension['hydrology'] as Json?)?['enabled'] == true) 'rivers',
-        if ((_dimension['terrain3D'] as Json?)?['enabled'] == true) 'terrain3D',
+        if (_biomes.any((Json biome) => _amplitude(biome) > 0)) 'terrain3D',
       ];
+
+  static int _amplitude(Json biome) => switch (biome['terrain3D']) {
+        final Json shape when shape['enabled'] != false => (shape['amplitude'] as num? ?? IrisTerrain3D.amplitude).toInt(),
+        _ => 0,
+      };
+
+  /// 3D terrain takes the ground down by its amplitude. Every other 32 blocks a ledge a quarter as thick stays at the old height.
+  @override
+  Int32List solids(int x, int z, int width, int depth) {
+    _iris.solids += width * depth;
+    final Uint16List surface = Uint16List(width * depth);
+    final Float32List height = Float32List(width * depth);
+    fill(<Ground, TypedData>{Ground.surface: surface, Ground.height: height},
+        NoiseArea(x: x.toDouble(), z: z.toDouble(), width: width, height: depth), 0, depth);
+    return Int32List.fromList(<int>[
+      for (int i = 0; i < surface.length; i++)
+        ...() {
+          final int base = height[i].round() - bottom, amplitude = _amplitude(_biomes[surface[i]]);
+          if (amplitude == 0) return <int>[1, 0, base];
+          final int ground = math.max(3, base - amplitude);
+          return (x + i % width) % 64 < 32 && base > ground + 1 ? <int>[2, 0, ground, base, base + amplitude ~/ 4] : <int>[1, 0, ground];
+        }(),
+    ]);
+  }
 
   @override
   int get bendStep => _grounds.length > 1 ? 4 : 0;

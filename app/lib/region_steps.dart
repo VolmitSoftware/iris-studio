@@ -4,11 +4,19 @@ import 'atlas.dart' show Json;
 import 'cave_region.dart';
 import 'live_region.dart' show RegionInput;
 import 'preview_inputs.dart';
+import 'shaped_ground.dart';
 import 'sketches.dart' show ModelSource;
 import 'terrain_grid.dart';
 
-/// The land of a region with its bank materials and shore plants by column, and the prints of its outline.
-typedef RegionLand = ({TerrainGrid grid, Map<int, (Json, int)> banks, Map<int, List<dynamic>> shores, Uint32List? prints});
+/// The land of a region with its bank materials and shore plants by column, its 3D terrain where a biome has any, and the
+/// prints of its outline.
+typedef RegionLand = ({
+  TerrainGrid grid,
+  ShapedLand? shape,
+  Map<int, (Json, int)> banks,
+  Map<int, List<dynamic>> shores,
+  Uint32List? prints,
+});
 
 /// One step of an estimate, kept until something that it was made from changes.
 class KeptStep<T> {

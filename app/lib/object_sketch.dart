@@ -42,9 +42,10 @@ Future<Map<int, List<int>>> _placeObjects(
   int Function(int, int) ground,
   int Function(String) register,
   int top,
-  int worldFloor,
   Map<int, int> dryMaterials,
-  void Function()? onSampled, [
+  void Function()? onSampled,
+  double Function(PlacementRule rule, int chunk) share,
+  bool Function(PlacementRule rule, int u, int v) stands, [
   IslandSheet? islands,
   List<double> shrinks = const <double>[],
 ]) async {
@@ -115,7 +116,7 @@ Future<Map<int, List<int>>> _placeObjects(
               (index * 83492791) ^
               (id * 65537);
           final random = math.Random(salt);
-          final chance = rule.chance;
+          final chance = rule.chance * share(rule, z * 2 + x ~/ 16);
           if (random.nextDouble() >= chance) {
             continue;
           }
@@ -142,7 +143,7 @@ Future<Map<int, List<int>>> _placeObjects(
             if (u < 0 || u >= 512 || v < 0 || v >= 512) continue;
             final base = ground(u, v), wet = water[v * 512 + u];
             if (mode != 'FLOATING' &&
-                (wet > base) != (under || afloat)) {
+                (base < 0 || (wet > base) != (under || afloat) || !stands(rule, u, v))) {
               continue;
             }
             final anchors = spaced.putIfAbsent(key, () => []);
@@ -207,9 +208,10 @@ Future<Map<int, List<int>>> _placeObjects(
               u -= object.stand.x;
               v -= object.stand.z;
             }
-            final offset = spots == null ? rule.dy + object.raised : 1 - object.stand.low;
+            int offset = spots == null ? rule.dy + object.raised : 1 - object.stand.low;
+            if (spots == null && rule.lift != 0) offset += random.nextInt(rule.lift.abs() + 1) * rule.lift.sign;
             if (mode == 'FLOATING') {
-              anchor = -worldFloor;
+              anchor = 0;
             } else if (under && anchor + offset + object.high >= wet) {
               continue;
             }
@@ -271,6 +273,77 @@ Future<Map<int, List<int>>> _placeObjects(
   return columns;
 }
 
+/// The objects that a dimension puts at fixed places, in the form of [_placeObjects].
+class _FixedObjects {
+  /// No object reaches farther from its place.
+  static const int _farthest = 512;
+  final RegionInput _source;
+  final List<Json> _rows = <Json>[];
+
+  /// [regionAt] names the region of a block.
+  _FixedObjects(this._source, Json dimension, String Function(int x, int z) regionAt) {
+    bool near(int block, int chunk) => block > chunk * 16 - _farthest && block < chunk * 16 + 512 + _farthest;
+    for (final Object? raw in layersFor(dimension, 'staticObjects')) {
+      final Json? row = resolveMaterial(_source.pack, raw);
+      if (row == null || row['object'] is! String) continue;
+      final int x = _at(row, 'x'), z = _at(row, 'z');
+      if (!near(x, _source.x) || !near(z, _source.z)) continue;
+      final Object? regions = row['regions'];
+      if (regions is List<dynamic> && regions.isNotEmpty && !regions.contains(regionAt(x, z))) continue;
+      _rows.add(row);
+    }
+  }
+
+  static int _at(Json row, String axis) => numberOr(objectOrEmpty(row['position'])[axis], 0).round();
+
+  Set<String> get files => <String>{for (final Json row in _rows) 'objects/${row['object']}.iob'};
+
+  Map<int, List<int>> place(Map<String, Uint8List> files, double usual, int floor, int top, int Function(String block) register) {
+    final Map<int, List<int>> columns = <int, List<int>>{};
+    final PlacedModels models = PlacedModels(_source.pack, files);
+    for (final Json row in _rows) {
+      final PlacedModel? object = models.load('${row['object']}', math.Random(0), size: numberOr(row['scale'], usual).toDouble());
+      if (object == null) continue;
+      final Json angles = objectOrEmpty(row['rotation']);
+      (double, double) turn(String axis) {
+        final double angle = numberOr(angles[axis], 0) * math.pi / 180;
+        return (math.cos(angle), math.sin(angle));
+      }
+
+      final (double xc, double xs) = turn('x');
+      final (double yc, double ys) = turn('y');
+      final (double zc, double zs) = turn('z');
+      // Iris turns the other way round.
+      final int quarters = -(numberOr(angles['y'], IrisStaticObjectRotation.y) / 90).round();
+      final List<int> blocks = <int>[
+        for (final String block in object.blocks) register(resolveBlock(_source.pack, turnedBlock(block, quarters)).key),
+      ];
+      final int west = _at(row, 'x') - _source.x * 16, north = _at(row, 'z') - _source.z * 16, foot = _at(row, 'y') - floor;
+      for (final (int i, Voxel cell) in object.voxels.indexed) {
+        if (object.empty[object.slots[i]]) continue;
+        final double y = cell.y * xc - cell.z * xs, z = cell.y * xs + cell.z * xc;
+        final double x = cell.x * zc - y * zs;
+        final int u = west + (x * yc + z * ys).round(), v = north + (z * yc - x * ys).round(), at = foot + (cell.x * zs + y * zc).round();
+        if (u < 0 || u >= 512 || v < 0 || v >= 512 || at < 0 || at > top) continue;
+        (columns[v * 512 + u] ??= <int>[]).add(at << 16 | blocks[object.slots[i]]);
+      }
+    }
+    return columns;
+  }
+}
+
+/// Puts [over] into [columns]. Where both have a block, the one of [over] stays.
+void _putOver(Map<int, List<int>> columns, Map<int, List<int>> over) => over.forEach((int column, List<int> cells) {
+      final List<int>? under = columns[column];
+      final Set<int> taken = <int>{for (final int cell in cells) cell >> 16};
+      columns[column] = <int>[
+        ...cells,
+        if (under != null)
+          for (final int cell in under)
+            if (!taken.contains(cell >> 16)) cell,
+      ]..sort(_ascending);
+    });
+
 /// The default order looks up the comparison for every pair in JavaScript.
 int _ascending(int a, int b) => a - b;
 
@@ -313,6 +386,33 @@ void _overlayObject(
         j < cells.length ? cells[j] >> 16 : top + 1,
       );
     }
+  }
+}
+
+/// Lays [spans] over the [runs] of a column: the lowest block, the highest block and the material of one after the other,
+/// from the lowest up.
+void _cover(List<int> runs, List<int> spans, int top) {
+  final List<int> under = List<int>.of(runs);
+  runs.clear();
+  void put(int y, int id) {
+    if (y > top) return;
+    if (runs.isNotEmpty && runs.last >> 16 == y) runs.removeLast();
+    if (runs.isEmpty || runs.last & 65535 != id) runs.add(y << 16 | id);
+  }
+
+  int next = 0, id = 0;
+  for (int i = 0; i < spans.length; i += 3) {
+    for (; next < under.length && under[next] >> 16 < spans[i]; next++) {
+      put(under[next] >> 16, id = under[next] & 65535);
+    }
+    put(spans[i], spans[i + 2]);
+    for (; next < under.length && under[next] >> 16 <= spans[i + 1] + 1; next++) {
+      id = under[next] & 65535;
+    }
+    put(spans[i + 1] + 1, id);
+  }
+  for (; next < under.length; next++) {
+    put(under[next] >> 16, under[next] & 65535);
   }
 }
 

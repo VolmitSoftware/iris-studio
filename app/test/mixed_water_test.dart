@@ -26,7 +26,11 @@ void main() {
   test(
     'a biome fluid override survives export and matches the western 3D region',
     () async {
-      final pack = Pack.unzip(mixedWaterPack().zip());
+      // A map has the ground without its ledges, so the biomes go without 3D terrain here.
+      final Pack ledged = Pack.unzip(mixedWaterPack().zip());
+      final Pack pack = ledged.files.keys
+          .where((String path) => path.startsWith('biomes/') && ledged.read(path).containsKey('terrain3D'))
+          .fold(ledged, (Pack pack, String path) => pack.write(path, <String, dynamic>{...ledged.read(path)}..remove('terrain3D')));
       final PackNoise noise = smoothNoise();
       Future<WorldMap> frame(String layer) => mapOf(pack, 126, MapRequest(layer, x: -256, z: 256, size: 512, scale: 1));
       final rivers = await frame('RIVER');

@@ -12,6 +12,7 @@ import 'land_source.dart';
 import 'map_colours.dart' show borrowedBiome, readOrEmpty;
 import 'pack.dart';
 import 'preview_inputs.dart';
+import 'shaped_ground.dart';
 
 /// The noise of Iris for the packs of Studio. It hands Iris each file once and keeps what is still true after an edit.
 class PackNoise {
@@ -105,6 +106,17 @@ class PackNoise {
         _files.cave(design, key: name, dimension: _dimensionOf(pack), seed: seed, offset: offset, ground: ground);
     if (_caves.length >= _mostCaves) _caves.remove(_caves.keys.first);
     return _caves[key] = cave;
+  }
+
+  /// The ores in [rows], a list as a biome, a region or a dimension has it. Throws a [NoiseProblem].
+  IrisOres ores(Pack pack, List<Json> rows, int seed) {
+    if (pack is PackTrace) {
+      for (final Json row in rows) {
+        pack.use(noiseFiles(pack.source, NoiseKind.style, row));
+      }
+    }
+    _follow(pack);
+    return _files.ores(rows, seed);
   }
 
   static String _dimensionOf(Pack pack) => pack.dimension.substring('dimensions/'.length, pack.dimension.length - '.json'.length);
@@ -226,6 +238,16 @@ class Land {
 
   /// The rows worth asking for at once.
   int get rows => _rows;
+
+  static const int _mostSolid = 2;
+  final LinkedHashMap<(int, int), SolidRows> _solid = LinkedHashMap<(int, int), SolidRows>();
+
+  /// The ground with its 3D terrain in the square of 512 blocks from the block [x], [z].
+  SolidRows solid(int x, int z) {
+    final SolidRows rows = _solid.remove((x, z)) ?? SolidRows(world, x, z, _rows);
+    if (_solid.length >= _mostSolid) _solid.remove(_solid.keys.first);
+    return _solid[(x, z)] = rows;
+  }
 
   /// Blocks [step] apart, from ([left], [top]) counted in steps, with their regions, biomes and heights. The next
   /// stretch of land often shows most of them again.

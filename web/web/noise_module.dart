@@ -29,6 +29,15 @@ extension type _Files._(JSObject _) implements JSObject {
   external _World world(_Dimension dimension);
   external JSInt32Array chests(_Chests chests);
   external _Cave cave(_Design design);
+  external _Ores ores(_OreList list);
+}
+
+extension type _OreList._(JSObject _) implements JSObject {
+  external factory _OreList({JSAny? ores, String seed});
+}
+
+extension type _Ores._(JSObject _) implements JSObject {
+  external JSInt32Array read(JSInt32Array places);
 }
 
 extension type _Chests._(JSObject _) implements JSObject {
@@ -69,6 +78,7 @@ extension type _World._(JSObject _) implements JSObject {
   external JSArray<JSString> get missing;
   external JSArray<JSString> ground(int x, int z);
   external void fill(JSObject targets, _Grid grid, int from, int to);
+  external JSInt32Array solids(int x, int z, int width, int depth);
 }
 
 extension type _Cave._(JSObject _) implements JSObject {
@@ -185,6 +195,16 @@ class _ModulePack implements IrisPack {
   IrisCarving cave(Json document, {required String key, required String dimension, required int seed, int offset = 0, required int ground}) =>
       _ModuleCave(_ask(() => _files.cave(
           _Design(cave: document.jsify(), key: key, dimension: dimension, seed: '$seed', offset: '$offset', ground: ground))));
+
+  @override
+  IrisOres ores(List<dynamic> ores, int seed) => _ModuleOres(_ask(() => _files.ores(_OreList(ores: ores.jsify(), seed: '$seed'))));
+}
+
+class _ModuleOres implements IrisOres {
+  final _Ores _ores;
+  const _ModuleOres(this._ores);
+  @override
+  Int32List read(Int32List places) => _ask(() => _ores.read(places.toJS)).toDart;
 }
 
 class _ModuleField implements IrisField {
@@ -230,6 +250,9 @@ class _ModuleWorld implements IrisWorld {
     targets.forEach((Ground ground, TypedData target) => arrays[ground.name] = target.jsify());
     _ask(() => _world.fill(arrays, _Grid.of(area), from, to));
   }
+
+  @override
+  Int32List solids(int x, int z, int width, int depth) => _ask(() => _world.solids(x, z, width, depth)).toDart;
 }
 
 class _ModuleCave implements IrisCarving {

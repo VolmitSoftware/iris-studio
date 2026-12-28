@@ -77,6 +77,28 @@ void main() {
     }
   });
 
+  test('solid ground and ores from the process are those of Iris', () {
+    for (final String biome in pack.files.keys.where((String path) => path.startsWith('biomes/'))) {
+      final Uint8List shaped = utf8.encode(jsonEncode(<String, dynamic>{...pack.read(biome), 'terrain3D': <String, dynamic>{'amplitude': 40}}));
+      asked.put(biome, shaped);
+      direct.put(biome, shaped);
+    }
+    final IrisWorld here = asked.world(dimension, 1337), there = direct.world(dimension, 1337);
+    final Int32List ground = here.solids(-40, 1200, 100, 3);
+    expect(ground, there.solids(-40, 1200, 100, 3));
+    expect(ground.length, greaterThan(100 * 3 * 3), reason: 'some columns have a gap');
+    final List<Json> rows = <Json>[
+      <String, dynamic>{'threshold': 1, 'range': <String, dynamic>{'min': 0, 'max': 9}},
+      <String, dynamic>{'threshold': .5, 'range': <String, dynamic>{'min': 5, 'max': 90}},
+    ];
+    final Int32List places = Int32List.fromList(<int>[
+      for (int y = 0; y < 100; y++) ...<int>[-7 * y, 1200 + y, y],
+    ]);
+    final Int32List ores = asked.ores(rows, 1337).read(places);
+    expect(ores, direct.ores(rows, 1337).read(places));
+    expect(ores.toSet(), containsAll(<int>[-1, 0, 1]));
+  });
+
   test('land from another dimension has the colors and the blocks of Iris', () {
     final String region = '${(pack.read(pack.dimension)['regions'] as List<dynamic>).first}';
     for (final IrisPack each in <IrisPack>[asked, direct]) {

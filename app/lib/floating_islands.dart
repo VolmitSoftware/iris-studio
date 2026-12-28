@@ -104,7 +104,7 @@ class IslandKind {
 }
 
 /// A plant of the ground, and whether it grows at a place.
-typedef GroundCover = ({bool Function(int x, int z) grows, BlockPick pick});
+typedef GroundCover = ({bool Function(int x, int z) grows, BlockPick pick, Set<String>? hosts});
 
 /// The blocks of one kind of island, as FloatingIslandColumnPainter lays them.
 class IslandSkin {

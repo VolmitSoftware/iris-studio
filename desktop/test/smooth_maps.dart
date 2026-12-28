@@ -144,6 +144,13 @@ class SmoothMaps {
         if (blocks.density case final Float32List density?) values(density);
       case 14:
         strings(kept.worlds[request.int32()]!.ground(request.int32(), request.int32()));
+      case 15:
+        values(kept.worlds[request.int32()]!.solids(request.int32(), request.int32(), request.int32(), request.int32()));
+      case 16:
+        kept.ores[request.int32()] = kept.pack.ores(jsonDecode(request.string()) as List<dynamic>, request.int64());
+      case 17:
+        final IrisOres ores = kept.ores[request.int32()]!;
+        values(ores.read(Int32List.fromList(<int>[for (int left = request.int32() * 3; left > 0; left--) request.int32()])));
       default:
         throw StateError('Unknown operation $operation');
     }
@@ -168,6 +175,7 @@ class _Kept {
   final Map<int, IrisField> fields = <int, IrisField>{};
   final Map<int, IrisWorld> worlds = <int, IrisWorld>{};
   final Map<int, IrisCarving> caves = <int, IrisCarving>{};
+  final Map<int, IrisOres> ores = <int, IrisOres>{};
   _Kept(this.pack);
 }
 

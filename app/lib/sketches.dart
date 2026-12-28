@@ -35,6 +35,7 @@ import 'region.dart';
 import 'region_steps.dart';
 import 'schema.dart' show Schemas;
 import 'sketch_codec.dart' show Parcel;
+import 'shaped_ground.dart' show shapedTerrain;
 import 'terrain_grid.dart';
 import 'turn.dart';
 
@@ -330,7 +331,15 @@ class LocalSketches with MapDrawing implements Sketches {
       onSampled: () => sampled = true,
       onPools: (CaveWater value) => pools = value,
     );
-    return (volume: volume, pools: pools, sampled: sampled, missing: noise.land(pack, input.seed).world.missing);
+    return (
+      volume: volume,
+      pools: pools,
+      sampled: sampled,
+      missing: <String>[
+        for (final String gap in noise.land(pack, input.seed).world.missing)
+          if (gap != shapedTerrain) gap,
+      ],
+    );
   });
 
   @override
