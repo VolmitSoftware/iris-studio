@@ -80,7 +80,16 @@ void main() {
       link.sync.folder.close();
     }
     open.clear();
-    work.deleteSync(recursive: true);
+    // Windows can keep the directory open briefly after the watcher is cancelled.
+    for (int attempt = 0; ; attempt++) {
+      try {
+        await work.delete(recursive: true);
+        break;
+      } on FileSystemException catch (error) {
+        if (!Platform.isWindows || error.osError?.errorCode != 32 || attempt >= 10) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
   });
 
   File at(String path) => File('${root.path}/$path');

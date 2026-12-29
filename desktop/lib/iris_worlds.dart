@@ -389,7 +389,8 @@ class _WorldProcess {
 
   void _report(_World target, String message, [double? fraction]) {
     target.status = message;
-    for (final _Run run in runs.values) {
+    // A progress callback can cancel a view and remove its run immediately.
+    for (final _Run run in List<_Run>.of(runs.values)) {
       if (identical(run.world, target)) run.report(message, fraction);
     }
   }

@@ -56,7 +56,7 @@ class IrisJava {
     String main,
     List<String> arguments, {
     List<String> options = const <String>[],
-  }) => Process.start(_program, <String>[
+  }) => launch(folder, <String>[
     '-XX:AOTCache=$home/runtime/lib/studio.aot',
     '--enable-native-access=ALL-UNNAMED',
     '-Djava.awt.headless=true',
@@ -75,7 +75,10 @@ class IrisJava {
     _libraries().map((File file) => file.path).join(Platform.isWindows ? ';' : ':'),
     'art.arcane.iris.probe.$main',
     ...arguments,
-  ], workingDirectory: folder.path);
+  ]);
+
+  Future<Process> launch(Directory folder, List<String> arguments) =>
+      Process.start(_program, arguments, workingDirectory: folder.path);
 }
 
 /// The lines in which Iris names a problem. A failed preview shows them.

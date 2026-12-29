@@ -244,8 +244,13 @@ class _Point {
 
   _Point rotate(String axis, num angle, [bool rescale = false]) {
     if (angle == 0) return this;
-    final c = math.cos(angle * math.pi / 180),
-        s = math.sin(angle * math.pi / 180);
+    // Crossed plant models turn every vertex by 45 degrees. Use the rounded
+    // cosine and sine of double-precision pi/4 directly. A one-bit difference
+    // between system math libraries can move a texel across a face boundary.
+    const double sin45 = 1 / math.sqrt2;
+    final bool diagonal = angle == 45 || angle == -45;
+    final c = diagonal ? math.sqrt1_2 : math.cos(angle * math.pi / 180),
+        s = diagonal ? (angle < 0 ? -sin45 : sin45) : math.sin(angle * math.pi / 180);
     final scale = rescale ? 1 / c.abs() : 1.0;
     return switch (axis) {
       'x' => _Point(x, (y*c-z*s)*scale, (y*s+z*c)*scale),

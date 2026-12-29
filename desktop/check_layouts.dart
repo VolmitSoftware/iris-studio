@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart';
 import 'package:iris_studio/mojang_io.dart';
@@ -8,17 +7,13 @@ import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/structure_replay.dart';
 
+import 'check_pack.dart';
 import 'lib/engine.dart';
 
 /// Plans every layout of a pack with Iris in one session, and draws the ones that are named.
 /// Usage: `dart check_layouts.dart pack-folder [structure ...]`
 Future<void> main(List<String> args) async {
-  final Directory folder = Directory(args.first);
-  final Pack pack = Pack(folder.uri.pathSegments.lastWhere((String part) => part.isNotEmpty), <String, Uint8List>{
-    for (final File file in folder.listSync(recursive: true).whereType<File>())
-      if (file.path.substring(folder.path.length + 1) case final String path when path.contains('/') && !path.startsWith('.'))
-        path: file.readAsBytesSync(),
-  });
+  final Pack pack = checkPack(Directory(args.first));
   final Atlas atlas = await repositoryAtlas('..');
   final Engine engine = Engine(File('../build/engine-path').readAsStringSync().trim());
   final List<String> layouts = <String>[

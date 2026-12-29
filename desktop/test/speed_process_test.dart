@@ -15,16 +15,27 @@ final Pack _pack = (Creation(Foundation.blank)
       ..name = 'Test')
     .build();
 
+// Windows cannot run an executable shell script by its shebang. Use Git Bash
+// to run the same recorded Java with the real preview arguments.
+class _ShellJava extends IrisJava {
+  const _ShellJava(super.home);
+
+  @override
+  Future<Process> launch(Directory folder, List<String> arguments) =>
+      Process.start('bash', <String>['$home/runtime/bin/java', ...arguments], workingDirectory: folder.path);
+}
+
 /// An engine whose Java is [script]. It runs in the folder of the test and tells where that is.
 Future<(SpeedProcess, File)> _engine(String script) async {
   final Directory home = Directory((await Directory.systemTemp.createTemp('iris-speed-test-')).resolveSymbolicLinksSync());
   addTearDown(() => home.delete(recursive: true));
   final File java = File('${home.path}/runtime/bin/java'), place = File('${home.path}/place');
   await java.create(recursive: true);
-  await java.writeAsString('#!/bin/sh\npwd > "${place.path}"\necho "\$@" >> "${place.path}"\n$script\n');
-  expect((await Process.run('chmod', <String>['+x', java.path])).exitCode, 0);
+  final String pwd = Platform.isWindows ? 'pwd -W' : 'pwd';
+  await java.writeAsString('#!/bin/sh\n$pwd > "${place.path}"\necho "\$@" >> "${place.path}"\n$script\n');
+  if (!Platform.isWindows) expect((await Process.run('chmod', <String>['+x', java.path])).exitCode, 0);
   await File('${home.path}/lib/core-$irisVersion.jar').create(recursive: true);
-  return (SpeedProcess(IrisJava(home.path)), place);
+  return (SpeedProcess(Platform.isWindows ? _ShellJava(home.path) : IrisJava(home.path)), place);
 }
 
 void main() {

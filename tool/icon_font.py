@@ -4,7 +4,8 @@ import json
 import logging
 from pathlib import Path
 import re
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import urljoin, urlparse
+from urllib.request import url2pathname
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
@@ -15,7 +16,7 @@ logging.getLogger("fontTools").setLevel(logging.ERROR)
 def package(config, name):
     config = Path(config).resolve()
     entry = next(p for p in json.loads(config.read_text())["packages"] if p["name"] == name)
-    return Path(unquote(urlparse(urljoin(config.as_uri(), entry["rootUri"])).path))
+    return Path(url2pathname(urlparse(urljoin(config.as_uri(), entry["rootUri"])).path))
 
 
 def catalogue(arcane):

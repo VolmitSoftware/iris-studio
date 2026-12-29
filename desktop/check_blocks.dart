@@ -8,6 +8,7 @@ import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/region.dart';
 
+import 'check_pack.dart';
 import 'lib/engine.dart';
 
 typedef _At = (int, int, int);
@@ -16,12 +17,7 @@ typedef _At = (int, int, int);
 /// The files stay in build/blocks for other programs.
 /// Usage: `dart check_blocks.dart pack-folder procedural-key chunk-x chunk-z size low high`
 Future<void> main(List<String> args) async {
-  final Directory folder = Directory(args.first);
-  final Pack pack = Pack(folder.uri.pathSegments.lastWhere((String part) => part.isNotEmpty), <String, Uint8List>{
-    for (final File file in folder.listSync(recursive: true).whereType<File>())
-      if (file.path.substring(folder.path.length + 1) case final String path when path.contains('/') && !path.startsWith('.'))
-        path: file.readAsBytesSync(),
-  });
+  final Pack pack = checkPack(Directory(args.first));
   final [int x, int z, int size, int low, int high] = args.skip(2).map(int.parse).toList();
   final Engine engine = Engine(File('../build/engine-path').readAsStringSync().trim());
   final Directory out = Directory('../build/blocks')..createSync(recursive: true);

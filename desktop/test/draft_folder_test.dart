@@ -61,10 +61,10 @@ class _File implements File {
 }
 
 const FileSystemException _stopped = FileSystemException('Stopped');
-const FileSystemException _full = FileSystemException(
+final FileSystemException _full = FileSystemException(
   'Write failed',
   'segment',
-  OSError('No space left on device', 28),
+  OSError('No space left on device', Platform.isWindows ? 112 : 28),
 );
 
 void main() {

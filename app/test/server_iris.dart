@@ -20,8 +20,9 @@ Map<String, Uint8List> fixturePack() => <String, Uint8List>{
   for (final File file in Directory(
     '${irisFixtures.path}/pine-coast',
   ).listSync(recursive: true).whereType<File>())
-    file.path.substring('${irisFixtures.path}/pine-coast/'.length): file
-        .readAsBytesSync(),
+    file.path
+        .substring('${irisFixtures.path}/pine-coast/'.length)
+        .replaceAll(Platform.pathSeparator, '/'): file.readAsBytesSync(),
 };
 
 /// Short waits are over at once, and the timeouts after a few milliseconds.

@@ -122,6 +122,6 @@ void main() {
     expect(await prepare(const <String, Uint8List>{}), isNull);
     expect(Directory('${scratch.path}/$count/land').existsSync(), isFalse);
     expect(pack.files.keys, <String>['dimensions/test.json']);
-    expect(author.parent.listSync(recursive: true).map((FileSystemEntity each) => each.path), <String>[author.path, source.path]);
+    expect(author.parent.listSync(recursive: true).map((FileSystemEntity each) => each.uri), <Uri>[author.uri, source.uri]);
   });
 }

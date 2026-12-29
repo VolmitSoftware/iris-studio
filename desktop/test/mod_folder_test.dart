@@ -23,7 +23,7 @@ class _FullFile implements File {
   @override
   Future<File> writeAsBytes(List<int> bytes, {FileMode mode = FileMode.write, bool flush = false}) async {
     await file.writeAsBytes(bytes.sublist(0, bytes.length ~/ 2));
-    throw const FileSystemException('Write failed', 'mod', OSError('No space left on device', 28));
+    throw FileSystemException('Write failed', 'mod', OSError('No space left on device', Platform.isWindows ? 112 : 28));
   }
 
   @override

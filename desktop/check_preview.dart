@@ -1,11 +1,11 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/mojang_io.dart';
 import 'package:iris_studio/preview.dart';
 
+import 'check_pack.dart';
 import 'lib/engine.dart';
 
 // Exercises the same child process and progress callbacks as the desktop app.
@@ -15,15 +15,7 @@ Future<void> main(List<String> args) async {
     await repositoryAtlas('..'),
   );
   for (final arg in args) {
-    final root = Directory(arg);
-    final pack = Pack.open(<String, Uint8List>{
-      for (final item
-          in root
-              .listSync(recursive: true, followLinks: false)
-              .whereType<File>())
-        if (!item.path.contains('/.git/'))
-          item.path.substring(root.path.length + 1): item.readAsBytesSync(),
-    });
+    final pack = Pack.open(checkFiles(Directory(arg)));
     final timer = Stopwatch()..start();
     void report(String text, [double? fraction]) {
       if (fraction == null || fraction == 0) {

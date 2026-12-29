@@ -25,7 +25,7 @@ void main() {
     expect(next.getItem('iris.token.1'), 'é');
     expect(next.getItem('iris.token.2'), isNull);
     expect(jsonDecode(file.readAsStringSync()), <String, Object?>{'iris.servers': '[]', 'iris.token.1': 'é'});
-    expect(support.listSync().single.path, file.path);
+    expect(support.listSync().single.uri, file.uri);
   });
 
   test('nobody else on this computer reads the file', () {

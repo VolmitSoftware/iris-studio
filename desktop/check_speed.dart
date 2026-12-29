@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/host.dart';
@@ -7,6 +6,7 @@ import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/speed_run.dart';
 
+import 'check_pack.dart';
 import 'lib/iris_java.dart';
 import 'lib/speed_process.dart';
 
@@ -14,12 +14,7 @@ import 'lib/speed_process.dart';
 /// Usage: `dart run check_speed.dart pack-folder`
 Future<void> main(List<String> args) async {
   final SpeedProcess speed = SpeedProcess(IrisJava(File('../build/engine-path').readAsStringSync().trim()));
-  final Directory folder = Directory(args.single);
-  final Pack pack = Pack(folder.uri.pathSegments.lastWhere((String part) => part.isNotEmpty), <String, Uint8List>{
-    for (final File file in folder.listSync(recursive: true).whereType<File>())
-      if (file.path.substring(folder.path.length + 1) case final String path when path.contains('/') && !path.startsWith('.'))
-        path: file.readAsBytesSync(),
-  });
+  final Pack pack = checkPack(Directory(args.single));
   final Stopwatch watch = Stopwatch()..start();
 
   Object? stopped;

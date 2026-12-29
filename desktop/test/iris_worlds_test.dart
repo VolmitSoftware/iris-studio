@@ -119,6 +119,16 @@ void main() {
     expect(log().where((String line) => line.startsWith('open')), <String>['open w1 plains 1']);
   });
 
+  test('cancelling from a staging callback leaves the same world available', () async {
+    final WorldView view = worlds.view();
+    final Pack plains = pack('plains');
+    await expectLater(ask(view, plains, 'map', report: (String text, [double? fraction]) {
+      if (fraction == 1) view.stop();
+    }), throwsA(isA<PreviewCancelled>()));
+    expect(await ask(view, plains, 'region'), 'plains region');
+    expect(log().where((String line) => line.startsWith('open')), <String>['open w1 plains 1']);
+  });
+
   group('an answer in parts', () {
     Future<String> stream(WorldView view, Pack pack, Future<void> Function(String part) take) => view.request(pack, 1, 'stream', null,
         (_, Uint8List bytes) async => utf8.decode(bytes), take: (Uint8List part) => take(utf8.decode(part)));
