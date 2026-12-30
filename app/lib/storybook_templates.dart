@@ -23,10 +23,68 @@ List<Json> _homeRooms() => <Json>[
   ], <String, dynamic>{'entrance': false}),
 ];
 
-/// A timber house that leans over the street and widens toward its bent roof.
+Json _wholeParam(String name, Object value) => <String, dynamic>{'name': name, 'whole': true, 'value': value};
+
+List<Json> _houseParams({required bool tower}) => <Json>[
+  _wholeParam('crookedness', tower ? 0 : <int>[0, 2]),
+  _wholeParam('roof_bend', tower ? 0 : <int>[2, 4]),
+  if (!tower) _wholeParam('roof_tilt', <int>[0, 2]),
+  _wholeParam('room_size', <int>[32, 58]),
+  _wholeParam('decor', <int>[1, 3]),
+  _wholeParam('layout', <int>[0, 2]),
+  ..._plot(17, 21),
+];
+
+/// A single roll moves all the walls. The roof can still bend on a straight house.
+Json _houseBody() => <String, dynamic>{
+  ..._fitted,
+  'roofSalt': 1,
+  'furnitureSalt': 1,
+  'lean': <String, dynamic>{'param': 'crookedness', 'times': .9},
+  'sway': <String, dynamic>{'param': 'crookedness', 'times': .4},
+  'swell': <String, dynamic>{'param': 'crookedness', 'times': .23},
+  'roomSize': <String, dynamic>{'param': 'room_size'},
+  'rooms': <Json>[
+    _houseRoom('kitchen', <Json>[_fixture('furnace'), _fixture('crafting_table', right: 1)], ground: true),
+    _houseRoom('bedroom', <Json>[_fixture('red_bed')]),
+    _houseRoom('study', <Json>[_fixture('lectern'), _fixture('bookshelf', right: 1), _fixture('bookshelf', right: 1, up: 1)]),
+  ],
+};
+
+Json _placed(String spot, int layout, List<Json> blocks) => _piece(spot, blocks, <String, dynamic>{
+  'when': <String, dynamic>{'param': 'layout', 'min': layout, 'max': layout},
+  'count': <String, dynamic>{'param': 'decor'},
+});
+
+Json _houseRoom(String name, List<Json> feature, {bool ground = false}) => _room(name, <Json>[
+  _piece('CORNER', <Json>[_fixture('chest', loot: _villageLoot)], <String, dynamic>{'chance': .65}),
+  _placed('WALL', 0, feature),
+  _placed('MIDDLE', 1, feature),
+  _placed('FAR_WALL', 2, feature),
+  if (ground) <String, dynamic>{..._table, 'when': <String, dynamic>{'param': 'decor', 'min': 2}},
+  _piece('WALL', <Json>[_fixture('bookshelf')], <String, dynamic>{
+    'row': <int>[1, 3],
+    'when': <String, dynamic>{'param': 'decor', 'min': 3},
+  }),
+  <String, dynamic>{..._lamp, 'when': <String, dynamic>{'param': 'decor', 'min': 1}},
+], <String, dynamic>{
+  'levels': <String>[ground ? 'GROUND' : 'UPPER'],
+  if (ground) ...<String, dynamic>{'hearth': true, 'least': 1},
+});
+
+Json _houseRoof(String shape, {int? finial}) => <String, dynamic>{
+  'shape': shape,
+  'pitch': 2,
+  'overhang': 2,
+  'bend': <String, dynamic>{'param': 'roof_bend'},
+  'tilt': <String, dynamic>{'param': 'roof_tilt'},
+  'finial': ?finial,
+};
+
+/// A timber house that can lean over the street and widen toward its bent roof.
 Json _crookedHouse() => <String, dynamic>{
   'variants': 10,
-  'params': _plot(17, 21),
+  'params': _houseParams(tower: false),
   'materials': _materials(<String, String>{'wall': 'white_terracotta', 'floor': 'spruce_planks', 'roof': 'dark_oak_planks'}),
   'themes': <Json>[
     _theme('timber', <String, String>{
@@ -53,13 +111,11 @@ Json _crookedHouse() => <String, dynamic>{
   'parts': <Json>[
     <String, dynamic>{
       'building': <String, dynamic>{
-        ..._fitted,
-        'storeys': <int>[2, 3],
+        ..._houseBody(),
+        'footprints': _houseFootprints(),
+        'storeys': <int>[2, 4],
         'storeyHeight': 5,
         'frames': <String>['CORNERS', 'TIMBER'],
-        'lean': <double>[0, 1],
-        'sway': <double>[0, 1],
-        'swell': .4,
         'foot': 1,
         'oriels': .6,
         'chimneys': <Json>[
@@ -74,11 +130,38 @@ Json _crookedHouse() => <String, dynamic>{
           <String, dynamic>{'porch': 'CANOPY'},
           <String, dynamic>{'porch': 'NONE'},
         ],
+        'roofs': <Json>[_houseRoof('GABLE'), _houseRoof('HIP', finial: 2), _houseRoof('MANSARD')],
+      },
+    },
+  ],
+};
+
+Json _domedTower() => <String, dynamic>{
+  'variants': 8,
+  'params': _houseParams(tower: true),
+  'materials': _materials(<String, String>{
+    'wall': 'smooth_sandstone', 'foundation': 'cut_sandstone', 'frame': 'prismarine_bricks',
+    'floor': 'jungle_planks', 'roof': 'oxidized_copper', 'trim': 'dark_prismarine',
+    'finial': 'gold_block', 'light': 'lantern',
+  }),
+  'parts': <Json>[
+    <String, dynamic>{
+      'building': <String, dynamic>{
+        ..._houseBody(),
+        'footprints': _towerFootprints(),
+        'storeys': <int>[3, 5],
+        'storeyHeight': 5,
+        'frames': <String>['COURSES'],
+        'galleries': .7,
+        'windows': <Json>[<String, dynamic>{'width': 1, 'height': 3, 'surrounds': true}],
+        'doors': <Json>[<String, dynamic>{'shape': 'ARCHED', 'surround': true}],
         'roofs': <Json>[
-          <String, dynamic>{'shape': 'GABLE', 'pitch': 2, 'overhang': 2, 'bend': <int>[2, 4], 'sag': <int>[0, 1]},
-          <String, dynamic>{'shape': 'HIP', 'pitch': 2, 'overhang': 2, 'bend': <int>[2, 4], 'tilt': <int>[0, 2], 'finial': 2},
+          <String, dynamic>{'shape': 'DOME', 'pitch': 1, 'ribs': 4, 'finial': 2},
+          <String, dynamic>{
+            'shape': 'ONION', 'pitch': 2, 'bulge': 2, 'finial': 3, 'ribs': 4,
+            'bend': <String, dynamic>{'param': 'roof_bend'},
+          },
         ],
-        'rooms': _homeRooms(),
       },
     },
   ],

@@ -105,6 +105,25 @@ Model markedBlocks(Model model, ObjectSize size, List<BlockMarker> markers, Uint
   return null;
 }
 
+/// Sketch voxels use recipe coordinates. The origin can be outside the model.
+(int, int, int)? recipeHit(Model model, Sight sight, {bool Function(Voxel)? visible}) {
+  if (model.voxels.isEmpty) return null;
+  final first = model.voxels.first;
+  int x = first.x, y = first.y, z = first.z;
+  final occupied = <(int, int, int)>{};
+  for (final v in model.voxels) {
+    if (v.x < x) x = v.x;
+    if (v.y < y) y = v.y;
+    if (v.z < z) z = v.z;
+    if (visible == null || visible(v)) occupied.add((v.x, v.y, v.z));
+  }
+  for (final (dx, dy, dz, _) in blocksAlong(sight, model.size, origin: (x: x, y: y, z: z))) {
+    final hit = (x + dx, y + dy, z + dz);
+    if (occupied.contains(hit)) return hit;
+  }
+  return null;
+}
+
 /// The number of the marker on [block].
 int? markerSeen(List<BlockMarker> markers, (int, int, int)? block) =>
     switch (markers.indexWhere((BlockMarker each) => each.block == block)) { < 0 => null, final int i => i };

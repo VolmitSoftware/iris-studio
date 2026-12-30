@@ -62,12 +62,15 @@ node tool/design.cjs && python3 tool/check-design.py
 node tool/recipes.cjs && node tool/layouts.cjs && node tool/doors.cjs
 node tool/block-export.cjs
 (cd desktop && dart run check_layouts.dart /path/to/pack)
+(cd desktop && dart run check_variants.dart /path/to/pack.zip 100 procedural/house structures/vault)
 (cd desktop && dart run check_images.dart)
 (cd desktop && dart run check_blocks.dart /path/to/pack procedural/key 0 0 96 40 140)
 (cd desktop && dart run check_speed.dart /path/to/pack)
 (cd app && dart run tool/check_pack.dart /path/to/pack)
 (cd app && dart run tool/check_items.dart /path/to/pack)
 ```
+
+The native variant check accepts a folder or ZIP, a seed count and optional resource paths. Leave out the paths to check every recipe and generated layout. Seeds start at zero. Each recipe seed builds every variant. Layouts use the same world seed as the layout check and vary the layout seed. Empty or missing variants, incomplete layouts and blocks outside piece bounds fail the check. Separate groups of blocks that share no faces are listed for inspection. They can be intentional in a disassembly. For underground layouts the check looks for connected floor areas with at least one two-by-two square and two blocks of headroom. It reports coordinates for separate regions, allowing one-block steps, ladders and openable doors. Review those cases in a cutaway. This is a geometry check. It cannot confirm that the entrance is accessible in the world or a puzzle can be solved.
 
 ## 3D views
 
@@ -194,7 +197,7 @@ tool/verify-export.sh
 
 ## Rebuild the template library
 
-The bundled `app/lib/assets/landscapes.gz` adapts resources from three packs: [IrisDimensions Overworld](https://github.com/IrisDimensions/overworld/tree/a8fe49a88623df411b070b6e2459567b95b782f8), [IrisDimensions Underworld](https://github.com/IrisDimensions/underworld/tree/9f56a029e994f1f1b7178341127a15a71667b93f) and [IrisDimensions End](https://github.com/IrisDimensions/end/tree/e981f17169e8a9e64b1056a22aca96e0dfec081f). All three provide the [same public-domain dedication](IrisDimensions-license.txt). Normal builds use the checked-in archive and need none of the source packs.
+The bundled `app/lib/assets/landscapes.gz` adapts resources from [IrisDimensions Overworld](https://github.com/IrisDimensions/overworld) at `b6718ee465c3b54d2fae1576cac557c71dd7a305`, [Underworld](https://github.com/IrisDimensions/underworld) at `50d331a2cb547b499803469b0e061f4946bb4ae8` and [End](https://github.com/IrisDimensions/end/tree/e981f17169e8a9e64b1056a22aca96e0dfec081f). All three provide the [same public-domain dedication](IrisDimensions-license.txt). Normal builds use the checked-in archive and need none of the source packs.
 
 To regenerate, put those checkouts under a common directory as `overworld`, `underworld` and `end`. The surface landmarks of the first two come from older commits: Overworld [e7f6758c](https://github.com/IrisDimensions/overworld/tree/e7f6758c961618157935528865403151bc387820) in `landmarks/overworld` and Underworld [12a92ec1](https://github.com/IrisDimensions/underworld/tree/12a92ec113f930f859ad0ee6000bf86dedfcf6d4) in `landmarks/underworld`. The selection in `app/tool/landscapes.dart` lists the climate, surface biomes, sea, shore and cave biomes for each region. Each region also takes the generated structures its climate places in the pack. The compiler follows schema references, selects representative fixed models and includes biome spawners, linked entities and the fallback container loot table. It omits recursive biome pools, fixed structures and deposits that require the full biome catalog. The wizard scales deposit heights to the build limits. It keeps the packs in separate namespaces. The wizard copies selected resources into a self-contained project. The End regions keep the density expressions of their pack, so they need its build limits.
 

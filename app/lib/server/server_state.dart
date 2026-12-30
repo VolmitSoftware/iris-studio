@@ -77,6 +77,11 @@ class PregenStatus {
     required this.rate,
     required this.paused,
     required this.stopping,
+    this.watch,
+    this.elapsed = 0,
+    this.rate30,
+    this.rate60,
+    this.overallRate,
     this.job,
     this.world,
   });
@@ -88,6 +93,9 @@ class PregenStatus {
 
   /// Chunks per second.
   final double rate;
+  final double? rate30, rate60, overallRate;
+  final int elapsed;
+  final String? watch;
   final bool paused, stopping;
 
   /// Both only for a pairing that controls pregeneration.
@@ -95,7 +103,14 @@ class PregenStatus {
 
   static PregenStatus? read(Object? json) {
     if (json is! Map<String, Object?>) return null;
-    final Object? rate = json['rate'];
+    double? speed(String key) {
+      final value = json[key];
+      return value is num && value.isFinite && value >= 0
+          ? value.toDouble()
+          : null;
+    }
+
+    final Object? watch = json['watch'];
     final Object? job = json['job'];
     final Object? world = json['world'];
     return PregenStatus(
@@ -104,7 +119,12 @@ class PregenStatus {
       pending: _count(json['pending']),
       failed: _count(json['failed']),
       eta: _count(json['eta']),
-      rate: rate is num ? rate.toDouble() : 0,
+      rate: speed('rate') ?? 0,
+      rate30: speed('rate30'),
+      rate60: speed('rate60'),
+      overallRate: speed('overallRate'),
+      elapsed: _count(json['elapsed']),
+      watch: watch is String ? watch : null,
       paused: json['paused'] == true,
       stopping: json['stopping'] == true,
       job: job is String ? job : null,

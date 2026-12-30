@@ -27,6 +27,8 @@ class _Servers {
   String? page;
   bool details = false;
   _Pairing? pairing;
+  PregenLink? watching;
+  Widget Function(double, double)? watchView;
 
   /// What is chosen on the page of the changes.
   _Review conflicts = _Review(), outgoing = _Review();
@@ -90,6 +92,8 @@ class _Servers {
       if (app.history != null) ?drafts[app.draftId]?.id,
       ?follow?.id,
       ?opening?.id,
+      if (app.dialog != null && identical(app.dialog, watchView) && watching != null)
+        if (hub.server(watching!.server) != null) watching!.server,
     };
     if (wanted.length == _kept.length && wanted.containsAll(_kept)) return;
     _kept = wanted;

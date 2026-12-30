@@ -22,7 +22,8 @@ const Map<String, String> recorded = <String, String>{
   'assignment': '73b3968a6a67c1cbe0d8',
   'focus': '728009b2f8d79ae70702',
   'terrain': 'ac599103b4d64e0d97b8',
-  'volumes': 'f0884b260ef19e551fa8',
+  // Each part and named value now draws independently in the object sketch.
+  'volumes': '9c6a2534e0f45d5e1e08',
 };
 
 void main() {

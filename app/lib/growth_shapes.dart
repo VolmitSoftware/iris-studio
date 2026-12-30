@@ -104,7 +104,8 @@ extension _GrownShapes on Growth {
   List<_Spot> _copies(_Brush brush) {
     final Json shape = brush.shape;
     final _Spot from = brush.from;
-    final int count = _nearest(_v(shape['count'], PartCluster.count)).clamp(0, PackLimits.MAX_PROCEDURAL_COPIES);
+    final fitted = shape['layout'] == 'BAYS';
+    final int count = fitted ? 0 : _nearest(_v(shape['count'], PartCluster.count)).clamp(0, PackLimits.MAX_PROCEDURAL_COPIES);
     final double? spacing = brush.given('spacing', 0), given = brush.given('radius', 0);
     final double radius = given ?? PartCluster.radius;
     final double facing = brush.given('facing', 0) ?? _random.nextDouble() * 360;
@@ -125,6 +126,18 @@ extension _GrownShapes on Growth {
 
     /// From one end of the radius to the other, below 0 behind the middle.
     double lane(int i) => count < 2 ? 0 : 2 * i / (count - 1) - 1;
+
+    List<_Spot> fittedRow() {
+      final run = FormRules.run(radius, _v(shape['margin'], PartCluster.margin));
+      final bays = FormRules.bays(run, spacing ?? FormRules.BAY_WIDTH, PackLimits.MAX_PROCEDURAL_COPIES);
+      final pitch = FormRules.pitch(run, bays);
+      final aside = _Vector.heading(0, facing + 90);
+      return [
+        for (int i = 0; i < bays; i++)
+          if (aside.times((i - (bays - 1) / 2) * pitch) case final out)
+            copy(from.at + out, from.heading, facing, out.length / (run / 2), run / 2),
+      ];
+    }
 
     List<_Spot> grid() {
       final int rows = _nearest(brush.given('rows', 0) ?? math.sqrt(count)).clamp(1, math.max(1, count));
@@ -170,6 +183,7 @@ extension _GrownShapes on Growth {
     }
 
     return switch (shape['layout']) {
+      'BAYS' => fittedRow(),
       'GRID' => grid(),
       'SURFACE' => surface(),
       'RING' => around((int i) => 360.0 * i / count, (_) => 1),
@@ -190,17 +204,20 @@ extension _GrownShapes on Growth {
   ];
 
   /// The variants of another object, or its one model.
-  List<Model> _loaded(String key) => _objects[key] ??= () {
+  List<Model> _loaded(String key, Map<String, double> inputs) => _objects[jsonEncode([key, inputs])] ??= () {
     final String base = key.split('#').first, file = '$base.json';
     try {
       if (base.startsWith('procedural/') && pack.files.containsKey(file)) {
         if (_owners.contains(base) || _owners.length >= PackLimits.MAX_PROCEDURAL_OBJECT_DEPTH) return const <Model>[];
         final Recipe other = Recipe(pack.read(file));
+        for (final name in inputs.keys) {
+          if (!other.params.any((p) => p['name'] == name)) throw ArgumentError('$key has no input $name');
+        }
         final int? only = key.contains('#') ? int.tryParse(key.split('#').last) : null;
         return <Model>[
           // One of a few variants is enough to see the parts.
           for (final int variant in only == null ? Iterable<int>.generate(math.min(4, other.variants)) : <int>[only])
-            Growth(pack, other, other.seed, variant, owners: <String>[..._owners, base]).model(),
+            Growth(pack, other, other.seed, variant, inputs: inputs, warpField: warpField, owners: <String>[..._owners, base]).model(),
         ];
       }
       return switch (pack.files['objects/$base.iob']) {
@@ -215,7 +232,14 @@ extension _GrownShapes on Growth {
   _Host? _embed(_Brush brush) {
     final double? facing = brush.given('facing') ?? brush.from.outward;
     final List<dynamic> place = brush.shape['place'] as List<dynamic>;
-    final List<Model> models = _loaded('${place[_random.nextInt(place.length)]}');
+    final key = '${place[_random.nextInt(place.length)]}';
+    final inputs = <String, double>{};
+    for (final row in brush.entries('inputs')) {
+      final name = row['name'];
+      if (name is! String || row['value'] == null || inputs.containsKey(name)) throw ArgumentError('Invalid or duplicate input for $key');
+      inputs[name] = _v(row['value'], InstanceInput.value);
+    }
+    final List<Model> models = _loaded(key, inputs);
     if (models.isEmpty) return null;
     final Model model = models[_random.nextInt(models.length)];
     if (model.voxels.isEmpty) return null;

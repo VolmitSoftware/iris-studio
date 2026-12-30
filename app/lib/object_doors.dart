@@ -364,8 +364,8 @@ ObjectDoor? _opening(ObjectSize size, bool Function(int x, int y, int z) open, S
 
 /// The blocks of the object's box that [sight] goes through, counted from its corner, from
 /// the viewer on. Each has the side it is entered from.
-Iterable<(int, int, int, String)> blocksAlong(Sight sight, ObjectSize size) sync* {
-  final ({int x, int y, int z}) low = cornerOf(size);
+Iterable<(int, int, int, String)> blocksAlong(Sight sight, ObjectSize size, {({int x, int y, int z})? origin}) sync* {
+  final low = origin ?? cornerOf(size);
   final List<double> at = <double>[sight.through.x - low.x, sight.through.y - low.y, sight.through.z - low.z];
   final List<double> way = <double>[sight.along.x, sight.along.y, sight.along.z];
   final List<int> sizes = <int>[size.width, size.height, size.depth];

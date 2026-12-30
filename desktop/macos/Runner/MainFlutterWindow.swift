@@ -14,7 +14,7 @@ class MainFlutterWindow: NSWindow {
   // Keeps a link that arrives while Flutter loads. Studio asks before it pairs.
   func handleOpen(_ urls: [URL]) {
     guard urls.count == 1, let link = urls.first?.absoluteString,
-          link.hasPrefix("iris-studio://pair/"), link.utf8.count <= 4300 else { return }
+          link.hasPrefix("iris-studio://pair/") || link.hasPrefix("iris-studio://pregen/"), link.utf8.count <= 4300 else { return }
     if waitingForEditor {
       pendingLink = link
     } else {

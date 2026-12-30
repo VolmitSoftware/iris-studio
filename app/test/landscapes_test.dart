@@ -14,6 +14,7 @@ import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/iris_values.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
+import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/schema.dart';
 import 'package:iris_studio/samples.dart';
 import 'package:test/test.dart';
@@ -32,6 +33,36 @@ void main() {
   Creation start(Foundation kind) => Creation(kind, catalog: catalog)
     ..key = 'example'
     ..name = 'Example';
+  test('both packs build Crooked houses from rooms and keep Domed towers upright', () {
+    final files = repositoryBundle('..', 'landscapes');
+    for (final world in ['overworld', 'underworld']) {
+      Json read(String path) => jsonDecode(utf8.decode(files['$world/$path.json']!)) as Json;
+      for (final name in [
+        'balcony-house', 'bay-house', 'big-house', 'clock-tower', 'coffin-shop', 'crooked-cottage',
+        'crooked-gate', 'crooked-inn', 'crooked-keep', 'crooked-tower', 'crooked-wall-tower',
+        'gable-house', 'haunted-house', 'mansard-house', 'tall-house',
+      ]) {
+        final recipe = Recipe(read('procedural/buildings/crooked/$name'));
+        expect(recipe.hasHouseControls, isTrue, reason: '$world/$name');
+        for (final part in recipe.nodes.where((p) => p.kind == 'building')) {
+          for (final path in part.shape['rooms'] as List) {
+            final furniture = read(path as String)['furniture'] as List;
+            expect(furniture.any((f) => f['when']?['param'] == 'layout' && f['count']?['param'] == 'decor'), isTrue);
+          }
+        }
+      }
+      final prefix = '$world/procedural/buildings/domed/';
+      int towers = 0;
+      for (final key in files.keys.where((file) => file.startsWith(prefix))) {
+        final recipe = Recipe(jsonDecode(utf8.decode(files[key]!)) as Json);
+        for (final param in recipe.params.where((p) => ['bow', 'roof_bend'].contains(p['name']))) {
+          expect(param['value'], 0, reason: key);
+          towers++;
+        }
+      }
+      expect(towers, greaterThanOrEqualTo(24));
+    }
+  });
   test('generated samples match each default pack and stay out of exports', () {
     for (final kind in Foundation.values) {
       final samples = TerrainSamples(repositoryBundle('..', 'samples/${kind.name}'));

@@ -76,6 +76,8 @@ import 'issue_text.dart';
 import 'kept_sketches.dart';
 import 'recipe_desk.dart' deferred as recipe_desk;
 import 'recipes.dart';
+import 'recipe_parents.dart';
+import 'object_graph.dart';
 import 'preview.dart';
 import 'preview_inputs.dart';
 import 'preview_link.dart';
@@ -150,7 +152,7 @@ import 'studio_icons.dart';
 import 'studio_theme.dart';
 import 'surface.dart';
 import 'iris_data.dart';
-import 'iris_engine.dart' show CavePoolUnset;
+import 'iris_engine.dart' show CavePoolUnset, WarpMode, ParamOperation;
 import 'iris_noise.dart' show NoiseProblem;
 import 'iris_options.dart';
 import 'iris_release.dart';
@@ -190,6 +192,7 @@ part 'world_spot.dart';
 part 'edit_in_pack.dart';
 part 'iris_side.dart';
 part 'iris_server.dart';
+part 'server/pregen_watch.dart';
 part 'field_view.dart';
 part 'region_view.dart';
 part 'gpu_view.dart';
@@ -274,13 +277,20 @@ part 'object_export_view.dart';
 part 'land_editor.dart';
 part 'pack_design.dart';
 part 'layout_editor.dart';
+part 'dungeon_graph.dart';
 part 'structure_editor.dart';
 part 'layout_pictures.dart';
 part 'curves.dart';
 part 'setting_form.dart';
 part 'designer.dart';
+part 'recipe_fields.dart';
+part 'recipe_graph.dart';
+part 'recipe_viewport.dart';
 part 'drawing_editor.dart';
 part 'recipe_controls.dart';
+part 'variant_tools.dart';
+part 'crown_editor.dart';
+part 'stencil_editor.dart';
 part 'hand_controls.dart';
 part 'assistants.dart';
 part 'editor.dart';
@@ -604,7 +614,12 @@ class _Studio extends State<Studio> {
     restore().whenComplete(() {
       if (!mounted) return;
       host.watchPairing((String link) {
-        if (mounted) openPairing(link: link);
+        if (!mounted) return;
+        if (link.startsWith('#/pregen/') || link.startsWith('iris-studio://pregen/')) {
+          watchPregen(link);
+        } else {
+          openPairing(link: link);
+        }
       });
     });
   }

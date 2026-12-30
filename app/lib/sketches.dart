@@ -380,7 +380,7 @@ class LocalSketches with MapDrawing implements Sketches {
   SketchJob<Float32List> samples(Pack pack, int seed, NoiseRequest request, int from, int to, {List<int>? solo, Json? override}) =>
       _trace(pack, (PackTrace pack, PackNoise noise, bool Function() active) async {
         final bool formula = request.path.startsWith('expressions/');
-        final NoiseKind kind = formula ? NoiseKind.expression : NoiseKind.generator;
+        final NoiseKind kind = request.path.startsWith('procedural/') ? NoiseKind.style : formula ? NoiseKind.expression : NoiseKind.generator;
         final Object source = switch (solo) {
           final List<int> node when !formula => () {
             final Json doc = override ?? pack.read(request.path);
@@ -465,7 +465,7 @@ class LocalSketches with MapDrawing implements Sketches {
   @override
   SketchJob<Uint8List> variant(Pack pack, String file, int number) {
     final PackTrace trace = PackTrace(pack);
-    return _run((bool Function() active) => growVariant(trace, file, number, _models(trace)), trace);
+    return _run((bool Function() active) => growVariant(trace, file, number, _models(trace), fields: _ready), trace);
   }
 
   @override

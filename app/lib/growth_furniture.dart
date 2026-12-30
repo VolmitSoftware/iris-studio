@@ -44,6 +44,7 @@ class _Cut {
     'WHOLE' => (const <String>[], null),
     'BUTTON' || 'PRESSURE_PLATE' => (const <String>['_button'], 'stone'),
     'FENCE_GATE' || 'DOOR' || 'TRAPDOOR' => (<String>['_${form.toLowerCase()}'], 'oak'),
+    'CARPET' => (const <String>['_slab'], null),
     _ => (<String>['_${form.toLowerCase()}'], null),
   };
 
@@ -53,6 +54,9 @@ class _Cut {
     final String id = block.split('[').first, space = id.contains(':') ? id.split(':').first : 'minecraft';
     final (List<String> endings, String? common) = _endings(form);
     if (endings.isEmpty) return id.endsWith(_pane) ? id.substring(0, id.length - _pane.length) : block;
+    // Only wool and moss have a carpet. Concrete and terracotta of the same color do not.
+    final String carpet = '$space:${id.split(':').last.replaceFirst(RegExp(r'_(wool|block)$'), '')}_carpet';
+    if (form == 'CARPET' && looseBlocks.contains(carpet)) return carpet;
     for (final String stem in <String>[..._stems(id.split(':').last), ?common]) {
       for (final String ending in endings) {
         if (!_listed.contains('$space:$stem$ending')) continue;

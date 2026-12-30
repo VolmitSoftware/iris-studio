@@ -9,6 +9,7 @@ class _Pairing {
 
   /// What the server calls this editor.
   String name;
+  PregenLink? returnTo;
   String link = '';
   PairingPayload? payload;
   PairProblem? problem;
@@ -97,12 +98,14 @@ class _CopyLineState extends State<_CopyLine> {
 extension _PairPage on _Studio {
   /// Opens the page for a link, or for a server that is not paired yet.
   void openPairing({String link = '', String? command}) {
+    final PregenLink? watch = dialog != null && identical(dialog, servers.watchView) ? servers.watching : null;
     if (dialog != null) closePanel();
     servers.pairing?.close();
     final _Pairing pairing = servers.pairing = _Pairing(
       command: command ?? pairCommand(),
       name: host.editorName,
     );
+    pairing.returnTo = watch;
     pairing.read(link);
     _showPairing(pairing);
   }
@@ -263,6 +266,10 @@ extension _PairPage on _Studio {
       if (!mounted) return;
       if (!_pairs(pairing)) return refresh();
       closePanel();
+      final watch = pairing.returnTo;
+      if (watch != null && watch.server == id && pairingPack(link) == null) {
+        return watchPregen(watch.desktop);
+      }
       return servers.paired(id, pairingPack(link));
     } on PairingRefused catch (refused) {
       problem = pairProblem(

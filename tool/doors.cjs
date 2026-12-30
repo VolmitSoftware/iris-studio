@@ -92,6 +92,7 @@ async function check(width) {
 
     await find('objects/my-vaults/hall.iob');
     await click('Design');
+    await button('Door 2').first().waitFor();
     const before = await doors();
     assert(before > 1,'The hall came without its doors');
     await shot('object');

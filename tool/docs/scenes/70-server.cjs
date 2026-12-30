@@ -374,6 +374,46 @@ module.exports = {
     await s.mark(await words(s, app => app.getByText(/^Rarity\s+1\s+→\s+3$/)), '');
     await s.wait(1.4);
   }},
+  'server/watch-job': async s => {
+    const watch = '91a0ed48-5f91-4691-ac4d-e079f1bb4e31';
+    const initial = {watch, generated: 6528, total: 16384, pending: 24, failed: 0, rate: 47.8, rate30: 45.4, rate60: 42.1,
+      overallRate: 40.8, elapsed: 160000, eta: 206000};
+    const one = new Server({name: server, scopes: ['read', 'monitor'], pregen: initial});
+    await s.page.routeWebSocket(relay + '/app', socket => connect(socket, [one]));
+    await s.open();
+    const link = '#/pregen/' + one.fingerprint.slice(7, 23) + '/' + watch;
+    const visit = hash => s.frame.evaluate(route => { location.hash = route; }, hash);
+    await visit(link);
+    await s.click('Paste pairing link');
+    await (await s.find('Pairing link')).fill(one.link());
+    await s.click('Pair');
+    await s.find('Chunks per second');
+    await s.click('Close');
+    await visit('');
+    await s.quiet();
+    await s.roll();
+    await s.say('Run /iris pregen status in Minecraft and click Watch in Iris Studio.');
+    await visit(link);
+    await s.find('Chunks per second');
+    await s.zoom({x: 293, y: 140, width: 700, height: 400});
+    await s.say('The link opens just this job. It uses the pairing on this device.');
+    for (let i = 1; i <= 4; i++) {
+      one.work({...initial, generated: initial.generated + i * 48, elapsed: initial.elapsed + i * 1000,
+        rate: initial.rate + i / 10, eta: initial.eta - i * 1000});
+      await s.wait(1);
+    }
+    await s.say('Compare the last 10, 30 and 60 seconds with the overall rate.');
+    await s.wait(1.8);
+    one.work({...one.state.pregen, paused: true, pending: 0});
+    await s.find(app => app.getByText(/^Paused/));
+    await s.say('When the server pauses, the time estimate disappears.');
+    await s.wait(2);
+    one.work({...initial, watch: '21281dc1-64d3-4c98-9496-448d859613fb', generated: 1});
+    await s.find('This job is no longer running.');
+    await s.say('A later job has a separate link.');
+    await s.wait(1.4);
+    if (one.asked('pregen')) throw new Error('Watching sent a control request');
+  },
   'server/monitor': {after: 'server/break', play: async s => {
     await pair(s);
     // Land that exists goes by too fast, so every take fills another place.

@@ -47,7 +47,10 @@ class _AutoPlanState extends State<_AutoPlan> {
 
 /// What the picture and the editor of structures remember.
 class _StructureState {
-  int layoutSeed = 1337, step = 0;
+  int layoutSeed = 1337, step = 0, routeIndex = 0;
+  bool graph = false, encounters = false, sideRooms = false;
+  int budget = 3;
+  final routeSheet = _RecipeLayout();
   int? roof;
 
   /// The level underground that is cut open, or null for a look from outside.
@@ -78,6 +81,10 @@ class _StructureState {
   LayoutObjects prepare(Pack source, String path) {
     if (path != file) {
       file = path;
+      routeIndex = 0;
+      graph = encounters = sideRooms = false;
+      routeSheet.reset();
+      budget = 3;
       tab = 'Structure';
       roof = null;
       level = 0;
@@ -108,12 +115,18 @@ extension _StructureEditor on _Studio {
   Widget structureDesign(double w, double h) {
     final Json doc = pack.read(path);
     final _StructureState ui = structureUI..prepare(pack, path);
+    final stages = doc['layout']?['dungeon']?['route'];
+    final graph = ui.graph && stages is List ? DungeonRoute(stages) : null;
     return autoPlan(
       doc,
       splitView(
         w,
         h,
-        ui.tab == 'Placement' ? structurePlacements(h) : structureScene(h, doc),
+        ui.tab == 'Placement'
+            ? structurePlacements(h)
+            : graph != null && graph.valid
+            ? _roomGraph(graph,h)
+            : structureScene(h, doc),
         structureSettings(doc),
         width: 352,
         keepScene: modelWindows.containsKey(modelKey),

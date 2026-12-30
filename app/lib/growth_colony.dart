@@ -1,13 +1,19 @@
 part of 'recipes.dart';
 
+/// Radius at a height along the crown, before hollowing or flattening.
+double crownRadius(Json colony, Map<String,double> params, double t) =>
+    colony['profile'] == null ? _Crown._form(colony['crown'],t) :
+      recipeValue(colony['profile'],t,fallback:0,params:params);
+
 /// The space that a colony grows into.
 class _Crown {
   final _Vector base, axis, across, beside, near;
   final double? outward;
   final double trunk, sweep, radius, height, hollow, flat;
   final _Curve width;
+  final CrownInfluence influence;
   const _Crown._(this.base, this.axis, this.across, this.beside, this.near, this.outward, this.trunk, this.sweep,
-      this.radius, this.height, this.hollow, this.flat, this.width);
+      this.radius, this.height, this.hollow, this.flat, this.width,this.influence);
 
   factory _Crown(_Brush brush) {
     double within(String name, double usual, num least, num most) => brush.read(name, usual).clamp(least, most).toDouble();
@@ -16,6 +22,8 @@ class _Crown {
     final _Vector across = axis.across(_Vector.heading(0, brush.facing));
     final double trunk = within('trunk', PartColony.trunk, 0, long), sweep = brush.read('sweep', PartColony.sweep);
     final Object? crown = brush.shape['crown'];
+    final wind = brush.growth._step(brush.shape['bias']);
+    final center = brush.from.at + brush.growth._step(brush.shape['avoid']);
     return _Crown._(
       brush.from.at,
       axis,
@@ -30,6 +38,7 @@ class _Crown {
       within('hollow', PartColony.hollow, 0, .95),
       within('flatten', PartColony.flatten, 0, 1),
       brush.shape['profile'] == null ? (double t) => _form(crown, t) : brush.curve('profile', 0),
+      CrownInfluence(wind.x,wind.y,wind.z,center.x,center.y,center.z,brush.read('clearance', PartColony.clearance)),
     );
   }
 
@@ -55,7 +64,8 @@ class _Crown {
     for (int left = count * 40; left > 0 && spots.length < count; left--) {
       final double t = random.nextDouble(), u = random.nextDouble() * 2 - 1, w = random.nextDouble() * 2 - 1;
       if (!_holds(t, u, w) || hollow > 0 && _holds(.5 + (t - .5) / hollow, u / hollow, w / hollow)) continue;
-      spots.add(near + axis.times(t * height) + across.times(u * radius) + beside.times(w * radius * (1 - flat)));
+      final point = near + axis.times(t * height) + across.times(u * radius) + beside.times(w * radius * (1 - flat));
+      if (!influence.excludes(point.x,point.y,point.z)) spots.add(point);
     }
     return spots;
   }
@@ -104,7 +114,16 @@ class _Boughs {
 
   /// The nodes from the base to a tip along the branches that carry the most.
   late final List<int> main;
-  _Boughs(this.crown);
+  final double avoidance;
+  final bool Function(_BlockPoint) occupied;
+  _Boughs(this.crown, this.avoidance, this.occupied);
+
+  double steer(_Vector at, int axis) {
+    if (avoidance <= 0) return 0;
+    final (x, y, z) = at.key;
+    bool obstacle(int step) => occupied((x + (axis == 0 ? step : 0), y + (axis == 1 ? step : 0), z + (axis == 2 ? step : 0)));
+    return FormRules.steer(avoidance, obstacle(-1), obstacle(1), obstacle(-2), obstacle(2));
+  }
 
   bool get isFull => at.length >= PackLimits.MAX_PROCEDURAL_COLONY_NODES;
 
@@ -156,11 +175,17 @@ class _Boughs {
       for (final MapEntry<int, _Vector>(key: int node, value: _Vector sum) in pulled.entries) {
         if (isFull) return;
         final _Vector toward = sum.unitOr(_ways[node]);
-        double knot(int axis) => gnarl * 1.6 * (_hash(node, axis, 0, seed + 3) - .5);
+        final p = at[node];
+        double knot(int axis) =>
+            steer(p, axis) + crown.influence.force(axis, p.x, p.y, p.z) + gnarl * 1.6 * (_hash(node, axis, 0, seed + 3) - .5);
         final _Vector way = (toward + _ways[node].times(.35) + _up.times(-droop(crown.out(at[node]))) + _Vector(knot(0), knot(1), knot(2)))
             .unitOr(toward);
         final _Vector next = at[node] + way;
-        if (children[node].every((int other) => (at[other] - next).length >= .5)) _add(next, node, way);
+        if (!crown.influence.excludes(next.x, next.y, next.z) &&
+            (avoidance <= 0 || !occupied(next.key)) &&
+            children[node].every((int other) => (at[other] - next).length >= .5)) {
+          _add(next, node, way);
+        }
       }
       if (measured == at.length && pulls.every((_Pull pull) => pull.patience <= 0)) return;
     }
@@ -242,10 +267,18 @@ extension _GrownColony on Growth {
     final double spacing = math.max(1, brush.read('spacing', PartColony.spacing));
     final double gnarl = brush.read('gnarl', PartColony.gnarl);
     final int points = brush.read('points', PartColony.points).round().clamp(1, PackLimits.MAX_PROCEDURAL_COLONY_POINTS);
-    final _Boughs boughs = _Boughs(crown)
+    final avoidance = brush.read('avoidance', PartColony.avoidance);
+    final sunlight = brush.read('sunlight', PartColony.sunlight);
+    final targets = crown.scatter(points, _random);
+    if (avoidance > 0) targets.removeWhere((p) => _cells.containsKey(p.key));
+    if (sunlight > 0) {
+      final lit = _skyColumns();
+      targets.removeWhere((p) => !lit(p.key) && _random.nextDouble() < sunlight);
+    }
+    final _Boughs boughs = _Boughs(crown, avoidance, _cells.containsKey)
       ..rise(gnarl, brush.seed)
       ..spread(
-        crown.scatter(points, _random),
+        targets,
         spacing: spacing,
         reach: math.max(spacing, brush.given('reach') ?? double.infinity),
         gnarl: gnarl,

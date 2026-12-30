@@ -258,7 +258,7 @@ def options(document, blocks):
         for pose in document["handPoses"]))
     add("The roles that built parts paint with.", "BuildRole", "buildRoles", (
         "BuildRole({}{})".format(dart(role["id"]), "".join(
-            f", {name}: {dart(role[name])}" for name in ("next", "block") if role[name] is not None))
+            f", {name}: {dart(role[name])}" for name in ("next", "block", "protectsAccess") if role[name] is not None))
         for role in document["buildRoles"]))
     add("The roles that layouts paint with themselves.", "LayoutRoles", "layoutRoles", (
         f"LayoutRoles({dart(entry['setting'])}, <String>[{', '.join(map(dart, entry['roles']))}])"

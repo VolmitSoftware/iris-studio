@@ -11,6 +11,8 @@ import 'iob.dart';
 import 'leaf_fix.dart' show LeafFix;
 import 'mojang_assets.dart' show mojangFiles;
 import 'object_build.dart';
+import 'iris_noise.dart';
+import 'pack_noise.dart';
 import 'object_file.dart';
 import 'pack.dart';
 import 'pixels.dart';
@@ -22,14 +24,20 @@ import 'sketches.dart' show ModelSource;
 
 /// The variant [number] of the recipe [file] as an object file, drawn by Studio. Object files
 /// that the recipe builds in come from [models] where the pack is without them.
-Future<Uint8List> growVariant(PackTrace pack, String file, int number, ModelSource models) async {
+Future<Uint8List> growVariant(PackTrace pack, String file, int number, ModelSource models, {Future<PackNoise> Function()? fields}) async {
   Pack source = pack.source;
   final Set<String> asked = <String>{};
   while (true) {
     final PackTrace reads = PackTrace(source);
     final Recipe recipe = Recipe(reads.read(file));
     Model? model;
-    if (recipe.issues.isEmpty) model = Growth(reads, recipe, recipe.seed, number).model();
+    if (recipe.issues.isEmpty) {
+      final bool embedded = recipe.nodes.any((part) => part.kind == 'object' || part.file != null);
+      final PackNoise? noise = recipe.warps.isNotEmpty || embedded ? await fields?.call() : null;
+      WarpSample? sample(Json style, int seed) =>
+          noise == null ? null : FieldReader(noise.field(reads, NoiseKind.style, style, seed)).at;
+      model = Growth(reads, recipe, recipe.seed, number, warpField: sample).model();
+    }
     final PreviewInputs inputs = reads.inputs;
     pack.absorb(inputs);
     if (model == null) throw FormatException(recipe.issues.first);

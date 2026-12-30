@@ -114,11 +114,16 @@ extension _GrownBuildings on Growth {
     final double t = brush.from.t;
     final _Footing plot = brush.standing(brush.blocks('width', PartBuilding.width), brush.blocks('depth', PartBuilding.depth), 1);
     final int least = math.min(plot.maxX - plot.minX, plot.maxZ - plot.minZ) + 1;
-    final _RoofLook look = _RoofLook(this, brush.drawn('roofs') ?? const <String, dynamic>{}, t, most: math.max(0, (least - 5) ~/ 2));
-    final _RoofLook wingLook = switch (brush.drawn('wingRoofs')) {
-      final Json roof => _RoofLook(this, roof, t, most: look.reach),
-      _ => look,
-    };
+    (_RoofLook, _RoofLook) roofs() {
+      final main = _RoofLook(this, brush.drawn('roofs') ?? const <String, dynamic>{}, t, most: math.max(0, (least - 5) ~/ 2));
+      final wing = switch (brush.drawn('wingRoofs')) {
+        final Json roof => _RoofLook(this, roof, t, most: main.reach),
+        _ => main,
+      };
+      return (main, wing);
+    }
+    final int roofSalt = brush.shape['roofSalt'] ?? PartBuilding.roofSalt;
+    final (look, wingLook) = roofSalt == PartBuilding.roofSalt ? roofs() : _withSeed(_random.nextInt(1 << 30) ^ roofSalt, roofs);
     final List<dynamic> footprints = brush.shape['footprints'] as List<dynamic>? ?? const <dynamic>[];
     final Object? footprint = footprints.isEmpty ? null : footprints[_random.nextInt(footprints.length)];
     final int storeys = brush.blocks('storeys', PartBuilding.storeys).clamp(1, PackLimits.MAX_STOREYS);

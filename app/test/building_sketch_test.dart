@@ -20,7 +20,7 @@ const Json _hearth = <String, dynamic>{
 /// The settings that only the exact shape from Iris shows.
 const Set<String> _unseenRoof = <String>{'width', 'depth', 'round', 'when'};
 const Set<String> _unseenBuilding = <String>{
-  'attic', 'basement', 'leanTo', 'beamEnds', 'openRoof', 'dormers', 'balcony', 'roomSize', //
+  'attic', 'basement', 'leanTo', 'beamEnds', 'openRoof', 'dormers', 'balcony', 'roomSize', 'furnitureSalt', //
 };
 
 void main() {
@@ -124,6 +124,12 @@ void main() {
       'slantedWindows': (const <String, dynamic>{'footprints': <String>['OCTAGON']}, 1),
       'doors': (const <String, dynamic>{}, <Json>[const <String, dynamic>{'width': 2}]),
       'roofs': (const <String, dynamic>{}, <Json>[const <String, dynamic>{'shape': 'MANSARD'}]),
+      'roofSalt': (
+        const <String, dynamic>{
+          'roofs': <Json>[<String, dynamic>{'shape': 'GABLE', 'bend': 4, 'tilt': 2}],
+        },
+        5,
+      ),
       'wingRoofs': (
         const <String, dynamic>{'footprints': <String>['L'], 'wingStoreys': 1},
         <Json>[const <String, dynamic>{'shape': 'HIP'}],

@@ -7,6 +7,7 @@ import 'package:iris_studio/choices.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/image_map.dart';
 import 'package:iris_studio/iris_data.dart';
+import 'package:iris_studio/iris_options.dart' show IrisEnums;
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -759,8 +760,9 @@ void main() {
     offers(
       object,
       ['parts', 0, 'cluster', 'layout'],
-      ['RANDOM', 'RING', 'LINE', 'GOLDEN', 'GRID', 'SURFACE'],
+      IrisEnums.ClusterLayout,
     );
+    offers(object, ['materials', 0, 'rules', 0, 'site'], IrisEnums.MaterialSite);
     for (final String shape in ['blob', 'stem']) {
       offers(
         object,

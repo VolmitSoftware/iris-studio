@@ -92,6 +92,91 @@ module.exports = {
     await s.drag(canvas, 130, 12, {button: 'right', x: .12, y: .8, seconds: 1.8});
     await s.wait(1.5);
   },
+  'structures/route': async s => {
+    await project(s); await make(s,'Dungeon',/^Crypt/,'Lower chambers');
+    await s.roll(); await s.say('Design route gives the crypt an entrance, a guard room and a vault.');
+    await s.click('Design route'); await s.wait(.6);
+    await s.say('Grow a library from the guard room.');
+    await s.click('Grow from guard'); await s.type('Room name','library'); await s.click('Add room');
+    await s.say('The blue path runs from the entrance to the vault. The library is a side room.');
+    await s.click('Room graph'); await s.wait(1);
+    await s.click('Select room vault');
+    await s.say('Connect the vault to the library. Iris has to fit every room.');
+    await s.click('Connect room'); await option(s,/^library/i); await s.wait(1.1);
+    await s.say('Give the deeper rooms a larger share of the spawners.');
+    await s.click('Encounters'); await s.wait(.8); await s.click('Add spawners'); await s.wait(.6);
+    await s.say('Show dungeon returns to the preview. The spawners are in the room furniture.');
+    await s.click('Show dungeon'); await s.wait(1.2);
+  },
+  'structures/lean': async s => {
+    await project(s); await make(s, 'Recipe', /^Crooked house/, 'Hill house');
+    await s.roll();
+    await s.say('Open Params to change the whole house.');
+    await name(s, 'Params');
+    await s.say('Keep the same variant. Change how far the walls lean.');
+    for (const setting of ['Straight', 'Slight', 'Crooked']) {
+      await name(s, setting); await s.quiet(); await s.wait(.65);
+    }
+    await s.say('Mixed lets each variant choose its lean. The roof has its own bend.');
+    await name(s, 'Mixed'); await s.click('Variant 1'); await s.wait(.8);
+    await s.click('Variant 2'); await s.wait(.8);
+    await s.say('Weighted favors a slight lean. The two sliders leave the rest for it.');
+    await name(s, 'Weighted'); await s.wait(.8);
+    await (await s.find('Straight share')).fill('40'); await s.quiet();
+    await (await s.find('Crooked share')).fill('10'); await s.quiet(); await s.wait(.8);
+    await s.say('Keep the walls and change the roof. Level removes both bend and tilt.');
+    for (const choice of ['Level', 'Bent', 'Vary roof']) {
+      await name(s, choice); await s.quiet(); await s.wait(.6);
+    }
+    await s.say('Reroll the roof or decor without changing the house seed.');
+    await lift(s, 'Reroll roof', 505);
+    await name(s, 'Reroll roof'); await s.quiet(); await name(s, 'Reroll decor'); await s.quiet();
+    await s.say('Give the furniture the far wall and fill the rooms.');
+    await name(s, 'Far wall'); await name(s, 'Full');
+    await s.say('On desktop, generate the variants and lower Object layer to look inside.');
+    await s.wait(1.5);
+  },
+  'structures/manor': async s => {
+    await project(s); await make(s, 'Recipe', /^Branching manor/, 'Gable court');
+    await name(s, 'Params'); await s.quiet();
+    await (await s.find('Age')).fill('0'); await s.quiet();
+    await s.roll();
+    await s.say('Start with the main house. Keep the same variant as it grows.');
+    await s.wait(1);
+    await s.say('At twenty percent the side wings start to grow.');
+    for (const age of [.12,.2,.29,.45]) {
+      await (await s.find('Age')).fill(String(age)); await s.quiet(); await s.wait(.6);
+    }
+    await s.say('After halfway, the manor starts to decay.');
+    for (const age of [.54,.61,.7,.75]) {
+      await (await s.find('Age')).fill(String(age)); await s.quiet(); await s.wait(.6);
+    }
+    await s.say('The upper floors break apart and fall.');
+    for (const age of [.82,.89,.98]) {
+      await (await s.find('Age')).fill(String(age)); await s.quiet(); await s.wait(.6);
+    }
+    await s.say('Move back to inspect the building before it fell.');
+    await (await s.find('Age')).fill('.45'); await s.quiet(); await s.wait(1);
+  },
+  'structures/disassembly': async s => {
+    await project(s); await name(s, 'New'); await name(s, 'Recipe');
+    await s.type(title, 'Open house'); await s.click('Choose start');
+    await s.wheel('Crooked house', 290); await option(s, /^Disassembling house/);
+    await name(s, 'Create'); await s.quiet();
+    await name(s,'Params'); await (await s.find('Floor gap')).fill('0'); await s.quiet();
+    await s.roll(); await s.say('Floor gap pulls the storeys apart in five-block sections.');
+    for (const gap of [1,2,3,5,7]) {
+      await (await s.find('Floor gap')).fill(String(gap)); await s.quiet(); await s.wait(.65);
+    }
+    await s.say('Return to zero to put them back together.');
+    await (await s.find('Floor gap')).fill('0'); await s.quiet(); await s.wait(1);
+  },
+  'structures/domed-tower': async s => {
+    await project(s); await make(s, 'Recipe', /^Domed tower/, 'Sandstone tower');
+    await name(s, 'Params'); await s.quiet();
+    await s.page.mouse.move(720, 40);
+    await s.still('structures/domed-tower', [], {crop: {x: 480, y: 116, width: 800, height: 524}, pad: 0});
+  },
   'structures/rooms': async s => {
     await project(s); await make(s, 'Recipe', /^Cottage/, 'Hill cottage');
     const rooms = app => app.getByRole('button', {name: /^Open Rooms$/}).first();

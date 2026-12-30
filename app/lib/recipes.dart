@@ -10,6 +10,8 @@ import 'drawings.dart';
 import 'iob.dart';
 import 'iris_data.dart' show BuildRole, HandPose, PartShape, PartlyWhole, RestingBlocks;
 import 'iris_options.dart';
+import 'iris_engine.dart'
+    show FormRules, MaterialSite, CrownInfluence, WarpStep, WarpMode, WarpRegion, ModifierMath, ParamMath, ParamOperation;
 import 'iris_values.dart';
 import 'layout_objects.dart';
 import 'materials.dart';
@@ -20,10 +22,14 @@ import 'schema.dart';
 import 'setting_options.dart' show Setting;
 import 'structure_replay.dart';
 import 'water_config.dart' show flagOr;
+import 'zip.dart' show crc32;
 
 part 'basin_sketch.dart';
 part 'building_templates.dart';
+part 'generation_templates.dart';
+part 'dungeon_route.dart';
 part 'growth.dart';
+part 'growth_warps.dart';
 part 'gallery_sketch.dart';
 part 'growth_buildings.dart';
 part 'growth_chimneys.dart';
@@ -277,6 +283,11 @@ class Recipe {
     }
     _list(doc['parts'], ['parts'], null, 0);
     if (nodes.isEmpty) issues.add('Add at least one root part.');
+    if (doc['warps'] != null && (doc['warps'] is! List || (doc['warps'] as List).length != warps.length)) {
+      issues.add('Each warp needs a group of settings.');
+    } else if (warps.length > PackLimits.MAX_PROCEDURAL_WARPS) {
+      issues.add('At most ${PackLimits.MAX_PROCEDURAL_WARPS} warps fit on an object.');
+    }
     _check();
   }
   static bool _isFile(Object? entry) => entry is String && entry.startsWith('snippet/');
@@ -286,6 +297,20 @@ class Recipe {
   List get materials =>
       doc['materials'] is List ? doc['materials'] as List : const [];
   List<Json> get params => _objects('params');
+
+  /// The nearest editable part, including a snippet or a repeated copy.
+  RecipePart? ownerOf(String source) => nodes.reversed.where((p) => p.key == source || source.startsWith("${p.key}.")).firstOrNull;
+
+  /// Only offer the house presets on recipes wired like the building templates.
+  /// A param called "layout" in an unrelated recipe could mean anything.
+  bool get hasHouseControls =>
+      nodes.any((part) => switch (part.data) {
+        {'building': {'lean': {'param': 'crookedness'}, 'roomSize': {'param': 'room_size'}}} => true,
+        _ => false,
+      }) &&
+      params.where((p) => p['whole'] == true).map((p) => p['name']).toSet().containsAll(
+        const ['crookedness', 'layout', 'decor', 'room_size', 'roof_bend'],
+      );
 
   /// Everything that grows on the finished model, and on what wear leaves of it.
   List<Object?> get decorations => <Object?>[
@@ -299,23 +324,58 @@ class Recipe {
     if (doc[key] case final List<dynamic> list) ...list.whereType<Json>(),
   ];
 
+  static bool validStencil(Object? raw) {
+    if (raw == null) return true;
+    if (raw is! List || raw.length > PackLimits.MAX_PROCEDURAL_REACH) return false;
+    return raw.every((r) => r is String && r.length <= PackLimits.MAX_PROCEDURAL_REACH &&
+        r.length == raw.first.length && RegExp(r'^[01]+$').hasMatch(r));
+  }
+
+  List<Json> get warps => _objects('warps');
+
   /// Each param in the middle of what it can be.
   Map<String, double> get usualParams => rollParams();
 
   /// Each param for one variant. Later params can use earlier ones, and [theme] can set any.
-  Map<String, double> rollParams([math.Random? random, Json? theme]) {
+  Map<String, double> rollParams([math.Random? random, Json? theme, Map<String, double> inputs = const {}]) {
     final Map<Object?, Json> themed = <Object?, Json>{
       if (theme?['params'] case final List<dynamic> list)
         for (final Json param in list.whereType<Json>()) param['name']: param,
     };
     final Map<String, double> rolled = <String, double>{};
+    final draw = random?.nextInt(1 << 30);
     for (final Json param in params) {
-      rolled['${param['name']}'] = _drawn(
-        (themed[param['name']] ?? param)['value'],
-        rolled,
-        random: random,
-        whole: flagOr(param['whole'], ProceduralParam.whole),
-      );
+      final name = '${param['name']}';
+      final Json source = themed[name] ?? param;
+      final bool whole = flagOr(param['whole'], ProceduralParam.whole);
+      if (inputs[name] case final given?) {
+        rolled[name] = whole ? _nearest(given).toDouble() : given;
+        continue;
+      }
+      // A range, a constant and a formula occupy the same named slot.
+      // Adding a value cannot reroll a later one or the rest of the sketch.
+      final int salt = source['formula']?['salt'] as int? ?? ProceduralFormula.salt;
+      final stream = draw == null ? null : math.Random((draw ^ crc32(utf8.encode(name)) ^ salt) & 0x7fffffff);
+      if (source['formula'] case final Json f) {
+        final op = ParamOperation.values.byName('${f['operation'] ?? ProceduralFormula.operation}');
+        final active = flagOr(f['enabled'], ProceduralFormula.enabled) && op != ParamOperation.VALUE;
+        final a = _drawn(source['value'], rolled, random: stream, whole: whole && !active);
+        if (!active) {
+          rolled[name] = a;
+          continue;
+        }
+        final b = op == ParamOperation.CURVE
+            ? recipeValue(f['b'], a, fallback: ProceduralFormula.b, params: rolled)
+            : _drawn(f['b'] ?? ProceduralFormula.b, rolled, random: stream, whole: false);
+        final c = _drawn(f['c'] ?? ProceduralFormula.c, rolled, random: stream, whole: false);
+        final value = ParamMath.combine(op, a, b, c,
+            (f['low'] as num?)?.toDouble() ?? ProceduralFormula.low,
+            (f['high'] as num?)?.toDouble() ?? ProceduralFormula.high, stream?.nextDouble() ?? .5);
+        if (!value.isFinite) throw ArgumentError('Non-finite result for $name');
+        rolled[name] = whole ? _nearest(value).toDouble() : value;
+      } else {
+        rolled[name] = _drawn(source['value'], rolled, random: stream, whole: whole);
+      }
     }
     return rolled;
   }
@@ -375,13 +435,33 @@ class Recipe {
         issues.add('Each param needs a name.');
         continue;
       }
-      for (final String used in _paramsIn(param['value'])) {
+      for (final String used in paramsIn(param)) {
         if (!names.contains(used)) issues.add('$name uses $used, which is not listed before it.');
+      }
+      if (param['formula'] case final Json f when f['operation'] == ParamOperation.PICK.name) {
+        final low = f['low'] as num? ?? ProceduralFormula.low;
+        final high = f['high'] as num? ?? ProceduralFormula.high;
+        if (low < 0 || low > high || high > 1) issues.add('$name · Pick needs 0 ≤ low ≤ high ≤ 1.');
       }
       if (!names.add(name)) issues.add('Two params are named $name.');
     }
-    for (final String key in ['parts', 'sink', 'wear']) {
-      for (final String name in _paramsIn(doc[key]).difference(names)) {
+    for (final (i, warp) in warps.indexed) {
+      if (warp['mask'] case final Json mask) {
+        if ((mask['bottom'] as num? ?? WarpMask.bottom) > (mask['top'] as num? ?? WarpMask.top)) {
+          issues.add('Warp ${i + 1} · bottom must be at or below top.');
+        }
+        if (!validStencil(mask['stencil'])) {
+          issues.add('Use equally wide rows of zeros and ones up to ${PackLimits.MAX_PROCEDURAL_REACH} by ${PackLimits.MAX_PROCEDURAL_REACH} for the painted mask.');
+        }
+        if (mask['on'] case final List<dynamic> roles when !_hasOtherRoles) {
+          for (final role in roles) {
+            if (!known.contains(role)) issues.add('Warp ${i + 1} · unknown role $role');
+          }
+        }
+      }
+    }
+    for (final String key in ['parts', 'sink', 'wear', 'warps', 'decorations']) {
+      for (final String name in paramsIn(doc[key]).difference(names)) {
         issues.add('Unknown param $name');
       }
     }
@@ -403,15 +483,15 @@ class Recipe {
   }
 
   /// The params that [value] names, in its numbers and in its conditions.
-  static Set<String> _paramsIn(Object? value) => switch (value) {
+  static Set<String> paramsIn(Object? value) => switch (value) {
     final Json object => <String>{
       for (final MapEntry<String, dynamic> entry in object.entries)
         if (entry case MapEntry<String, dynamic>(key: 'param', value: final String name) when name.isNotEmpty)
           name
         else
-          ..._paramsIn(entry.value),
+          ...paramsIn(entry.value),
     },
-    final List<dynamic> list => <String>{for (final Object? child in list) ..._paramsIn(child)},
+    final List<dynamic> list => <String>{for (final Object? child in list) ...paramsIn(child)},
     _ => <String>{},
   };
 
@@ -645,7 +725,16 @@ class Recipe {
     if (from.isNotEmpty) _replaceNames(doc, key, from, to);
   }
 
-  void renameParam(String from, String to) => _rename(params, 'param', from, to);
+  void renameParam(String from, String to) {
+    _rename(params, 'param', from, to);
+    for (final theme in themes) {
+      if (theme['params'] case final List<dynamic> overrides) {
+        for (final override in overrides.whereType<Json>()) {
+          if (override['name'] == from) override['name'] = to;
+        }
+      }
+    }
+  }
   void renameTheme(String from, String to) => _rename(themes, 'theme', from, to);
 
   /// A name that is not among [taken], starting from [base].
@@ -660,9 +749,9 @@ class Recipe {
 
   /// A part with its materials and the params it uses.
   Json template(RecipePart part) {
-    final Set<String> used = _paramsIn(part.data);
+    final Set<String> used = {...paramsIn(part.data), ...paramsIn(materials)};
     for (final Json param in params.reversed) {
-      if (used.contains(param['name'])) used.addAll(_paramsIn(param['value']));
+      if (used.contains(param['name'])) used.addAll(paramsIn(param));
     }
     return {
       'materials': Schemas.copy(materials),
@@ -810,11 +899,14 @@ const recipeTemplates = [
   'Palm',
   'Mangrove',
   'Jungle giant',
+  'Umbrella tree',
+  'Balloon tree',
   'Bush',
   'Boulder',
   'Crystal fan',
   'Stalactite',
   'Stone arch',
+  'Fitted gallery',
   'Basalt spires',
   'Giant mushroom',
   'Giant hand',
@@ -909,8 +1001,14 @@ Json recipeTemplate(String name) {
     ],
   };
   return switch (name) {
+    'Fitted gallery' => _fittedGallery(),
+    'Umbrella tree' => _umbrellaTree(),
+    'Balloon tree' => _balloonTree(),
+    'Branching manor' => _branchingManor(),
+    'Disassembling house' => _disassemblingHouse(),
     'Cottage' => _cottage(),
     'Crooked house' => _crookedHouse(),
+    'Domed tower' => _domedTower(),
     'Mushroom house' => _mushroomHouse(),
     'Pagoda' => _pagoda(),
     'Stone tower' => _tower(),
@@ -1017,4 +1115,21 @@ Json recipeTemplate(String name) {
     },
     _ => tree,
   };
+}
+
+/// A linked generator must never include its host, even through a third recipe.
+bool recipeReaches(Pack pack, String file, String target) {
+  final seen = <String>{};
+  final pending = [file];
+  while (pending.isNotEmpty) {
+    final next = pending.removeLast();
+    if (next == target) return true;
+    if (!seen.add(next) || !pack.files.containsKey(next)) continue;
+    for (final node in Recipe(pack.read(next)).nodes.where((n) => n.kind == 'object')) {
+      for (final key in (node.shape['place'] as List? ?? const []).whereType<String>()) {
+        if (key.startsWith('procedural/')) pending.add('${key.split('#').first}.json');
+      }
+    }
+  }
+  return false;
 }

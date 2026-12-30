@@ -4,10 +4,13 @@ part of 'recipes.dart';
 const List<String> buildingTemplates = <String>[
   'Cottage',
   'Crooked house',
+  'Domed tower',
   'Mushroom house',
   'Pagoda',
   'Stone tower',
   'Ruined house',
+  'Branching manor',
+  'Disassembling house',
 ];
 
 const List<String> _villageLoot = <String>['minecraft:chests/village/village_plains_house'];
@@ -59,6 +62,9 @@ const Json _fitted = <String, dynamic>{
   'width': <String, dynamic>{'param': 'width'},
   'depth': <String, dynamic>{'param': 'depth'},
 };
+
+List<String> _towerFootprints() => <String>['ROUND', 'OCTAGON'];
+List<String> _houseFootprints() => <String>['RECTANGLE', 'L', 'T'];
 
 /// A small timber house that fits the plot it gets, with an oak and a spruce theme.
 Json _cottage() => <String, dynamic>{
@@ -153,7 +159,7 @@ Json _tower() => <String, dynamic>{
     <String, dynamic>{
       'building': <String, dynamic>{
         ..._fitted,
-        'footprints': <String>['ROUND', 'OCTAGON'],
+        'footprints': _towerFootprints(),
         'storeys': <int>[3, 4],
         'storeyHeight': 5,
         'crown': 1,
@@ -201,7 +207,7 @@ Json _ruin() => <String, dynamic>{
     <String, dynamic>{
       'building': <String, dynamic>{
         ..._fitted,
-        'footprints': <String>['RECTANGLE', 'L', 'T'],
+        'footprints': _houseFootprints(),
         'storeys': <int>[1, 2],
         'windows': <Json>[const <String, dynamic>{}],
         'doors': <Json>[const <String, dynamic>{}],

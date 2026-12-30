@@ -3,11 +3,30 @@ part of 'studio.dart';
 Widget drawRecipe(State<Studio> studio, double w, double h) => (studio as _Studio).recipeDesign(w, h);
 
 class _DesignerState {
+  final parents = RecipeParents();
+  final brushes = <int,_StencilMode>{};
+  bool showGallery = false;
+  int checked = 0;
+  final checks = <int,String>{};
+  Object? run;
+  Pack? checkSource;
+  final fields = _RecipeFields();
+  WarpSliderEdits sliders = WarpSliderEdits();
+  bool graph = false, materialGraph = false;
+  (int, int, int)? picked;
+  int? painting;
+  bool erase = false, highlight = false, handles = false;
+  String handle = '';
+  Growth? sketch;
+  int? sketchIndex;
+  String stage = '';
+  final layout = _RecipeLayout();
   String resource = '', node = '', section = 'Parts';
   final collapsed = <String>{}, locked = <String>{};
   bool isolated = false, exact = false, clipped = false;
-  int? previewSeed;
-  double? decay;
+  int? previewSeed, through;
+  final values = <int,Map<String,double>>{};
+  double? decay, checkDecay;
   int offset = 0;
 
   /// The digit of a hand whose own settings are open: 0 is the thumb, -1 none.
@@ -16,11 +35,30 @@ class _DesignerState {
   final Map<(List<Model>, int), Pixels> icons = <(List<Model>, int), Pixels>{};
   void reset(String file) {
     node = '';
+    fields.clear();
+    painting = null;
+    picked = null;
+    highlight = handles = erase = false;
+    sketch = null;
+    sketchIndex = null;
+    handle = '';
+    showGallery = false;
+    parents.saved.clear();
+    brushes.clear();
+    checks.clear();
+    run = null;
+    checkSource = null;
+    sliders = WarpSliderEdits();
+    graph = materialGraph = false;
+    stage = '';
+    layout.reset();
     resource = file;
     section = 'Parts';
     collapsed.clear();
     locked.clear();
     isolated = exact = clipped = false;
+    through = null;
+    values.clear();
     previewSeed = decay = null;
     offset = 0;
     digit = -1;
@@ -69,6 +107,7 @@ extension _Designer on _Studio {
         ?.resource;
     PartSlot slot = slots.first;
     void add(Object data) => recipeEdit((Recipe recipe) {
+      designer.stage = '';
       designer.node = recipe.append(parent == null ? null : recipe.byKey(parent.key), data, slot: slot);
       designer.collapsed.remove(parent?.key);
     });
@@ -145,6 +184,20 @@ extension _Designer on _Studio {
           if (index.byType['procedural']?.isNotEmpty == true) ...[
             group('Combine recipes'),
             bar([
+              action('Link recipe', () {
+                closePanel();
+                selectAsset('Link recipe', index.byType['procedural']!.where((f) => f != path).toList(), '', (file) {
+                  if (recipeReaches(pack, file, path)) {
+                    setState(() => message = 'This link would put a recipe inside itself.');
+                    return;
+                  }
+                  add(<String, dynamic>{
+                    'object': <String, dynamic>{
+                      'place': <dynamic>[file.substring(0, file.length - 5)],
+                    },
+                  });
+                });
+              }),
               action('Insert another recipe', () {
                 selectAsset(
                   'Choose a recipe',
@@ -171,6 +224,7 @@ extension _Designer on _Studio {
     closePanel();
     recipeEdit((recipe) {
       final target = parent == null ? null : recipe.byKey(parent.key);
+      designer.stage = '';
       designer.node = recipe.graft(target, template);
       designer.collapsed.remove(parent?.key);
     });
@@ -189,6 +243,10 @@ extension _Designer on _Studio {
           ),
           if (savedParts.containsKey(name)) hint('Choose a new name.'),
           bar([
+            action('Save as recipe', () {
+              closePanel();
+              newResource(type: 'procedural', initial: recipe.template(selected));
+            }),
             action(
               'Save to library',
               busy || name.isEmpty || savedParts.containsKey(name)
@@ -243,6 +301,48 @@ extension _Designer on _Studio {
     );
   }
 
+  Widget _partTools(Recipe recipe, RecipePart? selected, {bool compact = false}) {
+    final bool removable = selected != null && recipe.removable(selected);
+    void Function()? shift(int by) => selected != null && recipe.canShift(selected, by)
+        ? () => recipeEdit((Recipe r) => designer.node = r.shift(r.byKey(selected.key), by))
+        : null;
+    final actions = <Widget>[
+      tool(
+        'Move part',
+        removable ? () => movePart(recipe, selected) : null,
+        icon: ArcaneIcon.move,
+      ),
+      tool('Move part up', shift(-1), icon: ArcaneIcon.arrowUp),
+      tool('Move part down', shift(1), icon: ArcaneIcon.arrowDown),
+      tool(
+        'Duplicate part',
+        selected == null || selected.isCopy
+            ? null
+            : () => recipeEdit(
+                (r) => designer.node = r.duplicate(r.byKey(selected.key)),
+              ),
+        icon: ArcaneIcon.copy,
+      ),
+      tool(
+        'Save part',
+        selected == null ? null : () => savePart(recipe, selected),
+        icon: ArcaneIcon.save,
+      ),
+      if (!compact) const Spacer(),
+      tool(
+        'Remove part',
+        removable
+            ? () => recipeEdit((r) {
+                r.remove(r.byKey(selected.key));
+                designer.node = selected.parent?.key ?? '';
+              })
+            : null,
+        icon: ArcaneIcon.trash2,
+      ),
+    ];
+    return compact ? bar(actions) : Row(children: actions);
+  }
+
   Widget recipeHierarchy(Recipe recipe, RecipePart? selected, double? height) {
     final nodes = <RecipePart>[];
     RecipePart? hidden;
@@ -286,6 +386,7 @@ extension _Designer on _Studio {
               child: _Press(
                 'Select ${node.key}',
                 () => setState(() {
+                  designer.picked = null;
                   designer.node = node.key;
                   designer.digit = -1;
                   designer.section = 'Parts';
@@ -307,10 +408,6 @@ extension _Designer on _Studio {
       );
     }
 
-    final bool removable = selected != null && recipe.removable(selected);
-    void Function()? shift(int by) => selected != null && recipe.canShift(selected, by)
-        ? () => recipeEdit((Recipe r) => designer.node = r.shift(r.byKey(selected.key), by))
-        : null;
     Widget scope(bool isolated) {
       final active = designer.isolated == isolated;
       return Expanded(
@@ -371,42 +468,7 @@ extension _Designer on _Studio {
         color: paint.panel,
         height: 36,
         padding: const EdgeInsets.symmetric(horizontal: 5),
-        child: Row(
-          children: [
-            tool(
-              'Move part',
-              removable ? () => movePart(recipe, selected) : null,
-              icon: ArcaneIcon.move,
-            ),
-            tool('Move part up', shift(-1), icon: ArcaneIcon.arrowUp),
-            tool('Move part down', shift(1), icon: ArcaneIcon.arrowDown),
-            tool(
-              'Duplicate part',
-              selected == null || selected.isCopy
-                  ? null
-                  : () => recipeEdit(
-                      (r) => designer.node = r.duplicate(r.byKey(selected.key)),
-                    ),
-              icon: ArcaneIcon.copy,
-            ),
-            tool(
-              'Save part',
-              selected == null ? null : () => savePart(recipe, selected),
-              icon: ArcaneIcon.save,
-            ),
-            const Spacer(),
-            tool(
-              'Remove part',
-              removable
-                  ? () => recipeEdit((r) {
-                      r.remove(r.byKey(selected.key));
-                      designer.node = selected.parent?.key ?? '';
-                    })
-                  : null,
-              icon: ArcaneIcon.trash2,
-            ),
-          ],
-        ),
+        child: _partTools(recipe, selected),
       ),
     ], gap: 0);
   }
@@ -414,8 +476,15 @@ extension _Designer on _Studio {
   Widget recipeDesign(double w, double h) {
     final _DesignerState ui = designer;
     final (Recipe recipe, RecipePart? selected) = openRecipe();
-    final tree = recipeHierarchy(recipe, selected, w < 890 ? null : h);
+    final ObjectGraph? graph = ui.graph
+        ? ObjectGraph(recipe, materials: ui.materialGraph, drawn: ui.exact ? const {} : ui.values[modelIndex] ?? const {})
+        : null;
+    if (graph != null && !graph.nodes.containsKey(ui.stage)) ui.stage = '';
     final bool narrow = w < 890;
+    if (ui.painting != null &&
+        (ui.stage != 'warp${ui.painting}' || ui.painting! >= recipe.warps.length || recipe.warps[ui.painting!]['mask'] == null)) {
+      ui.painting = null;
+    }
     final detail = stack([
       tabLine(<Widget>[
         for (final String name in const <String>['Parts', 'Materials', 'Params', 'Themes', 'Variants', 'Placement'])
@@ -428,6 +497,7 @@ extension _Designer on _Studio {
             size: narrow ? 12 : 13,
           ),
       ]),
+      if (ui.picked != null && !ui.exact && ui.section == 'Parts') ..._blockTrace(recipe),
       switch (ui.section) {
         'Materials' => recipeMaterials(recipe),
         'Params' => recipeParams(recipe),
@@ -437,13 +507,17 @@ extension _Designer on _Studio {
           objectPlacements(),
           if (models.isNotEmpty) materialCounts(models[modelIndex]),
         ]),
+        _ when graph != null => _graphTools(graph, selected),
         _ =>
           selected == null
               ? action('Add part', () => insertPart(null))
               : partInspector(recipe, selected),
       },
     ], gap: 7);
-    final Widget scene = recipeScene(recipe, h, tools: <Widget>[
+    if (graph != null) return _graphWorkspace(graph, selected, detail, w, h);
+    final tree = recipeHierarchy(recipe, selected, narrow ? null : h);
+    final Widget scene = recipeScene(recipe, h, editing:true, tools: <Widget>[
+      tool('Object graph', () => setState(() => ui.graph = true)),
       tool('New template', createRecipe),
       tool(
         'Vary seed',

@@ -199,7 +199,8 @@ class HandPose {
 class BuildRole {
   final String id;
   final String? next, block;
-  const BuildRole(this.id, {this.next, this.block});
+  final bool protectsAccess;
+  const BuildRole(this.id, {this.next, this.block, required this.protectsAccess});
 }
 
 /// The roles of a theme that a layout with [setting] paints with. A setting

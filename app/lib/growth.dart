@@ -140,12 +140,16 @@ Json? drawnByWeight(List<Json> choices, math.Random random) {
 class Growth {
   final Pack pack;
   final Recipe recipe;
+  final WarpField? warpField;
   math.Random _random;
   final _blocks = <_BlockPoint, ({String block, String role, String part})>{};
   final _materials = <String, Json>{};
   final Map<String, Json> _themed = <String, Json>{};
   final Map<_BlockPoint, _Cell> _cells = <_BlockPoint, _Cell>{};
   final List<(_BlockPoint, _Vector, String)> _tips = <(_BlockPoint, _Vector, String)>[];
+
+  /// Attachment points travel with the part until a modifier protects them.
+  final Set<_BlockPoint> _anchors = <_BlockPoint>{};
 
   /// Where built parts keep the space open.
   final Set<_BlockPoint> _cleared = <_BlockPoint>{};
@@ -169,18 +173,50 @@ class Growth {
 
   /// Where the patterns of materials and decorations start.
   late final int _grain;
+  late final int _fieldSeed;
+  final (int, int, int)? inspect;
+  final decisions = <String>[];
+  bool _showSelection = false;
+  Set<(int, int, int)> selection = {};
+
+  /// Coordinates are the same as the voxels in model(), including after a warp.
+  ({String block, String role, String part})? sourceAt((int, int, int) at) => _blocks[at];
+
+  bool Function(_BlockPoint) _skyColumns() {
+    _samples += _cells.length;
+    final tops = <(int, int), int>{};
+    for (final (x, y, z) in _cells.keys) {
+      tops[(x, z)] = math.max(y, tops[(x, z)] ?? y);
+    }
+    return (p) => p.$2 >= (tops[(p.$1, p.$3)] ?? p.$2);
+  }
 
   /// [theme] stands in for the themes of the recipe and [decay] for its decay.
-  Growth(this.pack, this.recipe, int seed, int variant, {this.theme, double? decay, this._owners = const <String>[]})
-    : _random = math.Random(seed + variant * 65537) {
+  Growth(
+    this.pack,
+    this.recipe,
+    int seed,
+    int variant, {
+    this.theme,
+    this.warpField,
+    this.inspect,
+    bool showSelection = false,
+    int? roots,
+    Map<String, double> inputs = const {},
+    int? through,
+    double? decay,
+    this._owners = const <String>[],
+  }) : _random = math.Random(seed + variant * 65537) {
     _materials.addAll(_byRole(recipe.materials));
     if (recipe.issues.isNotEmpty) return;
-    params = recipe.rollParams(_random);
+    final valueSeed = seed + variant * 65537;
+    _fieldSeed = seed;
+    params = recipe.rollParams(math.Random(valueSeed), null, inputs);
     theme ??= drawnByWeight(<Json>[
       for (final Object? entry in recipe.doc['themes'] as List<dynamic>? ?? const <dynamic>[])
         ..._entries('snippet/procedural-theme', entry),
     ], _random);
-    if (theme?['params'] case [_, ...]) params = recipe.rollParams(_random, theme);
+    if (theme?['params'] case [_, ...]) params = recipe.rollParams(math.Random(valueSeed), theme, inputs);
     if (theme?['materials'] case final List<dynamic> materials) _themed.addAll(_byRole(materials));
     final Map<String, Json> own = <String, Json>{..._materials};
     _materials.addAll(_themed);
@@ -194,16 +230,28 @@ class Growth {
     _grain = _random.nextInt(_seeds);
     final _Host origin = _Host.spot(const _Spot(_Vector(0, 0, 0), _up));
     final _Handed usual = (role: _materials.keys.first, joined: flagOr(recipe.doc['joined'], ProceduralObject.joined));
-    for (final root in recipe.nodes.where((n) => n.parent == null)) {
+    for (final root in recipe.nodes.where((n) => n.parent == null).take(roots ?? recipe.nodes.length)) {
       for (final Json part in _parts(root.entry)) {
         _growChild(part, root.key, origin, usual, 0);
       }
+    }
+    for (final (i, warp) in recipe.warps.take(through ?? PackLimits.MAX_PROCEDURAL_WARPS).indexed) {
+      final int salt = warp['salt'] as int? ?? ProceduralWarp.salt;
+      _withSeed(seed + variant * 65537 + i + salt * 65537, () => _warp(warp, seed + salt));
+    }
+    if (showSelection && through != null && through >= 0 && through < recipe.warps.length) {
+      _showSelection = true;
+      final warp = recipe.warps[through];
+      final salt = warp['salt'] as int? ?? ProceduralWarp.salt;
+      _withSeed(seed + variant * 65537 + through + salt * 65537, () => _warp(warp, seed + salt));
     }
     if (_cells.values.any((_Cell cell) => cell.middle != null)) {
       _paintJoined(_random.nextInt(1 << 30));
     } else {
       _paint();
     }
+    // A prefix shows the selected stage before finishing and decoration.
+    if (through != null) return;
     if (_worn > 0) _wear(wear is Json ? wear : const <String, dynamic>{}, _worn);
     _decorate(recipe.doc['decorations'], 'decorations');
   }
@@ -356,6 +404,46 @@ class Growth {
       low = math.min(low, y);
       high = math.max(high, y);
     }
+    decisions.clear();
+    final samples = <Json, WarpSample?>{};
+    late final lit = _skyColumns();
+    bool matches(Json rule, _BlockPoint p) {
+      final site = MaterialSite.values.byName(rule['site'] ?? MaterialRule.site);
+      if (site == MaterialSite.ANY) return true;
+      final (x, y, z) = p;
+      return FormRules.site(
+        site,
+        !_cells.containsKey((x - 1, y, z)) || !_cells.containsKey((x + 1, y, z)),
+        !_cells.containsKey((x, y, z - 1)) || !_cells.containsKey((x, y, z + 1)),
+        !_cells.containsKey((x, y + 1, z)),
+        !_cells.containsKey((x, y - 1, z)),
+        (site == MaterialSite.SKY || site == MaterialSite.SHELTER) && lit(p),
+        y == low,
+      );
+    }
+
+    bool passesField(Json rule, _BlockPoint p, double height) {
+      final source = rule['field'];
+      if (source == null) return true;
+      final Json field = source is Json ? source : _aloneStyle(source);
+      final sample = samples.putIfAbsent(rule, () => warpField?.call(field, _fieldSeed));
+      final zoom = (field['zoom'] as num? ?? IrisGeneratorStyle.zoom).toDouble();
+      final reading = sample?.call(p.$1, p.$3) ?? _smooth(p.$1, 0, p.$3, zoom * 32, _fieldSeed);
+      return reading >= recipeValue(rule['threshold'], height, params: params, fallback: MaterialRule.threshold);
+    }
+
+    String? rejection(Json rule, int index, _BlockPoint at, double along, double height) {
+      if (!flagOr(rule['enabled'], MaterialRule.enabled)) return 'bypassed';
+      if (!_within(rule['height'], height)) return 'outside height';
+      if (!_within(rule['along'], along)) return 'outside part range';
+      if (!_open(rule['face'], at)) return 'face covered';
+      if (!matches(rule, at)) return 'outside ${rule['site']}';
+      if (!passesField(rule, at, height)) return 'below field threshold';
+      final chance = _v(rule['chance'], MaterialRule.chance, height);
+      final scale = _v(rule['scale'], MaterialRule.scale);
+      return _passes(rule['pattern'], chance, scale, at, _grain + index) ? null : 'chance missed';
+    }
+
     final Map<String, (Json?, String?)> paints = <String, (Json?, String?)>{};
     for (final MapEntry<_BlockPoint, _Cell> entry in _cells.entries) {
       if (seed != null) {
@@ -365,6 +453,7 @@ class Growth {
       final (Json? material, String? stand) = paints[entry.value.role] ??= _paintOf(entry.value.role);
       final _Cut? cut = entry.value.cut;
       if (entry.value.block ?? stand case final String block) {
+        if (entry.key == inspect) decisions.add(stand != null ? 'Built-in role material' : 'Fixed block supplied by the part');
         _blocks[entry.key] = (block: cut?.of(block) ?? block, role: entry.value.role, part: entry.value.part);
         continue;
       }
@@ -373,20 +462,14 @@ class Growth {
       for (final (int i, Json rule) in (material['rules'] is List
           ? (material['rules'] as List).whereType<Json>()
           : const <Json>[]).indexed) {
-        if (_within(rule['height'], height) &&
-            _within(rule['along'], entry.value.along) &&
-            _open(rule['face'], entry.key) &&
-            _passes(
-              rule['pattern'],
-              _v(rule['chance'], MaterialRule.chance, height),
-              _v(rule['scale'], MaterialRule.scale),
-              entry.key,
-              _grain + i,
-            )) {
+        final reason = rejection(rule, i, entry.key, entry.value.along, height);
+        if (entry.key == inspect) decisions.add('Rule ${i + 1} · ${reason ?? "matched"}');
+        if (reason == null) {
           chosen = rule;
           break;
         }
       }
+      if (entry.key == inspect && identical(chosen, material)) decisions.add('Base material · ${material['role']}');
       final String block = _material(chosen, identical(chosen, material) ? ProceduralMaterial.block : missingBlock);
       if (!isAir(block)) {
         _blocks[entry.key] = (
@@ -422,22 +505,35 @@ class Growth {
       ? _Vector(_v(offset['x'], PartOffset.x), _v(offset['y'], PartOffset.y), _v(offset['z'], PartOffset.z))
       : const _Vector(0, 0, 0);
 
+  T _withSeed<T>(int seed, T Function() run) {
+    final parent = _random;
+    _random = math.Random(seed);
+    try {
+      return run();
+    } finally {
+      _random = parent;
+    }
+  }
+
+  T _seededPart<T>(Json part, T Function() run) =>
+      _withSeed(_random.nextInt(1 << 30) + (part['salt'] as int? ?? ProceduralPart.salt) * 65537, run);
+
   /// Grows a part where its own 'at' and 'offset' say.
-  void _growChild(Json part, String key, _Host host, _Handed handed, int depth) {
+  void _growChild(Json part, String key, _Host host, _Handed handed, int depth) => _seededPart(part, () {
     final Object? at = part['at'], offset = part['offset'];
     final _Spot picked = host.spotAt(at == null ? host.usual : _v(at, ProceduralPart.at));
     final _Place place =
         _Place(host, picked.movedBy(_step(offset)), host, picked, isOwn: at != null || offset != null);
     _grow(part, key, place, handed, depth);
-  }
+  });
 
   /// Grows a copy or an option at a place that was picked for it, moved by its own 'at' and 'offset'.
-  _Host? _growPlaced(Json part, String key, _Place place, _Handed handed, int depth, {Json? repeat, int remaining = 0}) {
+  _Host? _growPlaced(Json part, String key, _Place place, _Handed handed, int depth, {Json? repeat, int remaining = 0}) => _seededPart(part, () {
     final Object? at = part['at'], offset = part['offset'];
     _Place own = at == null ? place : place.slidTo(_v(at, ProceduralPart.at));
     if (offset != null) own = own.movedBy(_step(offset));
     return _grow(part, key, own, handed, depth, repeat: repeat, remaining: remaining);
-  }
+  });
 
   /// Grows a part with all that is on it, and gives what others can grow from.
   _Host? _grow(
@@ -449,11 +545,14 @@ class Growth {
     Json? repeat,
     int remaining = 0,
   }) {
-    if (_full || depth > PackLimits.MAX_PROCEDURAL_PART_DEPTH || !_holds(part['when'])) return null;
+    if (_full || depth > PackLimits.MAX_PROCEDURAL_PART_DEPTH || !flagOr(part['enabled'], ProceduralPart.enabled) || !_holds(part['when'])) return null;
     _remaining--;
     final _Spot spot = place.spot;
     final double chance = _v(part['chance'], ProceduralPart.chance, spot.t);
     if (chance < 1 && _random.nextDouble() >= chance) return null;
+    if (part['anchor'] case final String name when name.trim().isNotEmpty) {
+      _anchors.add(spot.at.key);
+    }
     final _Handed handed = (
       role: part['role'] is String ? part['role'] as String : inherited.role,
       joined: flagOr(part['joined'], inherited.joined),
@@ -512,7 +611,7 @@ class Growth {
         final List<(int, Json, Json)> open = <(int, Json, Json)>[
           for (final (int i, Object? option) in node.options.indexed)
             if (option is Json)
-              if (_part(option['part']) case final Json inner when _holds(inner['when'])) (i, option, inner),
+              if (_part(option['part']) case final Json inner when flagOr(inner['enabled'], ProceduralPart.enabled) && _holds(inner['when'])) (i, option, inner),
         ];
         final Json? chosen = drawnByWeight(<Json>[for (final (int _, Json option, Json _) in open) option], _random);
         host = null;
@@ -589,6 +688,28 @@ class Growth {
       _growPlaced(branch, '$key.branches.part', _Place(host, spot, host, on), handed, depth + 1,
           repeat: shape, remaining: remaining - 1);
     }
+  }
+
+  /// Fit a new brush grid to whole voxels. A saved mask keeps its own grid
+  /// across variants so the same painted cells continue to mean the same area.
+  ({int columns, int rows, Set<(int,int)> cells}) silhouette(bool overhead, int width, int height) {
+    if (_cells.isEmpty) return (columns:width == 0 ? 32 : width, rows:height == 0 ? 32 : height, cells:<(int,int)>{});
+    final view = _MaskProjection(_cells.keys, overhead, width, height);
+    if (width == 0) view.width = math.min(32, view.right! - view.left! + 1);
+    if (height == 0) view.height = math.min(32, view.bottom! - view.top! + 1);
+    return (columns:view.width, rows:view.height, cells:{for (final p in _cells.keys) (view.column(p), view.row(p))});
+  }
+
+  /// Toggle one projected cell on the incoming geometry, exactly as in the 2D brush.
+  List<String> paintCell(Json mask, (int, int, int) point, {required bool erase}) {
+    final lines = (mask['stencil'] as List?)?.cast<String>() ?? const <String>[];
+    final overhead = flagOr(mask['overhead'], WarpMask.overhead);
+    final shape = silhouette(overhead, lines.isEmpty ? 0 : lines.first.length, lines.length);
+    final view = _MaskProjection(_cells.keys, overhead, shape.columns, shape.rows);
+    final col = view.column(point), row = view.row(point);
+    final result = lines.isEmpty ? List.filled(shape.rows, (erase ? '1' : '0') * shape.columns) : lines.toList();
+    result[row] = result[row].replaceRange(col, col + 1, erase ? '0' : '1');
+    return result;
   }
 
   Model model([String? subtree]) {

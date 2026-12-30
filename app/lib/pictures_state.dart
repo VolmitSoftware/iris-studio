@@ -26,7 +26,10 @@ class _Pictures {
   _AreaState? area;
   bool areaOpen = false;
 
-  void close() => designs?.stop();
+  void close() {
+    designer.fields.clear();
+    designs?.stop();
+  }
 
   /// The models belong to one revision of the pack.
   void clearModels() {

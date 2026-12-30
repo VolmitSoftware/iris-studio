@@ -91,11 +91,32 @@ String? pairingPack(String text) {
   return _pack.hasMatch(pack) ? pack : null;
 }
 
+/// A destination on an already paired server. This route never supplies a
+/// network address, a token or the id used to control a job.
+class PregenLink {
+  const PregenLink._(this.server, this.watch);
+
+  final String server, watch;
+  String get desktop => 'iris-studio://pregen/$server/$watch';
+
+  static final RegExp _route = RegExp(
+    r'^(?:#/|iris-studio://)pregen/([0-9a-f]{16})/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$',
+  );
+
+  static PregenLink? parse(String link) {
+    final match = _route.firstMatch(link);
+    return match == null ? null : PregenLink._(match[1]!, match[2]!);
+  }
+}
+
 /// The scheme Studio desktop opens pairing links with.
 const String desktopScheme = 'iris-studio://pair/';
 
 /// The pairing [link] as Studio desktop takes it.
 String desktopLink(String link) {
+  if (PregenLink.parse(link) case final destination?) {
+    return destination.desktop;
+  }
   final String? pack = pairingPack(link);
   return '$desktopScheme${extractPairingCode(link)}${pack == null ? '' : '?pack=$pack'}';
 }

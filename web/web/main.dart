@@ -120,6 +120,7 @@ class Browser extends StudioHost {
     if (open == null) return;
     void read() {
       final String link = web.window.location.hash;
+      if (link.startsWith('#/pregen/')) return open(link);
       if (!link.startsWith('#/pair/')) return;
       // The code in it is a secret: it leaves the address and the history.
       web.window.history.replaceState(

@@ -562,6 +562,7 @@
     },
     "designer.dart": {
       "Recipe editor": {
+        "Object graph": "Shows the same parts as connected nodes, with the warps, their noises and the result.",
         "Object templates": "Picks a ready-made object to start from, such as an oak, a palm, a bush, a boulder or a stone arch.",
         "New template": "Opens the list of ready-made objects and makes a recipe from the one you pick.",
         "Add part": "Opens the list of shapes, snippets, saved parts and other recipes that you can add to the object.",
@@ -593,7 +594,9 @@
         "Params": "Shows the named numbers that several parts can share.",
         "Themes": "Shows the sets of materials that a variant can draw, and how worn the object is.",
         "Variants": "Shows how many variants there are, their seeds, and **Mutate** for random changes.",
-        "Placement": "Shows where the object is used and which blocks it needs. You can place it in a biome or region here."
+        "Placement": "Shows where the object is used and which blocks it needs. You can place it in a biome or region here.",
+        "Link recipe": "Inserts a reference to a recipe in this pack. Changes to the source reach every copy.",
+        "Save as recipe": "Creates a recipe file from the selected part and its children."
       }
     },
     "door_tool.dart": {
@@ -1671,8 +1674,141 @@
         "Remove": "Deletes the project with its history from this device. A linked folder stays on the disk."
       }
     },
+    "layout_editor.dart": {
+      "Structures": {
+        "Room graph": "Shows the connections between the required rooms. Drag from an earlier room to a later room to connect them.",
+        "Show dungeon": "Returns to the preview of the rooms and layout.",
+        "Encounters": "Shows how to share a spawner budget among the rooms.",
+        "Design route": "Creates an entrance, a guard room and a vault for this dungeon.",
+        "Add room": "Gives a new chamber its own name and connects it to the chosen parent.",
+        "Room name": "Unique name within the route.",
+        "Connect room": "Selects the earlier room from which to dig this one.",
+        "Rename room": "Changes the name and the connections that use it.",
+        "Random route": "Removes the required route and returns to the random main path.",
+        "… · End": "Selects the last room, which is the goal of this route.",
+        "… · Start": "Selects the entrance room.",
+        "Grow from …": "Adds a chamber connected to this one. Growing from the last room extends the route.",
+        "From …": "Changes the earlier room to connect to."
+      }
+    },
+    "dungeon_graph.dart": {
+      "Structures": {
+        "Spawner budget": "How many new skeleton spawners to request across the selected route.",
+        "Include side rooms": "Shares the budget with branches off the path to the end.",
+        "Add spawners": "Adds the proposed spawners to the furniture of the rooms in one edit. Existing furniture stays.",
+        "Fit route": "Fits all the room nodes into the graph.",
+        "Zoom out": "Shows more of the dungeon route.",
+        "Zoom in": "Enlarges the rooms around the center of the graph.",
+        "Inspect room …": "Selects a chamber and shows its settings."
+      }
+    },
+    "stencil_editor.dart": {
+      "Recipe editor": {
+        "Paint mask": "Opens a brush on the silhouette of the incoming shape. Drag to select blocks through the shape.",
+        "Close brush": "Hides the drawing surface and keeps its selection.",
+        "Front": "Projects painted cells through the depth of the object.",
+        "Above": "Projects the same painted cells down from above, with north at the top.",
+        "Erase": "Changes the brush to an eraser. Click again to paint.",
+        "Remove paint": "Removes the painted restriction and keeps the other mask tests."
+      }
+    },
+    "crown_editor.dart": {
+      "Recipe editor": {
+        "Use crown shape": "Removes the drawn profile and grows toward the chosen crown shape."
+      }
+    },
+    "variant_tools.dart": {
+      "Recipe editor": {
+        "Inspect variant …": "Shows this variant in the main preview.",
+        "Hide gallery": "Closes the gallery without changing the selected variant.",
+        "Variant gallery": "Shows up to twelve variants at once.",
+        "Favorite": "Keeps this sketch’s rolled values as one of two parents.",
+        "Unfavorite": "Removes the sketch from the pair.",
+        "Breed copy": "Starts a new recipe with independent numbers taken in turn from the two favorites.",
+        "Previous page": "Shows the preceding group of variants.",
+        "Next page": "Shows the following group of variants.",
+        "Check 100 seeds": "Checks the first sketch of each of a hundred consecutive seeds for empty, clipped and disconnected shapes.",
+        "Stop checks": "Stops after the current seed and keeps the list so far."
+      }
+    },
+    "recipe_graph.dart": {
+      "Recipe editor": {
+        "Connect …": "Chooses which number on the target takes the selected value.",
+        "Add modifier": "Selects a shape operation to apply after the current stages.",
+        "Change modifier": "Switches the operation and keeps its inputs.",
+        "Add value": "Names a new param, then opens the calculation list.",
+        "Name": "Unique name for a value in this recipe.",
+        "Calculation": "Picks the operation that combines the inputs of a value.",
+        "Rename value": "Changes the name in the recipe and its connections.",
+        "Bypass formula": "Uses the main value directly, retaining the calculation.",
+        "Enable formula": "Applies the saved calculation again.",
+        "Reroll value": "Changes the seed of this value and recalculates what depends on it.",
+        "Connect to": "Picks a target node and then one of its numeric inputs.",
+        "Preview to here": "Shows the model after the selected stage, leaving the later stages in the file.",
+        "Show final result": "Includes all enabled stages in the preview again.",
+        "Shape": "Returns to the shape controls from a noise input.",
+        "Reroll stage": "Changes the noise and range rolls of this stage.",
+        "Copies": "Extra copies along X. A negative number repeats them westward.",
+        "Degrees": "Angle of rotation at full height.",
+        "Percent": "How much of the radius to add at the middle or take away at the top.",
+        "Add mask": "Limits a stage by role, position, surface or noise.",
+        "Modifier": "Adds a stage to the object graph.",
+        "Value": "Creates a named number that can drive several inputs.",
+        "Full result": "Restores the complete preview after previewing a stage.",
+        "Bypass part": "Skips this part and what grows on it.",
+        "Enable part": "Returns a bypassed branch to the object.",
+        "Reroll part": "Changes the random draws of this branch independently of its siblings.",
+        "Select … …": "Selects a node and shows its settings under **Parts**.",
+        "Hierarchy": "Returns to the list of parts. Warps still affect the preview.",
+        "Add root": null,
+        "Add child": null,
+        "Add part": null,
+        "Arrange": "Puts the nodes back in growing order, with the result at the right.",
+        "Zoom in": "Enlarges the nodes around the center of the graph.",
+        "Zoom out": "Shows more of the graph.",
+        "Previous stage": "Steps back one modifier, stopping at the shape made by the parts.",
+        "Next stage": "Steps forward by one modifier, before wear and decoration.",
+        "Preview stage": "Moves through the modifiers without changing the recipe. Zero shows the parts alone.",
+        "Show all nodes": "Fits the whole graph into the space above the preview.",
+        "Add warp": "Puts a noise and a warp before the result. Each warp changes the shape left by the last one.",
+        "Move warp earlier": "Exchanges this warp and its noise with the preceding pair.",
+        "Move warp later": "Exchanges this warp and its noise with the following pair.",
+        "Displacement": "Opens the distances and the fade of this warp.",
+        "Noise": "Opens the pattern that moves the blocks.",
+        "Edit warp noise": "Selects the noise feeding this warp.",
+        "Replace with a noise style": "Picks a built-in style for this warp in place of its noise design, image map or snippet.",
+        "Noise design": "Chooses a noise design from the pack to move the blocks.",
+        "New noise design": "Creates a noise design in the pack. Return to **Noise** to choose it for a warp.",
+        "Edit noise design": "Opens the chosen design in the noise designer.",
+        "Bypass warp": "Skips this warp and keeps its settings in the recipe.",
+        "Enable warp": "Applies a bypassed warp again.",
+        "Shift X": "How many blocks a row can move east or west.",
+        "Shift Y": "How many blocks a column can move up or down.",
+        "Shift Z": "How many blocks a row can move north or south.",
+        "Base fade": "Height in blocks where sideways shifts reach full strength. Zero lets the base move too.",
+        "Generate variants": null,
+        "Previous variant": "Shows the preceding variant in the graph preview.",
+        "Next variant": "Shows the following variant in the graph preview.",
+        "Subtree": "Switches between the complete object and the branch growing from the selected part.",
+        "Finish painting": "Shows the result of the modifier with the current mask.",
+        "Paint in 3D": "Shows the blocks before this modifier. Click a block to mark its column in the mask.",
+        "Material nodes": "Shows or hides the materials and their ordered lists of rules in the graph.",
+        "Find node": "Searches the visible graph by name or path and brings the selected node into view."
+      }
+    },
     "recipe_controls.dart": {
       "Recipe editor": {
+        "Age": "Sets the age param of the branching manor. The house gains wings and can gain a tower before it wears down.",
+        "Floor gap": "Sets the distance between the five-block sections of the disassembling house. Zero puts them together.",
+        "Weighted": "Picks straight, slight or crooked walls. Slight lean takes the share left after the two sliders.",
+        "Straight share": "Sets the chance of upright walls. This is Low on the crookedness node.",
+        "Crooked share": "Sets the chance of the strongest lean. High on the crookedness node is one minus this fraction.",
+        "Level": "Sets roof bend and tilt to zero, keeping the roof shape and pitch.",
+        "Gentle": "Sets roof bend to one block and tilt to zero.",
+        "Bent": "Sets roof bend to four blocks and tilt to one where the roof uses it.",
+        "Vary roof": "Draws a bend from two to four blocks and a tilt from zero to two on roofs that use it.",
+        "Reroll roof": "Changes the independent roof draws and any variable bend and tilt. Keeps the recipe seed and wall lean.",
+        "Reroll decor": "Changes the independent furniture draws and any variable placement and decor level. Keeps the recipe seed and roof settings.",
         "Rename …": "Gives this role, param or theme another name, everywhere in the recipe.",
         "All part settings": "Opens the selected part in the **Settings** tab, with every setting it can have.",
         "Material role": "The name of the role. Parts use it to ask for their blocks.",
@@ -1681,13 +1817,34 @@
         "Add role": "Adds a material under a name that parts can use. Names that built parts already ask for are in the list.",
         "Add param": "Adds a named number that several parts can share. Iris rolls it once for each variant.",
         "Add theme": "Adds a set of materials. Iris draws one of the themes for each variant.",
+        "Straight": "Keeps the walls upright. Roof bend and tilt keep their own values.",
+        "Slight": "Gives the walls a small lean where the plot allows it.",
+        "Crooked": "Gives the walls the strongest lean of the three presets.",
+        "Mixed": "Lets each variant choose straight, slightly leaning or crooked walls.",
+        "Wall": "Places the main furniture against a wall where it fits.",
+        "Middle": "Favors the middle of each room for the main furniture.",
+        "Far wall": "Favors the wall across from the entrance to each room.",
+        "Vary by house": "Chooses a furniture placement for each variant.",
+        "Bare": "Leaves out optional furnishings. Loot chests can still appear.",
+        "Sparse": "Tries to fit one main piece of furniture in each room.",
+        "Furnished": "Tries to fit two main pieces in each room and adds details such as a kitchen table.",
+        "Full": "Tries to fit three main pieces in each room and adds the remaining decorations.",
+        "Vary": "Chooses a decor level from sparse to full for each variant.",
         "Recipe seed": "The number that all variants come from. The same seed and settings always give the same variants.",
         "Preview seed": "Another seed for the preview only. The recipe keeps its own.",
         "Use seed": "Writes the preview seed into the recipe.",
         "Reset preview": "Goes back to the seed of the recipe.",
         "Mutate": "Changes the numbers of all parts at random by up to 20 percent. The locked ones stay.",
         "Unlock all": "Removes all locks, so that **Mutate** changes every number again.",
-        "Other name": "Lets you type a name that is not in the list."
+        "Other name": "Lets you type a name that is not in the list.",
+        "Set …": "Gives this copy its own value for a parameter in the linked recipe.",
+        "Reset …": "Returns this input to the value chosen by the linked recipe.",
+        "Earlier rule": "Tests this rule one place sooner.",
+        "Later rule": "Tests this rule one place later.",
+        "Bypass rule": "Skips this rule and keeps its settings.",
+        "Enable rule": "Includes this rule when choosing a block.",
+        "Add rule": "Adds a test at the end of the list for this role. The first match supplies the block.",
+        "…  … · Palette": "Opens the rule for this material."
       }
     },
     "region_view.dart": {
@@ -2169,6 +2326,36 @@
     "leaf_view.dart": {
       "Object grid": {
         "Fix leaves": "Opens the window that grows branches to leaves without a log, for all selected objects or for all that the grid shows."
+      }
+    },
+    "recipe_viewport.dart": {
+      "Recipe editor": {
+        "Edit repetition": "Opens the nearest part that repeats the selected block.",
+        "Edit material": "Shows the material for this role in the object graph.",
+        "Window settings": "Opens the window settings of the selected building or wall.",
+        "Decoration settings": "Opens the decorations of this recipe.",
+        "Rewind": "Returns to the start of the build.",
+        "Pause": "Holds the current stage of the sketch.",
+        "Play": "Runs from here or restarts a finished build.",
+        "Construction stage": "Moves between the parts, modifiers and finished sketch.",
+        "Close playback": "Returns to the editable sketch.",
+        "Viewport handle": "Chooses which numeric setting the slider changes.",
+        "Adjust …": "Changes the selected setting and redraws the sketch.",
+        "Hide handles": "Hides the slider above the sketch.",
+        "Return to sketch": "Uses the editable sketch in place of the generated model.",
+        "Paint": "Includes a cell in the projected mask.",
+        "Erase": "Removes a cell from the projected mask.",
+        "Done": "Closes the brush and shows the result.",
+        "Highlight": "Colors the selected part and its children blue in the sketch.",
+        "Handles": "Shows a slider for an unlinked numeric setting on this part or modifier.",
+        "Play build": "Plays the construction of the current sketch without editing the recipe."
+      }
+    },
+    "server/pregen_watch.dart": {
+      "Server monitor": {
+        "Watch pregeneration": "Follows the job named in the chat link. Shows progress, rates and time remaining without opening a pack.",
+        "Open in desktop": "On a Mac, passes the watch link to the installed app. The app uses its own saved pairing.",
+        "Paste pairing link": "Opens the pairing window. Pair with monitor access, then the job opens here."
       }
     }
   }

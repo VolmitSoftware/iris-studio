@@ -49,7 +49,7 @@ files = {
         "partShapes": [{"id": "cluster", "built": False, "copy": "required", "roles": []},
                        {"id": "roof", "built": True, "copy": None, "roles": ["trim", "roof"]}],
         "handPoses": [{"id": "OPEN", "pair": "NONE", "partner": "OPEN", "numbers": {"bend": [-2, 1.5], "cup": 0.2}}],
-        "buildRoles": [{"id": "trim", "next": "wall", "block": None}, {"id": "light", "next": None, "block": "minecraft:lantern"}],
+        "buildRoles": [{"id": "trim", "next": "wall", "block": None, "protectsAccess": True}, {"id": "light", "next": None, "block": "minecraft:lantern", "protectsAccess": False}],
         "layoutRoles": [{"setting": "town.wall.role", "roles": ["", "-trim"]}],
         "wholeBlocks": ["minecraft:stone"],
         "partlyWhole": [{"usual": {"half": "bottom", "side": "up"}, "sides": {"bottom up": ["down"], "top up": []},
@@ -229,7 +229,7 @@ void main() {
     expect(options, contains("  static const List<String> Mode = <String>['A'];"));
     expect(options, contains("  PartShape('cluster', built: false, copies: true, needsCopy: true, roles: <String>[]),"));
     expect(options, contains("  PartShape('roof', built: true, copies: false, needsCopy: false, roles: <String>['trim', 'roof']),"));
-    expect(options, contains("  BuildRole('trim', next: 'wall'),\n  BuildRole('light', block: 'minecraft:lantern'),"));
+    expect(options, contains("  BuildRole('trim', next: 'wall', protectsAccess: true),\n  BuildRole('light', block: 'minecraft:lantern', protectsAccess: false),"));
     expect(options, contains("const List<String> wholeBlocks = <String>[\n  'minecraft:stone',\n];"));
     expect(options, contains("const List<String> unjoinedBlocks = <String>[\n  'minecraft:vine',\n];"));
     expect(options, contains("const Map<String, String> renamedBlocks = <String, String>{\n  'minecraft:grass': 'minecraft:short_grass',\n};"));

@@ -16,6 +16,13 @@ List<(String, Model Function())> layoutSketches(Pack pack, Json layout, int seed
         if (part('layout-wall', site['wall']) case final Json wall) ('wall', () => sketch.wall(wall)),
   ];
   if (layout['dungeon'] case final Json dungeon) {
+    if (dungeon['route'] case final List<dynamic> route) {
+      for (final stage in route.whereType<Json>()) {
+        if (part('dungeon-room',stage['chamber'] ?? const <String,dynamic>{}) case final Json room) {
+          found.add(('${stage['id']} · ${room['shape'] ?? IrisDungeonRoom.shape}', () => sketch.chamber(room)));
+        }
+      }
+    }
     for (final Object? entry in <Object?>[...dungeon['chambers'] as List<dynamic>? ?? const <dynamic>[], ?dungeon['endChamber']]) {
       if (part('dungeon-room', entry) case final Json room) {
         found.add(('${room['shape'] ?? IrisDungeonRoom.shape}', () => sketch.chamber(room)));

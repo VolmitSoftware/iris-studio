@@ -863,17 +863,161 @@ const start = async (s, choice) => {
 };
 Object.assign(module.exports, {
   // Recipe editor
+  'blocks/inspect-recipe': async s => {
+    await s.create('Rolling hills', 'Amber Hills');
+    await list(s);
+    await s.click('New', {after: .4});
+    await s.click(app => app.getByRole('button', {name: 'Recipe', exact: true}).last());
+    await s.type(inDialog('Name'), 'Gallery');
+    await start(s, 'Fitted gallery');
+    await s.click('Create');
+    await s.quiet();
+    await alone(s, 'Gallery');
+    await s.find('Pick a block');
+    await s.roll();
+    await s.say('Pick a window to find the part that made it.');
+    await s.click({x: 673, y: 299, width: 2, height: 2});
+    await s.find('Edit repetition');
+    await s.say('Highlight shows every copy. Handles opens a slider for the selected part.');
+    await s.click('Highlight');
+    await s.click('Handles');
+    await s.wait(1);
+    await s.click('Handles');
+    await s.click('Highlight');
+    await s.click('Edit repetition');
+    await s.say('The cluster fits as many windows as the wall allows.');
+    await s.wait(1.2);
+    await s.click('Play build');
+    await s.say('Watch each part appear. Pause at any stage to inspect it.');
+    await s.wait(2.4);
+    await s.click('Pause');
+    await s.wait(1);
+    await s.click('Close playback');
+    await s.click('Object graph');
+    await s.say('Material nodes shows the rules for the wall. The first match supplies the block.');
+    await s.click('Material nodes');
+    await s.click('Edit rule 2');
+    await s.click('Bypass rule');
+    await s.wait(.7);
+    await s.click('Enable rule');
+    await s.say('Use Find node to jump to the shear that leans the wall.');
+    await s.click('Find node');
+    await s.click('Shear');
+    await s.click('Paint in 3D');
+    await s.say('Paint a column through the roof. The blue selection receives the shear.');
+    for (const x of [580, 590, 600]) await s.click({x, y: 521 + (x - 580) / 2, width: 1, height: 1});
+    await s.wait(1);
+    await s.click('Done');
+    await s.wait(1);
+  },
+  'blocks/recipe-instance': async s => {
+    const wall = [mat('stone', 'stone_bricks')];
+    await prepare(s, 'Rolling hills', {
+      'procedural/build/pier.json': make(wall, [{role:'stone', box:{width:3,height:{param:'rise'},depth:3}}],
+        {params:[{name:'rise',value:6}]}),
+      'procedural/build/terrace.json': make(wall, [{role:'stone', object:{place:['procedural/build/pier']}}]),
+    });
+    await open(s, 'Recipes', 'Terrace');
+    await part(s, 'parts.0');
+    await s.find('Set rise');
+    await s.roll();
+    await s.say('This pier comes from a linked recipe. Its height is a parameter called rise.');
+    await s.wait(1);
+    await s.click('Set rise');
+    await s.say('Give a single copy its own height or reset it to follow the source.');
+    await s.wait(1.4);
+    await s.click('Reset rise');
+    await s.wait(1);
+    await s.say('Open the linked recipe to edit the original pier.');
+    await s.click('Open linked recipe');
+    await s.wait(1.5);
+  },
   'blocks/designer': async s => {
     await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': redCap});
     await open(s, 'Recipes', 'Red cap');
     await part(s, 'parts.0'); await s.wait(.6);
     await s.still('blocks/designer', [
-      ['New template', 'New'], ['Vary seed', 'Seed'], [{x: 488, y: 120, width: 392, height: 312}, 'Preview'], [{x: 486, y: 456, width: 394, height: 34}, 'Decay'],
+      ['Object graph', 'Graph'], ['New template', 'New'], ['Vary seed', 'Seed'], [{x: 488, y: 120, width: 392, height: 312}, 'Preview'], [{x: 486, y: 456, width: 394, height: 34}, 'Decay'],
       [{x: 486, y: 494, width: 396, height: 140}, 'Variants'], [await around(s, 'Add root', 'Add child'), 'Add'], [await around(s, 'Whole model', 'Only this subtree'), 'Show'],
       [{x: 273, y: 153, width: 202, height: 90}, 'Parts', 'below'], [{x: 273, y: 669, width: 202, height: 32}, 'Tools'], [await around(s, 'Parts', 'Placement'), 'Tabs'], [{x: 903, y: 121, width: 366, height: 580}, 'Settings', 'foot'],
     ]);
     await s.click('Add child'); await s.wait(.6);
     await s.still('blocks/designer-add', [], {crop: {x: 306, y: 34, width: 400, height: 656}, pad: 0});
+  },
+  'blocks/linked-values': async s => {
+    await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': redCap});
+    await open(s, 'Recipes', 'Red cap');
+    await s.click('Object graph'); await s.roll();
+    await s.say('Bend changes the shape after all the parts have grown.');
+    await s.click('Modifier'); await s.click('Bend'); await s.quiet();
+    await s.say('Limit the bend to the cap. The stalk stays in place.');
+    await s.click('Add mask'); await s.click('Cap'); await s.wait(.6);
+    await s.say('Preview the stage and step back to see the shape before it bent.');
+    await s.click('Preview to here'); await s.click('Previous stage'); await s.wait(.7);
+    await s.click('Next stage'); await s.click('Full result');
+    await s.say('Give the bend a named value. Multiply takes two inputs.');
+    await s.click('Value'); await s.type('Name', 'reach'); await s.click('Add value'); await s.click('Multiply');
+    await s.say('Connect reach to Amount on the Bend node.');
+    await s.click('Connect to'); await s.click('Bend'); await s.click('Amount');
+    await s.click('Show all nodes'); await s.wait(.8);
+    await s.say('Change the number and watch the cap move.');
+    await amount(s, input('Value'), '9'); await s.wait(1);
+    await s.click('Bypass formula'); await s.click('Enable formula'); await s.wait(.8);
+  },
+  'blocks/paint-mask': async s => {
+    await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': redCap});
+    await open(s, 'Recipes', 'Red cap');
+    await s.click('Object graph'); await s.roll();
+    await s.say('A painted mask limits a bend to part of the shape.');
+    await s.click('Modifier'); await s.click('Bend'); await s.click('Add mask');
+    await s.click('Paint mask'); await s.quiet();
+    await s.wheel('Close brush', 280);
+    await s.say('Draw through the cap from the front. Release to apply the bend.');
+    await s.drag('Paint the silhouette', 88, 8, {x:.51, y:.14, seconds:1.7});
+    await s.wait(.8); await s.drag('Paint the silhouette', -78, 10, {x:.9,y:.21,seconds:1.3});
+    await s.say('Above sends the same brush strokes down through the model.');
+    await s.click('Above'); await s.wait(1); await s.click('Front');
+    await s.say('Erase a few cells or remove the painted selection.');
+    await s.click('Erase'); await s.drag('Paint the silhouette', 0, 52, {x:.57,y:.07,seconds:1.3});
+    await s.wait(.5); await s.click('Remove paint'); await s.click('Close brush'); await s.wait(.6);
+  },
+  'blocks/crown-profile': async s => {
+    await prepare(s,'Rolling hills',oak(6));
+    await open(s,'Trees','Blossom oak'); await part(s,'parts.0');
+    await s.roll(); await s.say('Draw one edge of the crown. The other side follows it.');
+    await s.drag('Draw crown profile', -96, -91, {x:.9, y:.83,seconds:2});
+    await s.quiet(); await s.wait(.8);
+    await s.say('Pull out the upper branches and narrow the base.');
+    await s.drag('Draw crown profile', 95, -60, {x:.55, y:.86, seconds:1.7});
+    await s.wait(1); await s.say('Use crown shape returns to the built-in outline.');
+    await s.click('Use crown shape'); await s.wait(1);
+  },
+  'blocks/object-graph': async s => {
+    const mushroom = make([mat('stalk', 'mushroom_stem'), mat('cap', 'red_mushroom_block')], [
+      {role: 'stalk', stem: {length: 14, radius: 1.3, lean: 0}, children: [
+        {role: 'cap', blob: {radius: 7, height: 3, depth: 0}},
+      ]},
+    ], {variants: 6, seed: 309});
+    await prepare(s, 'Rolling hills', {'procedural/fungi/bent-cap.json': mushroom});
+    await open(s, 'Recipes', 'Bent cap');
+    await s.roll();
+    await s.say('Open the object graph. The cap grows on the stem.');
+    await s.click('Object graph');
+    await s.wait(.8);
+    await s.say('Add warp connects a noise to the whole mushroom.');
+    await s.click('Add warp');
+    await s.quiet();
+    await s.say('Drag Shift X to bend the stalk and move the cap.');
+    await s.drag('Shift X', 27, 0, {x: 35 / 64, y: .5, seconds: 2});
+    await s.wait(.6);
+    await s.say('Noise shows the pattern that moves the blocks.');
+    await s.click('Edit warp noise');
+    await s.wait(1);
+    await s.say('Bypass warp shows the straight stalk again.');
+    await s.click('Bypass warp');
+    await s.wait(.9);
+    await s.click('Enable warp');
+    await s.wait(1);
   },
   'blocks/designer-build': async s => {
     await s.create('Rolling hills', 'Amber Hills');
@@ -1063,6 +1207,9 @@ Object.assign(module.exports, {
     await s.wait(.6);
     await s.click('Use seed');
     await s.quiet();
+    await s.say('Open the gallery to compare twelve sketches.');
+    await s.click('Variant gallery'); await s.wait(.9); await s.click('Inspect variant 4'); await s.wait(.7);
+    await s.click('Hide gallery');
     await s.say('Mutate changes all amounts a little. A lock keeps one of them.');
     await s.click('Trunk');
     await s.click('Mutate');
@@ -1101,8 +1248,8 @@ Object.assign(module.exports, {
   },
   'blocks/recipe-templates': async s => {
     await s.create('Rolling hills', 'Amber Hills');
-    for (const template of ['Branching oak', 'Tall spruce', 'Willow', 'Palm', 'Mangrove', 'Jungle giant', 'Bush', 'Boulder', 'Crystal fan', 'Stalactite', 'Stone arch', 'Basalt spires', 'Giant mushroom', 'Giant hand', 'Cupped hand', 'Almost touching hands']) {
-      const isTree = ['Branching oak', 'Tall spruce', 'Willow', 'Palm', 'Mangrove', 'Jungle giant'].includes(template);
+    for (const template of ['Branching oak', 'Tall spruce', 'Willow', 'Palm', 'Mangrove', 'Jungle giant', 'Umbrella tree', 'Balloon tree', 'Bush', 'Boulder', 'Crystal fan', 'Stalactite', 'Stone arch', 'Basalt spires', 'Giant mushroom', 'Giant hand', 'Cupped hand', 'Almost touching hands', 'Fitted gallery']) {
+      const isTree = ['Branching oak', 'Tall spruce', 'Willow', 'Palm', 'Mangrove', 'Jungle giant', 'Umbrella tree', 'Balloon tree'].includes(template);
       await list(s);
       await s.click('New', {after: .4});
       await s.click(app => app.getByRole('button', {name: isTree ? 'Tree' : 'Recipe', exact: true}).last(), {after: .4});

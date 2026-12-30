@@ -18,8 +18,8 @@ import 'render_scene.dart';
 const Map<String, String> recorded = <String, String>{
   'standard': 'cf61621237f93eec3c5d',
   'skylands': 'e0404170c50eaa1a5f22',
-  'cavernous': '0308a64826b067d328e9',
-  'cavities': 'fcfd4c7f5e1c400a6b82',
+  'cavernous': '27dc53ac3cfe0af960d3',
+  'cavities': '728313f1ef811165a820',
   'object': 'b5114b86e5761105ff76',
   'wide': 'f3ab5c9162b6568f1822',
   'tall': 'fd5f7b64271725cef633',

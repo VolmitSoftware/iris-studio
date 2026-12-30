@@ -60,6 +60,40 @@ void main() {
       expect(roles, containsAll(<String>['wall', 'floor', 'roof']), reason: name);
     }
   });
+  test('a house rolls one lean for its walls and a separate roof and room plan', () {
+    for (final name in ['Crooked house', 'Domed tower']) {
+      final recipe = from(name);
+      expect(recipe.hasHouseControls, isTrue);
+      final building = recipe.nodes.first.shape;
+      final tower = name == 'Domed tower';
+      final lean = recipe.params.firstWhere((p) => p['name'] == 'crookedness');
+      expect(lean['value'], tower ? 0 : [0, 2]);
+      if (tower) expect(recipe.usualParams['roof_bend'], 0);
+      expect((building['footprints'] as List).length, greaterThan(1));
+      expect((building['roofs'] as List).length, greaterThan(1));
+      final random = math.Random(83);
+      final rolls = {for (var i = 0; i < 60; i++) recipe.rollParams(random)['crookedness']};
+      expect(rolls, tower ? {0} : {0, 1, 2});
+      for (final room in building['rooms'] as List) {
+        final choices = (room['furniture'] as List).where((f) => f['when']?['param'] == 'layout');
+        expect(choices.map((f) => f['at']), ['WALL', 'MIDDLE', 'FAR_WALL']);
+        for (final (i, f) in choices.indexed) {
+          expect(f['when'], {'param': 'layout', 'min': i, 'max': i});
+          expect(f['count'], {'param': 'decor'});
+        }
+      }
+      final sketches = <List<Voxel>>[];
+      for (int preset = 0; preset <= 2; preset++) {
+        lean['value'] = preset;
+        sketches.add(Growth(pack, recipe, 42, 0).model().voxels);
+      }
+      expect(sketches.first, isNot(sketches[1]));
+      expect(sketches[1], isNot(sketches.last));
+      building['lean'] = 0;
+      expect(recipe.hasHouseControls, isFalse);
+    }
+    expect(from('Cottage').hasHouseControls, isFalse);
+  });
   test('a part that names no block has the block of its class', () {
     Set<String> blocks(Json material, [List<Json> decorations = const <Json>[]]) => <String>{
       for (final Voxel v in Growth(

@@ -782,6 +782,9 @@ void main() {
     expect(cut('cobblestone', <String, dynamic>{'form': 'FENCE'}), 'cobblestone_wall');
     expect(cut('oak_planks', <String, dynamic>{'form': 'PRESSURE_PLATE'}), 'oak_pressure_plate');
     expect(cut('oak_planks', <String, dynamic>{'form': 'TRAPDOOR'}), 'oak_trapdoor[facing=south]');
+    expect(cut('light_blue_wool', <String, dynamic>{'form': 'CARPET'}), 'light_blue_carpet');
+    expect(cut('oak_planks', <String, dynamic>{'form': 'CARPET'}), 'oak_slab');
+    expect(cut('blue_terracotta', <String, dynamic>{'form': 'CARPET'}), 'blue_terracotta');
     // Terracotta has no stairs.
     expect(cut('white_terracotta', <String, dynamic>{'form': 'STAIRS'}), 'white_terracotta');
     expect(cut('oak_planks', <String, dynamic>{'form': 'FULL'}), 'oak_planks');

@@ -92,6 +92,7 @@ extension _ObjectPicture on _Studio {
       objectUI.material = '';
       galleryPath = '';
     }
+    ui.fields.follow(pack);
     final Recipe recipe = Recipe(doc);
     final RecipePart? selected =
         recipe.nodes.where((RecipePart part) => part.key == ui.node).firstOrNull ?? recipe.nodes.firstOrNull;
@@ -108,8 +109,15 @@ extension _ObjectPicture on _Studio {
     final ui = designer;
     final base = ui.previewSeed ?? recipe.seed;
     final source = ui.isolated ? selected?.key : null;
-    final signature = '$path:$base:$source:${ui.decay}';
-    if (galleryPath == path && ui.signature == signature && models.isNotEmpty) {
+    if (ui.painting != null &&
+        (!ui.graph ||
+            ui.stage != 'warp${ui.painting}' ||
+            ui.painting! >= recipe.warps.length ||
+            recipe.warps[ui.painting!]['mask'] == null)) {
+      ui.painting = null;
+    }
+    final signature = '$path:$base:$source:${ui.decay}:${ui.through}:${ui.painting}:${ui.picked}';
+    if (galleryPath == path && ui.signature == signature && models.isNotEmpty && (ui.exact || ui.sketchIndex == modelIndex)) {
       return;
     }
     final count = recipe.variants;
@@ -117,11 +125,25 @@ extension _ObjectPicture on _Studio {
     ui.signature = signature;
     ui.exact = ui.clipped = false;
     ui.icons.clear();
+    ui.values.clear();
     modelIndex = modelIndex.clamp(0, count - 1);
     ui.offset = (modelIndex ~/ 4) * 4;
     models = List.generate(count, (_) => Model());
+    ui.sketch = null;
     if (recipe.issues.isNotEmpty) return;
-    final growth = Growth(pack, recipe, base, modelIndex, decay: ui.decay);
+    final growth = ui.sketch = Growth(
+      pack,
+      recipe,
+      base,
+      modelIndex,
+      decay: ui.decay,
+      through: ui.painting ?? ui.through,
+      showSelection: ui.painting != null,
+      inspect: ui.picked,
+      warpField: ui.fields.reader(this, ui),
+    );
+    ui.sketchIndex = modelIndex;
+    ui.values[modelIndex] = growth.params;
     models[modelIndex] = growth.model(source);
     ui.clipped = growth.clipped;
   }
@@ -130,7 +152,8 @@ extension _ObjectPicture on _Studio {
     final ui = designer;
     if (ui.exact || grown[number].voxels.isNotEmpty) return grown[number];
     final base = ui.previewSeed ?? recipe.seed;
-    final growth = Growth(pack, recipe, base, number, decay: ui.decay);
+    final growth = Growth(pack, recipe, base, number, decay: ui.decay, through: ui.through, warpField: ui.fields.reader(this, ui));
+    ui.values[number] = growth.params;
     return grown[number] = growth.model(ui.isolated ? ui.node : null);
   }
 
@@ -216,7 +239,7 @@ extension _ObjectPicture on _Studio {
     );
   }
 
-  Widget recipeScene(Recipe recipe, double h, {List<Widget> tools = const <Widget>[]}) {
+  Widget recipeScene(Recipe recipe, double h, {bool editing = false, List<Widget> tools = const <Widget>[]}) {
     final ui = designer;
     final ready = recipe.issues.isEmpty && models.isNotEmpty;
     return inset(
@@ -239,16 +262,21 @@ extension _ObjectPicture on _Studio {
           ?usedBy(index.structuresWith(path)),
         ]),
         if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
+        if (!ui.exact && ui.fields.pending) hint('Sampling warp noise…'),
+        if (ui.fields.error case final String error when !ui.exact) hint('Approximate warp. $error'),
         for (final error in recipe.issues.take(8)) label(error, size: 12, wrap: true, color: paint.problem),
         if (ready) ...[
-          objectViewport(
-            models[modelIndex],
-            math.max(205, h - 318),
-            'Procedural preview',
-            path,
-            variant: modelIndex,
-            highlight: objectUI.material.isEmpty ? null : objectUI.material,
-          ),
+          if (editing)
+            _RecipeViewport(this, recipe, math.max(205, h - 318), key: ValueKey(path))
+          else
+            objectViewport(
+              models[modelIndex],
+              math.max(205, h - 318),
+              'Procedural preview',
+              path,
+              variant: modelIndex,
+              highlight: objectUI.material.isEmpty ? null : objectUI.material,
+            ),
           label(
             '${counted(models[modelIndex].voxels.length, 'block')} · #$modelIndex',
             size: 12,
