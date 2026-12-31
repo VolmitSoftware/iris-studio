@@ -3,6 +3,7 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {execFileSync}=require('node:child_process');
 const assert=require('node:assert/strict');
+const {openPlace,make} = require('./tree.cjs');
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
   const page=await browser.newPage({offline:true,viewport:{width:1440,height:912}});
@@ -26,7 +27,7 @@ async function main(){
     await click(v);
   };
   try{
-    await page.goto(pathToFileURL(resolve('build/hosting/index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Create dimension');
     await fill('Dimension name','Night Watch');
     if(process.env.IRIS_MODEL){
@@ -37,18 +38,15 @@ async function main(){
     }
     await click('Review');
     await click('Create project');
-    await click('Pack');
-    await click('New');
-    await click('Spawn group');
-    await click('Spawn templates');
-    await click('Night patrol');
+    await make(page,'spawn group');
+    await choose('start','Night patrol');
     await fill('Name','Rangers');
     await fill('Name tag','Ranger');
     await click('Replace vanilla drops');
     await choose('Spawn in','Starter Plains');
     await choose('Drop item','amethyst_shard');
     await page.screenshot({path:'build/population-setup.png'});
-    await click('Create linked resources');
+    await click('Create');
     await submit('spawns 1 rarity','3');
     await submit('Light max','7');
     await click('Night');
@@ -66,15 +64,12 @@ async function main(){
     await page.getByText('Chest 2',{exact:true}).waitFor();
     await page.screenshot({path:'build/population-loot.png'});
     if(process.env.IRIS_MODEL){
-      await click('Back to Pack');
-      await click('New');
-      await click('Spawn group');
-      await click('Spawn templates');
-      await click('Cave spiders');
+      await make(page,'spawn group');
+      await choose('start','Cave spiders');
       await fill('Name','Web');
       await click('Use object marker');
       await click('Initial population');
-      await click('Create linked resources');
+      await click('Create');
       await submit('exhaustionChance','0.25');
       await click('Tag placement block');
       await page.getByRole('option').filter({hasText:/Starter Plains.*1/}).first().click();
@@ -82,7 +77,7 @@ async function main(){
       await page.screenshot({path:'build/population-marker.png'});
       await page.getByRole('button',{name:/^Mark /}).first().click();
     }
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
     await (await download).saveAs('build/night-watch.zip');

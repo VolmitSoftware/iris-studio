@@ -8,7 +8,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 import 'package:iris_studio/atlas.dart' show Json;
-import 'package:iris_studio/pack_kinds.dart' show typeNoun, words;
+import 'package:iris_studio/pack_kinds.dart' show PackKind, settingWords, typeNoun, words;
 import 'package:iris_studio/studio.dart' show importName;
 import 'package:iris_studio/view_list.dart' as shown;
 
@@ -43,6 +43,8 @@ const Map<String, (String, List<Object>)> _helpers = <String, (String, List<Obje
   'Checkbox': ('switch', <Object>['label']),
   'Slider': ('setting', <Object>['label']),
   'MenuItemAction': ('button', <Object>['label']),
+  'MenuItemRadio': ('button', <Object>['label']),
+  '_MenuTool': ('button', <Object>[0]),
   'ArcaneDropdownMenu': ('button', <Object>['triggerLabel']),
   'enumRow': ('setting', <Object>['title', 0]),
   'inspectorField': ('setting', <Object>['title', 0]),
@@ -61,9 +63,6 @@ const Map<String, (String, List<Object>)> _helpers = <String, (String, List<Obje
   'heading': ('heading', <Object>[0]),
   'title': ('heading', <Object>[0]),
   'group': ('heading', <Object>[0]),
-  'StudioView': ('view', <Object>[1]),
-  'MapLayer': ('view', <Object>[1]),
-  'IrisPage': ('view', <Object>[1]),
 };
 
 /// Stands for a part of a name that only the running app knows.
@@ -143,6 +142,7 @@ class _Scan {
   void run() {
     for (final MapEntry<String, (String, List<Object>)> helper in _helpers.entries) {
       for (final (_File file, AstNode node, ArgumentList arguments) in calls[helper.key] ?? const <(_File, AstNode, ArgumentList)>[]) {
+        if (_hidden(helper.key, node)) continue;
         if (_argument(arguments, helper.value.$2) case final Expression label) _add(helper.value.$1, label, file, node);
       }
     }
@@ -203,7 +203,7 @@ class _Scan {
           yield* of(one.expression);
         }
       case MethodInvocation(:final SimpleIdentifier methodName, :final ArgumentList argumentList)
-          when const <String>['words', 'typeNoun', 'importName'].contains(methodName.name):
+          when const <String>['words', 'settingWords', 'typeNoun', 'importName'].contains(methodName.name):
         for (final (String key, _File a, AstNode b) in _names(argumentList.arguments.first as Expression, file, at, depth + 1)) {
           if (methodName.name == 'importName') {
             // Studio makes every other kind of file itself.
@@ -212,7 +212,12 @@ class _Scan {
               if (key == _gap) yield (importName(folder), file, at);
             }
           } else {
-            yield (key == _gap ? _gap : methodName.name == 'words' ? words(key) : typeNoun(key), a, b);
+            yield (switch (methodName.name) {
+              _ when key == _gap => _gap,
+              'words' => words(key),
+              'settingWords' => settingWords(key),
+              _ => typeNoun(key),
+            }, a, b);
           }
         }
       case SimpleIdentifier(:final String name):
@@ -239,32 +244,14 @@ class _Scan {
         }
       }
       if (node is Block) {
-        for (final Statement statement in node.statements) {
-          if (statement is VariableDeclarationStatement) {
-            for (final VariableDeclaration variable in statement.variables.variables) {
-              if (variable.name.lexeme == name && variable.initializer != null && variable.offset < use.offset) {
-                yield* _names(variable.initializer!, file, at, depth + 1);
-                return;
-              }
-            }
-          }
+        if (_declared(node, name, use) case final Expression value) {
+          yield* _names(value, file, at, depth + 1);
+          return;
         }
       }
-      if (node is FunctionExpression || node is MethodDeclaration || node is ConstructorDeclaration) {
-        final FormalParameterList? parameters = switch (node) {
-          FunctionExpression(:final FormalParameterList? parameters) => parameters,
-          MethodDeclaration(:final FormalParameterList? parameters) => parameters,
-          ConstructorDeclaration(:final FormalParameterList parameters) => parameters,
-          _ => null,
-        };
-        int place = 0;
-        for (final FormalParameter parameter in parameters?.parameters ?? const <FormalParameter>[]) {
-          if (parameter.name?.lexeme == name) {
-            yield* _given(node, parameter.isNamed ? name : place, file, at, depth);
-            return;
-          }
-          if (!parameter.isNamed) place++;
-        }
+      if (_parameter(node, name) case final Object place) {
+        yield* _given(node, place, file, at, depth);
+        return;
       }
     }
     if (constants[name] case final Expression value) {
@@ -272,6 +259,32 @@ class _Scan {
       return;
     }
     yield (_gap, file, at);
+  }
+
+  /// What the variable [name] of [block] holds at first, where [use] comes after it.
+  static Expression? _declared(Block block, String name, AstNode use) {
+    for (final VariableDeclarationStatement statement in block.statements.whereType<VariableDeclarationStatement>()) {
+      for (final VariableDeclaration variable in statement.variables.variables) {
+        if (variable.name.lexeme == name && variable.offset < use.offset) return variable.initializer;
+      }
+    }
+    return null;
+  }
+
+  /// Where the function [node] takes [name]: its place among the plain ones, or the name itself.
+  static Object? _parameter(AstNode node, String name) {
+    final FormalParameterList? parameters = switch (node) {
+      FunctionExpression(:final FormalParameterList? parameters) => parameters,
+      MethodDeclaration(:final FormalParameterList? parameters) => parameters,
+      ConstructorDeclaration(:final FormalParameterList parameters) => parameters,
+      _ => null,
+    };
+    int place = 0;
+    for (final FormalParameter parameter in parameters?.parameters ?? const <FormalParameter>[]) {
+      if (parameter.name?.lexeme == name) return parameter.isNamed ? name : place;
+      if (!parameter.isNamed) place++;
+    }
+    return null;
   }
 
   static int _place(DartPattern pattern, String name) {
@@ -289,6 +302,7 @@ class _Scan {
       ..._written(thenElement),
       if (elseElement != null) ..._written(elseElement),
     ],
+    SpreadElement(expression: ListLiteral(:final NodeList<CollectionElement> elements)) => elements.expand(_written),
     _ => const <Expression>[],
   };
 
@@ -306,7 +320,19 @@ class _Scan {
       source = prefix;
       part = null;
     }
-    if (source case SimpleIdentifier(:final String name)) source = constants[name] ?? source;
+    if (source case SimpleIdentifier(:final String name)) {
+      Expression? value = constants[name];
+      for (AstNode? node = source.parent; node != null && value == null; node = node.parent) {
+        if (node is Block) value = _declared(node, name, source);
+        if (_parameter(node, name) case final Object handed) {
+          for (final (Expression given, _File where, AstNode call) in _handed(node, handed, file)) {
+            yield* _items(given, part, where, call, depth + 1);
+          }
+          return;
+        }
+      }
+      source = value ?? source;
+    }
     if (source is! ListLiteral) {
       yield (_gap, file, at);
       return;
@@ -321,39 +347,47 @@ class _Scan {
     }
   }
 
-  /// What the calls of a function hand to its parameter.
+  /// The names that the calls of a function hand to its parameter.
   Iterable<(String, _File, AstNode)> _given(AstNode function, Object place, _File file, AstNode at, int depth) sync* {
-    final AstNode? owner = function.parent;
-    final String? name = switch (function) {
-      MethodDeclaration(name: final token) => token.lexeme,
-      _ => switch (owner) {
-        FunctionDeclaration(name: final token) => token.lexeme,
-        VariableDeclaration(name: final token) => token.lexeme,
-        _ => null,
-      },
-    };
-    if (name == null) {
-      yield (_gap, file, at);
-      return;
-    }
     // The calls of a helper are controls themselves.
-    if (_helpers.containsKey(name)) return;
-    final AstNode? scope = function is FunctionExpression && owner?.parent is! CompilationUnit ? owner?.thisOrAncestorOfType<Block>() : null;
+    if (_helpers.containsKey(_called(function)) && function.parent?.parent is! FunctionDeclarationStatement) return;
     bool any = false;
-    for (final (_File where, AstNode call, ArgumentList arguments) in calls[name] ?? const <(_File, AstNode, ArgumentList)>[]) {
-      if (scope != null && (where != file || call.offset < scope.offset || call.end > scope.end)) continue;
-      if (scope == null && _hidden(name, call)) continue;
-      final Expression? given = _argument(arguments, <Object>[place]);
-      if (given == null) continue;
+    for (final (Expression given, _File where, AstNode call) in _handed(function, place, file)) {
       any = true;
       yield* _names(given, where, call, depth + 1);
     }
     if (!any) yield (_gap, file, at);
   }
+
+  static String? _called(AstNode function) => switch (function) {
+    MethodDeclaration(name: final token) => token.lexeme,
+    _ => switch (function.parent) {
+      FunctionDeclaration(name: final token) => token.lexeme,
+      VariableDeclaration(name: final token) => token.lexeme,
+      _ => null,
+    },
+  };
+
+  /// What the calls of a function give for its parameter, each with its call.
+  Iterable<(Expression, _File, AstNode)> _handed(AstNode function, Object place, _File file) sync* {
+    final String? name = _called(function);
+    if (name == null) return;
+    final AstNode? owner = function.parent;
+    final AstNode? scope = function is FunctionExpression && owner?.parent is! CompilationUnit ? owner?.thisOrAncestorOfType<Block>() : null;
+    for (final (_File where, AstNode call, ArgumentList arguments) in calls[name] ?? const <(_File, AstNode, ArgumentList)>[]) {
+      if (scope != null && (where != file || call.offset < scope.offset || call.end > scope.end || _onTarget(call))) continue;
+      if (scope == null && _hidden(name, call)) continue;
+      if (_argument(arguments, <Object>[place]) case final Expression given) yield (given, where, call);
+    }
+  }
 }
+
+/// Whether [call] is one to a method of something else, which no function around it can be.
+bool _onTarget(AstNode call) => call is MethodInvocation && call.realTarget != null;
 
 /// Whether a function inside another one has the [name], so that [call] means that one.
 bool _hidden(String name, AstNode call) {
+  if (_onTarget(call)) return false;
   for (AstNode? node = call.parent; node != null; node = node.parent) {
     if (node is! Block) continue;
     for (final FunctionDeclarationStatement inner in node.statements.whereType<FunctionDeclarationStatement>()) {
@@ -368,22 +402,32 @@ List<Control> scanControls(Map<String, String> source) => (_Scan(source)..run())
 
 Expression? _constant(Map<String, String> source, String name) => _Scan(source).constants[name];
 
-/// The kinds of files that each view shows.
-Map<String, List<String>> toolTypes() => <String, List<String>>{
-  for (final shown.StudioView view in shown.studioViews)
-    if (view.types.isNotEmpty) view.name: view.types,
-};
+/// The lists of the tree that show files of [type]. What a structure plans and what an object
+/// is decide on which of several lists the file is.
+List<String> treeLists(String type) {
+  const Set<PackKind> objects = <PackKind>{PackKind.trees, PackKind.plants, PackKind.objects, PackKind.parts};
+  final PackKind kind = PackKind.ofType(type);
+  bool shows(PackKind? other) => switch (kind) {
+    PackKind.dimension => other == kind || other == PackKind.water,
+    PackKind.objects => objects.contains(other),
+    PackKind.structures => other == kind || PackKind.plans.containsValue(other),
+    _ => other == kind,
+  };
+  return <String>[
+    for (final shown.TreePlace place in shown.treePlaces)
+      if (shows(place.kind)) place.name,
+  ];
+}
 
 /// The names of the design steps, in their order.
 List<String> designSteps(Map<String, String> source) => <String>[
   for (final SimpleStringLiteral step in (_constant(source, '_steps')! as ListLiteral).elements.whereType<SimpleStringLiteral>()) step.value,
 ];
 
-/// The names of the views, of the layers of the map and of the pages of Iris.
-Set<String> studioViews() => <String>{
-  for (final shown.StudioView view in shown.studioViews) view.name,
-  for (final shown.MapLayer layer in shown.studioLayers) layer.name,
-  for (final shown.IrisPage page in shown.irisPages) page.name,
+/// The places of the tree and the layers of the map, each with its name on screen.
+Map<String, String> studioPlaces() => <String, String>{
+  for (final shown.TreePlace place in shown.treePlaces) place.name: place.name,
+  for (final shown.MapLayer layer in shown.studioLayers) shown.layerTitle(layer): layer.name,
 };
 
 /// Finds the setting of the pack that a label on screen belongs to, as a link into the reference.

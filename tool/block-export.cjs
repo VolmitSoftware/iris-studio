@@ -1,4 +1,4 @@
-// Saves the blocks of an object, a structure, an editor and a cut of the 3D world, and reads the files again.
+// Saves the blocks of an object, a structure and a cut of the 3D world, and reads the files again.
 const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const {readFileSync}=require('node:fs');
@@ -6,7 +6,7 @@ const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {gunzipSync}=require('node:zlib');
 const assert=require('node:assert/strict');
-const openDesign=require('./open-design.cjs');
+const {openPlace,openDesign}=require('./tree.cjs');
 const saveView=require('./save-view.cjs');
 
 const home=pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href;
@@ -101,19 +101,13 @@ async function check(browser,width,workers) {
     await page.keyboard.press('Escape');
     return text.match(/(\d+) × (\d+) × (\d+) blocks/).slice(1).map(Number);
   };
-  const views=async name=>{
-    if(width<1000 && !await button(name).count()) await click('Toggle sidebar');
-    await click('Views');
-    await click(name);
-  };
   try {
     await page.goto(home);
     const picker=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await picker).setFiles({name:'hamlet.zip',mimeType:'application/zip',buffer:zip});
 
-    await views('Objects');
-    await click('Hut');
+    await openDesign(page,'Building parts','Hut');
     assert.deepEqual(await sizes('object'),[7,5,5]);
     assert.equal((await save('Picture','hut-0.png')).subarray(1,4).toString(),'PNG');
     assert((await save('Iris object','hut-0.iob')).equals(hut),'The object file is not the one of the pack');
@@ -134,22 +128,13 @@ async function check(browser,width,workers) {
     assert.deepEqual(cut.size,[7,4,5]);
     assert(!cut.blocks.some(block=>block.includes('stairs')));
 
-    await views('Structures');
-    await click('Edit in Pack');
-    await click('Preview');
+    await openDesign(page,'Structures','Yard');
     const yard=await sizes('structure');
-    const structure=schematic(await save('Schematic','yard-preview.schem'));
+    const structure=schematic(await save('Schematic','yard-layout-sketch.schem'));
     assert.deepEqual(structure.size,yard);
     assert(structure.root.BlockEntities.length>0,'The chest of the structure has no loot');
 
-    if(width>1000) {
-      await openDesign(page,'Building parts','Hut');
-      assert.deepEqual(await sizes('design'),[7,5,5]);
-      assert((await save('Iris object','hut-0.iob')).equals(hut));
-      await click('Views');
-    }
-
-    await views('3D world');
+    await openPlace(page,'3D world');
     const height=page.getByRole('slider',{name:'Region slice',exact:true}).first();
     await height.waitFor();
     await button('Download').last().waitFor();
@@ -167,14 +152,14 @@ async function check(browser,width,workers) {
     await page.waitForTimeout(250);
     const land=await sizes('world');
     assert(land[0]<300 && land[2]<300,`Nothing was cut off: ${land}`);
-    const world=schematic(await save('Schematic','r.0.0-sketch.schem'));
+    const world=schematic(await save('Schematic','hamlet-1337-r.0.0-sketch.schem'));
     assert.deepEqual(world.size,land);
     assert(world.solid>0);
-    const ground=await save('Iris object','r.0.0-sketch.iob');
+    const ground=await save('Iris object','hamlet-1337-r.0.0-sketch.iob');
     assert.deepEqual([0,4,8].map(at=>ground.readInt32BE(at)),land);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'The page scrolls sideways');
     assert.deepEqual(errors,[]);
-    console.log(`Saved an object, a structure${width>1000 ? ', an editor' : ''} and ${land.join(' x ')} blocks of land at ${width} px ${workers ? 'with' : 'without'} workers.`);
+    console.log(`Saved an object, a structure and ${land.join(' x ')} blocks of land at ${width} px ${workers ? 'with' : 'without'} workers.`);
   } catch(error) {
     await shot('failed');
     console.error(errors,(await page.locator('body').innerText()).slice(-900));

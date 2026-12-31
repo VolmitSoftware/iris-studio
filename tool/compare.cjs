@@ -1,8 +1,10 @@
-// File-only check against the Blank wizard project with a fixed and procedural model.
+// File-only check with a saved and a procedural tree of the pack that browser.cjs saves.
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
+const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
 const {picture,changed,restored,steady} = require('./pixels.cjs');
+const {openEntry} = require('./tree.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -31,13 +33,15 @@ async function check() {
     return a;
   };
   try {
-    await page.goto(pathToFileURL('build/preview/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const open = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await open).setFiles('build/browser.zip');
-    await click('Objects');
-    await page.getByRole('button').filter({hasText:' × '}).first().click();
+    await openEntry(page,'Trees','Fallen 1');
     await click('Compare');
+    await click('Right model');
+    await page.getByRole('combobox',{name:'Right model'}).fill('Ridge');
+    await by('option','Ridge').click();
     await left.waitFor();
     await right.waitFor();
     const initial = await measure();
@@ -74,7 +78,7 @@ async function check() {
     await shot('drag');
     await click('Swap sides');
     await by('button','Left previous').waitFor();
-    await click('Open Left model');
+    await click('Compare');
     await by('button','Select parts.0').waitFor();
     await click('Only this subtree');
     await shot('tree');
@@ -89,9 +93,15 @@ async function check() {
     await restored(variant,grown);
     await click('Redo');
     await changed(variant,grown);
-    await click('Duplicate part');
-    await click('Remove part');
-    await click('Save part');
+    const part = async (key,item) => {
+      await click('Select '+key);
+      await click('Part '+key);
+      await by('menuitem',item).click();
+    };
+    await part('parts.0.children.2','Duplicate');
+    await click('Delete parts.0.children.3');
+    await by('button','Select parts.0.children.3').waitFor({state:'detached'});
+    await part('parts.0.children.2','Save part');
     await page.getByLabel('Part name',{exact:true}).last().fill('Saved canopy');
     await click('Save to library');
     await click('Add child');

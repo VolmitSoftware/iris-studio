@@ -4,7 +4,7 @@ const {execFileSync} = require('node:child_process');
 const {resolve} = require('node:path');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
-const openEntry = require('./pack-list.cjs');
+const {openPlace,openList,menu} = require('./tree.cjs');
 
 const first = '7a4c9b42dd6416191f29c4c3346673ecb1e6ad94', second = 'c8aa75ee86c268ef50a156a51de05aea1d5fe03a';
 /** The ZIP that GitHub makes of a commit. */
@@ -51,14 +51,8 @@ async function check(width) {
     await (await chooser).setFiles({name:'overworld-master.zip',mimeType:'application/zip',buffer});
   };
   const narrow = width < 500;
-  const list = async () => {
-    if (narrow && !await button('Pack').last().isVisible()) await click('Toggle sidebar');
-    await openEntry(page,'Biomes');
-  };
-  const overview = async () => {
-    if (narrow) await page.keyboard.press('Escape');
-    await click('Overview');
-  };
+  const list = () => openList(page,'Biomes');
+  const overview = () => openPlace(page,'Overview');
   try {
     await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await button('Open Overworld from GitHub').last().waitFor();
@@ -78,7 +72,7 @@ async function check(width) {
     await openZip(archive('',{meadow:'Meadow'}));
     await text('This is not the ZIP of Overworld from GitHub.').waitFor();
     await openZip(archive(first,{meadow:'Meadow',hill:'Hill',marsh:'Marsh'}));
-    await button('Search everywhere').waitFor();
+    await button('Toggle sidebar').waitFor();
     await overview();
     await button('Overworld 7a4c9b4').last().waitFor();
     assert.equal(asked.length,1);
@@ -95,7 +89,7 @@ async function check(width) {
     await text('Used by').waitFor({state:'detached'});
     await list();
     await button('Open Hill').last().click();
-    await button('Delete resource').last().waitFor();
+    await button('More').waitFor();
     await page.keyboard.press('Delete');
     await text('Used by').waitFor();
     // The panel starts at its button, so Enter confirms.
@@ -110,11 +104,11 @@ async function check(width) {
 
     // A click beside the panel cancels too.
     await button('Open Marsh').last().click();
-    await click('Delete resource');
+    await menu(page,'Delete');
     await text('Used by').waitFor();
     await page.mouse.click(width/2,(narrow ? 844 : 1000)-60);
     await text('Used by').waitFor({state:'detached'});
-    await click('Delete resource');
+    await menu(page,'Delete');
     await click('Delete');
 
     // A newer commit comes in under the own change.
@@ -150,7 +144,7 @@ async function check(width) {
     await text('Overworld c8aa75e').waitFor();
     newest = '';
     await page.getByRole('button',{name:/^overworld\s+·/}).click();
-    await button('Search everywhere').waitFor();
+    await button('Toggle sidebar').waitFor();
     await overview();
     await button('Overworld c8aa75e').last().waitFor();
     await click('Projects');

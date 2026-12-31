@@ -53,7 +53,7 @@ Looking for one name? [Settings from A to Z]($_home/settings/a-z) lists every se
 
 Each kind of file has a folder of its own, and a page of its own here. If the words are unknown to you, read [the ideas behind a world]($_home/01-concepts) first.
 
-| Folder | What is in it | Settings | Where Studio shows it |
+| Folder | What is in it | Settings | In the tree |
 |---|---|---|---|
 %TYPES%
 
@@ -69,7 +69,7 @@ Some groups of settings appear in many files. A palette of blocks looks the same
 
 | Column | What it says |
 |---|---|
-| **Setting** | The name in words, as the **Design** section shows it, and below it the name in the file, as the **Settings** list shows it |
+| **Setting** | The name in words, as the **Design** tab shows it, and below it the name in the file, as the **Settings** tab shows it |
 | **What it does** | The effect in the world. A setting that it names is a link when it is on the same page |
 | **Value** | What you can enter, with the smallest and the largest number. A link leads to the settings or the list behind it |
 | **When left out** | What Iris uses when the file does not mention the setting |
@@ -106,9 +106,9 @@ To go back to a default, take the setting out of the file with the cross behind 
 
 1. Open the file and select **Settings**.
 2. Type a part of the name into **Find a setting**. The list shows the settings that the file has and those that you can add.
-3. A setting can sit inside another one, such as `zoom` inside `style`. Click **Search nested** to look through all levels.
+3. A setting can sit inside another one, such as `zoom` inside `style`. The search finds those too and lists them under **Other levels**. Click one to go there.
 
-To find a setting anywhere in the pack, use [Search everywhere]($_home/43-search-history#search-everywhere). Hold the pointer over the name of a setting to read what it does without leaving Studio.
+To find a setting anywhere in the pack, type its name into the [search over the tree]($_home/43-search-history). Hold the pointer over the name of a setting to read what it does without leaving Studio.
 
 ## Names from Minecraft {#minecraft}
 
@@ -138,7 +138,6 @@ class SettingsReference {
   /// What the pages say about themselves, by the end of their path.
   final Json pages;
   final Schemas schemas;
-  final Map<String, List<String>> _tools;
   final Json _definitions;
 
   /// By the name of the definition, and by the folder for the files themselves.
@@ -154,11 +153,10 @@ class SettingsReference {
       schemas,
       (jsonDecode(utf8.decode(schemas.files['schemas.json']!)) as Json)['definitions'] as Json,
       data.settings,
-      toolTypes(),
     );
   }
 
-  SettingsReference._(this.schemas, this._definitions, Json written, this._tools)
+  SettingsReference._(this.schemas, this._definitions, Json written)
     : pages = written['pages'] as Json,
       _texts = written['texts'] as Json,
       _titles = written['sections'] as Json,
@@ -412,7 +410,7 @@ class SettingsReference {
                 '${tags ? ' or a tag that starts with `#`' : ''}'
                 '${prefixes ? ', or the start of one' : namespaces ? ', or a namespace with `:`' : ''}',
           ResourceSource(type: 'images') => 'Name of a PNG in `images`',
-          ResourceSource(type: 'objects') => 'Name of an object in `objects`, or of a [recipe]($_home/settings/procedural) with `procedural/` before it',
+          ResourceSource(type: 'objects') => 'Name of an object in `objects`, or of a [procedural object]($_home/settings/procedural) with `procedural/` before it',
           ResourceSource(:final String type) when sections.containsKey(type) =>
             'Name of a file in ${_link(sections[type]!, from, '`$type`')}',
           ResourceSource(:final String type) => 'Name of a file in `$type`',
@@ -635,15 +633,10 @@ class SettingsReference {
     return '$out\n';
   }
 
-  String _editors(String type) {
-    final List<String> views = <String>[
-      for (final MapEntry<String, List<String>> tool in _tools.entries)
-        if (tool.value.contains(type)) '[${tool.key}]($_home/${viewPages[tool.key]})',
-    ];
-    const String form = '[Settings]($_home/41-edit-settings)';
-    if (views.isEmpty) return 'Studio edits it in the $form tab.';
-    return 'Studio shows it in ${views.length > 1 ? '${views.take(views.length - 1).join(', ')} and ' : ''}${views.last} and edits it in the $form tab.';
-  }
+  /// The lists of the tree with files of [type], each with the page that explains it.
+  String _lists(String type) => <String>[
+    for (final String list in treeLists(type)) '[$list]($_home/${placePages[list]})',
+  ].join(', ');
 
   /// The setting that a control changes, as a link. When the pages [from] have several
   /// with the same name, the link goes to all of them in the A to Z list.
@@ -661,8 +654,8 @@ class SettingsReference {
     return '[$label]($_home/settings/${only ? '${section.page}#${anchor(section.id, key, root: section.id == section.page)}' : 'a-z#key-$key'})';
   }
 
-  /// The page of each view in Studio.
-  late final Map<String, String> viewPages = (pages[''] as Json)['views'].cast<String, String>() as Map<String, String>;
+  /// The page that explains each place of Studio.
+  late final Map<String, String> placePages = (pages[''] as Json)['views'].cast<String, String>() as Map<String, String>;
 
   List<Page> build() {
     _entries.clear();
@@ -676,7 +669,12 @@ class SettingsReference {
       final Json page = entry.value as Json;
       final StringBuffer out = bodies[name] = StringBuffer('${page['what']}\n');
       final bool type = schemas.types.contains(name);
-      if (type) out.write('\n${_editors(name)}');
+      if (type) {
+        if (!treeLists(name).any((String list) => '${page['what']}'.contains('**$list**'))) {
+          _problems.add('reference.json does not say that $name is under ${treeLists(name).join(' or ')} in the tree');
+        }
+        out.write('\nThe [Settings]($_home/41-edit-settings) tab of its page in Studio lists all of them.');
+      }
       if (page['iris'] case final String iris) out.write('${type ? ' ' : '\n'}How it works in the world is on [${page['irisTitle'] ?? page['title']}](/iris/$iris).');
       out.write('\n\n');
       if (type) {
@@ -786,12 +784,8 @@ class SettingsReference {
     String row(String name) {
       final Json page = pages[name] as Json;
       final int count = _entries.where((Entry entry) => entry.page == name).length;
-      final String views = <String>[
-        for (final MapEntry<String, List<String>> tool in _tools.entries)
-          if (tool.value.contains(name)) '[${tool.key}]($_home/${viewPages[tool.key]})',
-      ].join(', ');
       final String title = schemas.types.contains(name) ? '`$name`' : page['title'] as String;
-      return '| [$title]($_home/settings/$name) | ${page['short']} | $count | ${views.isEmpty ? '[Settings]($_home/41-edit-settings)' : views} |';
+      return '| [$title]($_home/settings/$name) | ${page['short']} | $count | ${_lists(name)} |';
     }
 
     final Iterable<String> shared = pages.keys.where((String name) => name.isNotEmpty && !schemas.types.contains(name));

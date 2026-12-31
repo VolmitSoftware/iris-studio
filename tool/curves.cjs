@@ -4,7 +4,7 @@ const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
-const openEntry = require('./pack-list.cjs');
+const {openPlace,openEntry} = require('./tree.cjs');
 
 async function main() {
   const path = 'procedural/trees/canopy.json';
@@ -53,7 +53,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     return point;
   };
   try {
-    await page.goto(pathToFileURL(resolve('build/hosting/index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const picker = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await picker).setFiles({name:'valley.zip',mimeType:'application/zip',buffer});
@@ -83,13 +83,13 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await page.screenshot({path:'build/curve-source-mobile.png'});
     assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.setViewportSize({width:1360,height:906});
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const download = page.waitForEvent('download');
     await click('Save ZIP');
     const file = await (await download).path();
     const exported = JSON.parse(execFileSync('unzip',['-p',file,'*'+path]));
     assert.deepEqual(exported.parts[0].stem.taper[1],point);
-    await open('Recipes','Broken');
+    await open('Objects','Broken');
     for (const [key,reset] of [['length','Reset range'],['taper','Reset points']]) {
       await edit(key);
       await click(reset);

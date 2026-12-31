@@ -4,7 +4,7 @@ const {pathToFileURL}=require('node:url');
 const {resolve,join}=require('node:path');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const openEntry=require('./pack-list.cjs');
+const {openEntry}=require('./tree.cjs');
 
 async function main() {
   const browser=await chromium.launch({executablePath:process.env.BROWSER});

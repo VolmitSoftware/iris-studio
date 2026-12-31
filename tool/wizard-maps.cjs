@@ -1,6 +1,7 @@
 // The wizard, map and terrain comparison runs entirely from local files.
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
+const {resolve}=require('node:path');
 const assert=require('node:assert/strict');
 const {picture,readPicture,changed}=require('./pixels.cjs');
 
@@ -22,7 +23,7 @@ async function check() {
     await changed(field,old);
   };
   try {
-    await page.goto(pathToFileURL((process.env.IRIS_WEB_ROOT||'build/preview')+'/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Create dimension');
     await fill('Dimension name','Height study');
     await click('Foundation');
@@ -34,7 +35,7 @@ async function check() {
     await fill('High offset','32');
     await wait(/Y 95 to 95.*Mean 95/);
     await change(()=>fill('High offset','108'));
-    await change(()=>fill('Generator seed','12345'));
+    await change(()=>fill('Terrain seed','12345'));
     await change(()=>fill('World seed','1840'));
     // The first quick picture is still replaced by the full one.
     await page.waitForTimeout(1500);

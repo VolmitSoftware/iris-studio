@@ -4,6 +4,7 @@ const {existsSync,readFileSync}=require('node:fs');
 const {extname,join,resolve}=require('node:path');
 const zlib=require('node:zlib');
 const assert=require('node:assert/strict');
+const {openPlace}=require('./tree.cjs');
 
 const studio=/irisVersion = '(.+)'/.exec(readFileSync('app/lib/iris_release.dart','utf8'))[1];
 const root=resolve(process.env.IRIS_WEB_ROOT || 'build/hosting');
@@ -372,19 +373,10 @@ async function visit(browser,{width=1440,height=width<500 ? 844 : 900,dark=true,
   const button=name=>page.getByRole('button',{name,exact:true}).last();
   const click=name=>button(name).click();
   const text=name=>page.getByText(name,{exact:true}).last();
-  // On a phone the sides are behind the menu.
-  const side=async name=>{
-    if(!await button(name).isVisible()) await click('Toggle sidebar');
-    await click(name);
-  };
-  const iris=async name=>{
-    await side('Iris');
-    await click(name);
-  };
   const fits=async()=>assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),`Wider than ${width}px`);
   await page.goto(home+at);
   await button('Create dimension').waitFor();
-  return {servers,server:servers[0],context,page,width,button,click,text,side,visit:iris,fits,problems,logs,outside};
+  return {servers,server:servers[0],context,page,width,button,click,text,visit:name=>openPlace(page,name),fits,problems,logs,outside};
 }
 
 // Opens the pack of a server with these answers by its link.

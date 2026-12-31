@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const assert=require('node:assert/strict');
-const openDesign=require('./open-design.cjs');
+const {make,openDesign}=require('./tree.cjs');
 
 const home=pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href;
 
@@ -293,10 +293,10 @@ async function main() {
     await gpu.page.keyboard.up('w');
     await Promise.all([gpu,software].map(async v=>{
       await v.project('Window');
-      await v.press('Pack');
-      await v.press('New');
+      await make(v.page,'object');
+      await v.press('Import');
       const picker=v.page.waitForEvent('filechooser');
-      await v.press('Object');
+      await v.press('Import objects');
       await (await picker).setFiles({name:'steps.iob',mimeType:'application/octet-stream',buffer:steps()});
       await v.press('Import 1 object');
       await v.page.locator('[aria-label="Object preview"] canvas').first().waitFor();

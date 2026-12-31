@@ -3,6 +3,8 @@ const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
+const {resolve} = require('node:path');
+const {openPlace,make} = require('./tree.cjs');
 
 // A stone slab with a wall on one side, as an object file.
 const landmark=(()=>{
@@ -31,22 +33,21 @@ async function check() {
   const shot=name=>page.screenshot({path:'build/trial-'+name+'.png'});
   const canvas=page.locator('[aria-label="Placement preview"] canvas').first();
   const status=pattern=>page.getByText(pattern).last().waitFor();
-  const home=process.env.IRIS_WEB_ROOT||'build/preview';
   try {
-    await page.goto(pathToFileURL(home+'/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Create dimension');
     await field('Dimension name').fill('Placement study');
     await click('Foundation');
     await click('Blank');
     await click('Review');
     await click('Create project');
-    await click('Pack');
-    await click('New');
+    await make(page,'object');
+    await click('Import');
     const chooser=page.waitForEvent('filechooser');
-    await click('Object');
+    await click('Import objects');
     await (await chooser).setFiles({name:'ridge.iob',mimeType:'application/octet-stream',buffer:landmark});
     await click('Import 1 object');
-    await click('Place object');
+    await click('Place');
     await click('Starter');
     await canvas.waitFor();
     await shot('fixed');
@@ -84,7 +85,7 @@ async function check() {
     await page.setViewportSize({width:1440,height:940});
     assert.equal(await field('Y offset').inputValue(),'5');
     await click('Cancel');
-    await click('Place object');
+    await click('Place');
     await click('Starter');
     await field('Chance per chunk').fill('0.5');
     await field('Spacing').fill('24');
@@ -96,19 +97,15 @@ async function check() {
     await click('Placed');
     await shot('mirror');
     await click('Add placement');
-    await click('Pack');
-    await click('Back to Pack');
-    await click('New');
-    await click('Tree');
+    await make(page,'tree');
     await field('Name').fill('Crown');
     await click('Choose start');
     await click('Branching oak');
     await click('Create');
-    await click('Design');
     await click('Variant 2');
-    await click('Placement');
-    await click('Place #2');
+    await click('Place');
     await click('Starter Plains');
+    await click('#2');
     await click('Focus changed blocks');
     await status(/changed blocks.*columns/);
     await shot('procedural');
@@ -122,7 +119,7 @@ async function check() {
     await click('Choose Object 1 mirror');
     await click('RANDOM');
     await shot('row');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
     await (await download).saveAs('build/trial-export.zip');

@@ -1,9 +1,10 @@
-// Repair a linked range from Export, then test a local override without writes to the snippet.
+// Repair a linked range from Export, then test a local override without writes to the shared setting.
 const {chromium} = require('playwright');
 const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const {openPlace} = require('./tree.cjs');
 
 async function main() {
   const buffer = execFileSync('python3',['-c',`
@@ -37,12 +38,14 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as z:
     return (await event).path();
   };
   try {
-    await page.goto(pathToFileURL(resolve('build/hosting/index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const picker = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await picker).setFiles({name:'lake.zip',mimeType:'application/zip',buffer});
-    await click('Export dimension');
+    await openPlace(page,'Export');
+    await button('Show errors').waitFor();
     assert.equal(await button('Save ZIP').count(),0);
+    await click('Show errors');
     await page.getByText(/Must be between 0 and 80/i).last().click();
     const slider = page.getByRole('slider',{name:'Sea level Y'}).last();
     assert.equal(await slider.getAttribute('min'),'16');
@@ -51,11 +54,13 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as z:
     assert.equal(await field('Logical height').inputValue(),'80');
     await set('Sea level',64);
     await click('Apply limits');
+    await openPlace(page,'Export');
     const linked = read(await download(),'dimensions/lake');
     assert.equal(linked.dimensionHeight,'snippet/low');
     assert.equal(linked.logicalHeight,80);
     assert.equal(linked.fluidHeight,64);
     await click('Undo');
+    await button('Show errors').waitFor();
     assert.equal(await button('Save ZIP').count(),0);
     await click('Redo');
     await page.keyboard.press('ControlOrMeta+E'); await click('Design');
@@ -79,7 +84,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as z:
     assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await click('Apply limits');
     await page.setViewportSize({width:1360,height:906});
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const zip = await download();
     const doc = read(zip,'dimensions/lake');
     assert.deepEqual(doc.dimensionHeight,{min:0,max:256});

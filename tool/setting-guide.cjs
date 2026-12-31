@@ -5,8 +5,8 @@ const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
 const marked = require('./marked.cjs');
-const openEntry = require('./pack-list.cjs');
 const {picture,readPicture,until}=require('./pixels.cjs');
+const {find,openPlace,openEntry} = require('./tree.cjs');
 
 async function main() {
   const buffer = execFileSync('python3',['-c',`
@@ -43,8 +43,10 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     const picker = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await picker).setFiles({name:'coast.zip',mimeType:'application/zip',buffer});
-    await click('Export dimension');
+    await openPlace(page,'Export');
+    await button('Show errors').waitFor();
     assert.equal(await button('Save ZIP').count(),0);
+    await click('Show errors');
     await page.getByText('Must be one of 1, 2, 4, 8',{exact:true}).last().click();
     await marked(page,'terrainSamplingStep');
     assert.equal(await slider.count(),0);
@@ -53,20 +55,10 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     assert.equal(await button('Advanced').count(),0);
     await page.getByText('Terrain sampling step',{exact:true}).waitFor();
     await shot('advanced');
-    const find = async (text,kind,shown=text)=>{
-      await click('Search everywhere');
-      const search = field('Search pack, settings and actions');
-      await search.waitFor();
-      await click(kind);
-      await search.fill(text);
-      await page.getByText(shown,{exact:true}).last().waitFor();
-      await search.press('Enter');
-      await search.waitFor({state:'hidden'});
-    };
     await page.setViewportSize({width:1360,height:480});
-    await find('caveBiomeZoom','Settings','Cave biome zoom');
+    await find(page,'caveBiomeZoom');
     await marked(page,'caveBiomeZoom');
-    await find('Dunes','Names');
+    await find(page,'Dunes');
     await click('Switch to Region First');
     await marked(page,'caveBiomeZoom');
     await click('Switch to Dimension Coast');
@@ -123,7 +115,7 @@ with zipfile.ZipFile(sys.stdout.buffer,'w') as archive:
     await page.getByText('Zoom',{exact:true}).waitFor();
     await click('Close');
     await page.setViewportSize({width:1360,height:906});
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const download = page.waitForEvent('download');
     await click('Save ZIP');
     const archive = await (await download).path();

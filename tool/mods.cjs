@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {open,close,zip}=require('./fake-iris.cjs');
+const {openPlace,row}=require('./tree.cjs');
 
 const site=pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href;
 const placed=(feature,...chain)=>({feature,placement:[...chain,{type:'minecraft:in_square'},{type:'minecraft:biome'}]});
@@ -33,31 +34,27 @@ const land={'minecraft:overworld':{
 const hills={'data/hills/worldgen/biome/green_hills.json':biome([])};
 
 // What the pages share, on a desktop and on a phone.
-const studio=(page,button,click)=>{
-  const narrow=page.viewportSize().width<500;
-  const list=async()=>{
-    if(narrow && !await button('Pack').isVisible()) await click('Toggle sidebar');
-    await click('Pack');
-    if(await button('Back to Pack').count()) await click('Back to Pack');
-    await click('Mods and datapacks');
-  };
+const studio=(page,button)=>{
+  const list=()=>openPlace(page,'Mods and datapacks');
   const add=async(...names)=>{
-    const chooser=page.waitForEvent('filechooser');
-    await click('Add mod or datapack');
+    const plus=await row(page,'Add mod or datapack'), chooser=page.waitForEvent('filechooser');
+    await plus.click();
     await (await chooser).setFiles(names.map(([name,files])=>({name,mimeType:'application/zip',buffer:zip(files)})));
   };
-  const count=async name=>button(name).evaluate(tab=>tab.textContent.replace(/\D/g,''));
+  // The tree has lists with the names of these tabs.
+  const tab=name=>page.getByRole('button',{name,exact:true}).first();
+  const count=name=>tab(name).evaluate(tab=>tab.textContent.replace(/\D/g,''));
   const absent=async name=>assert.equal(await page.getByRole('button',{name,exact:true}).count(),0,name);
-  return {list,add,count,absent};
+  return {list,add,tab,count,absent};
 };
 
 async function fromServer(browser,width) {
   const mods=[{id:'tinker',name:'Tinker',version:'1.0',namespaces:['tinker'],files:tinker('1.0')},
     {id:'green_hills_2',kind:'datapack',name:'green_hills_2',namespaces:['hills'],files:hills},
     {id:'engine',name:'Engine',version:'3',namespaces:[],files:{}}];
-  const tab=await open(browser,width,{});
-  const {server,page,button,click,fits}=tab;
-  const {list,count,absent}=studio(page,button,click);
+  const opened=await open(browser,width,{});
+  const {server,page,button,click,fits}=opened;
+  const {list,tab,count,absent}=studio(page,button);
   await list();
   await button('Retry').waitFor();
   server.state.mods=mods;
@@ -80,7 +77,7 @@ async function fromServer(browser,width) {
   await page.getByText('Reading',{exact:true}).waitFor({state:'detached'});
   if(width<500) await list();
   await click('Open Tinker');
-  await click('Biomes');
+  await tab('Biomes').click();
   await click('Add Tin Hills to region');
   await click('Add to 1 region');
   await click('Open Tin Hills');
@@ -97,7 +94,7 @@ async function fromServer(browser,width) {
   await page.getByText('Datapack of the server',{exact:true}).last().waitFor();
   assert.equal(server.asked('land'),3);
   assert.equal(server.asked('land/minecraft%3Aoverworld'),1);
-  await close(tab);
+  await close(opened);
 }
 
 async function fromFiles(browser,width) {
@@ -109,7 +106,7 @@ async function fromFiles(browser,width) {
   const button=name=>page.getByRole('button',{name,exact:true}).last();
   const click=name=>button(name).click();
   const text=value=>page.getByText(value,{exact:true}).last();
-  const {list,add,count,absent}=studio(page,button,click);
+  const {list,add,tab,count,absent}=studio(page,button);
   const fits=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`Wider than ${width}px`);
   await page.goto(site);
   const chooser=page.waitForEvent('filechooser');
@@ -121,20 +118,21 @@ async function fromFiles(browser,width) {
     'biomes/field.json':{name:'Field',derivative:'minecraft:plains',layers:[{palette:[{block:'minecraft:grass_block'}]}]},
     'loot/chest.json':{name:'Chest',loot:[]},
   })});
-  await button('Search everywhere').waitFor();
+  await button('Toggle sidebar').waitFor();
 
   await list();
   await add(['tinker-1.0.jar',tinker('1.0')]);
   await button('Update Tinker from a file').waitFor();
   for(const [name,shown] of [['Ores','1'],['Biomes','1'],['Blocks','2'],['Items','3']]) assert.equal(await count(name),shown,name);
-  await absent('Trees');
+  const tabs=tab('Ores').locator('xpath=ancestor::*[.//button[@aria-label="Items"]][1]');
+  assert.equal(await tabs.getByRole('button',{name:'Trees',exact:true}).count(),0,'A mod without trees has a tab for them');
   await fits();
 
-  await click('Biomes');
+  await tab('Biomes').click();
   await click('Add Tin Hills to region');
   await click('Add to 1 region');
   await button('Open Tin Hills').waitFor();
-  await click('Ores');
+  await tab('Ores').click();
   await click('Tin Ore: Iris');
   await button('Open Tin Ore').waitFor();
   await click('Tin Ore: Off');
@@ -142,14 +140,14 @@ async function fromFiles(browser,width) {
   await click('Undo');
   await button('Open Tin Ore').waitFor();
 
-  await click('Blocks');
+  await tab('Blocks').click();
   await click('Select');
   await click('Select Lamp');
   await click('Select Tin Ore');
   await click('Mix in');
   await fits();
   await page.getByRole('button',{name:/^Mix into \d+ files?$/}).click();
-  await click('Items');
+  await tab('Items').click();
   await click('Add Tin to loot');
   await click('Add to 1 table');
   // A phone does not say when the draft is saved.
@@ -158,11 +156,11 @@ async function fromFiles(browser,width) {
   // The mods are there again after the page was closed, and not in the ZIP.
   await page.reload();
   await text('demo').click();
-  await button('Search everywhere').waitFor();
+  await button('Toggle sidebar').waitFor();
   await list();
   await click('Open Tinker');
   await button('Update Tinker from a file').waitFor();
-  await click('Ores');
+  await tab('Ores').click();
   await button('Open Tin Ore').waitFor();
 
   // Of two files, the one without anything for Studio is named.
@@ -178,8 +176,8 @@ async function fromFiles(browser,width) {
   await fits();
   await click('Remove');
   await button('Update Tinker from a file').waitFor({state:'detached'});
+  // The list of mods has taken the place of the page.
   await click('Undo');
-  await list();
   await button('Open Tinker').waitFor();
   assert.deepEqual(problems,[]);
   await context.close();

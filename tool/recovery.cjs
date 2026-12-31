@@ -43,7 +43,7 @@ async function main() {
     await page.getByLabel('Dimension name',{exact:true}).first().fill('Snow Bay');
     await click('Review');
     await click('Create project');
-    await button('Search everywhere').waitFor();
+    await page.getByPlaceholder('Search',{exact:true}).waitFor();
     await page.keyboard.press('Control+e');
     await saved();
     await rename('Coast','hold');
@@ -70,7 +70,7 @@ async function main() {
     await button('Close after backup').waitFor();
     await click('Keep editing');
     await page.setViewportSize({width:1360,height:906});
-    await button("Export dimension").waitFor();
+    await page.getByPlaceholder('Search',{exact:true}).waitFor();
     await projects();
     await page.evaluate(()=>window.writeMode='ok');
     await click('Retry save');

@@ -3,6 +3,7 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const {openPlace,openEntry} = require('./tree.cjs');
 
 async function main() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -12,14 +13,14 @@ async function main() {
     p.on('pageerror', e => errors.push(e.message));
     p.setDefaultTimeout(12000);
     const click = name => p.getByRole('button',{name,exact:true}).last().click();
-    await p.goto(pathToFileURL(resolve('build/preview/index.html')).href);
+    await p.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const picker = p.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await picker).setFiles(resolve('build/browser.zip'));
-    await click('Pack');
+    await openEntry(p,'Dimension');
+    await click('Settings');
     const field = name => p.locator('input[name="'+name+'"]').first();
-    const y = async name => (await field(name).boundingBox()).y;
-    assert(Math.abs(await y('Search pack')-await y('Find a setting'))<=44);
+    await field('Find a setting').fill('fullbright');
     const toggle = p.getByRole('switch',{name:'fullbright',exact:true});
     const off = p.locator('label',{has:toggle}).getByText('False');
     await off.click();
@@ -29,10 +30,9 @@ async function main() {
     assert.equal(await toggle.isChecked(),true);
     await toggle.press('Space');
     assert.equal(await toggle.isChecked(),false);
-    await click('Views');
-    await click('3D world');
+    await openPlace(p,'3D world');
     await click('Live region');
-    await click('Pack');
+    await openEntry(p,'Dimension');
     await p.getByText(/Estimate(?!.*Loading)/).first().waitFor();
     await p.screenshot({path:'build/live-dock.png'});
     const popup = p.waitForEvent('popup');
@@ -76,7 +76,7 @@ async function main() {
     await click('Close live region');
     assert.equal(await p.getByRole('slider',{name:'Region slice'}).count(),0);
     assert.deepEqual(errors,[]);
-    console.log('Aligned filters, segmented switches, live edits, slice, zoom, detail and docking passed.');
+    console.log('Segmented switches, live edits, slice, zoom, detail and docking passed.');
   } finally {
     await browser.close();
   }

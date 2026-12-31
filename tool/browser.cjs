@@ -3,9 +3,10 @@ const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
-const openDesign=require('./open-design.cjs');
+const {show,openPlace,openEntry,make}=require('./tree.cjs');
 const marked = require('./marked.cjs');
-const openEntry = require('./pack-list.cjs');
+const saveView = require('./save-view.cjs');
+const {readPicture,until,steady} = require('./pixels.cjs');
 const fs = require('node:fs');
 
 async function check() {
@@ -29,8 +30,17 @@ async function check() {
       await entry.fill(value);
       await entry.press('Enter');
     };
+    const pick = async (name,value) => {
+      await choose('Choose '+name).click();
+      await page.getByRole('option',{name:value,exact:true}).first().click();
+    };
+    // Names what the plus of a list makes.
+    const name = async text => {
+      await page.getByLabel('Name',{exact:true}).last().fill(text);
+      await choose('Create').click();
+    };
     const fill = (name,text) => page.getByLabel(name,{exact:true}).first().fill(text);
-    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'web/build', 'index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting', 'index.html')).href);
     await click('Create dimension');
     await fill('Dimension name','Test Valley');
     await click('Foundation');
@@ -81,25 +91,29 @@ async function check() {
       await page.getByText(/512 × 512 blocks.*Seed 1337/).first().waitFor();
     }
     await click('Create project');
-    await choose('Search everywhere').waitFor();
+    await show(page);
     await page.keyboard.press('Control+e');
     await submit('name','Renamed');
     await click('Undo');
     assert.equal(await field('name').inputValue(), 'Test Valley');
     await click('Redo');
     assert.equal(await field('name').inputValue(), 'Renamed');
+    await click('Settings');
     await find('fullbright');
     await choose('Add fullbright').click();
     await page.locator('label',{has:page.getByRole('switch',{name:'fullbright',exact:true})}).getByText('True').click();
     await find('regions');
     await choose('regions').click();
     await choose('Open Region Starter').click();
-    await click('Design');
-    await fill('Biome name','Dune');
-    await click('Desert');
-    await click('Design');
-    await fill('Tree name','Ridge');
-    await click('Tall spruce');
+    await make(page,'biome');
+    await pick('Start with','Desert');
+    await pick('Land region','Starter');
+    await name('Dune');
+    await click('Add object');
+    await click('Create object');
+    await pick('start','Tall spruce');
+    await name('Ridge');
+    await choose('Open Tree Ridge').waitFor();
     await openEntry(page,'Biomes','Dune');
     await click('Settings');
     await choose('layers').click();
@@ -115,68 +129,70 @@ async function check() {
     await choose('Add waterlogged').click();
     await click('false');
     await click('Root');
-    await click('History');
-    await click('Overview');
+    await openPlace(page,'History');
+    await openPlace(page,'Overview');
     if (process.env.IRIS_FROM_BLANK) {
-      await openDesign(page,'Dimension',undefined,'Water');
+      await openPlace(page,'Water');
       await click('Ponds');
       await submit('Natural minArea','65537');
-      await click('Export dimension');
-      await choose('Review issues').waitFor();
+      await openPlace(page,'Export');
+      await choose('Show errors').waitFor();
       assert.equal(await choose('Save ZIP').count(),0);
-      await click('Review issues');
+      await click('Show errors');
       await field('Filter results').fill('Ponds minimum area');
       assert.equal(await choose('Ignore warning').count(),0);
       await page.getByText(/Ponds minimum area exceeds the maximum/).last().click();
       await marked(page,'minArea');
       await submit('minArea','256');
-      await click('Export dimension');
+      await openPlace(page,'Export');
       await choose('Save ZIP').waitFor();
       await click('Undo');
-      await choose('Review issues').waitFor();
+      await choose('Show errors').waitFor();
       await click('Redo');
       await choose('Save ZIP').waitFor();
     }
-    await click('Export dimension');
     fs.mkdirSync('build',{recursive:true});
     if (process.env.IRIS_FROM_BLANK) {
-      await click('Region screenshot');
-      const terrain=page.locator('[aria-label^="Region at"] canvas').first();
+      await openPlace(page,'3D world');
+      // The GPU draws on a canvas over the one of the software renderer, so the last one is in sight.
+      const view=page.locator('[aria-label^="Region at"]').first(), terrain=view.locator('canvas').last();
       await terrain.waitFor({timeout:15000});
       await page.waitForFunction(()=>document.querySelector('[aria-label^="Region at"] canvas')?.width===1024);
+      await page.getByText(/512 × 512 blocks.*Estimate(?!.*Loading)/).first().waitFor();
+      await steady(terrain);
       async function saveImage(name) {
-        const download=page.waitForEvent('download');
-        await choose('Save region PNG').click();
-        const png=await download;
+        const png=await saveView(page,'Picture');
         assert.equal(png.suggestedFilename(),'test-valley-1337-r.0.0.png');
         await png.saveAs('build/'+name+'.png');
         return fs.readFileSync('build/'+name+'.png');
       }
       const full=await saveImage('valley-export');
       assert.equal(full.readUInt32BE(16),1024);
-      assert(await terrain.evaluate(async (canvas,data)=>{
+      assert(await view.evaluate(async (view,data)=>{
         const img=new Image();
         img.src='data:image/png;base64,'+data;
         await img.decode();
         const copy=document.createElement('canvas');
         copy.width=img.width; copy.height=img.height;
         copy.getContext('2d').drawImage(img,0,0);
-        return canvas.toDataURL()===copy.toDataURL();
+        return [...view.querySelectorAll('canvas')].some(canvas=>canvas.toDataURL()===copy.toDataURL());
       },full.toString('base64')),'PNG does not match the region preview');
-      await terrain.hover();
+      const whole=await readPicture(terrain);
+      await view.hover();
       await page.mouse.wheel(0,-700);
-      await page.waitForFunction(()=>document.querySelector('[aria-label^="Region at"] canvas')?.style.clipPath);
+      await until(terrain,now=>now.pixels!==whole.pixels,'The wheel did not zoom');
+      await steady(terrain);
       const zoomed=await saveImage('valley-detail');
       assert(!full.equals(zoomed),'Zoomed export reused the overview');
       await page.screenshot({path:'build/valley-screenshot.png'});
-      await page.getByRole('button',{name:'Close',exact:true}).last().click();
     }
+    await openPlace(page,'Export');
     const download = page.waitForEvent('download');
     await click('Save ZIP');
     await (await download).saveAs(process.env.IRIS_EXPORT_PATH || 'build/browser.zip');
     await page.reload();
     await page.getByText(/test-valley/).first().click();
-    await choose('Search everywhere').waitFor();
+    await show(page);
     await page.keyboard.press('Control+e');
     assert.equal(await field('name').inputValue(),'Renamed');
     await click('Projects');

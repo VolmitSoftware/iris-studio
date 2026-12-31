@@ -1,10 +1,11 @@
-// Authors a recipe with params, themes, wear and a snippet, then a structure with a layout.
+// Authors a procedural object with params, themes, wear and a shared setting, then a structure with a layout.
 const {chromium} = require('playwright');
 const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
 const {inLine} = require('./controls.cjs');
+const {find,make} = require('./tree.cjs');
 
 const buffer = execFileSync('python3',['-c',`
 import json, sys, zipfile
@@ -49,8 +50,8 @@ async function check() {
     await field.press('Enter');
   };
   const open = async path => {
-    await click('Search everywhere');
-    await enter('Search pack, settings and actions',path);
+    trace.push(path);
+    await find(page,path);
     await click('Design');
   };
   const source = async () => {
@@ -72,7 +73,7 @@ async function check() {
     await page.screenshot({path:`build/${name}.png`});
     await page.setViewportSize({width:390,height});
     await page.waitForTimeout(300);
-    if (name === 'recipe-building') await inLine(page,['Parts','Materials','Params','Themes','Variants','Placement']);
+    if (name === 'recipe-building') await inLine(page,['Part','Materials','Params','Themes','Variants']);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' is wider than a phone');
     await show();
     await page.screenshot({path:`build/${name}-phone.png`});
@@ -90,14 +91,14 @@ async function check() {
     await page.getByLabel('Name',{exact:true}).last().fill('width');
     await click('Add param');
     await enter('width value','13');
-    await click('Parts');
+    await click('Part');
     await click('Value of Width');
     await click('Param');
     await enter('Times','0.5');
     await enter('Plus','4');
     await click('Apply Width');
-    await click('Add root');
-    await click('Add snippet');
+    await click('Add part');
+    await click('Add shared setting');
     await click('Yard');
     await click('Themes');
     await click('Add theme');
@@ -110,31 +111,30 @@ async function check() {
     await click('Width');
     await click('Mutate');
     await shots('recipe-variants',844,page.getByRole('button',{name:'Mutate',exact:true}).last());
-    await click('Parts');
     await click('Select parts.0');
     await click('Materials');
     await click('Add role');
     await click('floor');
-    await click('Parts');
+    await click('Part');
     for (const width of [1500,1360]) {
       await page.setViewportSize({width,height:900});
       await page.waitForTimeout(300);
-      await inLine(page,['Parts','Materials','Params','Themes','Variants','Placement']);
+      await inLine(page,['Part','Materials','Params','Themes','Variants']);
       await page.screenshot({path:`build/recipe-building${width===1500?'-wide':''}.png`});
     }
     await shots('recipe-building');
-    const recipe = await source();
-    assert.deepEqual(recipe.params,[{name:'width',value:13}]);
-    assert.deepEqual(recipe.parts[0].building.width,{param:'width',times:.5,plus:4});
-    assert.equal(recipe.parts[1],'snippet/procedural-part/yard');
-    assert.equal(recipe.themes[0].name,'oak');
-    assert(recipe.wear);
-    assert.deepEqual(recipe.materials.map(material=>material.role),['wall','roof','floor']);
+    const object = await source();
+    assert.deepEqual(object.params,[{name:'width',value:13}]);
+    assert.deepEqual(object.parts[0].building.width,{param:'width',times:.5,plus:4});
+    assert.equal(object.parts[1],'snippet/procedural-part/yard');
+    assert.equal(object.themes[0].name,'oak');
+    assert(object.wear);
+    assert.deepEqual(object.materials.map(material=>material.role),['wall','roof','floor']);
 
     await open('procedural/snag.json');
     const blocks = async () => {
       await page.waitForTimeout(300);
-      return parseInt(await page.getByText(/^\d+ blocks · #0/).last().textContent());
+      return parseInt((await page.getByText(/\d+ blocks · #0$/).last().textContent()).match(/(\d+) blocks/)[1]);
     };
     const loose = await blocks();
     await click('Variants');
@@ -143,7 +143,7 @@ async function check() {
     const joined = await blocks();
     assert(joined>loose,`${loose} blocks, ${joined} when they are joined`);
     await shots('recipe-joined',844,joining);
-    await click('Parts');
+    await click('Part');
     const asParent = page.getByRole('button',{name:'Joined as parent',exact:true}).last();
     await shots('part-joined',844,asParent);
     await click('Joined false');
@@ -155,21 +155,13 @@ async function check() {
     const snag = await source();
     assert.deepEqual([snag.joined,snag.parts[0].joined,snag.parts[0].children[0].joined],[true,false,true]);
 
-    await click('Pack');
-    await click('New recipe');
+    await make(page,'object');
     await page.getByLabel('Name',{exact:true}).last().fill('Bare');
-    await click('Choose start');
-    await click('Required fields only');
     await click('Create');
-    await click('Design');
-    await click('Add root');
     await click('Add blob');
-    assert(await blocks()>0,'The first part of an empty recipe is not drawn');
+    assert(await blocks()>0,'The first part of an empty object is not drawn');
 
-    await click('Pack');
-    if (await page.getByRole('button',{name:'Back to Pack',exact:true}).count()) await click('Back to Pack');
-    await click('New');
-    await click('Recipe');
+    await make(page,'object');
     await page.getByLabel('Name',{exact:true}).last().fill('Home');
     await click('Choose start');
     await click('Cottage');
@@ -178,8 +170,7 @@ async function check() {
     assert(await blocks()>200,'The cottage is not drawn');
     assert.deepEqual(Object.keys((await source()).parts[0]),['building']);
 
-    await click('Search everywhere');
-    await enter('Search pack, settings and actions','snippet/procedural-part/yard.json');
+    await open('snippet/procedural-part/yard.json');
     await page.getByText('Part sketch',{exact:true}).waitFor();
     await page.getByText(/^3 × 3 × 3 blocks/).waitFor();
 
@@ -212,7 +203,7 @@ async function check() {
     }
     await shots('structure-town',3000);
     assert.deepEqual(errors,[]);
-    console.log('Recipes take params, themes, wear and snippets, their parts are joined, a drawing is edited cell by cell, and structures take a layout, at 1500, 1360 and 390 px.');
+    console.log('Procedural objects take params, themes, wear and shared settings, their parts are joined, a drawing is edited cell by cell, and structures take a layout, at 1500, 1360 and 390 px.');
   } catch (error) {
     await page.screenshot({path:'build/recipes-failed.png'});
     console.error(trace.slice(-6),errors);

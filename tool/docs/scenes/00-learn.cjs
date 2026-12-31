@@ -1,5 +1,6 @@
 // The first pages of the section: what Studio is, the words, opening it and a tour of the screen.
-const fs = require('node:fs'), {dirname, join} = require('node:path');
+const fs = require('node:fs'), {tmpdir} = require('node:os'), {dirname, join} = require('node:path');
+const {row, seek, open} = require('../kit.cjs');
 
 const first = name => app => app.getByRole('button', {name, exact: true}).first();
 const last = name => app => app.getByRole('button', {name, exact: true}).last();
@@ -19,21 +20,10 @@ async function put(s, name, value) {
   await s.quiet();
 }
 
-/** Opens something in Pack by its name, and one of its tabs. */
-async function entry(s, kind, name, ...tabs) {
-  await tap(s, first('Pack'));
-  if (await s.has(first('Back to Pack'))) await tap(s, 'Back to Pack');
-  await tap(s, first(kind));
-  await (await s.find('Search ' + kind.toLowerCase())).fill(name);
-  await s.wait(.5);
-  await tap(s, `Open ${name}`, ...tabs.map(first));
-  await s.wait(.6);
-  await s.quiet();
-}
-
-/** Opens one of the layers of the map. */
+/** Opens the map on one of its layers. */
 async function layer(s, name) {
-  await tap(s, first('Views'), first('Map'), last(name));
+  await s.click(await row(s, 'Map'));
+  await tap(s, first(name));
   await s.wait(.6);
   await s.quiet();
 }
@@ -195,9 +185,9 @@ module.exports = {
     await s.wait(1.2);
     await s.cut(async () => {
       await tap(s, first('Review'), 'Create project');
-      await s.find('Search everywhere', {limit: 60});
+      await s.ready();
       await s.quiet();
-      await tap(s, '3D world', 'Toggle sidebar');
+      await tap(s, first('3D world'), 'Toggle sidebar');
       await s.wait(1);
       await camera(s, whole, {wheel: -130});
       await s.move(whole);
@@ -229,9 +219,8 @@ module.exports = {
     await s.create('Standard Overworld', 'Amber Hills');
     await place(s, 1792, -768, 2);
     const studio = await piece(s, {x: 0, y: 0, width: 1280, height: 728});
-    await tap(s, 'Pack');
     const pack = await piece(s, {x: 0, y: 78, width: 270, height: 616});
-    await tap(s, first('Views'), '3D world');
+    await tap(s, first('3D world'));
     await region(s, 3, -2);
     await camera(s, world, {wheel: -120});
     const server = await piece(s, {x: 430, y: 136, width: 690, height: 446});
@@ -281,16 +270,16 @@ module.exports = {
     await tap(s, app => app.getByRole('button', {name: /^Golden Poplar Grove/}).first());
     await s.wait(.6);
     const biome = await piece(s, map);
-    await entry(s, 'Terrain shapes', 'Woodland', 'Design');
-    const shape = await piece(s, {x: 340, y: 160, width: 400, height: 310});
-    await entry(s, 'Biomes', 'Golden Poplar Grove', 'Design', 'Materials');
-    const layers = await piece(s, {x: 400, y: 196, width: 420, height: 244});
-    await entry(s, 'Biomes', 'Meadows', 'Design', 'Materials');
+    await open(s, 'Terrain shapes', 'Woodland');
+    const shape = await piece(s, {x: 340, y: 160, width: 400, height: 302});
+    await open(s, 'Biomes', 'Golden Poplar Grove', 'Materials');
+    const layers = await piece(s, {x: 447, y: 158, width: 330, height: 264});
+    await open(s, 'Biomes', 'Meadows', 'Materials');
     await s.still('learn/layers', [
-      [{x: 284, y: 192, width: 656, height: 276}, 'The ground', 'inside'], [{x: 280, y: 526, width: 664, height: 166}, 'Surface', 'end'], [{x: 966, y: 372, width: 306, height: 200}, 'Blocks', 'end'],
+      [{x: 278, y: 158, width: 664, height: 290}, 'The ground', 'end'], [{x: 278, y: 508, width: 664, height: 186}, 'Surface', 'end'], [{x: 966, y: 334, width: 306, height: 170}, 'Blocks', 'foot'],
     ], {crop: {x: 270, y: 116, width: 1010, height: 586}, pad: 0});
-    await entry(s, 'Trees', 'Golden poplar', 'Design');
-    const tree = await piece(s, {x: 533, y: 160, width: 312, height: 250});
+    await open(s, 'Trees', 'Golden poplar');
+    const tree = await piece(s, {x: 540, y: 152, width: 290, height: 232});
     await figure(s, 'learn/nest', `<style>.next { align-self: flex-start; margin-top: 150px } .made img { aspect-ratio: 5/4 }</style><div class="row">
       ${card(dimension, 'Dimension', 'The whole world. Each color is a region')}<div class="next">${arrow}</div>
       ${card(region, 'Region', 'One of its areas: Golden orchards')}<div class="next">${arrow}</div>
@@ -308,11 +297,11 @@ module.exports = {
   },
   'learn/files': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    await tap(s, 'Hide legend');
+    await tap(s, 'Legend');
     // Studio draws 448 samples over 1.35 times the width of the map, which is 1010 pixels here.
-    const side = 560, region = side / 3, lines = [];
+    const side = 530, region = side / 3, lines = [];
     await place(s, 256, 256, 3 * 512 / side * 1010 * 1.35 / 448);
-    const ground = await piece(s, {x: 495, y: 109.5, width: side, height: side});
+    const ground = await piece(s, {x: 510, y: 124.5, width: side, height: side});
     for (let i = 0; i <= 3; i++) lines.push(`<path d="M${i * region} 0V${side}M0 ${i * region}H${side}" stroke="#fff" stroke-width="3"/>`);
     for (let i = 1; i < 32; i++) lines.push(`<path d="M${region + i * region / 32} ${region}v${region}M${region} ${region + i * region / 32}h${region}" stroke="#fff" stroke-opacity=".55" stroke-width=".7"/>`);
     for (let z = -1; z < 2; z++) for (let x = -1; x < 2; x++) lines.push(`<text x="${(x + 1) * region + 12}" y="${(z + 1) * region + 28}">r.${x}.${z}</text>`);
@@ -320,8 +309,8 @@ module.exports = {
   },
   'learn/noise': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    const field = {x: 340, y: 160, width: 400, height: 310};
-    await entry(s, 'Terrain shapes', 'Terrain', 'Design');
+    const field = {x: 340, y: 160, width: 400, height: 302};
+    await open(s, 'Terrain shapes', 'Terrain');
     await tap(s, 'Grayscale', '2D');
     const flat = await piece(s, field);
     await tap(s, '3D');
@@ -345,7 +334,7 @@ module.exports = {
   },
   'learn/inside': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    await tap(s, '3D world');
+    await tap(s, first('3D world'));
     await region(s, 2, 0);
     const v = await s.onFilm(await s.area('Z range'));
     await s.page.mouse.move(v.x + v.width / 2, v.y + 4);
@@ -357,15 +346,14 @@ module.exports = {
   },
   'learn/build': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    await entry(s, 'Towns', 'Plains hamlet', 'Design');
-    await s.still('learn/hamlet', [], {crop: {x: 271, y: 160, width: 673, height: 280}, pad: 0});
-    await entry(s, 'Spawns', 'Livestock', 'Design');
-    await s.still('learn/spawner', [], {crop: {x: 271, y: 300, width: 664, height: 218}, pad: 0});
-    await entry(s, 'Biomes', 'Golden Poplar Grove', 'Preview');
+    await open(s, 'Towns', 'Plains hamlet');
+    await s.still('learn/hamlet', [], {crop: {x: 320, y: 232, width: 560, height: 280}, pad: 0});
+    await open(s, 'Spawns', 'Livestock');
+    await s.still('learn/spawner', [], {crop: {x: 271, y: 286, width: 664, height: 196}, pad: 0});
+    await open(s, 'Biomes', 'Golden Poplar Grove');
     await s.wait(1.5);
     await s.quiet();
-    await camera(s, {x: 345, y: 136, width: 860, height: 510}, {wheel: -45});
-    await s.still('learn/biome', [], {crop: {x: 345, y: 152, width: 860, height: 494}, pad: 0});
+    await s.still('learn/biome', [], {crop: {x: 310, y: 150, width: 580, height: 470}, pad: 0});
   },
 
   // 02-open-studio
@@ -384,12 +372,13 @@ module.exports = {
     await s.create('Standard Overworld', 'Amber Hills');
     await place(s, 1280, 256, 2);
     await s.roll();
-    await s.say('On the first computer: open Export at the bottom right.');
-    await s.click('Export dimension');
+    await s.say('On the first computer: open Export at the end of the tree.');
+    await s.click(await row(s, 'Export'));
+    await s.quiet();
     await s.say('Save ZIP puts the whole project into one file.');
     await s.mark('Save ZIP', 'Download');
     const [saved] = await Promise.all([s.page.waitForEvent('download'), s.click('Save ZIP')]);
-    const zip = join(s.temp, 'amber-hills.zip');
+    const folder = fs.mkdtempSync(join(tmpdir(), 'film-')), zip = join(folder, 'amber-hills.zip');
     await saved.saveAs(zip);
     await s.say('Copy amber-hills.zip to the other computer, for example with a USB stick.');
     await s.wait(1);
@@ -399,7 +388,8 @@ module.exports = {
     });
     await s.say('On the other computer: open Studio and click Open ZIP.');
     await s.choose('Open ZIP', zip);
-    await s.cut(async () => { await s.find('Search everywhere', {limit: 60}); await s.quiet(); });
+    await s.cut(async () => { await s.ready(); await s.quiet(); });
+    fs.rmSync(folder, {recursive: true, force: true});
     await s.say('The project opens with everything in it.');
     await s.wait(1.5);
   },
@@ -421,8 +411,8 @@ module.exports = {
       ['Theme', 'Theme'],
     ]);
     await s.still('learn/start-preview', [
-      ['Use Standard Overworld', 'Use template', 'right'], [{x: 534, y: 112, width: 720, height: 60}, 'Pictures'], ['X range', 'Cut'],
-      [{x: 1134, y: 520, width: 130, height: 28}, 'Tools', 'above'], [{x: 530, y: 628, width: 600, height: 60}, 'Places'],
+      ['Use Standard Overworld', 'Use template', 'right'], [{x: 534, y: 116, width: 690, height: 54}, 'Pictures', 'end'], ['X range', 'Cut'],
+      [{x: 1134, y: 520, width: 130, height: 28}, 'Tools', 'above'], [{x: 534, y: 609, width: 572, height: 44}, 'Places', 'right'],
     ], {crop: {x: 526, y: 44, width: 742, height: 656}, pad: 0});
   },
   'learn/design': async s => {
@@ -437,17 +427,30 @@ module.exports = {
       ['Cancel', 'Cancel'],
     ]);
   },
+  // What scrolls the tree comes before the figures: the tree does not follow the wheel after them.
   'learn/work': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
     await place(s, 1280, 256, 2);
-    await labelled(s, 'learn/workspace', [
-      [{x: 0, y: 0, width: 1280, height: 38}, 760, 19], [{x: 0, y: 40, width: 270, height: 660}, 250, 660], [{x: 272, y: 40, width: 682, height: 660}, 934, 60],
-      [{x: 956, y: 40, width: 322, height: 660}, 1180, 340], [{x: 0, y: 702, width: 1280, height: 26}, 640, 714],
-    ]);
-    await s.still('learn/views', [], {crop: {x: 0, y: 38, width: 270, height: 664}, pad: 0});
     await s.still('learn/map-tools', [], {crop: {x: 270, y: 640, width: 330, height: 62}, pad: 0});
+    await s.click(await row(s, 'Biomes'));
+    await tap(s, 'New biome');
+    await (await s.find('Name')).fill('Amber meadow');
+    await s.wait(1);
+    await s.still('learn/panel');
+    await tap(s, 'Cancel');
+    await tap(s, 'Close Biomes');
+    await s.click(await row(s, 'Export'));
+    await Promise.all([s.page.waitForEvent('download'), s.find('Save ZIP').then(b => b.click())]);
+    await s.wait(.8);
+    await s.still('learn/message', [], {crop: {x: 700, y: 630, width: 580, height: 98}, pad: 0});
+    await s.click(await row(s, 'Map'));
+    await s.app.getByText('Exported amber-hills.zip').waitFor({state: 'hidden', timeout: 60000});
     await s.move({x: 600, y: 300, width: 4, height: 4});
-    await s.wait(.5);
+    await s.wait(1);
+    await labelled(s, 'learn/workspace', [
+      [{x: 0, y: 0, width: 1280, height: 38}, 640, 19], [{x: 0, y: 40, width: 270, height: 660}, 238, 267], [{x: 271, y: 40, width: 1008, height: 660}, 850, 560],
+      [{x: 951, y: 80, width: 328, height: 620}, 1112, 560], [{x: 0, y: 702, width: 1280, height: 26}, 640, 714],
+    ]);
     const words = await s.frame.evaluate(() => {
       const found = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
       while (walk.nextNode()) {
@@ -460,40 +463,61 @@ module.exports = {
     const bar = words.slice(words.findIndex(w => w[0].startsWith('amber-hills'))).map(w => w.slice(1));
     await strips(s, 'learn/status-bar', [
       [{x: 0, y: 702, width: 560, height: 26}, bar[0], bar[1]],
-      [{x: 720, y: 702, width: 560, height: 26}, bar[2], bar[3], [1204, 1232], [1242, 1270]],
-    ]);
-    await tap(s, 'Search everywhere');
-    await s.app.getByPlaceholder('Search pack, settings and actions').fill('meadow');
-    await s.wait(1);
-    await s.still('learn/panel');
-    await s.press('Escape');
-    await tap(s, 'Export dimension');
-    await Promise.all([s.page.waitForEvent('download'), s.find('Save ZIP').then(b => b.click())]);
-    await s.wait(.8);
-    await s.still('learn/message', [], {crop: {x: 700, y: 630, width: 580, height: 98}, pad: 0});
-    // Something that names a deleted table brings the sign for issues.
-    await entry(s, 'Loot', 'Global Clutter');
-    await tap(s, 'Delete resource', 'Delete');
-    await layer(s, 'Biomes');
-    await s.find('Project issues');
-    await strips(s, 'learn/top-bar', [
-      [{x: 0, y: 0, width: 470, height: 36}, [8, 36], [40, 68], [76, 160], [168, 374], [392, 420], [424, 452]],
-      [{x: 810, y: 0, width: 470, height: 36}, [1086, 1114], [1118, 1146], [1165, 1225], [1244, 1272]],
+      [{x: 720, y: 702, width: 560, height: 26}, bar[2], bar[3], [1242, 1270]],
     ]);
   },
-  'learn/files-tab': async s => {
+  'learn/bar': async s => {
     await s.create('Standard Overworld', 'Amber Hills');
-    await entry(s, 'Biomes', 'Meadows', 'Settings');
-    await (await s.find('Search biomes')).fill('');
-    // With one thing open there is no row of tabs above the entry.
-    const other = s.app.getByRole('button', {name: /^Close .*Amber Hills$/}).first();
-    if (await other.isVisible()) await other.click();
+    // Something that names a deleted table brings the sign for issues.
+    await open(s, 'Loot', 'Global Clutter');
+    await tap(s, 'More', app => app.getByRole('menuitem', {name: 'Delete'}));
+    await tap(s, last('Delete'));
+    const issues = await s.area('Project issues');
+    await strips(s, 'learn/top-bar', [
+      [{x: 0, y: 0, width: 340, height: 36}, [8, 36], [40, 68], [76, 160]],
+      [{x: 940, y: 0, width: 340, height: 36}, [issues.x, issues.x + issues.width], [1165, 1225], [1244, 1272]],
+    ]);
+  },
+  'learn/tree': async s => {
+    await s.create('Standard Overworld', 'Amber Hills');
+    await open(s, 'Regions', 'Golden orchards');
+    await s.wheel({x: 20, y: 200, width: 220, height: 300}, -2000, {turns: 5});
+    const side = {x: 0, y: 38, width: 270, height: 664}, inset = 8;
+    const at = async target => { const {y, height} = await s.area(target); return {x: inset, y, width: side.width - 2 * inset, height}; };
+    const plus = await s.area('New region'), sort = await s.area('Sort and filter'), dots = await s.area('More for Golden orchards');
+    const marks = [
+      [{x: inset, y: 44, width: 254, height: 28}, 1], [{...await at('Fold World'), y: 92, height: 14, width: 44}, 0], [await at(await row(s, 'Map')), 1], [await s.area('Close Regions'), 0],
+      [{x: sort.x - 18, y: sort.y, width: plus.x + plus.width - sort.x + 18, height: sort.height}, 1],
+      [{...await at(await row(s, 'Open Golden orchards')), x: 26, width: dots.x - 30}, 0], [dots, 1],
+    ];
+    await s.move({x: 700, y: 90, width: 4, height: 4});
+    await s.wait(.5);
+    const image = await piece(s, side), gap = 64;
+    await figure(s, 'learn/tree', `<style>body { padding: 0 } i { position: absolute; margin: 0; transform: translate(-50%, -50%) }</style>
+      <div style="position:relative;width:${side.width + 2 * gap}px;height:${side.height}px"><img src="${image}" style="position:absolute;left:${gap}px;width:${side.width}px;border-radius:0">${marks.map(([box, right], i) => {
+    const left = gap + box.x - 2, top = box.y - side.y - 2, middle = top + box.height / 2 + 2, from = right ? left + box.width + 4 : 36, to = right ? side.width + 2 * gap - 36 : left;
+    return `<div style="position:absolute;left:${left}px;top:${top}px;width:${box.width + 4}px;height:${box.height + 4}px;border:2px solid #f4b63f;border-radius:6px"></div>
+        <div style="position:absolute;left:${from}px;top:${middle - 1}px;width:${to - from}px;height:2px;background:#f4b63f"></div><i style="left:${right ? side.width + 2 * gap - 21 : 21}px;top:${middle}px">${i + 1}</i>`;
+  }).join('')}</div>`, {width: side.width + 2 * gap});
+    await seek(s, 'meadow');
+    await s.still('learn/search', [], {crop: side, pad: 0});
+  },
+  'learn/page': async s => {
+    await s.create('Standard Overworld', 'Amber Hills');
+    await open(s, 'Biomes', 'Meadows');
+    const design = await s.area('Design'), uses = await s.area('Uses'), out = await s.area('Pop out Preview'), more = await s.area('More');
+    const header = {x: design.x, y: 40, width: uses.x + uses.width - design.x, height: 36};
+    await labelled(s, 'learn/page', [
+      [{x: 270, y: 40, width: 130, height: 36}, 418, 57], [header, header.x - 14, 57], [out, out.x + 4, 94], [more, more.x + more.width - 8, 94],
+      [{x: 270, y: 80, width: 230, height: 33}, 518, 97], [{x: 268, y: 116, width: 674, height: 584}, 608, 180], [{x: 943, y: 116, width: 335, height: 584}, 1030, 601],
+    ]);
+    await s.click('Settings');
     await s.wait(1);
     await s.quiet();
-    const from = await s.area('Settings'), to = await s.area('Uses');
+    const add = await s.area('Add property'), rest = await s.area(app => app.getByText(/^Available settings/).first());
     await labelled(s, 'learn/editor', [
-      [{x: 6, y: 80, width: 260, height: 74}, 164, 96], [{x: 2, y: 158, width: 266, height: 542}, 134, 600], [{x: from.x, y: 40, width: to.x + to.width - from.x, height: 36}, from.x - 12, 57],
-      [{x: 274, y: 78, width: 712, height: 622}, 740, 390], [{x: 990, y: 78, width: 288, height: 352}, 1134, 345],
+      [{...add, x: add.x - 4, width: add.width + 8}, add.x - 20, add.y + add.height / 2], [{x: 274, y: 116, width: 712, height: 30}, 640, 131], [{x: 272, y: 150, width: 714, height: rest.y - 158}, 740, 390],
+      [{x: 272, y: rest.y - 6, width: 714, height: 702 - rest.y}, 740, rest.y + 34], [{x: 986, y: 80, width: 293, height: 346}, 1134, 345],
     ]);
   },
   'learn/light': {look: 'light', play: async s => {
@@ -534,35 +558,38 @@ module.exports = {
     await s.create('Standard Overworld', 'Amber Hills');
     await place(s, 1280, 256, 2);
     await s.roll();
-    await s.say('The workspace has a sidebar, a work area and two bars.');
-    await s.mark({x: 0, y: 40, width: 270, height: 660}, 'Sidebar');
+    await s.say('The workspace has a tree on the left and a page beside it.');
+    await s.mark({x: 0, y: 40, width: 270, height: 660}, 'Tree');
     await s.wait(.8);
-    await s.say('Views lists ways to look at your dimension. The map shows its biomes.');
-    await s.mark({x: 274, y: 42, width: 680, height: 656}, 'Work area', {side: 'inside'});
-    await s.wait(1);
-    await s.say('Click another view and the work area changes.');
-    await s.click('3D world', {after: .1});
+    await s.say('The tree lists the whole dimension. A click on a row opens its page.');
+    await s.mark({x: 274, y: 42, width: 1002, height: 656}, 'Page', {side: 'inside'});
+    await s.wait(1.2);
+    await s.say('Click 3D world, and the page shows the land itself.');
+    await s.click(await row(s, '3D world'), {after: .1});
     await s.cut(() => s.quiet());
     await s.drag({x: 480, y: 160, width: 600, height: 400}, 160, 10, {button: 'right', seconds: 1.6});
     await s.wait(.6);
-    await s.say('Click a hill. Edit in Pack opens the biome you clicked.');
+    await s.say('Click a hill. The panel at the right tells what is there.');
     await s.click({x: 700, y: 330, width: 60, height: 30});
-    await s.wait(.6);
-    await s.click('Edit in Pack', {after: .1});
-    await s.cut(() => s.quiet());
-    await s.say('Pack lists everything the dimension is made of. Here you change it.');
-    await s.mark({x: 936, y: 116, width: 340, height: 584}, 'Settings', {side: 'within'});
+    await s.mark({x: 1018, y: 80, width: 258, height: 616}, 'This place', {side: 'within'});
     await s.wait(1.2);
-    await s.say('Show in Views takes you back to the picture.');
-    await s.click('Show in Views', {after: .1});
+    await s.say('The button above it opens the biome of that place.');
+    await s.click(app => app.getByRole('button', {name: /^Open /}).first(), {after: .1});
     await s.cut(() => s.quiet());
-    await s.wait(.8);
-    await s.clear();
-    await s.zoom({x: 960, y: 0, width: 320, height: 182}, 2.2);
-    await s.say('The top bar has search, undo and redo.');
-    await s.mark('Search everywhere', 'Search', {side: 'below'});
+    await s.wait(.6);
+    await s.say('This is the page of the biome. Change something, and the picture follows.');
+    await s.mark({x: 948, y: 80, width: 330, height: 616}, 'What you change', {side: 'inside'});
+    await s.wait(1.2);
+    await s.say('In the tree, its list is open and the biome is marked.');
+    const {y} = await s.area(app => app.getByRole('button', {name: /^More for /}).first());
+    await s.mark({x: 8, y, width: 254, height: 28}, 'This biome', {side: 'right'});
+    await s.wait(1.2);
+    await s.say('Search finds things, pages and settings by name.');
+    await seek(s, 'pine');
     await s.wait(1);
-    await s.clear();
+    await s.click('Clear Search');
+    await s.zoom({x: 960, y: 0, width: 320, height: 182}, 2.2);
+    await s.say('At the top right are undo and redo.');
     await s.mark({x: 1165, y: 4, width: 60, height: 30}, 'Undo and redo', {side: 'below'});
     await s.wait(1);
     await s.clear();
@@ -570,11 +597,13 @@ module.exports = {
     await s.say('The bottom bar shows that your draft is saved.');
     await s.mark('Draft saved', 'Saved', {side: 'above'});
     await s.wait(1);
-    await s.say('The arrow beside it exports the pack.');
-    await s.mark('Export dimension', 'Export', {side: 'above'});
-    await s.wait(1);
     await s.clear();
     await s.whole();
+    await s.say('Export, the last row of the tree, saves the pack as a ZIP.');
+    let end;
+    await s.cut(async () => { end = await row(s, 'Export'); });
+    await s.click(end);
+    await s.wait(1);
     await s.say('Projects brings you back to the start page.');
     await s.click('Projects');
     await s.quiet();

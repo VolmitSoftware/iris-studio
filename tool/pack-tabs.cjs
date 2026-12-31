@@ -1,9 +1,10 @@
-// Standalone offline test. Use a pack with more files than the tab limit.
+// Standalone offline test of the file tabs and of the 3D world. Its pack has more files than the tab limit.
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
-const openDesign = require('./open-design.cjs');
+const {resolve} = require('node:path');
+const {openDesign,openEntry,openPlace} = require('./tree.cjs');
 
 async function check() {
   const buffer = execFileSync('python3', ['-c', `
@@ -35,7 +36,9 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await page.getByText(action,{exact:true}).click();
   };
   try {
-    await page.goto(pathToFileURL('build/preview/index.html').href);
+    // Only a page marked as the local preview gives out its state.
+    await page.addInitScript(() => document.addEventListener('readystatechange',() => document.documentElement.toggleAttribute('data-studio-preview',true),{once:true}));
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await page.setViewportSize({width:1960,height:1140});
     await button('Use Standard Overworld').waitFor();
     await page.getByRole('slider',{name:'Sample slice'}).waitFor();
@@ -44,29 +47,23 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     const picker = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await picker).setFiles({name:'ridge.zip',mimeType:'application/zip',buffer});
-    await click('3D world');
-    const halves=async()=>{
-      const a=await button('Views').boundingBox(), b=await button('Pack').boundingBox();
-      assert(Math.abs(a.width-b.width)<1 && a.width>85);
-      assert(Math.abs(a.x+a.width+1-b.x)<1);
-      return [a,b];
-    };
-    const views=await halves();
+    await openPlace(page,'3D world');
     await button('Refresh region').waitFor();
     const ruler=page.getByRole('slider',{name:'Region slice',exact:true});
     await ruler.waitFor();
     assert.equal(await ruler.getAttribute('aria-orientation'),'vertical');
     const limit=Number(await ruler.getAttribute('aria-valuemax'));
+    const cut=y=>page.getByRole('img',{name:'Region at Y '+y,exact:true}).waitFor();
     await ruler.press('ArrowDown');
-    await page.getByText('Y '+(limit-1),{exact:true}).waitFor();
+    await cut(limit-1);
     await ruler.press('Shift+ArrowDown');
-    await page.getByText('Y '+(limit-9),{exact:true}).waitFor();
+    await cut(limit-9);
     await click('Surface');
     await page.setViewportSize({width:2560,height:1410});
     const status=page.getByText(/512 × 512 blocks.*Estimate(?!.*Loading)/).first();
     await status.waitFor();
     await page.waitForTimeout(200);
-    const controls = await button('Download').boundingBox();
+    const controls = await button('Surface').boundingBox();
     const info = await status.boundingBox();
     assert(info.y>=controls.y+controls.height && info.y+info.height<=1410-26);
     const axis=await ruler.boundingBox();
@@ -80,14 +77,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await page.waitForTimeout(200);
     assert.equal(await button('Replay layers').count(),0);
     await page.screenshot({path:'build/pack-tabs-world.png'});
-    await click('Pack');
-    assert.deepEqual(await halves(),views);
-    await click('Biomes');
-    const search = page.locator('input[name="Search biomes"]');
-    const open = async i => {
-      await search.fill('test ' + i);
-      await click('Open Test ' + i);
-    };
+    const open = i => openEntry(page,'Biomes','Test ' + i);
     for (let i = 1; i <= 15; i++) await open(i);
     await open(1);
     await open(16);
@@ -96,12 +86,11 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     assert.ok(first.editors[file(1)]);
     assert.equal(first.editors[file(2)],undefined);
     await click('Design');
-    await click('Views');
+    await openPlace(page,'3D world');
     await button('Refresh region').waitFor();
     assert.equal(await button('Open editors').count(),0);
     assert.equal(await button('Design').count(),0);
-    assert.equal(await search.count(),0);
-    await click('Pack');
+    await open(16);
     assert.equal((await snapshot()).file,file(16));
     assert.equal((await snapshot()).pane,'Design');
     await group(14,'Close tabs to the right');
@@ -115,7 +104,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     const last = await snapshot();
     assert.deepEqual(Object.keys(last.editors),[file(13)]);
     assert.equal(last.file,file(13));
-    await click('Views');
+    await openPlace(page,'3D world');
     await ruler.waitFor();
     for(const name of ['X range','Z range','Region slice']){
       await page.getByRole('slider',{name,exact:true}).press('Shift+ArrowDown');
@@ -145,16 +134,16 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     const restored=await snapshot();
     assert.equal(restored.chunkX,32);
     assert.deepEqual(restored.region,scene.region);
-    await click('Pack');
+    await open(13);
     assert.equal((await snapshot()).file,file(13));
     assert.deepEqual(Object.keys((await snapshot()).editors),[file(13)]);
     // The browser fetches the two editors one after the other.
-    await openDesign(page,'Recipes','Stone');
-    await button('Vary seed').waitFor();
+    await openDesign(page,'Objects','Stone');
+    await button('Whole model').waitFor();
     await openDesign(page,'Noise designs','Tide');
     await button('Add operation').waitFor();
     assert.deepEqual(errors,[]);
-    console.log('Verified 3D world, Pack restoration, LRU eviction, tab context actions and two later editors.');
+    console.log('Verified 3D world, restored files, LRU eviction, tab context actions and two later editors.');
   } catch (e) {
     console.error(errors);
     await page.screenshot({path:'build/pack-tabs-failed.png'});

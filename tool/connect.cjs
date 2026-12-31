@@ -149,14 +149,17 @@ async function twoServers(browser,width) {
   await click('Pair');
   await button('Forget server').waitFor();
   await fits();
+  // The list of servers has their packs. A phone shows one server at a time, with its packs on its page.
   await button('Open coast of Twin Peaks').waitFor();
+  if(width<500) await click('Back');
   assert.equal(await button('Open demo of Twin Peaks').count(),1);
-  await click('Back');
+  assert.equal(await button('Open demo of Build server').count(),1);
+  if(width>500) await click('Back');
   await button('Create dimension').waitFor();
   await text('Start from a template').waitFor();
-  await click('Connection of Twin Peaks');
-  await button('Open coast of Twin Peaks').waitFor();
-  if(width>500) assert.equal(await button('Open demo of Build server').count(),1);
+  await click('Twin Peaks');
+  await button('Forget server').waitFor();
+  await click('Back');
   await click('Open coast of Twin Peaks');
   await button('Shortcuts').waitFor();
   assert.equal(await (await named(page)).inputValue(),'Coast');
@@ -220,21 +223,20 @@ async function quietImport(browser) {
 async function steadyFooter(browser,width) {
   const tab=await open(browser,width), {page,button,click}=tab;
   const field=page.getByLabel('Biomes map field',{exact:true});
-  const names=['Export dimension','Shortcuts'];
-  const spots=()=>Promise.all(names.map(async name=>Math.round((await button(name).boundingBox()).x)));
+  const spot=async()=>Math.round((await button('Shortcuts').boundingBox()).x);
   await field.waitFor();
   await page.mouse.move(1,1);
-  const before=await spots();
+  const before=await spot();
   const box=await field.boundingBox();
   for(const part of [.2,.5,.8]) {
     await page.mouse.move(box.x+box.width*part,box.y+box.height*part,{steps:4});
     await page.getByText(/   X -?\d+   Z -?\d+/).waitFor();
-    assert.deepEqual(await spots(),before,`Footer buttons moved at ${width}px`);
+    assert.equal(await spot(),before,`Shortcuts moved in the footer at ${width}px`);
   }
   await click('Zoom in');
   await field.press('ArrowLeft');
   await rename(page,'Local Highlands');
-  assert.deepEqual(await spots(),before,`Footer buttons moved at ${width}px`);
+  assert.equal(await spot(),before,`Shortcuts moved in the footer at ${width}px`);
   await close(tab);
 }
 

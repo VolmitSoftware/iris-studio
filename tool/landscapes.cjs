@@ -5,6 +5,7 @@ const {resolve} = require('node:path');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
 const saveView = require('./save-view.cjs');
+const {openPlace,make} = require('./tree.cjs');
 
 async function main() {
   const browser = await chromium.launch({executablePath: process.env.BROWSER});
@@ -190,22 +191,16 @@ async function main() {
     await toggle.click();
     await click('Review');
     await click('Create project');
-    await click('Overview');
-    await click('My templates');
-    await click('Browse Iris templates');
-    await click('Underworld');
-    await click('Biomes');
-    await click('Spawns');
-    await search('Find an Iris template','lava');
-    await button('Use Lava').waitFor();
-    await click('Creatures');
-    await search('Find an Iris template','strider');
-    await button('Use Strider').waitFor();
-    await click('Loot');
-    await search('Find an Iris template','global clutter');
-    await button('Use Underworld Global Clutter').waitFor();
-    await click('Biomes');
-    await search('Find an Iris template','emberbark woods');
+    for (const [noun,text,found] of [['spawn group','lava','Lava'],['creature','strider','Strider'],['loot table','global clutter','Underworld Global Clutter'],
+      ['biome','emberbark woods','Underworld Emberbark Woods']]) {
+      await page.keyboard.press('Escape');
+      await make(page,noun);
+      await click('My templates');
+      await click('Browse Iris templates');
+      await click('Underworld');
+      await search('Find an Iris template',text);
+      await button('Use '+found).waitFor();
+    }
     await shot('components');
     await click('Use Underworld Emberbark Woods');
     await fill('Name','Glow');
@@ -213,7 +208,7 @@ async function main() {
     await click('Starter');
     await shot('use');
     await click('Add to project');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const save = page.waitForEvent('download');
     await click('Save ZIP');
     await (await save).saveAs(archive);

@@ -1,4 +1,4 @@
-// What the scenes about objects and recipes share: finding things in Pack, projects with files of our own, and recipes in short form.
+// What the scenes share: finding things in the tree, projects with files of our own, and procedural objects in short form.
 const {inflateRawSync} = require('node:zlib');
 const fs = require('node:fs'), {tmpdir} = require('node:os'), {join} = require('node:path');
 const canvas = app => app.locator('canvas').first();
@@ -7,44 +7,77 @@ const inDialog = label => app => app.getByLabel(label, {exact: true}).last();
 const option = (s, text) => s.click(app => app.getByRole('option').filter({hasText: text}).first());
 /** Waits for the picture. The film shows the first second of it. */
 const settle = async (s, seconds = .8) => {
-  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Loading terrain|\/ 1,024 chunks/.test(document.body.innerText));
+  const busy = () => s.frame.evaluate(() => /Drawing |Planning water|Partial coverage|so far|Updating…|Refining…|Sampling[^\n]*…|Loading terrain|\/ 1,024 chunks/.test(document.body.innerText));
   await s.wait(.3);
   for (let i = 0; i < 4 && await busy(); i++) await s.wait(.2);
   if (await busy()) await s.cut(async () => { for (let i = 0; i < 200 && await busy(); i++) await s.wait(.2); });
   await s.quiet();
   await s.wait(seconds);
 };
-/** Where an entry of the list on the left is. */
-const row = async (s, name) => {
-  for (let i = 0; i < 80; i++, await s.wait(.1)) {
-    for (const item of await s.app.getByRole('button', {name, exact: true}).all()) {
-      const box = await s.box(item).catch(() => undefined);
-      if (!box || box.width < 2 || box.x > 200) continue;
-      await item.scrollIntoViewIfNeeded().catch(() => {});
-      return s.box(item);
-    }
-  }
-  throw new Error(`The list has no ${name}`);
-};
-/** Shows the kinds of the pack, or the entries of one. */
-const list = async (s, kind) => {
-  await s.click('Pack', {after: .3});
-  while (await s.has('Back to Pack')) await s.click('Back to Pack', {after: .3});
-  if (kind) await s.click(await row(s, kind), {after: .3});
-};
-/** Searches for an entry that is too far down in the list. */
-const seek = async (s, entry) => {
+// The rows of the sidebar from top to bottom. The tree draws only those in sight.
+const places = ['Map', '3D world', 'Dimension', 'Regions', 'Biomes', 'Terrain shapes', 'Noise designs', 'Noise styles', 'Image maps', 'Water', 'Caves',
+  'Trees', 'Plants and rocks', 'Objects', 'Towns', 'Castles', 'Dungeons', 'Structures', 'Building parts', 'Doors', 'Creatures', 'Spawns', 'Loot', 'Markers',
+  'Shared settings', 'Blocks', 'Mods and datapacks', 'Other files', 'Iris checks', 'Speed test', 'Connection', 'Server changes', 'Monitor', 'Agent access (MCP)',
+  'Overview', 'History', 'Linked folder', 'Export'];
+/** The rows in sight: how each is called and where it is. */
+const rows = s => s.frame.evaluate(() => [...document.querySelectorAll('button')].flatMap(e => {
+  const {x, y, width, height} = e.getBoundingClientRect(), name = e.getAttribute('aria-label') || e.innerText.trim();
+  if (x > 60 || y < 78 || y + height > innerHeight - 26 || width < 120 || height > 44) return [];
+  const top = document.elementFromPoint(x + width / 2, y + height / 2);
+  return top && e.contains(top) ? [{name, x, y, width, height}] : [];
+}).sort((a, b) => a.y - b.y));
+/**
+ * Scrolls the tree until a row is in sight, and tells where it is. A place goes by its name, a thing by 'Open ' and its name,
+ * with the list that it is on when others have one of that name.
+ */
+const row = async (s, name, kind) => {
   await s.quiet();
-  await s.wait(.4);
-  if (!await s.app.getByRole('button', {name: 'Open ' + entry, exact: true}).count()) await s.app.locator('input[placeholder^="Search "]').first().fill(entry);
+  const thing = name.startsWith('Open '), at = places.indexOf(name);
+  const find = found => {
+    let list = '';
+    for (const each of found) {
+      if (places.includes(each.name)) list = each.name;
+      if (each.name === name && (!thing || !kind || !list || list === kind)) return each;
+    }
+  };
+  let down = true, turned = false;
+  for (let i = 0, last = ''; i < 90; i++) {
+    const found = await rows(s), hit = find(found);
+    if (hit) return hit;
+    if (i === 0) {
+      const first = found.find(each => thing ? each.name.startsWith('Open ') : places.includes(each.name));
+      if (first) down = thing ? first.name.localeCompare(name) < 0 : places.indexOf(first.name) < at;
+    }
+    const now = found.map(each => each.name + each.y).join();
+    if (now === last && i > 1) {
+      if (turned) break;
+      turned = true;
+      down = !down;
+    }
+    last = now;
+    await s.wheel({x: 20, y: 200, width: 220, height: 300}, down ? 330 : -330, {turns: 5});
+  }
+  throw new Error(`The tree has no ${name}`);
+};
+/** Opens the list of a kind, with its page beside the tree. */
+const list = async (s, kind) => {
+  const at = await row(s, kind);
+  const open = await s.app.getByRole('button', {name: 'Close ' + kind, exact: true}).count();
+  if (!open || !(await s.app.getByText(kind, {exact: true}).count() > 1)) await s.click(at, {after: .3});
+  await s.quiet();
+};
+/** Types into the search over the tree. */
+const seek = async (s, text) => {
+  await s.type(app => app.getByPlaceholder('Search', {exact: true}).first(), text);
+  await s.quiet();
+  await s.wait(.3);
 };
 /** Opens an entry of the pack on one of its tabs, or its editor on one of the editor's tabs. */
 const open = async (s, kind, entry, tab, page = 'Design') => {
-  await list(s, kind);
   if (entry) {
-    await seek(s, entry);
-    await s.click(await row(s, 'Open ' + entry), {after: .3});
-  }
+    if (!await s.app.getByRole('button', {name: 'Close ' + kind, exact: true}).count()) await s.click(await row(s, kind), {after: .3});
+    await s.click(await row(s, 'Open ' + entry, kind), {after: .3});
+  } else await s.click(await row(s, kind), {after: .3});
   await s.quiet();
   await alone(s, entry);
   await s.click(page, {after: .3});
@@ -61,8 +94,8 @@ const alone = async (s, entry) => {
     await s.wait(.3);
   }
 };
+/** Opens a page of the tree. */
 const view = async (s, name) => {
-  await s.click('Views', {after: .3});
   await s.click(await row(s, name), {after: .3});
   await settle(s);
 };
@@ -120,9 +153,7 @@ const zipOf = files => {
 /** Opens a project of a template with some of its files changed, off camera. Edits are JSON values, functions of the old JSON or null. */
 const prepare = async (s, template, edits) => {
   await s.create(template, 'Amber Hills');
-  await (await s.find('Export dimension')).click();
-  const button = await s.find('Save ZIP');
-  const [saved] = await Promise.all([s.page.waitForEvent('download'), button.click()]);
+  const saved = await s.zip();
   const folder = fs.mkdtempSync(join(tmpdir(), 'pack-')), path = join(folder, 'amber-hills.zip');
   await saved.saveAs(path);
   const files = unzip(fs.readFileSync(path)), root = Object.keys(files).find(file => file.includes('dimensions/')).split('dimensions/')[0];
@@ -171,4 +202,4 @@ const start = async (s, choice) => {
   await s.wait(.3);
 };
 
-module.exports = {canvas, input, inDialog, option, settle, row, list, seek, open, alone, view, around, download, crc, unzip, zipOf, prepare, mat, mix, make, frame, portrait, pick, part, amount, start};
+module.exports = {canvas, input, inDialog, option, settle, rows, row, list, seek, open, alone, view, around, download, crc, unzip, zipOf, prepare, mat, mix, make, frame, portrait, pick, part, amount, start};

@@ -2,7 +2,7 @@
 
 Iris Studio is the editor for [Iris](https://github.com/VolmitSoftware/Iris), the world generation engine for Minecraft. Open it at [iris.volmitsoftware.com](https://iris.volmitsoftware.com). The two always have the same version number, and each supports only the latest version of the other.
 
-It edits local Iris packs in a shared Arcane UI application. The Jaspr client runs from disk. The Flutter desktop host uses an isolated Java 25 process for Iris generation and model previews. The [guide](https://github.com/VolmitSoftware/docs/blob/master/iris/studio.md) explains every step, view and setting. See [Documentation](#documentation) for how it is kept current.
+It edits local Iris packs in a shared Arcane UI application. The Jaspr client runs from disk. The Flutter desktop host uses an isolated Java 25 process for Iris generation and model previews. The [guide](https://github.com/VolmitSoftware/docs/blob/master/iris/studio.md) explains every page, step and setting. See [Documentation](#documentation) for how it is kept current.
 
 ## Build from a checkout
 
@@ -37,7 +37,7 @@ app=$(cat build/app-path)
 IRIS_STUDIO_CHECK=1 "$app/Contents/MacOS/iris_studio_desktop"
 ```
 
-The self-check launches the app, draws a frame, generates a chunk and loads an object gallery. Set `IRIS_STUDIO_CHECK=ui` for a disposable visual check, or `IRIS_STUDIO_CHECK=pack` with a pack ZIP on stdin. Both visit every view, layer, Iris page and Pack list in light and dark at two window sizes, write the pictures and downloads as a tar archive to stdout, and write the time of each picture and every problem to stderr. The web check uses Node with Playwright and Chromium installed. Set `BROWSER` to a Chromium executable if Playwright has no matching installation. It opens the file URL offline and creates a test ZIP.
+The self-check launches the app, draws a frame, generates a chunk and loads an object gallery. Set `IRIS_STUDIO_CHECK=ui` for a disposable visual check, or `IRIS_STUDIO_CHECK=pack` with a pack ZIP on stdin. Both open every page in the sidebar, the first entry of every list and every layer of the map in light and dark at two window sizes, write the pictures and downloads as a tar archive to stdout, and write the time of each picture and every problem to stderr. The web check uses Node with Playwright and Chromium installed. Set `BROWSER` to a Chromium executable if Playwright has no matching installation. It opens the pages in `build/hosting` from the disk, without a network, and saves a test ZIP. Set `IRIS_WEB_ROOT` to check another build.
 
 For a pack with surface water in region (0, 0) at seed 1337, run the packaged check below. It waits for the Rivers plan and all 1,024 chunks of the matching 3D region, then writes `rivers.png` and `world.png` as a tar archive to stdout.
 
@@ -46,10 +46,10 @@ IRIS_STUDIO_CHECK=water "$app/Contents/MacOS/iris_studio_desktop" < build/browse
 ```
 
 ```sh
-node tool/browser.cjs
-tool/verify-export.sh
 python3 tool/hosting.py
-IRIS_WEB_ROOT=build/hosting node tool/startup.cjs
+node tool/startup.cjs
+node tool/browser.cjs && node tool/compare.cjs
+tool/verify-export.sh
 node tool/connect.cjs && node tool/server-ids.cjs && node tool/mods.cjs
 node tool/landscapes.cjs
 node tool/foundations.cjs
@@ -58,7 +58,7 @@ node tool/geography.cjs && node tool/shared.cjs
 node tool/defaults.cjs && node tool/webgl.cjs && node tool/spacing.cjs
 node tool/properties.cjs && python3 tool/check-properties.py
 (cd app && dart run tool/images.dart ../build)
-node tool/design.cjs && python3 tool/check-design.py
+node tool/design.cjs && python3 tool/check-design.py && node tool/handoff.cjs
 node tool/recipes.cjs && node tool/layouts.cjs && node tool/doors.cjs
 node tool/block-export.cjs
 (cd desktop && dart run check_layouts.dart /path/to/pack)
@@ -70,7 +70,7 @@ node tool/block-export.cjs
 (cd app && dart run tool/check_items.dart /path/to/pack)
 ```
 
-The native variant check accepts a folder or ZIP, a seed count and optional resource paths. Leave out the paths to check every recipe and generated layout. Seeds start at zero. Each recipe seed builds every variant. Layouts use the same world seed as the layout check and vary the layout seed. Empty or missing variants, incomplete layouts and blocks outside piece bounds fail the check. Separate groups of blocks that share no faces are listed for inspection. They can be intentional in a disassembly. For underground layouts the check looks for connected floor areas with at least one two-by-two square and two blocks of headroom. It reports coordinates for separate regions, allowing one-block steps, ladders and openable doors. Review those cases in a cutaway. This is a geometry check. It cannot confirm that the entrance is accessible in the world or a puzzle can be solved.
+The native variant check accepts a folder or ZIP, a seed count and optional resource paths. Leave out the paths to check every procedural object and generated layout. Seeds start at zero. Each seed of a procedural object builds every variant. Layouts use the same world seed as the layout check and vary the layout seed. Empty or missing variants, incomplete layouts and blocks outside piece bounds fail the check. Separate groups of blocks that share no faces are listed for inspection. They can be intentional in a disassembly. For underground layouts the check looks for connected floor areas with at least one two-by-two square and two blocks of headroom. It reports coordinates for separate regions, allowing one-block steps, ladders and openable doors. Review those cases in a cutaway. This is a geometry check. It cannot confirm that the entrance is accessible in the world or a puzzle can be solved.
 
 ## 3D views
 
@@ -91,7 +91,7 @@ node tool/webgl.cjs
 
 ## Versions
 
-Studio has the version of the Iris it was built from. `tool/data.sh` reads it from `iris/gradle.properties` and writes `app/lib/iris_release.dart`. The home screen, the application files and the MCP adapter show it. A paired server needs the same version for **Apply**. Reading a pack, following its changes and controlling a pregeneration work with any version.
+Studio has the version of the Iris it was built from. `tool/data.sh` reads it from `iris/gradle.properties` and writes `app/lib/iris_release.dart`. The home screen, the application files and the MCP adapter show it. A paired server needs the same version for **Apply to server**. Reading a pack, following its changes and controlling a pregeneration work with any version.
 
 To move Studio to another Iris, run
 
@@ -114,13 +114,13 @@ Run `tool/web.sh && python3 tool/preview.py` after a successful web change. Open
 
 ## Local desktop MCP
 
-`tool/develop.sh` and `tool/macos.sh` build the stdio adapter. Run `tool/mcp.sh` separately after editing the adapter. Open a project and select **Agent access (MCP)** in the desktop footer. Enable **Read only** for inspection or **Edit draft** for navigation and undoable changes. Use the command shown in the panel in an MCP client. For Codex CLI from this checkout, run
+`tool/develop.sh` and `tool/macos.sh` build the stdio adapter. Run `tool/mcp.sh` separately after editing the adapter. Open a project in the desktop app and click **Agent access (MCP)** under **Iris** in the sidebar. Enable **Read only** for inspection or **Edit draft** for navigation and undoable changes. Use the command shown in the panel in an MCP client. For Codex CLI from this checkout, run
 
 ```sh
 codex mcp add iris-studio -- "$PWD/build/iris-studio-mcp"
 ```
 
-The grant is available to local programs running as your user until you select **Off**, switch projects or close the draft. Use `iris_project` for the current revision, `iris_views` and `iris_viewport` for visible canvases, or `iris_render`, `iris_map` and `iris_region` to generate independent PNGs. Use `dryRun` with `iris_edit` before applying a batch. The adapter has no server Apply, export or deployment commands.
+The grant is available to local programs running as your user until you select **Off**, switch projects or close the draft. Use `iris_project` for the current revision, `iris_views` and `iris_viewport` for the pictures on the screen, or `iris_render`, `iris_map` and `iris_region` to generate independent PNGs. Use `dryRun` with `iris_edit` before applying a batch. The adapter has no server Apply, export or deployment commands.
 
 With the Test Valley ZIP from the Blank workflow and a built engine, the following checks run against an isolated draft and the file preview.
 
@@ -152,7 +152,7 @@ The operator bot enters the dimension and checks the world key, horizontal oak l
 
 ## Check desktop previews in Chromium
 
-Open an authoring ZIP on desktop, choose **3D world → Share preview** and save the one-use code to a private file outside the project. Set `IRIS_PREVIEW_FILE` to that file and `IRIS_PREVIEW_PACK` to the identical ZIP. Run `node tool/preview-link.cjs` against the staged web build. It uses an existing share, verifies origin, revision and replay refusals, generates two chunks, cancels and regenerates a 32 × 32 region across negative coordinates, checks map picks, highlights, region isolation, water sampling and PNG downloads, then disconnects. Set `IRIS_PAIR_FROM_MAP=1` to start in **Position**. The preview listener binds only to IPv4 loopback while sharing. It has no file upload or edit route.
+Open an authoring ZIP on desktop, click **Connection** in the sidebar, then **Share preview**, and save the one-use code to a private file outside the project. Set `IRIS_PREVIEW_FILE` to that file and `IRIS_PREVIEW_PACK` to the identical ZIP. Run `node tool/preview-link.cjs` against the staged web build. It uses an existing share, verifies origin, revision and replay refusals, generates two chunks, cancels and regenerates a 32 × 32 region across negative coordinates, checks map picks, highlights, region isolation, water sampling and PNG downloads, then disconnects. Set `IRIS_PAIR_FOR_MAP=1` to open the map before the first chunk. The preview listener binds only to IPv4 loopback while sharing. It has no file upload or edit route.
 
 ## Linked folders
 
@@ -282,14 +282,14 @@ node tool/docs/apps.cjs draw toadstool-town pagoda-city witch-fort
 node tool/docs/film.cjs wild/
 ```
 
-To add a page, write `docs/iris/studio/NN-name.md`, link it from `iris/studio.md` and add its scenes. A new view also needs its page under `views` in `tool/docs/reference.json`.
+To add a page, write `docs/iris/studio/NN-name.md`, link it from `iris/studio.md` and add its scenes. A new row in the sidebar also needs its page under `views` in `tool/docs/reference.json`.
 
 ```sh
 (cd app && dart test test/reference_test.dart test/docs_test.dart)
 (cd ../docs && node tools/check-doc-links.mjs && node --test tools/tests/heading-anchors.test.cjs)
 ```
 
-The tests run with all others and say what to do when a view, a design step, a generated page, a clip or a picture is missing. Without the docs repository, `docs_test.dart` is skipped.
+The tests run with all others and say what to do when a row of the sidebar, a design step, a generated page, a clip or a picture is missing. Without the docs repository, `docs_test.dart` is skipped.
 
 ## Build workflow
 

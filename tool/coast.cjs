@@ -1,7 +1,9 @@
 // Exercise the file-only wizard and download an ordinary Iris pack.
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
+const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const {openPlace} = require('./tree.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath: process.env.BROWSER});
@@ -16,7 +18,7 @@ async function check() {
   const shot = name => page.screenshot({path:'build/coast-'+name+'.png'});
   const frame = name => page.getByRole('img',{name,exact:true}).first().waitFor();
   try {
-    await page.goto(pathToFileURL('build/preview/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Create dimension');
     await fill('Dimension name','Caldera coast');
     await click('Foundation');
@@ -64,7 +66,7 @@ async function check() {
     assert(await pixels('Review region') === water,'Review changed the terrain');
     await shot('review');
     await click('Create project');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const zip = page.waitForEvent('download');
     await click('Save ZIP');
     await (await zip).saveAs('build/coast-export.zip');

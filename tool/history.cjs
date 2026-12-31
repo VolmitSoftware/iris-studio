@@ -4,6 +4,7 @@ const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
+const {openPlace} = require('./tree.cjs');
 
 async function main() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -19,17 +20,17 @@ async function main() {
     await saved();
     await page.reload();
     await page.getByText(/cloud-forest/).first().click();
-    await click('History');
+    await openPlace(page,'History');
   };
   const rename = async name=>{
     await settings();
     await input('name').fill(name);
     await input('name').press('Enter');
     await settings();
-    await click('History');
+    await openPlace(page,'History');
   };
   const nameVersion = async name=>{
-    await click('Name version');
+    await page.getByRole('button',{name:/^Name Revision/}).first().click();
     await page.getByLabel('Version name',{exact:true}).first().fill(name);
     await click('Save version');
     await saved();
@@ -41,25 +42,25 @@ async function main() {
     await click('Review');
     await click('Create project');
     await settings();
-    await click('History');
+    await openPlace(page,'History');
     await nameVersion('First coast');
     await rename('Moon coast');
     await nameVersion('Moon');
     await reopen();
-    await click('Review First coast');
+    await click('Compare First coast');
     await page.getByText(/Moon coast.*Cloud Forest/).first().waitFor();
     await page.screenshot({path:'build/revisions.png'});
     await click('Restore Moon coast');
     await click('Undo');
     await reopen();
-    await click('Next revision');
+    await click('Redo');
     await settings();
     assert.equal(await input('name').inputValue(),'Cloud Forest');
     await click('Undo');
     await click('Undo');
     await rename('Birch trees');
     await reopen();
-    await click('Review Moon');
+    await click('Compare Moon');
     await page.getByText(/Birch trees.*Moon coast/).first().waitFor();
     const download = page.waitForEvent('download');
     await click('Save version ZIP');

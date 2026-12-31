@@ -1,20 +1,27 @@
-// Wild objects and homes, built click by click. Their finished recipes are in ../wild.cjs.
+// Wild objects and homes, built click by click. ../wild.cjs has them finished.
 const fs = require('node:fs'), {join} = require('node:path');
 const apps = require('../apps.cjs');
-const {canvas, input, inDialog, option, settle, row, list, open, prepare, frame, portrait, part, amount, start} = require('../kit.cjs');
+const {canvas, input, inDialog, option, settle, row, open, view, prepare, frame, portrait, part, amount, start} = require('../kit.cjs');
 const {Desk} = require('../desk.cjs');
 const {parts, builds, towns} = require('../wild.cjs');
-const files = recipes => Object.fromEntries(Object.entries(recipes).map(([name, recipe]) => [`procedural/wild/${name}.json`, recipe]));
+const files = objects => Object.fromEntries(Object.entries(objects).map(([name, object]) => [`procedural/wild/${name}.json`, object]));
 const words = name => name[0].toUpperCase() + name.slice(1).replaceAll('-', ' ');
-/** Opens a recipe that has its materials and only some of its parts, with the whole window for it. */
+/** Opens an object that has its materials and only some of its parts, with the whole window for it. */
 const begin = async (s, name, some, more = {}) => {
   await prepare(s, 'Rolling hills', files({...parts, [name]: {...builds[name], parts: some, ...more}}));
-  await open(s, 'Recipes', words(name));
+  await open(s, 'Objects', words(name));
   await s.click('Toggle sidebar'); await s.quiet(); await s.wait(.6);
 };
 /** Types several numbers of the selected part. */
 const fill = async (s, values) => { for (const [name, value] of Object.entries(values)) await amount(s, input(name), String(value)); };
-const add = async (s, where, shape) => { await s.click(where); await s.click('Add ' + shape); await s.quiet(); };
+/** Adds a part with the button for it. An object without parts shows the kinds by itself. */
+const add = async (s, where, shape) => { if (where) await s.click(where); await s.click('Add ' + shape); await s.quiet(); };
+/** Duplicates a part from its menu. The copy is selected. */
+const copy = async (s, key) => {
+  await s.click('Part ' + key, {after: .4});
+  await s.click(app => app.getByRole('menuitem', {name: 'Duplicate', exact: true}).first());
+  await s.quiet();
+};
 const choose = async (s, field, value) => { await s.click('Choose ' + field); await s.wait(.3); await option(s, value); await s.quiet(); };
 const role = (s, name) => choose(s, 'Role', name);
 /** Moves the selected part. */
@@ -27,20 +34,19 @@ const range = async (s, field, low, high) => {
 const turn = (s, by = 150, seconds = 2.2) => s.drag(canvas, by, 14, {button: 'right', seconds});
 /** Goes close to the model and turns it. */
 const near = async (s, by) => { await s.zoom(canvas); await turn(s, by); };
-/** Adds another recipe of the pack to the selected part. */
+/** Adds another object of the pack to the selected part. */
 const link = async (s, where, name) => {
   await s.click(where); await s.click('Add object'); await s.wait(.3);
   await s.type('Choose object', name); await s.wait(.3); await option(s, name); await s.quiet();
 };
 
-/** Starts a town in the desktop app from a template of New. */
+/** Starts a town in the desktop app from a template. */
 const found = async (s, name, kind, template) => {
-  const desk = await Desk.open(s, name, 'pack');
+  const desk = await Desk.open(s, name, 'map');
   const press = (target, next) => desk.click(desk.area(target), next);
   await s.roll();
   await s.say('In the app, Iris plans the whole place while you edit.');
-  await press('New', 'new');
-  await press(kind, 'kind');
+  await desk.click(desk.row('New ' + kind), 'new');
   await desk.type('Name', words(name), 'name');
   await press('Choose start', 'start');
   await press(template, 'chosen');
@@ -52,15 +58,15 @@ const found = async (s, name, kind, template) => {
     set: async (step, target) => { await desk.play(step + '-to', .5); await press(target, step); await s.wait(.5); },
     /** Scrolls to a number and types another one. */
     number: async (step, target, value) => { await desk.play(step + '-to', .5); await desk.type(target, value, step); },
-    /** Puts another recipe into a list. */
-    place: async (step, list, recipe) => {
+    /** Puts another object into a list. */
+    place: async (step, list, object) => {
       await desk.play(step + '-to', .5);
       await press('Open ' + list, step + '-list');
       const closed = [`Open ${list} 1 place`, `Open ${list} 1`].find(name => desk.list.some(item => item[1] === name));
       if (closed) await press(closed, step + '-place');
       await press(`Choose ${list} 1 place 1`, step + '-choose');
-      await desk.type('Search choices', recipe, step + '-found');
-      await press(recipe, step + '-set');
+      await desk.type('Search choices', object, step + '-found');
+      await press(object, step + '-set');
       await s.wait(1);
       await press('Close ' + list, step + '-closed');
     },
@@ -71,24 +77,24 @@ const found = async (s, name, kind, template) => {
       await desk.play('near', .7);
       await desk.drag(plan, 240, 0, 'turn', 30, {seconds: 3.4});
       await s.wait(1.6);
-      await frame(s, 'wild/' + name, await desk.cut('seed-1', {x: 62, y: 252, width: 816, height: 250}), box);
+      await frame(s, 'wild/' + name, await desk.cut('seed-1', {x: 62, y: 222, width: 816, height: 290}), box);
     },
   };
 };
 /** The size of the pictures in the table of the page. */
 const box = {width: 640, height: 480};
 /** Where the app draws a town. */
-const plan = {x: 210, y: 240, width: 500, height: 280};
+const plan = {x: 215, y: 232, width: 498, height: 275};
 
 module.exports = {
   'wild/kraken': async s => {
     await begin(s, 'kraken', []);
     await s.roll();
     await s.say('The body is a blob. Make it 20 blocks tall.');
-    await add(s, 'Add root', 'blob');
+    await add(s, null, 'blob');
     await fill(s, {Radius: 8, Height: 20, Depth: 3});
     await s.say('The arms are a cluster: eight copies in a ring.');
-    await add(s, 'Add root', 'cluster');
+    await add(s, 'Add part', 'cluster');
     await fill(s, {Count: 8, Radius: 8});
     await choose(s, 'Layout', 'RING');
     await s.say('An arm is a stem that grows out of each copy.');
@@ -108,7 +114,7 @@ module.exports = {
       await part(s, 'parts.0.children.0');
     });
     await s.say('Duplicate the eye and move the copy to the other side.');
-    await s.click('Duplicate part'); await s.quiet();
+    await copy(s, 'parts.0.children.0');
     await offset(s, {X: -6});
     await s.say('Every variant holds its arms another way.');
     await s.click('Variant 1'); await s.wait(.7); await s.click('Variant 2'); await s.wait(.7);
@@ -117,10 +123,10 @@ module.exports = {
   },
   'wild/held-house': async s => {
     await prepare(s, 'Rolling hills', files(parts));
-    await list(s);
+    await row(s, 'Objects');
     await s.roll();
     await s.say('Start with the template Giant hand.');
-    await s.click('New'); await s.click(app => app.getByRole('button', {name: 'Recipe', exact: true}).last());
+    await s.click('New object', {after: .4});
     await s.type(inDialog('Name'), 'Held house');
     await start(s, 'Giant hand');
     await s.click('Create'); await s.quiet();
@@ -149,12 +155,12 @@ module.exports = {
     await begin(s, 'sky-island', []);
     await s.roll();
     await s.say('A field is rock. With a height below 0 it hangs down.');
-    await add(s, 'Add root', 'field');
+    await add(s, null, 'field');
     await fill(s, {Radius: 15, Height: -24});
     await s.say('Lift it 34 blocks into the air.');
     await offset(s, {Y: 34});
     await s.say('A flat blob of grass covers the top.');
-    await add(s, 'Add root', 'blob');
+    await add(s, 'Add part', 'blob');
     await role(s, 'grass');
     await fill(s, {Radius: 14, Height: 1.5, Depth: 1});
     await offset(s, {Y: 34});
@@ -164,8 +170,9 @@ module.exports = {
     await part(s, 'parts.1');
     await link(s, 'Add child', 'Cherry');
     await offset(s, {X: -8, Z: 3});
-    await s.say('Vary seed gives you another island, with another cottage.');
-    for (let i = 0; i < 3; i++) { await s.click('Vary seed'); await s.quiet(); await s.wait(.6); }
+    await s.say('In Variants, the dice beside Seed gives you another island and another cottage.');
+    await s.click('Variants');
+    for (let i = 0; i < 3; i++) { await s.click('New seed'); await s.quiet(); await s.wait(.6); }
     await near(s);
     await s.wait(1);
   },
@@ -178,13 +185,12 @@ module.exports = {
     await s.say('Helix radius winds it like a corkscrew.');
     await fill(s, {'Helix radius': 4, 'Helix turns': 2.5});
     await s.say('A second trunk turns the other way around.');
-    await add(s, 'Add root', 'stem');
+    await add(s, 'Add part', 'stem');
     await role(s, 'bark');
     await fill(s, {Length: 44, Radius: 1.3, 'Helix radius': 4, 'Helix turns': -2.5});
     await turn(s);
     await s.say('Place it in a biome, two in every chunk.');
-    await s.click('Placement');
-    await s.click('Place object');
+    await s.click('Place');
     await option(s, 'Rolling hills');
     await s.cut(async () => { await s.wait(1); await settle(s, .5); });
     await s.type('Chance per chunk', '1');
@@ -193,9 +199,8 @@ module.exports = {
     await s.click('Add placement');
     await s.quiet();
     await s.say('Open the 3D world to see the forest.');
-    await s.click('Toggle sidebar'); await s.click('Views', {after: .5});
-    await s.click(await row(s, '3D world'));
-    await settle(s, 1.4);
+    await s.click('Toggle sidebar'); await s.quiet();
+    await view(s, '3D world');
     await s.wheel({x: 700, y: 380, width: 80, height: 80}, -500);
     await s.wait(1.6);
   },
@@ -207,7 +212,7 @@ module.exports = {
     await part(s, 'parts.0');
     await offset(s, {Y: 18});
     await s.say('A leg is two stems. The first leans back to the knee.');
-    await add(s, 'Add root', 'stem');
+    await add(s, 'Add part', 'stem');
     await role(s, 'leg');
     await fill(s, {Length: 10, Radius: 1.1, Pitch: 62, Azimuth: 180});
     await s.say('The second grows from the knee and leans forward.');
@@ -223,9 +228,9 @@ module.exports = {
     await s.say('Duplicate the leg and set the two apart.');
     await part(s, 'parts.1');
     await offset(s, {X: -4, Y: 1});
-    await s.click('Duplicate part'); await s.quiet();
+    await copy(s, 'parts.1');
     await offset(s, {X: 4});
-    await s.say('Six huts from one recipe, each with its own roof.');
+    await s.say('Six huts from one object, each with its own roof.');
     await s.click('Variant 1'); await s.wait(.7); await s.click('Variant 2'); await s.wait(.7);
     await near(s);
     await s.wait(1);
@@ -263,7 +268,7 @@ module.exports = {
     await s.say('A small mushroom house. Give it room for four storeys.');
     await fill(s, {Width: 25, Depth: 25, Storeys: 4});
     await s.say('A cluster puts five mossy mounds around it.');
-    await add(s, 'Add root', 'cluster');
+    await add(s, 'Add part', 'cluster');
     await role(s, 'foundation');
     await fill(s, {Count: 5, Radius: 20});
     await choose(s, 'Layout', 'RING');
@@ -285,7 +290,7 @@ module.exports = {
     await s.say('A jungle giant with a trunk of seven blocks.');
     await s.wait(.6);
     await s.say('A round box is the deck. Lift it into the branches.');
-    await add(s, 'Add root', 'box');
+    await add(s, 'Add part', 'box');
     await role(s, 'deck');
     await fill(s, {Width: 13, Height: 1, Depth: 13});
     await s.click(app => app.locator('label', {has: app.getByRole('switch', {name: 'Round', exact: true})}).getByText('True')); await s.quiet();
@@ -294,12 +299,12 @@ module.exports = {
     await link(s, 'Add child', 'Hill cottage');
     await s.say('Duplicate both and move them. Two more homes are done.');
     await part(s, 'parts.1');
-    await s.click('Duplicate part'); await s.quiet();
+    await copy(s, 'parts.1');
     await offset(s, {X: 8, Y: 20, Z: 5});
-    await s.click('Duplicate part'); await s.quiet();
+    await copy(s, 'parts.2');
     await offset(s, {X: 0, Y: 27, Z: -8});
     await s.say('Spiral steps wind up around the trunk.');
-    await add(s, 'Add root', 'steps');
+    await add(s, 'Add part', 'steps');
     await role(s, 'deck');
     await choose(s, 'Shape', 'SPIRAL');
     await fill(s, {Height: stairs.steps.height, Width: stairs.steps.width});
@@ -312,15 +317,15 @@ module.exports = {
     await part(s, 'parts.0');
     await s.roll();
     await s.say('One timber house. Duplicate it.');
-    await s.click('Duplicate part'); await s.quiet();
+    await copy(s, 'parts.0');
     await s.say('Lift the copy 11 blocks and turn it a quarter.');
     await offset(s, {Y: 11, X: 3, Z: -2});
     await choose(s, 'Turn', '90');
     await s.say('Do it again, and once more for the top.');
-    await s.click('Duplicate part'); await s.quiet();
+    await copy(s, 'parts.1');
     await offset(s, {Y: 22, X: -3, Z: 1});
     await choose(s, 'Turn', '180');
-    await s.click('Duplicate part'); await s.quiet();
+    await copy(s, 'parts.2');
     await offset(s, {Y: 33, X: 1, Z: 2});
     await choose(s, 'Turn', '270');
     await turn(s);
@@ -331,9 +336,9 @@ module.exports = {
   },
   /** Saves the pack that desktop/film.dart draws the towns from, and the one that the page offers. */
   'wild/project': async s => {
-    const recipes = files({...parts, ...builds});
+    const objects = files({...parts, ...builds});
     for (const [name, more] of [['wild-parts', {}], ['wild-builds', towns]]) {
-      await prepare(s, 'Rolling hills', {...recipes, ...Object.fromEntries(Object.entries(more).map(([town, plan]) => [`structures/${town}.json`, plan]))});
+      await prepare(s, 'Rolling hills', {...objects, ...Object.fromEntries(Object.entries(more).map(([town, plan]) => [`structures/${town}.json`, plan]))});
       await s.save(name);
     }
     fs.mkdirSync(join(apps.pictures, 'packs'), {recursive: true});
@@ -342,12 +347,12 @@ module.exports = {
   'wild/pictures': async s => {
     await prepare(s, 'Rolling hills', files({...parts, ...builds}));
     for (const name of Object.keys(builds)) {
-      await open(s, 'Recipes', words(name));
+      await open(s, 'Objects', words(name));
       await portrait(s, 'wild/' + name, box);
     }
   },
   'wild/toadstool-town': async s => {
-    const {set, place, end} = await found(s, 'toadstool-town', 'Town', 'Hamlet');
+    const {set, place, end} = await found(s, 'toadstool-town', 'town', 'Hamlet');
     await s.say('Buildings lists the houses. Put the toadstool house there.');
     await place('house', 'Buildings', 'Toadstool house');
     await s.say('A theme paints every house. Without one they keep their own blocks.');
@@ -360,7 +365,7 @@ module.exports = {
     await end();
   },
   'wild/pagoda-city': async s => {
-    const {desk, press, set, number, place, end} = await found(s, 'pagoda-city', 'Town', 'Hamlet');
+    const {desk, press, set, number, place, end} = await found(s, 'pagoda-city', 'town', 'Hamlet');
     await s.say('Big buildings need room. Raise Radius in chunks.');
     await number('radius', 'Radius in chunks', '10');
     await s.say('Remove the themes, so the pagodas keep their own blocks.');
@@ -384,7 +389,7 @@ module.exports = {
     await end();
   },
   'wild/witch-fort': async s => {
-    const {desk, press, set, number, place, end} = await found(s, 'witch-fort', 'Castle', 'Border fort');
+    const {desk, press, set, number, place, end} = await found(s, 'witch-fort', 'castle', 'Border fort');
     await s.say('Give it room, and let every building keep its own blocks.');
     await number('radius', 'Radius in chunks', '8');
     await set('own', 'Reset Themes');

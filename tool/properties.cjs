@@ -4,7 +4,7 @@ const { pathToFileURL } = require('node:url');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const openEntry = require('./pack-list.cjs');
+const {openPlace,openEntry,menu} = require('./tree.cjs');
 
 async function check() {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER });
@@ -30,14 +30,14 @@ async function check() {
   fs.mkdirSync('build', {recursive:true});
   page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.goto(pathToFileURL(resolve('web/build/index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Create dimension');
     await fill('Dimension name','Hill Country');
     await click('Review');
     await click('Create project');
     await openEntry(page,'Dimension');
-    await click('Search nested');
-    await field('Search keys, paths and values').fill('hydrology climate enabled');
+    await click('Settings');
+    await find('hydrology climate enabled');
     await shot('nested');
     await click('Add path hydrology › climate › enabled');
     await page.locator('label',{has:page.getByRole('switch',{name:'enabled',exact:true})}).getByText('True').click();
@@ -67,6 +67,7 @@ async function check() {
     await fill('Name','Coast');
     await click('Create');
     await click('Open Region Coast');
+    await click('Settings');
     await find('color');
     await click('Add color');
     await fill('Hex color','#0D84AE');
@@ -83,7 +84,7 @@ async function check() {
     if (await button('Add weight').count()) await click('Add weight');
     await enter('weight','3');
     await click('Open Biome Hill');
-    await click('Manage resource');
+    await menu(page,'Rename');
     await fill('Name','Cliff');
     await click('Rename');
     await click('Uses');
@@ -91,7 +92,7 @@ async function check() {
     await click('Settings');
     await click('layers');
     await click('Format #1');
-    await click('Snippet');
+    await click('Shared setting');
     await click('Create shared biome palette');
     await fill('Name','Custom');
     await click('Create');
@@ -124,29 +125,31 @@ async function check() {
     await click('Root');
     await find('fluidHeight');
     await click('Add fluidHeight');
-    await enter('fluidHeight','-1');
-    await page.getByText('Minimum 0',{exact:true}).first().waitFor();
+    await enter('fluidHeight','-3000');
+    await page.getByText('Minimum -2032',{exact:true}).first().waitFor();
     await shot('error');
     await click('Reset');
     await field('fluidHeight').fill('77');
     await field('Find a setting').click();
-    await click('History');
+    await openPlace(page,'History');
     await shot('history');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const archive = page.waitForEvent('download');
     await click('Save ZIP');
     await (await archive).saveAs('build/properties.zip');
     await page.reload();
     await page.getByText('hill-country', {exact:true}).first().click();
     await openEntry(page,'Dimension');
+    await click('Settings');
     await find('fluidHeight');
     assert.equal(await field('fluidHeight').inputValue(), '77');
-    const top = async name => (await field(name).boundingBox()).y;
-    const filterTop = await top('Search pack');
-    await field('Search pack').fill('no such thing');
+    const filter = page.getByPlaceholder('Search',{exact:true});
+    const top = async () => (await filter.boundingBox()).y;
+    const filterTop = await top();
+    await filter.fill('no such thing');
     await page.getByText('No matches.', {exact:true}).waitFor();
-    assert.equal(await top('Search pack'), filterTop, 'a filter without a match keeps its place');
-    await field('Search pack').fill('');
+    assert.equal(await top(), filterTop, 'a filter without a match keeps its place');
+    await filter.fill('');
     // On a narrow page the field has a line of 32 px and sits in its middle.
     await page.setViewportSize({width:760, height:880});
     await find('name');
@@ -161,7 +164,7 @@ async function check() {
     await shot('narrow');
     assert(Math.abs(middle - line) < 1, `field ${middle}, line ${line}`);
     assert.deepEqual(errors, []);
-    console.log('Nested search, optional settings, uses, weights, renames, colors, snippets and custom JSON passed.');
+    console.log('Nested search, optional settings, uses, weights, renames, colors, shared settings and custom JSON passed.');
   } catch (e) {
     console.log('Last actions', trace.slice(-7), errors);
     await page.screenshot({path:'build/property-failed.png'});

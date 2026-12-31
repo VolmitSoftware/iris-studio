@@ -3,8 +3,7 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {execFileSync}=require('node:child_process');
 const assert=require('node:assert/strict');
-const openDesign=require('./open-design.cjs');
-const openEntry=require('./pack-list.cjs');
+const {openPlace,openDesign,make}=require('./tree.cjs');
 
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -13,6 +12,7 @@ async function main(){
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(6500);
   const click=name=>page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
+  const choose=async(name,value)=>{await click('Choose '+name);await click(value);};
   const fill=(name,v)=>page.getByLabel(name,{exact:true}).last().fill(v);
   const submit=async(name,v)=>{
     const input=page.locator('input[name="'+name+'"]').first();
@@ -27,7 +27,6 @@ async function main(){
     await click('Standard Overworld');
     await click('Review');
     await click('Create project');
-    await openEntry(page,'Dimension');
     // A second copy would drop what was typed into the first.
     await page.evaluate(()=>{
       window.mounted=0;
@@ -37,22 +36,23 @@ async function main(){
         }
       }).observe(document.body,{childList:true,subtree:true});
     });
-    await click('Design');
+    await openDesign(page,'Dimension');
     await submit('regionZoom','1.4');
     await page.getByRole('button',{name:/^Locate /}).first().waitFor();
     assert.equal(await page.evaluate(()=>window.mounted),1,'Geography builds its fields more than once');
-    await click('Create region');
+    await make(page,'region');
     await fill('Name','Northern reaches');
+    await click('Choose rainfall and ponds');
     await click('Polar');
-    await click('Create region');
-    await click('Create biome');
-    await click('Tundra');
+    await click('Create');
+    await make(page,'biome');
+    await choose('Start with','Tundra');
+    await choose('Land region','Northern reaches');
     await fill('Name','Frost pines');
-    await click('Choose Underground');
-    await click('Crystal vaults');
+    await choose('Underground','Crystal vaults');
     await page.getByText(/512 × 512.*Estimate(?!.*Loading)/).first().waitFor();
     await page.screenshot({path:'build/biome-creation.png'});
-    await click('Create biome');
+    await click('Create');
     await submit('Terrain 1 max','108');
     await click('Add ground cover');
     await click('Mushrooms');
@@ -78,13 +78,14 @@ async function main(){
     await openDesign(page,'Regions','Northern reaches','Geography');
     await submit('landBiomes 2 weight','4');
     await page.screenshot({path:'build/region-landscape.png'});
-    await click('Create biome');
-    await click('Meadow');
+    await make(page,'biome');
+    await choose('Start with','Meadow');
+    await choose('Land region','Northern reaches');
     await fill('Name','Amber meadow');
-    await click('Create biome');
+    await click('Create');
     await openDesign(page,'Regions','Northern reaches','Geography');
     await click('Move up landBiomes 3');
-    await openDesign(page,'Dimension','Dimension','Geography');
+    await openDesign(page,'Dimension',undefined,'Geography');
     await submit('regions 7 weight','2');
     await page.screenshot({path:'build/dimension-landscape.png'});
     await click('Edit build limits');
@@ -101,13 +102,13 @@ async function main(){
     await fill('Sea level','70');
     await click('Apply limits');
     await page.getByRole('button',{name:'Apply limits',exact:true}).waitFor({state:'detached'});
-    await click('Views');
+    await openPlace(page,'Map');
     await page.getByRole('button',{name:'Regions',exact:true}).first().click();
     await click('Whole dimension');
     await page.getByRole('option',{name:'Northern reaches',exact:true}).click();
     await page.getByRole('button',{name:'Northern reaches',exact:true}).first().click();
     await page.getByRole('option',{name:'Whole dimension',exact:true}).click();
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
     await (await download).saveAs('build/amber-hills.zip');

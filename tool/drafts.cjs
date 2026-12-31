@@ -6,6 +6,7 @@ const {resolve,join,extname}=require('node:path');
 const fs=require('node:fs');
 const os=require('node:os');
 const assert=require('node:assert/strict');
+const {openPlace}=require('./tree.cjs');
 
 const root=resolve(process.env.IRIS_WEB_ROOT||'build/hosting');
 const temp=fs.mkdtempSync(join(os.tmpdir(),'iris-drafts-'));
@@ -42,7 +43,7 @@ const session=page=>{
   const it={
     page,click,button,name,
     saved:()=>page.getByText('Draft saved',{exact:true}).first().waitFor(),
-    ready:()=>button('Search everywhere').waitFor(),
+    ready:()=>button('Toggle sidebar').waitFor(),
     import:async file=>{
       const [chooser]=await Promise.all([page.waitForEvent('filechooser'),click('Open ZIP')]);
       await chooser.setFiles(join(temp,file));
@@ -52,7 +53,7 @@ const session=page=>{
     rows:page.getByText(/^valley( \(\d+\))?$/),
     open:async(index=0)=>{await it.rows.nth(index).click();await it.dimension();},
     export:async()=>{
-      await click('Export dimension');
+      await openPlace(page,'Export');
       const [download]=await Promise.all([page.waitForEvent('download'),click('Save ZIP')]);
       return download.path();
     },

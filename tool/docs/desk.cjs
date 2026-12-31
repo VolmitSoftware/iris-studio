@@ -37,9 +37,22 @@ class Desk {
     await this.places(this.list);
   }
 
-  /** Where a control or text of a window is. The page behind the window can have the same name, and it comes first. */
+  /**
+   * Where a control or text of a window is. The page behind the window can have the same name, and it comes first.
+   * A row of the tree counts only when nothing else has the name.
+   */
   area(name) {
-    const [, , x, y, width, height] = this.list.findLast(item => item[1] === name);
+    const found = this.list.filter(item => item[1] === name);
+    if (!found.length) throw new Error(`The picture has no ${name}`);
+    const [, , x, y, width, height] = found.findLast(item => item[0] !== 'row') ?? found.at(-1);
+    return {x, y, width, height};
+  }
+
+  /** Where a row of the tree is, or its plus ("New town"). */
+  row(name) {
+    const found = this.list.findLast(item => item[0] === 'row' && item[1] === name);
+    if (!found) throw new Error(`The tree in the picture has no ${name}`);
+    const [, , x, y, width, height] = found;
     return {x, y, width, height};
   }
 
@@ -56,8 +69,8 @@ class Desk {
   places(list) {
     return this.s.frame.evaluate(items => {
       document.getElementById('over').replaceChildren(...items.filter(([, , , , w, h]) => w < 500 || h < 300).map(([kind, name, x, y, w, h]) => {
-        const e = document.createElement(kind === 'control' ? 'button' : kind === 'field' ? 'input' : 'span');
-        if (kind === 'control') e.setAttribute('aria-label', name); else if (kind === 'text') e.textContent = name.replace(/\s+/g, ' ').trim();
+        const e = document.createElement(kind === 'control' || kind === 'row' ? 'button' : kind === 'field' ? 'input' : 'span');
+        if (kind === 'control' || kind === 'row') e.setAttribute('aria-label', name); else if (kind === 'text') e.textContent = name.replace(/\s+/g, ' ').trim();
         Object.assign(e.style, {left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px'});
         return e;
       }));

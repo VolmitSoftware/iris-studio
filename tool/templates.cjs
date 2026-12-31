@@ -3,7 +3,7 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {execFileSync}=require('node:child_process');
 const assert=require('node:assert/strict');
-const openEntry=require('./pack-list.cjs');
+const {openPlace,openEntry,make,menu} = require('./tree.cjs');
 
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -19,7 +19,7 @@ async function main(){
     await (await pending).saveAs(path);
   };
   const save=async (name,parameter)=>{
-    await click('Save as template');
+    await menu(page,'Save as template');
     await fill('Template name',name);
     await fill('Collection','Uplands');
     await click('Parameter '+parameter);
@@ -27,7 +27,7 @@ async function main(){
     await page.getByText('Saved '+name+' in My templates.').first().waitFor();
   };
   try {
-    await page.goto(pathToFileURL(resolve('build/hosting/index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Create dimension');
     await fill('Dimension name','Brook');
     await click('Foundation');
@@ -35,21 +35,23 @@ async function main(){
     await click('Review');
     await click('Create project');
     await openEntry(page,'Biomes','Rolling hills');
-    await click('Manage resource');
-    await save('Grassy hills','Generators 1 › Max');
-    await click('Overview');
-    await click('My templates');
+    await save('Grassy hills','Terrain shapes 1 › Max');
+    const library=async()=>{
+      await make(page,'biome');
+      await click('My templates');
+    };
+    await library();
     await click('Favorite Grassy hills');
     await click('Favorites');
     await click('Open template Grassy hills');
     await download('Export template ZIP','build/hills-template.zip');
     await fill('Name','Autumn hills');
-    await fill('Generators 1 › Max','47');
+    await fill('Terrain shapes 1 › Max','47');
     await click('Choose placement');
     await click('Starter');
     await page.screenshot({path:'build/template-use.png'});
     await click('Add to project');
-    await click('Export dimension');
+    await openPlace(page,'Dimension');
     await save('Entire world','Fluid height');
     await page.reload();
     await click('My templates');
@@ -58,7 +60,7 @@ async function main(){
     await fill('Name','Woodlands');
     await fill('Fluid height','70');
     await click('Create from template');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     await download('Save ZIP','build/woodlands.zip');
     const read=path=>JSON.parse(execFileSync('unzip',['-p','build/woodlands.zip','woodlands/'+path],{encoding:'utf8'}));
     const world=read('dimensions/woodlands.json');
@@ -68,8 +70,7 @@ async function main(){
     assert.deepEqual(read('regions/starter.json').landBiomes,['starter','autumn-hills']);
     assert.equal(biome.generators[0].generator,'terrain-2');
     assert.equal(read('biomes/starter.json').generators[0].generator,'terrain');
-    await click('Overview');
-    await click('My templates');
+    await library();
     const choose=page.waitForEvent('filechooser');
     await click('Import template ZIP');
     await (await choose).setFiles(resolve('build/hills-template.zip'));

@@ -1,32 +1,6 @@
-// The noise atlas and the noise designer.
-const fs = require('node:fs'), {crc32} = require('node:zlib'), {tmpdir} = require('node:os'), {dirname, join} = require('node:path');
-
-function zip(files) {
-  const parts = [], list = [];
-  let at = 0;
-  for (const [name, content] of Object.entries(files)) {
-    const data = Buffer.from(JSON.stringify(content, null, 2)), path = Buffer.from(name);
-    const facts = Buffer.alloc(26);
-    facts.writeUInt16LE(20, 0);
-    facts.writeUInt16LE(0x21, 8);
-    facts.writeUInt32LE(crc32(data), 10);
-    facts.writeUInt32LE(data.length, 14);
-    facts.writeUInt32LE(data.length, 18);
-    facts.writeUInt16LE(path.length, 22);
-    const place = Buffer.alloc(14);
-    place.writeUInt32LE(at, 10);
-    parts.push(Buffer.from('PK\x03\x04', 'latin1'), facts, path, data);
-    list.push(Buffer.from('PK\x01\x02\x14\x00', 'latin1'), facts, place, path);
-    at += 30 + path.length + data.length;
-  }
-  const names = Buffer.concat(list), end = Buffer.alloc(22), count = Object.keys(files).length;
-  end.write('PK\x05\x06', 'latin1');
-  end.writeUInt16LE(count, 8);
-  end.writeUInt16LE(count, 10);
-  end.writeUInt32LE(names.length, 12);
-  end.writeUInt32LE(at, 16);
-  return Buffer.concat([...parts, names, end]);
-}
+// The wall of noise and the noise designer.
+const fs = require('node:fs'), {tmpdir} = require('node:os'), {dirname, join} = require('node:path');
+const {around, canvas, inDialog, input, open, option, row, settle, start, view, zipOf} = require('../kit.cjs');
 
 const layer = (palette, height) => ({palette: [{block: 'minecraft:' + palette}], minHeight: height, maxHeight: height});
 const shape = (style, zoom, seed = 279) => ({seed: 310, composite: [{seed, style: {style, zoom}}]});
@@ -46,7 +20,7 @@ async function load(s, files = {}) {
     ...files,
   };
   const file = join(fs.mkdtempSync(join(tmpdir(), 'pack-')), 'amber-hills.zip');
-  fs.writeFileSync(file, zip(Object.fromEntries(Object.entries(pack).map(([path, value]) => ['amber-hills/' + path, value]))));
+  fs.writeFileSync(file, zipOf(Object.fromEntries(Object.entries(pack).map(([path, value]) => ['amber-hills/' + path, Buffer.from(JSON.stringify(value, null, 2))]))));
   try { await s.load(file); } finally { fs.rmSync(dirname(file), {recursive: true, force: true}); }
 }
 /** Own pictures for the wall of the atlas. */
@@ -74,26 +48,14 @@ const lands = {
   }])),
 };
 /** Waits off camera until every noise has its cost. */
-const measured = s => s.cut(async () => { for (let i = 0; i < 600 && await s.has('Cancel'); i++) await s.wait(.2); });
+const measured = s => s.cut(async () => { for (const end = Date.now() + 240000; Date.now() < end && await s.has('Cancel');) await s.wait(.5); });
 
 const number = label => app => app.getByRole('textbox', {name: label, exact: true}).first();
-const nameField = app => app.getByLabel('Name', {exact: true}).last();
-const searchField = app => app.locator('input[name="Search pack, settings and actions"]');
-const option = (s, text) => s.click(app => app.getByRole('option').filter({hasText: text}).first());
 /** Chooses from an open list. */
 const pick = async (s, text, name = text.toUpperCase()) => {
   await s.type('Search choices', text);
   await s.wait(.5);
   await option(s, new RegExp('^' + name));
-};
-/** Waits for the picture. The film shows the first second of it. */
-const settle = async (s, seconds = .8) => {
-  const busy = () => s.frame.evaluate(() => /Drawing |Refining…|Sampling…|Loading terrain/.test(document.body.innerText));
-  await s.wait(.3);
-  for (let i = 0; i < 4 && await busy(); i++) await s.wait(.2);
-  if (await busy()) await s.cut(async () => { for (let i = 0; i < 200 && await busy(); i++) await s.wait(.2); });
-  await s.quiet();
-  await s.wait(seconds);
 };
 /** Waits off camera until no small picture in the box changes any more. */
 const drawn = (s, box) => s.cut(async () => {
@@ -104,25 +66,6 @@ const drawn = (s, box) => s.cut(async () => {
     last = now;
   }
 });
-/** Where an entry of the list on the left is. */
-const row = async (s, name) => {
-  for (let i = 0; i < 80; i++, await s.wait(.1)) {
-    for (const item of await s.app.getByRole('button', {name, exact: true}).all()) {
-      const box = await s.box(item).catch(() => undefined);
-      if (!box || box.width < 2 || box.x > 200) continue;
-      await item.scrollIntoViewIfNeeded().catch(() => {});
-      return s.box(item);
-    }
-  }
-  throw new Error(`The list has no ${name}`);
-};
-/** The space that several things take up together. */
-const around = async (s, ...targets) => {
-  const boxes = [];
-  for (const target of targets) boxes.push(await s.area(target));
-  const x = Math.min(...boxes.map(b => b.x)), y = Math.min(...boxes.map(b => b.y));
-  return {x, y, width: Math.max(...boxes.map(b => b.x + b.width)) - x, height: Math.max(...boxes.map(b => b.y + b.height)) - y};
-};
 const park = s => s.move({x: 1000, y: 712, width: 8, height: 8}, {seconds: .2});
 /** Drags a slider between two of its values and lets go when its field shows the second one. */
 const slide = async (s, name, from, to, [low, high], seconds = 1.6) => {
@@ -141,27 +84,29 @@ const slide = async (s, name, from, to, [low, high], seconds = 1.6) => {
   await s.wait(.3);
 };
 
-// The atlas
+// The wall
 
-const wall = {x: 482, y: 90, width: 780, height: 600};
-const atlas = async s => {
-  await s.click('Views', {after: .3});
-  await s.click(await row(s, 'Noise atlas'), {after: .3});
+const wall = {x: 278, y: 124, width: 990, height: 566};
+/** Opens the wall from one of its rows in the tree. */
+const atlas = async (s, name = 'Noise styles') => {
+  await view(s, name);
   await drawn(s, wall);
 };
+/** Shows one family of the wall. */
+const family = async (s, name) => {
+  await s.click(families);
+  await s.wait(.5);
+  await option(s, new RegExp('^' + name));
+  await s.wait(.3);
+  await drawn(s, wall);
+};
+const families = app => app.getByRole('button', {name: /^(All noise|All styles|Terrain shapes|Noise designs|Utility|Smooth|Ridged|Cells|Hexagons|Patterns|Land shapes)$/}).first();
 const last = name => app => app.getByRole('button', {name, exact: true}).last();
 const relief = app => app.getByLabel('Noise terrain', {exact: true}).first();
 
 // The designer
 
-const design = async (s, name) => {
-  await s.click('Pack', {after: .3});
-  await s.click(await row(s, 'Noise designs'), {after: .3});
-  await s.click(await row(s, 'Open ' + name), {after: .3});
-  await s.click('Close Dimension Amber Hills', {after: .3});
-  await s.click('Design', {after: .3});
-  await settle(s);
-};
+const design = (s, name) => open(s, 'Noise designs', name);
 /** A box on the canvas and its scale. The canvas above the boxes takes the pointer. */
 const node = async (s, title) => {
   const item = s.app.getByRole('button', {name: 'Select ' + title, exact: true}).first();
@@ -177,7 +122,7 @@ module.exports = {
   'generators/atlas-pictures': async s => {
     await load(s, own);
     await atlas(s);
-    await s.wheel(wall, 3500, {turns: 20});
+    await s.wheel(wall, 2600, {turns: 16});
     await s.wait(.5);
     await s.click('VORTEX');
     await settle(s);
@@ -186,52 +131,46 @@ module.exports = {
     const colors = await around(s, 'Terrain', 'Grayscale'), sizes = await around(s, 'Smaller pictures', 'Larger pictures');
     const close = await s.area('Close'), middle = sizes.x + sizes.width, costs = await s.area('Measure cost'), below = costs.y + costs.height + 4;
     await s.still('generators/atlas', [
-      ['Search noise', '', 'within'], [await around(s, 'All', 'Land shapes'), '', 'below'], [colors, '', 'above'],
-      [await around(s, '2D', '3D'), '', 'above'], [sizes, '', 'above'],
-      [{x: colors.x, y: below, width: middle - colors.x, height: 696 - below}, '', 'inside'],
+      ['Filter noise', '', 'within'], [families], [colors], [await around(s, '2D', '3D'), '', 'right'], [sizes],
+      [{x: 278, y: below, width: middle - 278, height: 696 - below}, '', 'inside'],
       [{x: middle + 18, y: 42, width: close.x + close.width - middle - 18, height: 654}, '', 'above'],
     ]);
-    await s.click('Land shapes');
+    await s.type('Filter noise', 'ravine');
     await s.click('RAVINE');
     await settle(s);
     await park(s);
-    await s.still('generators/atlas-style', [], {crop: {x: middle + 14, y: 38, width: 1280 - middle - 14, height: 650}, pad: 0});
+    await s.still('generators/atlas-style', [], {crop: {x: middle + 14, y: 38, width: 1280 - middle - 14, height: 662}, pad: 0});
   },
   'generators/atlas-find': async s => {
     await load(s, own);
     await s.roll();
-    await s.say('Press N to open the Noise atlas.');
+    await s.say('Press N, or click Noise styles in the tree.');
     await s.press('n', {shown: 'N'});
     await s.wait(1);
     await drawn(s, wall);
-    await s.say('The shapes and designs of your pack come first, then the styles of Iris.');
-    await s.wait(.6);
-    await s.say('Every picture shows 512 by 512 blocks.');
+    await s.say('Every picture shows 512 by 512 blocks of one style.');
     await s.wheel(wall, 1500, {turns: 14});
     await s.wait(.8);
     await drawn(s, wall);
     await s.wait(.8);
-    await s.say('The families on the left keep only patterns of one kind.');
-    await s.click('Hexagons');
+    await s.say('The button beside the search keeps only patterns of one kind.');
+    await family(s, 'Hexagons');
     await s.wait(1);
     await s.say('3D turns the wall into small landscapes. Light places are high.');
     await s.click('3D');
     await s.wait(.6);
     await drawn(s, wall);
     await s.wait(1.2);
-    await s.say('Search looks through all names and descriptions.');
-    await s.click('All');
-    await s.wait(.6);
-    await s.type('Search noise', 'smoke');
+    await s.say('The search looks through names and descriptions.');
+    await family(s, 'All styles');
+    await s.type('Filter noise', 'smoke');
     await s.wait(.6);
     await drawn(s, wall);
     await s.wait(1.4);
   },
   'generators/atlas-cost': async s => {
     await load(s, {...own, ...lands});
-    await atlas(s);
-    await s.click('Terrain shapes');
-    await drawn(s, wall);
+    await atlas(s, 'Terrain shapes');
     await s.roll();
     await s.say('Measure cost finds out how long Iris needs for each noise.');
     await s.click('Measure cost');
@@ -243,7 +182,6 @@ module.exports = {
     await s.click('Sort by cost');
     await drawn(s, wall);
     await s.wait(.8);
-    await s.cut(async () => { await park(s); await s.still('generators/atlas-cost'); });
     await s.say('Biomes adds up the terrain shapes that each biome uses.');
     await s.click('Biomes');
     await s.wait(1.8);
@@ -251,8 +189,7 @@ module.exports = {
   'generators/atlas-style': async s => {
     await load(s, own);
     await atlas(s);
-    await s.click('Cells');
-    await drawn(s, wall);
+    await family(s, 'Cells');
     await s.roll();
     await s.say('Click a style. It opens large beside the wall.');
     await s.click('CELLULAR');
@@ -281,8 +218,7 @@ module.exports = {
   'generators/atlas-new': async s => {
     await load(s, own);
     await atlas(s);
-    await s.click('Land shapes');
-    await drawn(s, wall);
+    await family(s, 'Land shapes');
     await s.roll();
     await s.say('Look for a pattern that you like.');
     await s.wheel(wall, 1200, {turns: 12});
@@ -297,26 +233,32 @@ module.exports = {
     await s.say('New terrain shape takes the pattern into your pack.');
     await s.click('New terrain shape');
     await s.wait(.6);
-    await s.type(nameField, 'Mountain chains');
+    await s.type(inDialog('Name'), 'Mountain chains');
     await s.click('Create');
     await settle(s);
     await s.say('It opens with your settings. Zoom is 2 here as well.');
-    await s.mark(number('Style zoom'), 'From the atlas', {side: 'left'});
+    await s.mark(number('Style zoom'), 'From the wall', {side: 'left'});
     await s.wait(1.4);
-    await s.say('Use in biome turns the noise into land.');
-    await s.mark('Use in biome', 'Next step');
-    await s.wait(1.4);
+    await s.clear();
+    await s.say('To turn it into land, open a biome and click Add terrain shape.');
+    await s.click(await row(s, 'Biomes'));
+    await s.click(await row(s, 'Open Amber Meadow', 'Biomes'));
+    await settle(s);
+    await s.click('Add terrain shape');
+    await option(s, 'Mountain chains');
+    await settle(s);
+    await s.say('Max 90 lets the chains rise 90 blocks above the sea.');
+    await s.type(input('Terrain 1 max'), '90', {enter: true});
+    await settle(s, 1.4);
   },
 
   'generators/designer-pictures': async s => {
     await load(s);
-    await s.click('Toggle sidebar');
-    await s.press('ControlOrMeta+K');
-    await s.type(searchField, 'New noise design');
-    await s.press('Enter');
-    await s.type(nameField, 'Mountains');
+    await s.click('New noise design');
+    await s.type(inDialog('Name'), 'Mountains');
     await s.click('Create');
     await s.quiet();
+    await s.click('Toggle sidebar');
     await park(s);
     const mixes = await around(s, 'Hills with detail', 'Mountain ranges', 'Karst towers');
     await drawn(s, mixes);
@@ -332,15 +274,12 @@ module.exports = {
   'generators/designer-first': async s => {
     await load(s);
     await s.roll();
-    await s.say('Press Control and K, on a Mac Command and K.');
-    await s.press('ControlOrMeta+K');
-    await s.say('Type New noise design and press Enter.');
-    await s.type(searchField, 'New noise design', {pace: .045});
-    await s.press('Enter');
-    await s.type(nameField, 'Hills');
+    await s.say('Click the plus beside Noise designs in the tree.');
+    await s.click('New noise design');
+    await s.type(inDialog('Name'), 'Hills');
     await s.click('Create');
     await s.quiet();
-    await s.say('The canvas is empty. Add noise puts the first pattern on it.');
+    await s.say('These pictures are finished mixes. To build your own, click Add noise.');
     await s.click('Add noise');
     await pick(s, 'simplex');
     await settle(s, .5);
@@ -394,22 +333,19 @@ module.exports = {
     await s.say('The name is there already. Click Create.');
     await s.click('Create');
     await settle(s);
-    await s.say('Use in biome asks which biome gets this ground.');
-    await s.click('Use in biome');
-    await s.wait(.6);
-    await option(s, 'Amber Meadow');
+    await s.say('Open the biome that gets this ground. Click Add terrain shape and choose it.');
+    await s.click(await row(s, 'Biomes'));
+    await s.click(await row(s, 'Open Amber Meadow', 'Biomes'));
+    await settle(s);
+    await s.click('Add terrain shape');
+    await option(s, 'Hills');
+    await settle(s);
     await s.say('Set how low and how high the land may be, from 4 to 70 blocks above the sea.');
-    await s.type(number('Minimum offset'), '4');
-    await s.type(number('Maximum offset'), '70');
-    await s.wait(.6);
-    await s.click('Add terrain band');
-    await settle(s, .4);
-    await s.say('Open the 3D world to see your land.');
-    await s.click('Views');
-    await s.click(await row(s, '3D world'));
+    await s.type(input('Terrain 1 min'), '4', {enter: true});
+    await s.type(input('Terrain 1 max'), '70', {enter: true});
     await settle(s, .6);
-    // Around the middle of the land, or its corners leave the frame.
-    await s.drag({x: 775, y: 309, width: 1, height: 1}, 130, 0, {button: 'right', seconds: 1.8});
+    await s.say('The picture beside it is your land.');
+    await s.drag(canvas, 130, 0, {button: 'right', seconds: 1.8});
     await settle(s, 1.4);
   },
   'generators/designer-connect': async s => {
@@ -488,13 +424,10 @@ module.exports = {
   },
   'generators/noise-expression': async s => {
     await load(s);
-    await s.click('Pack', {after: .3});
     await s.roll();
     await s.say('Make a new noise design and call it Island.');
-    await s.click('New');
-    await s.wait(.5);
-    await s.click(app => app.getByRole('button', {name: 'Noise design', exact: true}).last());
-    await s.type(nameField, 'Island');
+    await s.click('New noise design');
+    await s.type(inDialog('Name'), 'Island');
     await s.click('Create');
     await s.quiet();
     await s.say('This time type a formula instead of placing boxes.');

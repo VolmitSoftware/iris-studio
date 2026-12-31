@@ -4,26 +4,52 @@
       "views": {
         "Map": "50-maps",
         "3D world": "51-world-3d",
-        "Caves": "62-cave-explorer",
-        "Noise atlas": "68-noise-atlas",
+        "Dimension": "52-geography",
+        "Regions": "52-geography",
+        "Biomes": "52-geography",
+        "Terrain shapes": "58-noise",
+        "Noise designs": "69-noise-designer",
+        "Noise styles": "68-noise-atlas",
         "Image maps": "59-image-maps",
-        "Materials": "53-palettes",
+        "Water": "60-hydrology",
+        "Caves": "62-cave-explorer",
+        "Trees": "56-procedural",
+        "Plants and rocks": "56-procedural",
         "Objects": "54-objects",
+        "Towns": "63b-generated-structures",
+        "Castles": "63b-generated-structures",
+        "Dungeons": "63b-generated-structures",
         "Structures": "63-structures",
-        "Biomes": "50-maps",
-        "Regions": "50-maps",
-        "Height": "50-maps",
-        "Rivers": "50-maps",
-        "Land": "50-maps",
-        "Sea": "50-maps",
-        "Object load": "67-load-views",
-        "Decorator load": "67-load-views",
-        "Layer load": "67-load-views",
+        "Building parts": "63c-own-pieces",
+        "Doors": "54b-doors",
+        "Creatures": "61-entities-loot",
+        "Spawns": "61-entities-loot",
+        "Loot": "61-entities-loot",
+        "Markers": "61-entities-loot",
+        "Shared settings": "41-edit-settings",
+        "Blocks": "57-blocks-mods",
+        "Mods and datapacks": "57-blocks-mods",
+        "Other files": "40-workspace",
         "Iris checks": "66-iris-checks",
-        "Pregeneration": "65-pregeneration",
+        "Speed test": "45-check-export",
         "Connection": "70-connect-server",
         "Server changes": "71-server-changes",
-        "Monitor": "72-server-monitor"
+        "Monitor": "72-server-monitor",
+        "Agent access (MCP)": "74-mcp",
+        "Overview": "40-workspace",
+        "History": "43-search-history",
+        "Linked folder": "73b-linked-folder",
+        "Export": "45-check-export",
+        "Map: Biomes": "50-maps",
+        "Map: Regions": "50-maps",
+        "Map: Height": "50-maps",
+        "Map: Rivers": "50-maps",
+        "Map: Land": "50-maps",
+        "Map: Sea": "50-maps",
+        "Map: Caves": "50-maps",
+        "Map: Object load": "67-load-views",
+        "Map: Decorator load": "67-load-views",
+        "Map: Layer load": "67-load-views"
       },
       "lists": {
         "block": "Every place that takes a block. A block can have states, such as `minecraft:oak_log[axis=x]`. The block list in Studio shows a picture of each one, see [Blocks and references](/iris/studio/42-blocks-references).",
@@ -47,7 +73,7 @@
     "dimensions": {
       "title": "Dimensions",
       "short": "The world itself: size, water level, regions, caves, rivers",
-      "what": "A dimension file is the start of a world: it sets how high the world is, where the water stands, and which regions it is made of. You touch it when you change something about the whole world, such as the size of continents or the rivers. In Studio you change it under **Pack → Dimension**, see [Geography](/iris/studio/52-geography) and [Water](/iris/studio/60-hydrology).",
+      "what": "A dimension file is the start of a world: it sets how high the world is, where the water stands, and which regions it is made of. You touch it when you change something about the whole world, such as the size of continents or the rivers. In Studio you change it under **Dimension**, see [Geography](/iris/studio/52-geography) and [Water](/iris/studio/60-hydrology).",
       "iris": "11-dimensions",
       "holds": [
         "generation-terrain-irisregionentry",
@@ -78,7 +104,7 @@
     "regions": {
       "title": "Regions",
       "short": "A part of the world with its own set of biomes",
-      "what": "A region is a large part of the world with its own list of biomes, such as a stretch of hills or a coast. You touch it when a biome should appear, become rarer, or move to another part of the world. In Studio you change it under **Pack → Regions**, see [Geography](/iris/studio/52-geography).",
+      "what": "A region is a large part of the world with its own list of biomes, such as a stretch of hills or a coast. You touch it when a biome should appear, become rarer, or move to another part of the world. In Studio you change it under **Regions**, see [Geography](/iris/studio/52-geography).",
       "iris": "12-regions",
       "holds": [
         "generation-land-"
@@ -96,7 +122,7 @@
     "biomes": {
       "title": "Biomes",
       "short": "One kind of landscape: ground, height, plants, objects",
-      "what": "A biome file describes one kind of landscape: how high the ground is, which blocks it is made of, and what grows on it. It is the file that you will open most often. In Studio you change it under **Pack → Biomes**, see [Geography](/iris/studio/52-geography) and [Materials](/iris/studio/53-palettes).",
+      "what": "A biome file describes one kind of landscape: how high the ground is, which blocks it is made of, and what grows on it. It is the file that you will open most often. In Studio you change it under **Biomes**, see [Geography](/iris/studio/52-geography) and [Materials](/iris/studio/53-palettes).",
       "iris": "13-biomes",
       "holds": [
         "generation-biome-",
@@ -118,7 +144,7 @@
     "generators": {
       "title": "Generators",
       "short": "The noise that makes hills, plains and sea floors",
-      "what": "A generator is noise that makes the ground go up and down. Biomes use it by name and decide how high it reaches, so one generator can serve a flat biome and a mountain. Studio calls it a [terrain shape](/iris/studio/58-noise). You find it under **Pack → Terrain shapes**.",
+      "what": "A generator is noise that makes the ground go up and down. Biomes use it by name and decide how high it reaches, so one generator can serve a flat biome and a mountain. Studio calls it a [terrain shape](/iris/studio/58-noise). You find it under **Terrain shapes**.",
       "iris": "14-generators-noise",
       "irisTitle": "Generators, noise and expressions",
       "holds": [
@@ -134,7 +160,7 @@
     "expressions": {
       "title": "Expressions",
       "short": "A formula that works like a noise style",
-      "what": "An expression is a formula that gives a number for every place in the world. You need it when no noise style does what you want, for example to mix two of them. Studio calls it a [noise design](/iris/studio/69-noise-designer). You find it under **Pack → Noise designs**.",
+      "what": "An expression is a formula that gives a number for every place in the world. You need it when no noise style does what you want, for example to mix two of them. Studio calls it a [noise design](/iris/studio/69-noise-designer). You find it under **Noise designs**.",
       "iris": "14-generators-noise",
       "irisTitle": "Generators, noise and expressions",
       "holds": [
@@ -149,7 +175,7 @@
     "image-maps": {
       "title": "Image maps",
       "short": "A picture that decides heights, biomes or regions",
-      "what": "An image map turns a PNG into a part of the world: a height map, a drawing of biomes, or a mask. The file says which picture it is, how many blocks a pixel covers, and what the colors mean. In Studio you change it under **Pack → Image maps**, see [Image maps](/iris/studio/59-image-maps).",
+      "what": "An image map turns a PNG into a part of the world: a height map, a drawing of biomes, or a mask. The file says which picture it is, how many blocks a pixel covers, and what the colors mean. In Studio you change it under **Image maps**, see [Image maps](/iris/studio/59-image-maps).",
       "iris": "37-image-maps",
       "holds": [
         "generation-image-"
@@ -167,7 +193,7 @@
     "caves": {
       "title": "Caves",
       "short": "A cave design: tunnels, caverns, or a cave made of noise",
-      "what": "A cave file describes one kind of cave. Dimensions, regions and biomes name it in their list of caves, so the same design can be used in several places. In Studio you change it under **Pack → Caves**, see [Caves](/iris/studio/62-cave-explorer).",
+      "what": "A cave file describes one kind of cave. Dimensions, regions and biomes name it in their list of caves, so the same design can be used in several places. In Studio you change it under **Caves**, see [Caves](/iris/studio/62-cave-explorer).",
       "iris": "15-caves-carving",
       "irisTitle": "Caves and carving",
       "holds": [
@@ -183,8 +209,8 @@
     },
     "procedural": {
       "title": "Procedural objects",
-      "short": "A recipe that grows trees, rocks and ruins in many versions",
-      "what": "A recipe describes how to build an object from parts: a trunk, branches and leaves, or walls and a roof. Iris makes several versions of it, so that no two trees in a forest have to look alike. In Studio you find [recipes](/iris/studio/56-procedural) under **Pack → Recipes**, and trees under **Pack → Trees**.",
+      "short": "A procedural object that grows trees, rocks and ruins in many versions",
+      "what": "A procedural object describes how to build an object from parts: a trunk, branches and leaves, or walls and a roof. Iris makes several versions of it, so that no two trees in a forest have to look alike. In Studio you find [procedural objects](/iris/studio/56-procedural) under **Objects**, **Plants and rocks** and **Trees**.",
       "iris": "17-procedural-objects",
       "notes": {
         "variants": "Iris makes 12 different birches.",
@@ -195,18 +221,18 @@
     "structures": {
       "title": "Structures",
       "short": "A village, a castle, a dungeon or a group of objects, built from rules",
-      "what": "A structure file holds a layout: the rules by which Iris builds a town, a walled compound, a dungeon, a single site or an assembly of your own pieces from objects and recipes. Biomes, regions and the dimension place it. In Studio you find it under **Pack → Castles**, **Dungeons**, **Towns** or **Structures**, depending on its layout, see [Structures](/iris/studio/63-structures) and [Generated structures](/iris/studio/63b-generated-structures).",
+      "what": "A structure file holds a layout: the rules by which Iris builds a town, a walled compound, a dungeon, a single site or an assembly of your own pieces from saved and procedural objects. Biomes, regions and the dimension place it. In Studio you find it under **Castles**, **Dungeons**, **Towns** or **Structures**, depending on its layout, see [Structures](/iris/studio/63-structures) and [Generated structures](/iris/studio/63b-generated-structures).",
       "iris": "18-structures-overview",
       "irisTitle": "Structures overview",
       "notes": {
-        "layout": "A town with 5 to 8 buildings. Each of them is built from the recipe `procedural/hut.json`.",
+        "layout": "A town with 5 to 8 buildings. Each of them is built from the object `procedural/hut.json`.",
         "maxSizeChunks": "It reaches at most 4 chunks from its middle."
       }
     },
     "doors": {
       "title": "Doors",
       "short": "The doorways and markers of an object, where structures join it to others",
-      "what": "A door file lists the doorways of one object, and the markers on its blocks. It has the key of the object: `doors/cellar/room.json` belongs to `objects/cellar/room.iob`. Assemblies and dungeons join objects at these doors, and in towns, compounds and sites the path to a building leads to the one in its front. In Studio you set doors and markers on the picture of the object, see [Doors](/iris/studio/54b-doors).",
+      "what": "A door file lists the doorways of one object, and the markers on its blocks. It has the key of the object: `doors/cellar/room.json` belongs to `objects/cellar/room.iob`. Assemblies and dungeons join objects at these doors, and in towns, compounds and sites the path to a building leads to the one in its front. In Studio you set doors and markers on the picture of the object, and **Doors** lists the files, see [Doors](/iris/studio/54b-doors).",
       "iris": "21c-generated-structures#object-doors",
       "irisTitle": "Object doors",
       "notes": {
@@ -216,7 +242,7 @@
     "entities": {
       "title": "Entities",
       "short": "A mob with its name, equipment and abilities",
-      "what": "An entity file describes a mob: what kind it is, what it is called, what it wears, and what it drops. Spawners then say where and when it appears. Studio calls it a [creature](/iris/studio/61-entities-loot). You find it under **Pack → Creatures**.",
+      "what": "An entity file describes a mob: what kind it is, what it is called, what it wears, and what it drops. Spawners then say where and when it appears. Studio calls it a [creature](/iris/studio/61-entities-loot). You find it under **Creatures**.",
       "iris": "23b-entities-spawners",
       "irisTitle": "Entities and spawners",
       "notes": {
@@ -229,7 +255,7 @@
     "spawners": {
       "title": "Spawners",
       "short": "Where, when and how often mobs appear",
-      "what": "A spawner lists mobs and says when they appear, how many of them, and in which weather. Biomes, regions, dimensions and markers name the spawners that work there. Studio calls it a [spawn group](/iris/studio/61-entities-loot). You find it under **Pack → Spawns**.",
+      "what": "A spawner lists mobs and says when they appear, how many of them, and in which weather. Biomes, regions, dimensions and markers name the spawners that work there. Studio calls it a [spawn group](/iris/studio/61-entities-loot). You find it under **Spawns**.",
       "iris": "23b-entities-spawners",
       "irisTitle": "Entities and spawners",
       "holds": [
@@ -247,7 +273,7 @@
     "loot": {
       "title": "Loot",
       "short": "What chests and mobs hold",
-      "what": "A loot table lists items with how rare they are and how many of them there can be. Biomes, objects and mobs name the tables that they use. In Studio you change it under **Pack → Loot**, see [Creatures and loot](/iris/studio/61-entities-loot).",
+      "what": "A loot table lists items with how rare they are and how many of them there can be. Biomes, objects and mobs name the tables that they use. In Studio you change it under **Loot**, see [Creatures and loot](/iris/studio/61-entities-loot).",
       "iris": "23-loot",
       "holds": [
         "world-loot-",
@@ -264,7 +290,7 @@
     "markers": {
       "title": "Markers",
       "short": "Spots inside objects where mobs can spawn",
-      "what": "A marker is a name for certain blocks, for example the hay in a barn. An object placement sets the marker, or the object [brings it along](/iris/studio/54b-doors#set-a-marker), and this file says which spawners work there. In Studio you change it under **Pack → Markers**, see [Creatures and loot](/iris/studio/61-entities-loot).",
+      "what": "A marker is a name for certain blocks, for example the hay in a barn. An object placement sets the marker, or the object [brings it along](/iris/studio/54b-doors#set-a-marker), and this file says which spawners work there. In Studio you change it under **Markers**, see [Creatures and loot](/iris/studio/61-entities-loot).",
       "iris": "23c-markers",
       "notes": {
         "spawners": "The spawner for foxes works at these spots.",
@@ -275,7 +301,7 @@
     "blocks": {
       "title": "Blocks",
       "short": "A block with a name of your own",
-      "what": "A block file gives a block with all its states a short name, so that palettes in many files can use it. Change the file, and all of them change. In Studio you change it under **Pack → Blocks**, see [Blocks and mods](/iris/studio/57-blocks-mods).",
+      "what": "A block file gives a block with all its states a short name, so that palettes in many files can use it. Change the file, and all of them change. In Studio you change it under **Blocks**, see [Blocks and mods](/iris/studio/57-blocks-mods).",
       "iris": "05-concepts-pack-layout",
       "irisTitle": "Concepts and pack layout",
       "notes": {
@@ -294,7 +320,7 @@
         "pack-value-",
         "world-iristimeblock"
       ],
-      "numbers": "The settings of [recipes](/iris/studio/settings/procedural) and [generated structures](/iris/studio/settings/structure-layouts) take more than plain numbers. Wherever a table says \"number, range or curve\", you can choose one of these forms. In Studio you pick the form in the menu next to the value.",
+      "numbers": "The settings of [procedural objects](/iris/studio/settings/procedural) and [generated structures](/iris/studio/settings/structure-layouts) take more than plain numbers. Wherever a table says \"number, range or curve\", you can choose one of these forms. In Studio you pick the form in the menu next to the value.",
       "forms": {
         "Constant": "Always the same number.",
         "Range": "A random number between two ends, drawn anew each time.",
@@ -375,9 +401,9 @@
       ]
     },
     "procedural-parts": {
-      "title": "Parts of a recipe",
-      "short": "Stems, branches, blobs, materials and the other parts of a recipe",
-      "what": "A [recipe](/iris/studio/settings/procedural) is made of parts, and each part has one shape: a stem, a blob, branches and so on. Here are all of these shapes, and the materials, themes and decorations that go with them.",
+      "title": "Parts of a procedural object",
+      "short": "Stems, branches, blobs, materials and the other parts of a procedural object",
+      "what": "A [procedural object](/iris/studio/settings/procedural) is made of parts, and each part has one shape: a stem, a blob, branches and so on. Here are all of these shapes, and the materials, themes and decorations that go with them.",
       "iris": "17-procedural-objects",
       "irisTitle": "Procedural Objects",
       "holds": [
@@ -387,9 +413,9 @@
       ]
     },
     "procedural-buildings": {
-      "title": "Buildings in a recipe",
-      "short": "Walls, roofs, rooms and furniture of a recipe",
-      "what": "These parts of a [recipe](/iris/studio/settings/procedural) make buildings: a whole house with rooms, or a single wall, roof or flight of steps.",
+      "title": "Buildings in a procedural object",
+      "short": "Walls, roofs, rooms and furniture of a procedural object",
+      "what": "These parts of a [procedural object](/iris/studio/settings/procedural) make buildings: a whole house with rooms, or a single wall, roof or flight of steps.",
       "iris": "17c-procedural-buildings",
       "irisTitle": "Procedural Buildings",
       "holds": [
@@ -482,8 +508,8 @@
       "A biome in a list, with how often it is picked. The name alone works too."
     ],
     "generation-biome-irisbiomegeneratorlink": [
-      "Generator of a biome",
-      "A generator, and how low and high the ground gets with it."
+      "Terrain shape of a biome",
+      "A terrain shape, and how low and high the ground gets with it."
     ],
     "generation-biome-irisbiomepalettelayer": [
       "Layer of the ground",
@@ -545,8 +571,8 @@
       "Single ore blocks that noise scatters through the rock. The one of the biome wins over the one of the region, and that one over the one of the dimension."
     ],
     "generation-decoration-irisproceduralobjects": [
-      "Scattered recipes",
-      "Recipes that a biome or region scatters after the objects in its list."
+      "Scattered procedural objects",
+      "Procedural objects that a biome or region scatters after the objects in its list."
     ],
     "generation-decoration-irisstiltsettings": [
       "Stilts",
@@ -717,7 +743,7 @@
     "generation-procedural-built-partwall": "Wall",
     "generation-procedural-built-roomfurniture": "Furniture",
     "generation-procedural-built-wallgaps": "Openings in a wall",
-    "generation-procedural-part-instanceinput": "Linked recipe input",
+    "generation-procedural-part-instanceinput": "Linked procedural object input",
     "generation-procedural-part-materialrule": "Swap within a material",
     "generation-procedural-part-partblob": "Blob",
     "generation-procedural-part-handarm": "Arm of a hand",
@@ -1013,11 +1039,11 @@
     "Layers of materials filling the water column of sea biomes, indexed downward from the water surface. Anything below the last layer is filled with the dimension fluid palette, not stone.": "What fills the water of a sea biome, counted down from the surface, such as ice on top. Below the last layer comes the fluid of the dimension.",
     "Decorators are used for things like tall grass, bisected flowers, and even kelp or cactus (random heights)": "Small things that cover the ground: grass, flowers, cactus, kelp.",
     "Objects define what schematics (iob files) iris will place in this biome": "The objects that Iris places in this biome, such as trees and rocks, with how often and where.",
-    "Recipes from the procedural folder that iris scatters in this biome, after the objects list": "Recipes from the procedural folder that Iris scatters in this biome, after the objects list.",
+    "Procedural objects that iris scatters in this biome, after the objects list": "Procedural objects from the procedural folder that Iris scatters in this biome, after the objects list.",
     "The structures Iris places in this biome. A cave biome places only those whose anchor starts them underground.": "Structures that Iris places in this biome, from your pack or from Minecraft, mods and datapacks. A cave biome places only those whose anchor starts them underground.",
     "Floating child biomes that procedurally generate above this biome's terrain. Each entry references a target biome whose layers, decorators, and objects drive the floating island's visual design, while the config here drives size, shape, altitude, rarity, and water level. Multiple entries are supported and selected by rarity per column unless mergeFloatingChildBiomes is enabled.": "Floating islands above this biome. Each entry names the biome that covers the island and sets its size, shape, height, rarity and water. At every spot one entry is drawn by rarity, unless mergeFloatingChildBiomes is on.",
     "When true, every floating child entry is sampled independently and their solid masks are unioned, so multiple floating islands can stack, overlap, and collide instead of the picker choosing only one child per column.": "When true, all entries of floatingChildBiomes can make islands at the same spot, stacked or grown into each other, instead of one entry that is drawn per spot.",
-    "Generators for this biome. Multiple generators with different interpolation sizes will mix with other biomes how you would expect. This defines your biome height relative to the fluid height. Use negative for oceans.": "The generators that shape the height of this biome, counted from the water level of the dimension. Use negative numbers for the bottom of a sea. Iris blends them into the neighboring biomes.",
+    "Generators for this biome. Multiple generators with different interpolation sizes will mix with other biomes how you would expect. This defines your biome height relative to the fluid height. Use negative for oceans.": "The terrain shapes that make the ground of this biome, counted from the water level of the dimension. Use negative numbers for the bottom of a sea. Iris blends them into the neighboring biomes.",
     "Optional volumetric surface terrain profile. Shapes projecting ledges, undercuts, arches, and fissures around this biome's height generators.": "Rock that sticks out and hollows below it: ledges, undercuts, arches and cracks on top of the shape that the generators give.",
     "Define biome deposit generators that add onto the existing regional and global deposit generators": "Ores and other pockets of blocks under this biome, in addition to those of the region and the dimension.",
     "Optional exact host block ids that replace each ore deposit's surfaceReplaceableBlocks on exterior terrain inside this biome. Omit to inherit the deposit setting; an empty list forbids surface ore.": "The blocks that an ore may replace at the surface in this biome, instead of the list in each deposit. An empty list keeps ores off the surface.",
@@ -1091,7 +1117,7 @@
     "Zoom in continents": "The size of land masses and seas. A higher number makes them wider.",
     "Change the size of regions": "The size of the regions. A higher number makes them wider.",
     "Disable this to stop placing objects, entities, features & updates": "Whether Iris runs the steps that need more than one column of blocks: objects, structures, shaped caves and rivers. Turn it off only for tests.",
-    "Prevent Leaf decay as if placed in creative mode": "Keeps the leaves of saved objects from decaying. Recipes use their own `leafDecay`.",
+    "Prevent Leaf decay as if placed in creative mode": "Keeps the leaves of saved objects from decaying. Procedural objects use their own `leafDecay`.",
     "Define global deposit generators": "Ores and other pockets of blocks for the whole dimension.",
     "Dimension-wide deposit ore remap rules. Each entry declares a vertical band and a source->replacement block id map. Applied after biome and region rules; first matching dimension rule wins.": "Swaps ores between two heights in the whole dimension. The rules of the biome and the region come first, and the first rule that fits wins.",
     "Overlay additional noise on top of the interoplated terrain.": "More noise that is added to the height of the finished ground.",
@@ -1199,7 +1225,7 @@
     "Effects are ambient effects such as potion effects, random sounds, or even particles around each player. All of these effects are played via packets so two players won't see/hear each others effects.\nDue to performance reasons, effects will play arround the player even if where the effect was played is no longer in the biome the player is in.": "Potion effects, sounds and particles around each player in this area. Every player gets their own, and one that has started can carry on for a moment after the player has left the area.",
     "Define custom block drops for this region": "Items that blocks drop when they are broken in this region.",
     "Objects define what schematics (iob files) iris will place in this region": "The objects that Iris places everywhere in this region, such as rocks, with how often and where.",
-    "Recipes from the procedural folder that iris scatters across this region, after the objects list": "Recipes from the procedural folder that Iris scatters across this region, after the objects list.",
+    "Procedural objects that iris scatters across this region, after the objects list": "Procedural objects from the procedural folder that Iris scatters across this region, after the objects list.",
     "The structures Iris places in this region": "Structures that Iris places in this region, from your pack or from Minecraft and its datapacks.",
     "The min shore height": "The lowest that the shore reaches above the water, in blocks.",
     "The the max shore height": "The highest that the shore reaches above the water, in blocks.",
@@ -1285,9 +1311,9 @@
     "Block used for the internal water pool when localFluidHeight is positive.": "The block that fills those dips.",
     "Uniform shrink factor applied to every object placed on this floating island (inherited, extra, and free-floating). 1.0 = native size, 0.5 = half size, 0.25 = quarter. Useful for making small floating biomes feel believable.": "The size of all objects on the island. 1 leaves them as they are and 0.5 makes them half as large, so that a small island looks right.",
     "Additional objects that float freely in the air, independent of the island. They always use the mode FLOATING: translate.y sets their height, counted from the bottom of the world.": "Objects that float in the air by themselves.",
-    "Controls how topObjectOverrides are combined with the surface objects and recipes inherited from the target biome. INHERIT_ONLY (default) = only the inherited ones. MERGE = the inherited ones, then the overrides. REPLACE = only the overrides.": "How topObjectOverrides works with the objects and recipes of the biome. `INHERIT_ONLY` uses only those of the biome, `MERGE` adds yours, and `REPLACE` uses only yours.",
+    "Controls how topObjectOverrides are combined with the surface objects inherited from the target biome. INHERIT_ONLY (default) = only the inherited ones. MERGE = the inherited ones, then the overrides. REPLACE = only the overrides.": "How topObjectOverrides works with the objects of the biome. `INHERIT_ONLY` uses only those of the biome, `MERGE` adds yours, and `REPLACE` uses only yours.",
     "Controls how bottomObjectOverrides are combined. INHERIT_ONLY (default) = no bottom objects placed (there is no inherited bottom set). MERGE = same as REPLACE for bottom (no inherited source). REPLACE = uses bottomObjectOverrides list only.": "Whether bottomObjectOverrides is used. `INHERIT_ONLY` places nothing on the underside. `MERGE` and `REPLACE` both place your list.",
-    "Object placements that override or supplement the inherited surface objects and recipes on the island TOP. Behaviour depends on topObjectMode. INHERIT_ONLY = this list is ignored. MERGE = placed after the inherited ones. REPLACE = placed instead of the inherited ones.": "Objects for the top of the island, used the way topObjectMode says.",
+    "Object placements that override or supplement the inherited surface objects on the island TOP, procedural ones included. Behaviour depends on topObjectMode. INHERIT_ONLY = this list is ignored. MERGE = placed after the inherited ones. REPLACE = placed instead of the inherited ones.": "Objects for the top of the island, used the way topObjectMode says.",
     "Object placements anchored to the island BOTTOM face. Each entry is auto-inverted 180 degrees around the X axis and placed flush against the lowest solid face of the island, so objects appear to hang upside-down from the underside. WARNING: directional blocks (stairs, doors, slabs) will not render correctly when flipped — use non-directional content (logs, leaves, stone, mycelium, ice, glass) for bottom placements.": "Objects that hang from the underside of the island. Iris turns them upside down. Stairs, doors and slabs look wrong that way, so use blocks without a direction, such as logs, leaves, stone or ice.",
     "Visualization color for this floating child in Iris Studio.": "The color of this island on maps.",
     "The value where the noise is lowest.": "The value where the noise is lowest.",
@@ -1490,7 +1516,7 @@
     "The marker to add": "The marker, by its file name.",
     "If true, markers will only be placed if the block matches the mark list perfectly.": "Compares the states of the block too, not only its kind.",
     "List of objects to place": "The objects to pick from. One is drawn for each spot.",
-    "Rotate this objects placement. A recipe with stairs, slabs, buds, vines or other blocks that have a shape or a side only turns by quarters: its angle around y goes to the nearest multiple of 90, and an x or z axis that allows any other angle is ignored.": "How the object is turned. A recipe with stairs, slabs or other blocks that have a direction only turns by quarters.",
+    "Rotate this objects placement. A procedural object with stairs, slabs, buds, vines or other blocks that have a shape or a side only turns by quarters: its angle around y goes to the nearest multiple of 90, and an x or z axis that allows any other angle is ignored.": "How the object is turned. A procedural object with stairs, slabs or other blocks that have a direction only turns by quarters.",
     "The maximum layer level of a snow filter overtop of this placement. Set to 0 to disable. Max of 1.": "How deep the snow on top of the object can be, from 0 (none) to 1.",
     "The slope at which this object can be placed. Range from 0 to 10 by default. Calculated from a 3-block radius from the center of the object placement.": "How steep the ground can be, measured 3 blocks around the spot.",
     "Set to true to add the rotation of the direction of the slope of the terrain (wherever the slope is going down) to the y-axis rotation of the object.Rounded to 90 degrees. Adds the *min* rotation of the y axis as well (to still allow you to rotate objects nicely). Discards *max* and *interval* on *yaxis*": "Turns the front of the object downhill, to the nearest quarter. The lowest angle of the y axis is added, its highest angle and interval are not used.",
@@ -1642,7 +1668,7 @@
     "Minimum blocks below the base where the tail extends.": "The fewest blocks that rock hangs below the base.",
     "Maximum blocks below the base where the tail extends.": "The most blocks that rock hangs below the base.",
     "When true, the target biome's decorators apply to the island's top surface.": "Uses the decorators of its biome on the top of the island.",
-    "When true, the island's top places what the target biome places on its surface: the objects and the recipes of proceduralObjects.": "Uses the objects and recipes of its biome on the top of the island.",
+    "When true, the island's top places what the target biome places on its surface: the objects and those of proceduralObjects.": "Uses the objects of its biome, procedural ones included, on the top of the island.",
     "Additional object placements anchored to the island top.": "More objects for the top of the island.",
     "When set, the decorator can only place onto any of these blocks.": "The only blocks on which the decorator can stand.",
     "When set, the decorator will never place onto any of these blocks.": "Blocks on which the decorator never stands.",
@@ -1784,7 +1810,7 @@
     "Hermite is similar to bicubic, this variant reduces the dimple artifacts of bicubic": "Smooth like BICUBIC, with fewer dents next to large steps.",
     "Essentially bicubic with max tension": "Like BICUBIC with the most tension, so that slopes are tighter.",
     "Essentially bicubic with zero tension": "Like BICUBIC without tension, so that slopes are looser.",
-    "The default place mode. This mode picks a center point (where the center of the object will be) and takes the height. That height is used for the whole object. An object of a recipe rests on the ground under its own lowest blocks instead, and copies of a cluster that stand on the ground each rest on their own, so nothing hangs over a slope.": "Takes the height of the ground below the middle of the object and uses it for the whole object. An object of a recipe rests on the ground below its own lowest blocks instead, so nothing hangs over a slope.",
+    "The default place mode. This mode picks a center point (where the center of the object will be) and takes the height. That height is used for the whole object. A procedural object rests on the ground under its own lowest blocks instead, and copies of a cluster that stand on the ground each rest on their own, so nothing hangs over a slope.": "Takes the height of the ground below the middle of the object and uses it for the whole object. A procedural object rests on the ground below its own lowest blocks instead, so nothing hangs over a slope.",
     "Samples a lot of points where the object will cover (horizontally) and picks the highest height, that height is then used to place the object. This mode is useful for preventing any part of your object from being buried though it will float off of cliffs.": "Uses the highest ground below the object. No part of it is buried, but it can stick out over a cliff.",
     "Samples only 4 points where the object will cover (horizontally) and picks the highest height, that height is then used to place the object. This mode is useful for preventing any part of your object from being buried though it will float off of cliffs.\"": "Like MAX_HEIGHT, but measures only 4 points.",
     "Samples a lot of points where the object will cover (horizontally) and picks the lowest height, that height is then used to place the object. This mode is useful for preventing any part of your object from overhanging a cliff though it gets buried a lot": "Uses the lowest ground below the object. No part of it sticks out over a cliff, but a lot of it can be buried.",

@@ -1,10 +1,11 @@
 // Exercise graph editing and inspect the resulting pack without a server.
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
+const {resolve} = require('node:path');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
-const openDesign = require('./open-design.cjs');
 const {picture,readPicture,until}=require('./pixels.cjs');
+const {openPlace,openDesign} = require('./tree.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -25,7 +26,7 @@ async function check() {
     await click(name);
   };
   try {
-    await page.goto(pathToFileURL('build/preview/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const chooser=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await chooser).setFiles('build/browser.zip');
@@ -68,7 +69,7 @@ async function check() {
     await set('Cell zoom','0.8');
     await shot('tree');
     await click('Output');
-    await set('Generator surfaceDetail','0.5');
+    await set('Terrain shape surfaceDetail','0.5');
     await set('cliffHeightMin','10');
     await set('cliffHeightMax','20');
     await click('Choose cliff source');
@@ -136,7 +137,7 @@ async function check() {
     await page.waitForTimeout(200);
     assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.setViewportSize({width:1480,height:980});
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
     const zip='build/noise-graph.zip';

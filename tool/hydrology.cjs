@@ -1,8 +1,10 @@
 // File-only test. Does not start a server or use a preview link.
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
+const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
 const {picture,readPicture,changed,restored}=require('./pixels.cjs');
+const {openPlace}=require('./tree.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -18,7 +20,7 @@ async function check() {
   const img=(name,p=page)=>p.getByRole('img',{name,exact:true}).first();
   const shot=(name,p=page)=>p.screenshot({path:'build/hydro-'+name+'.png'});
   const wait=pattern=>page.getByText(pattern).first().waitFor();
-  const home=pathToFileURL('build/preview/index.html').href;
+  const home=pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href;
   try {
     await page.goto(home);
     const file=page.waitForEvent('filechooser');
@@ -26,17 +28,20 @@ async function check() {
     await (await file).setFiles('build/water.zip');
     await click('Rivers');
     await img('Rivers map').waitFor();
-    await button('Edit in Pack').waitFor();
+    await button('Edit water').waitFor();
     await shot('rivers');
-    await page.getByRole('button',{name:'Caves',exact:true}).last().click();
-    await click('Region caves');
+    await openPlace(page,'3D world');
+    await click('Caves');
     await page.getByRole('slider',{name:'Cave region slice'}).waitFor();
     await click('Rivers in this region');
-    await click('View in 3D');
-    await wait(/r\.0\.0.*Estimate(?!.*Loading)/);
+    await img('Rivers map').waitFor();
+    await openPlace(page,'3D world');
+    await wait(/512 × 512 blocks.*Estimate(?!.*Loading)/);
     await shot('terrain');
     await click('Rivers in this region');
-    await click('Edit in Pack');
+    await click('Edit water');
+    await img('Water map').waitFor();
+    await click('Channel');
     await img('Water section').waitFor();
     await shot('section');
     await click('Pond');

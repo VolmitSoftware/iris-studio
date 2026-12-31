@@ -8,7 +8,7 @@
       "page": "40-workspace",
       "name": "The workspace"
     },
-    "Files and resources": {
+    "Tree and files": {
       "page": "40-workspace",
       "name": "The workspace"
     },
@@ -28,7 +28,7 @@
       "page": "42-blocks-references",
       "name": "Blocks and references"
     },
-    "Search everywhere": {
+    "Search": {
       "page": "43-search-history",
       "name": "Search and history"
     },
@@ -174,9 +174,9 @@
       "page": "54b-doors",
       "name": "Doors"
     },
-    "Recipe editor": {
+    "Procedural objects": {
       "page": "55-object-designer",
-      "name": "Recipe editor",
+      "name": "Procedural objects",
       "settings": [
         "procedural",
         "procedural-parts",
@@ -185,11 +185,7 @@
     },
     "Compare objects": {
       "page": "55-object-designer",
-      "name": "Recipe editor"
-    },
-    "Recipes": {
-      "page": "56-procedural",
-      "name": "Recipes"
+      "name": "Procedural objects"
     },
     "Blocks and mods": {
       "page": "57-blocks-mods",
@@ -279,10 +275,6 @@
       "page": "64-pack-references",
       "name": "Uses"
     },
-    "Pregeneration": {
-      "page": "65-pregeneration",
-      "name": "Pregeneration"
-    },
     "Iris checks": {
       "page": "66-iris-checks",
       "name": "Iris checks"
@@ -341,28 +333,13 @@
   "files": {
     "agent_panel.dart": {
       "Agent access": {
-        "Agent access (MCP)": "Lets programs on your computer read or edit the open project through MCP.",
         "Off": "Ends the access. No program can reach the project.",
         "Read only": "Programs can look at the project, its problems and preview pictures, and change nothing.",
         "Edit draft": "Programs can also change the files of the project. **Undo** takes their changes back."
       }
     },
-    "assistants.dart": {
-      "Geography": {
-        "Create spawn group": "Opens a window that sets up a creature with its spawner and places it in the open dimension, region or biome.",
-        "Branching oak": "Makes an oak under the name you typed and places it in this biome. You can edit it as a procedural object.",
-        "Tall spruce": "Makes a tall spruce under the name you typed and places it in this biome. You can edit it as a procedural object.",
-        "Search models, caves and spawners": "Filters the files below by name. Click a file to place it in the open dimension, region or biome.",
-        "Search models and spawners": "The same list in a region with land from elsewhere. Caves are missing there, because that land brings its own.",
-        "Name": "The name of what you make, such as a region, a biome or a tree. The file name is made from it."
-      }
-    },
     "cave_editor.dart": {
       "Caves": {
-        "Cave templates": "Opens the list of ready-made caves. Your choice becomes a file of its own, and a window asks for its name.",
-        "Assign cave": "Adds this cave to a dimension, region or biome. You pick the file first and then how its caves combine.",
-        "Place …": "The list where you pick the dimension, region or biome that gets this cave.",
-        "Cave assignment": "The window where you choose how the file combines its caves with the ones that it inherits.",
         "Vary …": "Turns the number into a range with a low and a high end.",
         "Vary … by place": "Lets the value change from place to place. Without this, each pillar gets one of its own from the range.",
         "Fix …": "Turns the range back into one number, the middle of both ends.",
@@ -381,14 +358,14 @@
         "Set explicit seed": "Gives the cave a seed of its own, at first the one of the preview.",
         "Min cover": "How many blocks below the surface the cave must lie to hold a fluid.",
         "Inherit fluid levels": "Removes both levels, so that the sea level and the lava height of the dimension count again.",
-        "Add cavern": "Adds rooms to a cave that only has tunnels.",
+        "Add cavern": "Adds rooms to a cave that has none.",
         "Remove cavern": "Takes the rooms out of the cave. Only shown when it also has tunnels.",
         "Edit Cavern": "Opens the rooms in the **Settings** tab.",
         "Room": "The noise that shapes the rooms.",
         "Add pillars": "Leaves pillars of rock standing in the rooms.",
         "Remove pillars": "Takes the pillars out of the rooms.",
         "Edit Pillars": "Opens the pillars in the **Settings** tab.",
-        "Add tunnel": "Adds tunnels to a cave that only has rooms.",
+        "Add tunnel": "Adds tunnels to a cave that has none.",
         "Remove tunnel": "Takes the tunnels out of the cave. Only shown when it also has rooms.",
         "Edit Tunnel": "Opens the tunnels in the **Settings** tab.",
         "Round tunnel": "Removes the height, so that the tunnels are as high as they are wide.",
@@ -412,6 +389,8 @@
         "Map center": "Moves the sample to the place that the maps are centered on.",
         "Origin": "Moves the sample to 0, 0, 0 and sets the seed offset to 0.",
         "Shown in": "The cave biome whose blocks and plants the picture shows. **Cave map** takes the one that lies there in the world.",
+        "Add cavern": "Adds rooms to a cave that has none.",
+        "Add tunnel": "Adds tunnels to a cave that has none.",
         "Sample design": "Lets Iris make this cave at the center you set in **Position**. Only in the desktop app or in a browser linked to it.",
         "Combined carving": "Lets Iris make all caves of the pack together at the center you set in **Position**. Only in the desktop app or in a browser linked to it.",
         "Save cave image": "Saves the picture of the cave as a PNG file.",
@@ -471,7 +450,8 @@
     "choice_picker.dart": {
       "Choosing blocks and names": {
         "Use …": "Takes the text that you typed, although the list does not have it. Only in lists that accept other names.",
-        "Create …": "Opens the window that makes a file of this kind, and then uses that file here. Only in lists of files of the pack."
+        "Create …": "Opens the window that makes a file of this kind, and then uses that file here. Only in lists of files of the pack.",
+        "Choose …": "Opens the list for this row of a window, such as its picture, its dimension or its position."
       }
     },
     "color.dart": {
@@ -487,7 +467,6 @@
       "Compare objects": {
         "Left model": "Picks the object on the left side, fixed or procedural.",
         "Right model": "Picks the object on the right side, fixed or procedural.",
-        "Open Left model": "Opens the left object in its own editor.",
         "Open Right model": "Opens the right object in its own editor.",
         "Swap sides": "Puts the left object on the right and the right one on the left, each with its variant.",
         "Left previous": "Shows the previous variant on the left. Only for procedural objects.",
@@ -515,7 +494,6 @@
     "server/server_rows.dart": {
       "Server connection": {
         "Pair a server": "Opens the window for a pairing link, with the command to run on the server.",
-        "Connection of …": "Opens the page of this server: its state, its packs, and what the pairing allows.",
         "Try now": "Tries to reach the server at once, and not only after the next pause.",
         "Pair again": "Opens the window for a new pairing link, with the command that allows the same as before.",
         "Details": "Shows the address in use, the version of Iris, the fingerprint and the number of the pairing.",
@@ -524,7 +502,7 @@
     },
     "curves.dart": {
       "Numbers and curves": {
-        "Edit …": "Opens the window where you write this value as a number, a range, points on a curve, or a param if the recipe has any.",
+        "Edit …": "Opens the window where you write this value as a number, a range, points on a curve, or a param if the object has any.",
         "Apply …": "Writes the value from this window into the setting.",
         "Constant value": "The one number that the setting always has.",
         "Minimum value": "The lower end of the range, as a number or a param.",
@@ -535,10 +513,15 @@
         "Reset points": "Replaces all points with two: 1 at the start and 0 at the end.",
         "Add midpoint": "Adds a point in the middle of the widest gap. It lies on the line, so the curve keeps its shape.",
         "Remove point …": "Takes the point out of the curve. The last two points always stay.",
-        "Use a param for …": "Opens the window where this number follows a param instead of a fixed value. Only while the recipe has params.",
+        "Use a param for …": "Opens the window where this number follows a param instead of a fixed value. Only while the object has params.",
         "Use a number for …": "Goes back from a param, range or curve to one fixed number.",
         "Times": "What the param is multiplied by. 1 leaves it as it is.",
-        "Plus": "What is added to the param after the multiplication. 0 adds nothing."
+        "Plus": "What is added to the param after the multiplication. 0 adds nothing.",
+        "Constant": "One number that never changes.",
+        "Range": "A number that is drawn between two ends, each of them a number or a param.",
+        "Min and max": "The same range, written as two named values.",
+        "Keyframes": "Points that the value goes through, joined by straight lines.",
+        "Curve": "A ready shape, such as a slow start or a wave, between two values."
       }
     },
     "decorator_editor.dart": {
@@ -561,42 +544,12 @@
       }
     },
     "designer.dart": {
-      "Recipe editor": {
-        "Object graph": "Shows the same parts as connected nodes, with the warps, their noises and the result.",
-        "Object templates": "Picks a ready-made object to start from, such as an oak, a palm, a bush, a boulder or a stone arch.",
-        "New template": "Opens the list of ready-made objects and makes a recipe from the one you pick.",
-        "Add part": "Opens the list of shapes, snippets, saved parts and other recipes that you can add to the object.",
-        "Child": "Puts the added part under the selected one, so that it grows on it.",
-        "Option": "Adds the part as one more alternative. One of the alternatives grows at that place.",
-        "Limb tips": "Puts the added part at the tip of every branch that the selected part grows, such as a clump of leaves.",
-        "Fingertips": "Puts the added part at the tip of every finger. It takes the place of **Limb tips** while a hand is selected.",
-        "Choose object": "Picks the object from the pack that the part places.",
-        "Snippet": "Opens the list of parts that the pack keeps in snippet files.",
-        "Choose snippet": "Picks the snippet file that becomes the part.",
-        "Forget …": "Deletes that saved part from your library. Objects that already use it keep their copy.",
-        "Insert another recipe": "Copies the parts of another recipe into this one, with the materials and params they need.",
-        "Choose a recipe": "Picks the recipe whose parts are copied in.",
-        "Save part": "Keeps the selected part, with everything on it, in your library. **Add part** lists it under **Saved parts**.",
-        "Part name": "The name of the part in your library. It has to be one that the library does not have yet.",
-        "Save to library": "Stores the part together with the materials of the object and the params that the part uses.",
-        "Move part": "Moves the selected part, with everything on it, under another part or to the top of the tree.",
-        "Duplicate part": "Adds a copy of the selected part, with everything on it, at the end of the same list.",
-        "Remove part": "Deletes the selected part with everything on it. The last root part stays.",
-        "Toggle …": "Folds or unfolds the parts that grow on that one.",
-        "Select …": "Selects that part and shows its settings under **Parts**.",
-        "Only this subtree": "Previews only the selected part and what grows on it. The button reads **Subtree**.",
-        "Whole model": "Previews the object with all its parts.",
-        "Add root": "Opens **Add part** for a part at the top of the tree, which grows on no other part.",
-        "Add child": "Opens **Add part** for a part that belongs to the selected one.",
-        "Vary seed": "Writes a random seed into the file, so that every variant comes out different.",
-        "Parts": "Shows the settings of the part that is selected in the tree.",
+      "Procedural objects": {
         "Materials": "Shows which blocks each role of the object uses, and the decorations on it.",
         "Params": "Shows the named numbers that several parts can share.",
         "Themes": "Shows the sets of materials that a variant can draw, and how worn the object is.",
         "Variants": "Shows how many variants there are, their seeds, and **Mutate** for random changes.",
-        "Placement": "Shows where the object is used and which blocks it needs. You can place it in a biome or region here.",
-        "Link recipe": "Inserts a reference to a recipe in this pack. Changes to the source reach every copy.",
-        "Save as recipe": "Creates a recipe file from the selected part and its children."
+        "Part": "Shows the parts of the object as a tree or a graph, with the settings of the selected one below."
       }
     },
     "door_tool.dart": {
@@ -643,7 +596,7 @@
       }
     },
     "drawing_editor.dart": {
-      "Recipe editor": {
+      "Procedural objects": {
         "Pick symbol": "Your next click in the layer chooses the symbol that is there and does not draw.",
         "Add layer": "Puts an empty layer on top of the one you see.",
         "Duplicate layer": "Puts a copy of this layer on top of it.",
@@ -658,25 +611,10 @@
         "Remove symbol": "Takes the symbol out of the legend and empties its cells in every layer."
       }
     },
-    "edit_in_pack.dart": {
-      "Main window": {
-        "Edit in Pack": "Opens the shown file in **Pack**, at the part that you see here. You change it there. Key `E`.",
-        "Show in Views": "Goes to the view that shows this file. Key `V`.",
-        "Dock": "Brings the picture back from its own window into the main window."
-      }
-    },
     "editor.dart": {
       "Settings tab": {
         "Full file": "Shows the text of the whole file.",
-        "Selection": "Shows the text of the part that you have open.",
-        "Save file": "Saves this one file to your computer.",
-        "Find nested settings": "Searches all settings below the level you are on, also those that are not in the file yet.",
-        "Manage resource": "Opens a window to rename, copy, save or delete the file.",
-        "Delete resource": "Asks before the file is taken out of the pack. The keys `Delete` and `Backspace` do it too."
-      },
-      "Files and resources": {
-        "New resource": "Opens the window with all kinds of things that a pack can hold. Click one to make it.",
-        "My templates": "Shows the parts that you have kept as templates."
+        "Selection": "Shows the text of the part that you have open."
       },
       "Uses": {
         "Filter uses": "Keeps the links that have this word in the name of the file or of the setting.",
@@ -684,27 +622,12 @@
         "Repair": "Opens the window for a name that leads to no file.",
         "Edit …": "Opens the setting that names the other file."
       },
-      "Project issues and export": {
-        "New resource": "Opens the window that adds a file.",
-        "Geography": "Opens the dimension in **Pack** with its settings for land, sea and regions.",
-        "My templates": "Shows the parts that you have kept as templates.",
-        "History": "Opens the list of versions of the project.",
-        "Export dimension": "Opens the page with all ways to save the pack.",
-        "Save ZIP": "Saves the whole pack as a ZIP. It works when the project has no errors.",
-        "Export pack folder": "Writes the pack as a folder on your computer.",
-        "Git handoff": "Opens the window that saves the pack as a Git repository in one file, with a single version in it.",
-        "Region screenshot": "Opens a 3D picture of the present region, 512 by 512 blocks. **Save region PNG** below it saves the picture.",
-        "Manage ignored warnings": "Opens the list of issues. The warnings that you hid can be shown again there.",
-        "Review issues": "Opens the list of all errors and warnings.",
-        "Design observations (…)": "Opens the notes about things that are allowed and may still surprise you.",
-        "Design observations": "Notes about things that are allowed and may still surprise you.",
-        "Block compatibility (…)": "Opens the list of blocks that Studio does not know. They can come from another version or from a mod.",
-        "Block compatibility": "Blocks and block states that Studio does not know, because they are from another version or from a mod.",
-        "Unlisted keys": "Names of settings that Iris does not know and leaves out. A name that looks like a slip of a real one is a warning.",
-        "New noise design": "Opens the window for a noise design, a noise that you put together from other noises.",
-        "Unlisted keys (…)": "Opens the list of names of settings that Iris does not know and leaves out.",
-        "Unused (…)": "Opens the list of files that nothing in the pack uses.",
-        "Unused": "Files that nothing in the pack uses. Click one to open it."
+      "Tree and files": {
+        "Design": "Shows the page of the file with its picture and the settings that you use most.",
+        "Settings": "Lists every setting that the file can have. Key `Ctrl` + `F`, or `Command` + `F` on a Mac, goes to the search on it.",
+        "Source": "Shows the file as text.",
+        "Uses": "Lists the files that use this one, and those that it uses.",
+        "More": "Opens the menu of the file: rename, duplicate, save as template, download and delete. A dimension can also become the world that the maps show."
       }
     },
     "entry_rows.dart": {
@@ -717,21 +640,6 @@
     },
     "export_editor.dart": {
       "Project issues and export": {
-        "Project issues": "Opens the list of all errors and warnings, with a search field. Issues that say the same share one line. A click on an issue opens the file at the right place. The symbol appears when there are errors or warnings.",
-        "All places of …": "Shows or hides every place with this issue. A click on a place opens the file there.",
-        "Filter results": "Keeps the lines that contain this word.",
-        "Show ignored (…)": "Adds the warnings that you have hidden to the list.",
-        "Hide ignored": "Takes the hidden warnings out of the list again.",
-        "Ignore warning": "Hides this warning until you close the project.",
-        "Restore warning": "Counts a hidden warning again.",
-        "Issue": "The whole text of an issue that belongs to no file.",
-        "Repair": "Opens the window for a name that leads to no file.",
-        "Repair reference": "Shows the missing file and who asks for it, with the ways to correct it.",
-        "Update all … matching references": "Corrects every place that names the missing file, instead of this one alone.",
-        "Choose replacement": "Picks a file that exists to use instead.",
-        "Replacement resource": "The files that can stand in for the missing one.",
-        "Apply replacement": "Writes the picked file into the settings.",
-        "Create missing resource": "Opens the window for a new file with the missing name filled in.",
         "Git handoff": "Opens the window that saves the pack as a Git repository in one file, with a single version in it.",
         "Save Git bundle": "Saves the file. The command in the window turns it into a folder.",
         "Validate with Iris": "Lets Iris check the pack in a temporary copy.",
@@ -746,8 +654,9 @@
         "Show more messages": "Adds the next 24 messages.",
         "Save …": "Saves the finished file and closes the window.",
         "Save report": "Saves the messages as a file.",
-        "Region screenshot": "Opens a 3D picture of the present region, 512 by 512 blocks. **Save region PNG** below it saves the picture.",
-        "Retry": "Makes the region again after an error."
+        "Show errors": "Opens the list of issues in **Overview**. The button is there while an error stops the export.",
+        "Save ZIP": "Saves the whole pack as a ZIP. It works when the project has no errors.",
+        "Export pack folder": "Writes the pack as a folder on your computer."
       }
     },
     "export_options.dart": {
@@ -804,27 +713,21 @@
     },
     "geography_design.dart": {
       "Geography": {
-        "Fit map": "Moves the map back to the center of the world and to its first zoom.",
-        "Cave": "Shows the cave biomes of the region on the map.",
-        "Land": "Above the map, this shows the land biomes.",
-        "Sea": "Above the map, this shows the sea biomes.",
         "Locate …": "Opens that region or biome. The number is its share of the map.",
         "Add regions": "Opens a list, where you pick a region for the dimension.",
         "Regions": "The list where you pick a region for the dimension.",
-        "Caves": "The list where you pick a cave that only this biome has.",
+        "Caves": "The list where you pick a cave for this dimension, region or biome.",
         "Shore width": "The least width of the shore in blocks. Above 0, steep coasts get a wider beach too.",
         "Vanilla biome": "The Minecraft biome that decides which vanilla structures can appear here. Without a choice, it is the one in **Biome**.",
         "Add children": "Opens a list, where you pick a biome that grows in patches inside this one.",
         "Children": "The list where you pick a biome that grows in patches inside this one.",
         "Rooms": "The list where you pick a biome that grows in patches inside this cave biome.",
         "Shrink": "How much smaller the patches of the child biomes are. A higher number makes them smaller.",
-        "Child": "The noise that shapes the patches of the child biomes.",
         "Linked policy": "Opens the link to a shared water policy in the **Settings** tab. Shown in place of the numbers when the file has such a link.",
         "Rainfall": "How much rain feeds the rivers here. More makes more and larger rivers. It counts when hydrology is enabled in the dimension.",
         "Pond density": "How many ponds form here, compared with the usual number. It counts when hydrology is enabled in the dimension.",
-        "Edit noise …": "Opens this terrain shape on its **Design** tab.",
-        "Add generator": "Opens the list **Generators** and adds your choice, with ground 2 to 8 blocks above sea level.",
-        "Generators": "The list where you pick a terrain shape, the file that shapes the ground of the biome.",
+        "Add terrain shape": "Opens the list **Terrain shapes** and adds your choice, with ground 2 to 8 blocks above sea level.",
+        "Terrain shapes": "The list where you pick the file that shapes the ground of the biome.",
         "Add cave growth": "Opens the list **Cave growth** and adds your choice to the cave biome.",
         "Cave growth": "The list where you pick what grows on the floor, walls or ceiling of the cave.",
         "Add ground cover": "Opens the list **Ground cover** and adds your choice to the biome.",
@@ -839,7 +742,8 @@
         "Add …Biomes": "Opens a list, where you pick a biome for that part of the region.",
         "… biomes": "The list where you pick a biome of that kind for the region.",
         "Create terrain shape": "Opens the window for a new terrain shape and adds it to the biome.",
-        "Ground cover": "The small plants on the ground, such as ferns or wildflowers."
+        "Ground cover": "The small plants on the ground, such as ferns or wildflowers.",
+        "Add object": "Opens the list of objects and places the one that you pick here. **Create object** in the list makes another one."
       }
     },
     "land_editor.dart": {
@@ -852,29 +756,8 @@
     },
     "geography_editor.dart": {
       "Geography": {
-        "Create region": "Opens the window where you add a region to the open dimension, with a first land biome and a choice for rain and ponds.",
-        "First land biome": "The biome that the region starts with. Other regions that use this biome keep it.",
-        "Create biome": "Opens the window where you put a biome together from ready-made parts. The button there writes it into the region and opens it.",
-        "Biome only": "Covers the whole preview with your biome.",
-        "In region": "Shows your biome in the preview together with the other biomes of the region.",
-        "Land region": "The region that the biome is added to.",
-        "Terrain": "The shape of the ground, such as rolling hills, dunes or a mesa. A change puts the elevation shift back to 0.",
-        "Elevation shift": "Raises or lowers the whole shape by this many blocks.",
-        "Align height": "Sets the shift so that the middle of your terrain is as high as the middle of the neighbor biome in the line below.",
-        "Reset elevation shift": "Sets the elevation shift back to 0.",
-        "Surface layers": "The blocks from the surface down, picked from ready-made layers.",
-        "Climate": "How much rain the biome gets and how many ponds it has.",
-        "Minecraft biome": "The biome that Minecraft takes this place for.",
-        "Object": "What stands in the biome: a generated tree, a boulder or another generated object.",
-        "Ground cover": "The small plants on the ground, such as ferns or wildflowers.",
-        "Underground": "The caves below the biome. Any choice but **None** turns on carving in the dimension.",
-        "Enable hydrology in …": "Also turns on rivers, ponds and lakes in that dimension. Only shown while they are off.",
-        "Water policy": "How wet the biome is and whether streams and ponds start in it. **From climate** takes the numbers of **Climate**.",
-        "Fluid profile": "The fluid that fills rivers and ponds in the biome. **Inherit** leaves it to the region and the dimension.",
-        "Water plants": "The plants in the water of the biome. **Inherit** leaves them to the region and the dimension, **None** keeps the water bare.",
-        "Close choices": "Goes back to the settings of the biome without a choice.",
         "Build limits": "The lowest and the highest block of the world. Opens the window where you change them, the sea level and the logical height.",
-        "Use a local height range": "Gives this dimension limits of its own in place of the shared ones. The shared snippet stays as it is.",
+        "Use a local height range": "Gives this dimension limits of its own in place of the shared ones. The shared setting stays as it is.",
         "Standard": "Sets the world to Y -64 to 319.",
         "Classic": "Sets the world to Y 0 to 255.",
         "Deep": "Sets the world to Y -256 to 319.",
@@ -888,9 +771,7 @@
         "Fit sea level": "Moves the sea level to the closest height that fits. Only shown while it lies outside the limits.",
         "Use full height for teleportation": "Makes the logical height as large as the world, so that Minecraft can teleport players to every height.",
         "Logical height": "How high Minecraft can teleport players, in blocks counted from the floor.",
-        "Apply limits": "Writes the limits into the dimension. Works only when you changed something and no problem is left.",
-        "Choose …": "Opens a list for the first entry. Only shown while the list is empty.",
-        "Name": "The name of what you make, such as a region, a biome or a tree. The file name is made from it."
+        "Apply limits": "Writes the limits into the dimension. Works only when you changed something and no problem is left."
       }
     },
     "geography_preview.dart": {
@@ -902,7 +783,7 @@
       }
     },
     "hand_controls.dart": {
-      "Recipe editor": {
+      "Procedural objects": {
         "Choose pose": "The picture of the hand in its pose. Opens the list of poses, each drawn with the other settings of this hand.",
         "Pose": "Picks how the hand is held. Settings that you made yourself stay as they are.",
         "Thumb": "Opens the settings of the thumb alone, such as its **Spread**, **Curl** and **Length**.",
@@ -914,10 +795,7 @@
         "Name version": "Gives the present state a name. A named version stays in the list, also after **Undo** and other changes.",
         "Version name": "A name that tells you later what this version was, such as *Before changing the coast*.",
         "Save version": "Keeps the version under this name.",
-        "Previous revision": "Goes one step back, like **Undo**.",
-        "Next revision": "Goes one step forward again, like **Redo**.",
         "Compare …": "Opens the window with everything that is different in that version.",
-        "Review …": "Opens the window with everything that is different in that version.",
         "Name …": "Gives that version a name.",
         "Revision …": "What is different between that version and your project, file by file.",
         "Show more changes": "Adds the next changes of the file.",
@@ -931,7 +809,6 @@
     "image_editor.dart": {
       "Image maps": {
         "Create image map": "Opens a window that makes an image map from the open PNG, with a name and a type.",
-        "Create map": "Writes the image map into the pack and opens it. The middle of the picture lies on X 0, Z 0.",
         "Replace image": "Asks for a PNG on your disk and shows it with the number of maps that use the old one.",
         "Replace in draft": "Puts the chosen PNG in place of the old one. Every map that uses the picture changes with it.",
         "Fallback target": "The block, region or biome for places where the settings ask for a fallback, such as an unknown color.",
@@ -956,11 +833,15 @@
         "Legend targets": "What you assign to the colors: surface blocks, regions or biomes.",
         "Name": "The name of the image map. The file name is made from it.",
         "Choose image": "The PNG that the map reads. Click it for the list of pictures in the pack.",
-        "Import image": "Opens a window that adds a PNG from your disk to the pack."
+        "Inspect …": "Opens the block of this color in the block browser.",
+        "Open …": "Opens the biome or the region of this color.",
+        "Map": "Shows the type of the map and how Iris reads its pixels.",
+        "Position": "Shows where the picture lies in the world and how large it is there.",
+        "Legend": "Shows what every color stands for. Only for maps of blocks, regions or biomes.",
+        "Bindings": "Shows where a dimension uses the map."
       },
       "Terrain shapes": {
-        "Create image map": "Makes a PNG from the noise on screen and an image map that covers the same area of the world.",
-        "Create map": "Writes the picture and the image map into the pack and opens the map."
+        "Create image map": "Makes a PNG from the noise on screen and an image map that covers the same area of the world."
       }
     },
     "image_picture.dart": {
@@ -972,7 +853,9 @@
         "Regions grid": "Draws a line every 512 blocks over the world picture, where one region file ends.",
         "World boundary": "Shows the border of the world on the picture, if the dimension sets one.",
         "Reset view": "Takes the world picture back to its first place and zoom.",
-        "Close samples": "Hides the picture that Iris sampled."
+        "Close samples": "Hides the picture that Iris sampled.",
+        "2D": "Shows the picture flat.",
+        "3D": "Shows the picture as a relief. Only for maps of heights."
       }
     },
     "iris_server.dart": {
@@ -998,15 +881,9 @@
         "Chunk X": "The chunk to make, counted to the east. One chunk is 16 blocks wide.",
         "Chunk Z": "The chunk to make, counted to the south.",
         "Generate chunk": "Makes this one chunk with Iris.",
-        "Generate region 32 × 32": "Makes the region of 512 by 512 blocks around this chunk.",
-        "Show chunk": "Shows the chunk again.",
-        "Show region": "Shows the region again.",
-        "World seed": "The number that decides which version of the world you see."
-      },
-      "Pregeneration": {
+        "World seed": "The number that decides which version of the world you see.",
         "Radius in chunks": "How many chunks to go in each direction from the middle.",
-        "Generate …": "Starts the trial. The button says how many chunks it makes.",
-        "Export dimension": "Opens the page with all ways to save the pack. Shown in the browser, where a trial cannot run."
+        "Generate …": "Starts the trial. The button says how many chunks it makes."
       },
       "Desktop app": {
         "End preview link": "Ends the link between the browser and the desktop app.",
@@ -1018,26 +895,20 @@
     },
     "lab.dart": {
       "Objects": {
-        "Place object": "Asks for a biome or region, then opens the window where you try the object out there.",
-        "All references": "Lists every file that uses this object. Shown when more than 8 places use it.",
         "Filter materials": "Shows only blocks of the model whose name has this text.",
         "Inspect block": "Opens the highlighted block in the block browser, with its states.",
-        "Clear highlight": "Shows all blocks of the model the same again.",
         "Object placement": "Sets how often and how the object appears in that biome or region, next to a preview of the land with it.",
         "Replace object": "Puts another `.iob`, `.schem` or `.nbt` file from your disk in the place of this object. The name and all links to it stay.",
         "Place …": "The biome or region that gets the object.",
-        "Place … #…": "The biome or region that gets this one variant.",
-        "Import objects": "Asks for files with builds and opens the window that adds them to the pack.",
-        "Fix leaves": "Opens the window that grows branches to leaves without a log. Shown when the object has leaves."
+        "Fix leaves": "Opens the window that grows branches to leaves without a log. Shown when the object has leaves.",
+        "Place": "Asks for a biome or a region and opens the window where you try the object there before you add it."
       },
-      "Recipe editor": {
-        "Place object": "Asks for a biome or region, then opens the window where you try the object out there.",
-        "All references": "Lists every file that uses this object. Shown when more than 8 places use it.",
+      "Procedural objects": {
         "Filter materials": "Shows only blocks of the model whose name has this text.",
         "Inspect block": "Opens the highlighted block in the block browser, with its states.",
-        "Clear highlight": "Shows all blocks of the model the same again.",
         "Object placement": "Sets how often and how the object appears in that biome or region, next to a preview of the land with it.",
-        "Place #…": "Like **Place object**, but only for the variant that the preview shows."
+        "Place": "Asks for a biome or a region and opens the window where you try the object there before you add it.",
+        "Place …": "The biome or region that gets the object."
       }
     },
     "library.dart": {
@@ -1095,7 +966,6 @@
         "Blocks per pixel": "How many blocks one dot of the map covers. A smaller number zooms in.",
         "Go to position": "Closes the window and draws the map there.",
         "Reset zoom": "Goes back to X 0 and Z 0 at 4 blocks per pixel.",
-        "Save map": "Saves the map as a picture.",
         "Selection": "What lies in the square that you have drawn on the map.",
         "Refresh": "Draws the map again.",
         "Zoom in": "Halves the number of blocks per pixel.",
@@ -1105,18 +975,17 @@
         "Map legend": "The colors of the map and the share of each one.",
         "Map layer": "The list of all maps with their keys. In a narrow window a button with this name opens it.",
         "Exact map": "Draws the map exactly as the finished world has it, rivers included. The desktop app has it. A second click goes back to the quick map of Studio.",
-        "Objects in view": "Shows the list of the objects that the biomes and regions on the map place. It takes the place of the legend."
+        "Objects in view": "Shows the list of the objects that the biomes and regions on the map place. It takes the place of the legend.",
+        "Grid": "Draws lines with their coordinates over the map. Key `G`.",
+        "Shading": "Lights the slopes from the northwest, so that hills and valleys stand out. Key `S`.",
+        "Borders": "Draws the outlines between regions. Key `B`.",
+        "Water": "Draws the water over the colors of the biomes. Only on **Biomes**. Key `W`."
       }
     },
     "mod_list.dart": {
       "Mods and datapacks": {
-        "Back to Pack": "Goes back to the list of all kinds of files.",
-        "Add datapack folder": "Takes in a datapack that is not packed. Only in the desktop app.",
         "Add mod or datapack": "Takes in one or several `.jar` and `.zip` files. You can also drop them on Studio.",
-        "Search mods and datapacks": "Keeps the entries whose name or namespace contains this text.",
         "Open …": "Opens the page of a mod, or a file that the pack has from it.",
-        "Update from a file": "Takes another version of the same mod from a file. What you chose stays.",
-        "Remove": "Takes the mod out of the project, with everything that the pack has from it. Studio first lists the files that it deletes or changes.",
         "Retry": "Asks the server for its mods again.",
         "Add all": "Takes in everything that is listed below **On the server**.",
         "Add …": "Beside a name in the list, takes this mod or datapack from the server.",
@@ -1174,10 +1043,10 @@
         "3D": "Shows the noise as a relief. Drag with the right button to turn it.",
         "Reset view": "Takes the picture back to X 0, Z 0 and a width of 512 blocks, and clears the measured area.",
         "Save noise image": "Saves the picture of the noise as a PNG on your disk.",
-        "Previous noise": "Opens the picture before this one. Only pictures that match your search and family count.",
-        "Next noise": "Opens the picture after this one. Only pictures that match your search and family count.",
-        "New terrain shape": "Makes a terrain shape from this style with the zoom, octaves, exponent and seed that you set. Studio goes to **Pack** and asks for a name. Only for styles.",
-        "New noise design": "Makes a noise design from this style with the zoom, octaves and exponent that you set. Studio goes to **Pack** and asks for a name. Only for styles.",
+        "Previous noise": "Opens the style before this one. Only styles that match your search and family count.",
+        "Next noise": "Opens the style after this one. Only styles that match your search and family count.",
+        "New terrain shape": "Makes a terrain shape from this style with the zoom, octaves, exponent and seed that you set, and asks for its name. Only for styles.",
+        "New noise design": "Makes a noise design from this style with the zoom, octaves and exponent that you set, and asks for its name. Only for styles.",
         "Fit range": "Spreads the colors over the values in the picture, from the lowest to the highest. The noise itself stays the same.",
         "Copy name": "Copies the name, so that you can paste it into a setting or a message.",
         "Span": "How many blocks the picture is wide, from 4 to 65536.",
@@ -1188,14 +1057,13 @@
     },
     "noise_atlas_view.dart": {
       "Noise atlas": {
-        "Search noise": "Keeps the pictures whose name or description contains your text.",
-        "All families": "Opens the list of families in a narrow window. The button then has the name of the family that you see.",
-        "All": "Shows all pictures again. The number says how many there are.",
         "Noise families": "The groups that the pictures are sorted into. **Terrain shapes** and **Noise designs** come from your pack.",
         "2D": "Above the wall, it shows all pictures flat.",
         "3D": "Above the wall, it shows all pictures as a relief.",
         "Smaller pictures": "Puts more pictures side by side.",
-        "Larger pictures": "Shows fewer and larger pictures."
+        "Larger pictures": "Shows fewer and larger pictures.",
+        "Filter noise": "Keeps the pictures that have this text in their name.",
+        "All noise": "Opens the list of families. The button has the name of the family that you see."
       }
     },
     "noise_designer_canvas.dart": {
@@ -1251,19 +1119,12 @@
         "Show the nodes": "Brings the canvas back beside the picture.",
         "Fit to 0-1": "Adds a node that brings all values between 0 and 1. The button is there when some lie outside.",
         "All nodes": "Goes back to the list of nodes, in a narrow window.",
-        "Edit …": "Selects that node and shows its settings."
+        "Edit …": "Selects that node and shows its settings.",
+        "Fit range": "Spreads the colors over the values in the picture, from the lowest to the highest. The noise itself stays the same."
       }
     },
     "noise_editor.dart": {
       "Terrain shapes": {
-        "Use in biome": "Asks for a biome and a height range, and lets this terrain shape make the ground there.",
-        "Use … in a biome": "Picks the biome whose ground this terrain shape makes.",
-        "Terrain band": "Sets how far this terrain shape moves the ground of the chosen biome above or below sea level.",
-        "Minimum offset": "The height of the ground where the noise is 0, in blocks from sea level. Negative numbers lie below it.",
-        "Maximum offset": "The height of the ground where the noise is 1, in blocks from sea level.",
-        "Add terrain band": "Adds this terrain shape with that height range to the biome.",
-        "Update terrain band": "Writes the changed height range into the biome, which already uses this terrain shape.",
-        "Open biome": "Opens the biome in its settings and leaves the height range as it was.",
         "2D": "Shows the noise as a flat picture seen from above.",
         "3D": "Shows the noise as a relief. Drag with the right button to turn it.",
         "Reset view": "Takes the picture back to X 0, Z 0 and a width of 512 blocks, and clears the measured area.",
@@ -1294,8 +1155,7 @@
         "Formula": "The arithmetic that gives the value at each place. `x` and `y` stand for X and Z in the world.",
         "Interpolation": "How the heights are blended where biomes meet, picked from a [list](/iris/studio/settings/noise#values-interpolationmethod).",
         "Edit noise design": "Opens the noise design that the layer reads.",
-        "Style octaves": "How many finer copies of the pattern lie on top of it, from 1 to 16. More make the ground rougher.",
-        "New noise design": "Opens the window for a noise design, a noise that you put together from other noises."
+        "Style octaves": "How many finer copies of the pattern lie on top of it, from 1 to 16. More make the ground rougher."
       }
     },
     "noise_graph_view.dart": {
@@ -1315,7 +1175,7 @@
     "noise_picture.dart": {
       "Terrain shapes": {
         "Noise styles": "Picks a noise style. Each one has a picture of its pattern.",
-        "Sample with Iris": "Lets Iris compute the picture. The button is there for a noise that needs a running world, in a browser that is linked to the desktop app.",
+        "Sample with Iris": "Lets Iris compute the picture. The button is there for a noise that reads an image map, in a browser that is linked to the desktop app.",
         "Measure area": "Lets you drag a rectangle over the flat picture. The numbers below it then count only that area.",
         "2D": "Shows the noise as a flat picture seen from above.",
         "3D": "Shows the noise as a relief. Drag with the right button to turn it.",
@@ -1343,19 +1203,6 @@
     "object_picture.dart": {
       "Objects": {
         "Render model": "Lets Iris itself build the model for the preview. Only in the desktop app or in a browser linked to it."
-      },
-      "Recipe editor": {
-        "Preview seed": "Another seed for the preview only. The recipe keeps its own.",
-        "Variant …": "Shows that variant in the large preview.",
-        "Previous variants": "Shows the four variants before these.",
-        "Next variants": "Shows the four variants after these.",
-        "Decay": "How worn the preview looks, from 0 to 100%. It does not change the file.",
-        "Reset decay": "Shows the decay that the file sets again.",
-        "Generate variants": "Lets Iris build all variants in place of the sketch. Only in the desktop app or in a browser linked to it."
-      },
-      "Structures": {
-        "Decay": "How worn the structure looks in the preview, from 0 to 100%. It does not change the file.",
-        "Reset decay": "Shows the decay that the structure sets again."
       }
     },
     "object_trial.dart": {
@@ -1373,12 +1220,16 @@
         "Fit region": "Moves the view back so that the whole region is visible.",
         "Add placement": "Writes the placement into the biome or region and opens it there.",
         "Original": "Shows the land without the object, to compare.",
-        "Object": "Shows the model alone."
+        "Object": "Shows the model alone.",
+        "All": "Places every variant of the object. The button beside it places only the variant that you see.",
+        "Ground": "Puts the object on land.",
+        "On water": "Lets the object stand on the surface of the water.",
+        "Underwater": "Puts the object on the ground below the water.",
+        "In caves": "Puts the object into caves."
       }
     },
     "object_wall_view.dart": {
       "Object grid": {
-        "Search objects": "Keeps the objects whose name contains this text.",
         "Object folders": "The folders of the pack with the number of objects in each. Click one to see only its objects.",
         "All folders": "Opens the list of folders. The button stands there in a narrow window, with the name of the open folder.",
         "All": "In the list of folders it shows every object. While you select, it selects everything in the grid.",
@@ -1388,17 +1239,12 @@
         "Deselect …": "Takes this object out of the selection.",
         "Smaller pictures": "Shows more objects at once.",
         "Larger pictures": "Shows fewer and larger pictures.",
-        "Show in Views": "Shows the same grid in **Views**, where nothing changes the pack. The key `V` does it too.",
-        "Edit in Pack": "Shows the same grid in **Pack**, where you can import, place and delete. The key `E` does it too.",
-        "Import objects": "Asks for files with builds and opens the window that adds them to the pack.",
-        "Import": "Asks for files with builds and opens the window that adds them to the pack.",
         "Export": "Opens the window that saves the selected objects to your computer.",
         "Place": "Adds the selected objects to a biome or a region.",
         "Place …": "The biome or region that gets the selected objects.",
-        "Object placement": "Sets how often and how the object appears in that biome or region, next to a preview of the land with it.",
         "Delete": "Asks before the selected objects are taken out of the pack, and lists the files that use them.",
         "Done": "Ends selecting. `Escape` does it too.",
-        "Back to Objects": "Goes from the object back to the grid. The button stands there in a narrow window."
+        "Filter …": "Keeps the objects that have this text in their name."
       }
     },
     "official_view.dart": {
@@ -1406,56 +1252,38 @@
         "Open ZIP": "Opens the ZIP that you downloaded from GitHub."
       },
       "Project issues and export": {
-        "Update … to …": "Brings the newer state of the official pack from GitHub into the project. **Undo** goes back.",
         "Update …": "Lists the files that you changed yourself since the state you started from, before the newer one comes in.",
         "Keep my changes": "Takes the newer state and keeps your files as they are, also those that changed in both.",
         "Discard my changes": "Takes the newer state for every file. **Undo** brings your changes back."
       }
     },
     "pack_delete.dart": {
-      "Files and resources": {
+      "Tree and files": {
         "Delete …": "Names the files that go, with the doors of an object, and lists what still uses them. `Enter` deletes, `Escape` cancels.",
         "Delete": "Asks before the file is taken out of the pack, and lists what still uses it. **Undo** brings it back.",
-        "Select": "Turns selecting on in the object grid, with this object as the first.",
-        "Duplicate": "Makes a copy of the file under another name.",
-        "Manage": "Opens the window to rename, copy, save or delete the file."
+        "Duplicate": "Opens the window that makes a copy of the file under another name.",
+        "Rename": "Opens the window that gives the file another name. Studio changes it in every file that uses it.",
+        "Use as world": "Makes this the dimension that the maps and **3D world** show. It appears for the other dimensions of a pack."
       }
     },
     "pack_new.dart": {
-      "Files and resources": {
-        "New resource": "Opens the window with all kinds of things that a pack can hold. Click one to make it.",
+      "Tree and files": {
         "New …": "Opens the window that makes a new one of this kind. There you give it a name and choose how it starts.",
-        "Choose type": "Opens the list **Shared settings**, where you pick which setting the file holds.",
+        "Choose type": "Opens the list of settings that can be a file of their own.",
         "Shared settings": "The settings that can be a file of their own, so that several places share them.",
         "Name": "The name that you see in Studio. The file name is made from it.",
         "Choose start": "Opens the list **Start with**.",
-        "Start with": "What the new file contains at the beginning, for example a ready template or only what it needs.",
+        "Start with": "What the new file contains at the beginning. **Blank** has only what it needs, and every other choice is a template.",
         "Create": "Makes the file and opens it.",
         "Import image": "Asks for a PNG on your computer and copies it into the pack.",
         "Import object": "Asks for an `.iob`, `.schem` or `.nbt` file on your computer and adds it to the pack as an object.",
-        "Spawn templates": "Opens the window that makes a creature together with its spawner and, if you want, its loot and a marker.",
         "My templates": "Shows the parts that you have kept as templates.",
         "Rename": "Gives the file this name and changes it in every file that uses it.",
         "Duplicate": "Makes a copy of the file under another name.",
-        "Save file": "Saves this one file to your computer.",
-        "Delete": "Asks before the file is taken out of the pack, and lists what still uses it. **Undo** brings it back.",
-        "Use for preview": "Makes this the dimension that all views show. It appears for the other dimensions of a pack.",
-        "Import objects": "Asks for files with builds and opens the window that adds them to the pack."
-      }
-    },
-    "pack_side.dart": {
-      "Files and resources": {
-        "Search pack": "Searches the names in the whole pack.",
-        "New": "Asks what you want to make and opens the window for it.",
-        "Back to Pack": "Goes back to the list of kinds.",
-        "New …": "Opens the window that makes a new one of this kind. There you give it a name and choose how it starts.",
-        "Search …": "Searches the names in this list.",
-        "By name": "Sorts the list by the alphabet.",
-        "By use": "Puts what the pack uses most at the top. The number says how many settings use it.",
-        "Show All": "Shows files of every type. The button is there when the list has more than one type.",
-        "Show …": "Shows files of one type. The button has the name of the type that you see.",
-        "Open …": "Opens the file in the editor.",
-        "Object grid": "Shows all objects of the pack as pictures."
+        "Import objects": "Asks for files with builds and opens the window that adds them to the pack.",
+        "Import": "Shows the window with files from your computer. Only for objects, trees and plants.",
+        "Procedural": "Makes a procedural object, whose blocks Iris builds from settings. Only for objects, trees and plants.",
+        "Rename …": "The window for the other name."
       }
     },
     "palette_picture.dart": {
@@ -1473,22 +1301,22 @@
         "Add layer": "Opens the block browser and adds a layer of the block that you pick, below the last one.",
         "Choose first block": "Opens the block browser and creates this material with the block that you pick.",
         "Layer settings": "Opens all settings of the selected layer in the **Settings** tab.",
-        "Open snippet": "Opens the shared file that holds this layer.",
+        "Open shared setting": "Opens the shared setting that holds this layer.",
         "Inline layer": "Puts a copy of the shared layer into this file, so that you can change it here alone.",
         "Min thickness": "The fewest blocks this layer is thick.",
         "Max thickness": "The most blocks this layer is thick. The thickness varies between both numbers.",
         "Layer zoom": "How far the pattern that mixes the blocks is stretched. Higher numbers make larger patches.",
         "Layer noise": "The noise that spreads the blocks of this layer. A click opens its settings.",
         "Add block": "Opens the block browser and adds the block that you pick to this layer.",
-        "Add material": "Opens the block browser and adds the block that you pick to this layer.",
         "Change block …": "Opens the block browser to put another block in its place. The percentage below the name is its share of the layer.",
         "Block … settings": "Opens all settings of this block in the **Settings** tab.",
-        "Weight": "How often this block is picked compared with the others in the layer."
+        "Weight": "How often this block is picked compared with the others in the layer.",
+        "Inspect block …": "Opens the block in the block browser, with its states."
       }
     },
     "panes.dart": {
       "Main window": {
-        "Dock …": "Brings a view from its own window back into the main window.",
+        "Dock …": "Brings a picture from its own window back into the main window.",
         "Pop out …": "Moves this picture into a window of its own. The desktop app has it."
       }
     },
@@ -1496,18 +1324,14 @@
       "Map": {
         "Preview a region": "The region whose biomes fill the whole map. **Whole dimension** goes back to all regions.",
         "Biomes": "Colors the map by biome. **Noise** beside it shows the noise that picks the biomes, and **Both** shows the two together.",
-        "Hide legend": "Hides the column with the legend. The **Legend** button on the map brings it back.",
-        "Clear selection": "Drops the area that you dragged on the map. The numbers count the whole view again.",
-        "Clear highlight": "Shows all colors of the map again instead of only the entry you picked.",
+        "Clear selection": "Drops the area that you dragged on the map. The numbers count the whole map again.",
         "Show surface materials": "Colors the water map by the blocks on the surface.",
         "Show water features": "Colors the water map by the kind of water, such as rivers and lakes.",
-        "View in 3D": "Opens the region around this place in the view **3D world**. Without a place, it is the region at your selection or at the center of the map.",
         "Whole dimension": "Opens a list of regions. The map then shows only the biomes of the one you pick, and the button has its name."
       }
     },
     "placement_editor.dart": {
       "Geography": {
-        "Recipe …": "A recipe that this biome places. A click shows its settings below the row.",
         "Object …": "An object that this biome places. A click shows its settings below the row.",
         "Spacing": "The least distance in blocks between two of these objects. 0 uses **Density** instead.",
         "Y offset": "How many blocks the object moves up, or down with a negative number.",
@@ -1517,7 +1341,11 @@
         "Broken tips": "How roughly those columns end. 0 keeps their tips whole, and higher numbers make them shorter and rougher.",
         "Longest": "For the legs under an object, the most blocks they reach down. 0 sets no limit.",
         "Random length": "Makes legs shorter by chance, always by fewer blocks than this number.",
-        "Into the ground": "How many blocks the legs go on below the surface of the ground."
+        "Into the ground": "How many blocks the legs go on below the surface of the ground.",
+        "Procedural object …": "A procedural object that is written into this file. A click shows its settings below the row.",
+        "Object": "The list of objects. A click places one here.",
+        "Objects": "The objects of this placement. Iris picks one of them each time.",
+        "Create object": "Makes another object and places it here."
       }
     },
     "placement_view.dart": {
@@ -1526,7 +1354,7 @@
         "Sample placements": "Asks Iris for the places where the structure starts. Only in the desktop app or in a browser linked to it.",
         "Use sketch": "Goes back to the places that Studio works out on its own.",
         "Retry placement preview": "Draws the map again after an error.",
-        "View in 3D": "Opens the region that you picked on the map in the **3D world** view."
+        "View in 3D": "Opens the region that you picked on the map in **3D world**."
       },
       "Create dimension: Structures": {
         "Review region": "Goes to the **Review** step and shows the region there that you picked on the map.",
@@ -1535,33 +1363,24 @@
     },
     "population_editor.dart": {
       "Creatures and loot": {
-        "Create spawn group": "Opens a window that makes a creature together with its spawner and, if you want, its loot and a marker.",
         "Name tag": "The name shown over the creature. Empty gives it none.",
-        "Creature": "The kind of mob that spawns.",
-        "Spawn in": "The dimension, region or biome that gets the spawner.",
-        "Initial population": "Spawns the creatures once, when a chunk is ready. When it is off, they keep spawning in the hours shown below.",
-        "Use object marker": "Spawns the creatures at a marked block of an object. After creation you pick that block with **Tag placement block**.",
-        "Drop item": "The item that the creature drops in place of its vanilla drops.",
-        "Create linked resources": "Writes the files of the group into the pack, links them to each other and opens the spawner or marker.",
-        "New resource": "Opens a window that makes a file of any type.",
-        "Assign spawner": "Asks for a dimension, region or biome and lets this spawner work there.",
-        "Place spawner": "Picks the dimension, region or biome where the spawner works.",
-        "Linked time window": "The spawn hours come from a snippet file. Opens them in the settings of the spawner.",
+        "Spawn in": "The dimension, region or biome that gets the spawn group.",
+        "Linked time window": "The spawn hours come from a shared setting. Opens them in the settings of the spawn group.",
         "Add spawns": "Picks an entity that keeps spawning while its conditions are met.",
         "Add initialSpawns": "Picks an entity that spawns once, when the chunk is ready.",
         "Choose an entity": "Picks the entity that the entry spawns.",
         "Spawns": null,
         "Initial spawns": null,
-        "Chunk limit": "How many creatures of the same category one chunk may hold before the spawner stops adding more.",
+        "Chunk limit": "How many creatures of the same category one chunk may hold before the group stops adding more.",
         "Any time": "Lets the ongoing spawns happen at every hour.",
         "Day": "Limits the ongoing spawns to the hours from 6 to 18.",
         "Night": "Limits the ongoing spawns to the hours from 18 to 6.",
-        "Linked light range": "The light levels come from a snippet file. Opens them in the settings of the spawner.",
+        "Linked light range": "The light levels come from a shared setting. Opens them in the settings of the spawn group.",
         "Light min": "The darkest light level at which ongoing spawns happen, from 0 to 15.",
         "Light max": "The brightest light level at which ongoing spawns happen, from 0 to 15.",
-        "Maximum rate": "How often the spawner may spawn at most. Opens the amount and the time in the settings.",
-        "Maximum rate per chunk": "How often the spawner may spawn at most in one chunk. Opens the amount and the time in the settings.",
-        "Add …": "Limits how often the spawner may spawn, overall or in one chunk. It starts at 1 every 30 seconds.",
+        "Maximum rate": "How often the group may spawn at most. Opens the amount and the time in the settings.",
+        "Maximum rate per chunk": "How often the group may spawn at most in one chunk. Opens the amount and the time in the settings.",
+        "Add …": "Limits how often the group may spawn, overall or in one chunk. It starts at 1 every 30 seconds.",
         "Entity …": "The entity that this entry spawns.",
         "1 in": "The chance of the item as one in this many: 1 means always, 4 means a quarter of the time.",
         "Edit Helmet": "Opens the settings of that item, such as its enchantments and durability.",
@@ -1570,39 +1389,25 @@
         "Edit Boots": "Opens the settings of that item, such as its enchantments and durability.",
         "Edit Main hand": "Opens the settings of that item, such as its enchantments and durability.",
         "Edit Off hand": "Opens the settings of that item, such as its enchantments and durability.",
-        "helmet   ·   …": "The item in this slot comes from a snippet file. Opens the slot in the settings of the entity.",
-        "chestplate   ·   …": "The item in this slot comes from a snippet file. Opens the slot in the settings of the entity.",
-        "leggings   ·   …": "The item in this slot comes from a snippet file. Opens the slot in the settings of the entity.",
-        "boots   ·   …": "The item in this slot comes from a snippet file. Opens the slot in the settings of the entity.",
-        "mainHand   ·   …": "The item in this slot comes from a snippet file. Opens the slot in the settings of the entity.",
-        "offHand   ·   …": "The item in this slot comes from a snippet file. Opens the slot in the settings of the entity.",
-        "Linked loot": "The drops come from a snippet file. Opens them in the settings of the entity.",
+        "helmet   ·   …": "The item in this slot comes from a shared setting. Opens the slot in the settings of the entity.",
+        "chestplate   ·   …": "The item in this slot comes from a shared setting. Opens the slot in the settings of the entity.",
+        "leggings   ·   …": "The item in this slot comes from a shared setting. Opens the slot in the settings of the entity.",
+        "boots   ·   …": "The item in this slot comes from a shared setting. Opens the slot in the settings of the entity.",
+        "mainHand   ·   …": "The item in this slot comes from a shared setting. Opens the slot in the settings of the entity.",
+        "offHand   ·   …": "The item in this slot comes from a shared setting. Opens the slot in the settings of the entity.",
+        "Linked loot": "The drops come from a shared setting. Opens them in the settings of the entity.",
         "Drop tables": "The loot tables that the creature drops from. They replace its vanilla drops.",
-        "Add item": "Picks an item and adds it to the loot table with an amount of 1 and a chance of 1 in 1.",
-        "Choose a drop": "Picks the item that goes into the loot table.",
-        "Item …": "The item that this entry gives.",
-        "Edit drop …": "Opens all settings of that item, such as its enchantments.",
-        "Add supplies": "Adds bread, torches and iron ingots to the table, 1 to 4 of each.",
-        "Table rarity": "Lowers the chance of every item in the table: at 2, each one is half as likely.",
-        "Minimum picks": "The smallest number of items that Iris picks from the table at a time.",
-        "Maximum picks": "The largest number of items that Iris picks from the table at a time.",
-        "Tag placement block": "Asks for an object placement and a block. One block of that type in each placed object then gets the marker.",
-        "Object placement": "Picks the biome or region placement whose object gets the marker.",
-        "Blocks in this placement": "Lists the blocks of the placed objects with their number. Pick the one that gets the marker.",
-        "Browse other blocks": "Opens the block picker for a block that is not in the list.",
-        "Position": "Where the mobs appear: on the ground, in caves, under water or on beaches.",
         "Start hour": "The hour of the Minecraft day from which the mobs can spawn, from 0 to 24.",
         "End hour": "The hour of the Minecraft day until which the mobs can spawn, from 0 to 24.",
         "Min": "The fewest mobs that spawn at a time.",
         "Max": "The most mobs that spawn at a time.",
-        "Attempts": "How many times Iris tries to fill the table before it stops. Items that miss their chance use up a try.",
-        "Name": "The name that all files of the group get.",
-        "Create creature": "Opens the window for a new creature and adds it to the spawner."
+        "Create creature": "Opens the window for a new creature and adds it to the spawn group.",
+        "Assign spawn group": "Opens the list **Spawn in** and adds the spawn group to the dimension, region or biome that you pick."
       }
     },
     "problem_line.dart": {
       "Main window": {
-        "Project issues": "Opens the list of all errors and warnings. It is part of the message that a view shows when Iris refuses the pack."
+        "Project issues": "Opens the list of all errors and warnings. It is part of the message that a picture shows when Iris refuses the pack."
       }
     },
     "property.dart": {
@@ -1614,8 +1419,8 @@
         "Add …": "Adds this setting to the file. If there is something to choose, you pick it first.",
         "Open …": "Opens the file that this setting names.",
         "Remove …": "Takes the setting or the entry out of the file. For a setting, the default of Iris counts again.",
-        "Format …": "Changes how the value is written, for example from a number to a range or a snippet.",
-        "Value format": "The ways in which this value can be written, such as a number, a range or the name of a snippet.",
+        "Format …": "Changes how the value is written, for example from a number to a range or a shared setting.",
+        "Value format": "The ways in which this value can be written, such as a number, a range or a shared setting.",
         "Value type": "What a property that Iris does not know holds: text, a number, true or false, a group, a list or nothing.",
         "Item …": "The value of this entry of the list.",
         "Choose …": "The files of the pack that this setting can name. **Create** makes another one and links it.",
@@ -1627,9 +1432,7 @@
         "Rename": "Writes the other name into the file. The value stays.",
         "Up one level": "Leaves this group and shows the settings around it.",
         "Root": "Goes back to the top of the file and closes all groups.",
-        "Search nested": "Opens the search through all settings below this level.",
-        "Search inside this branch": "Looks for the same text in all levels below this one.",
-        "Find a setting": "Shows only settings of this level whose name, value or description has this text.",
+        "Find a setting": "Shows the settings of this level whose name, value or description has this text. Below them, **Other levels** lists the ones from the rest of the file.",
         "All …": "Also lists the settings that are not in the file yet. The number counts all of them.",
         "Set …": "Lists only the settings that the file has. The number counts them.",
         "Set … to …": "Writes this number into the setting. Shown when only a few numbers are allowed.",
@@ -1640,16 +1443,17 @@
         "Set text": "Writes the text from the window into the file.",
         "Edit build limits": "Opens the window for the lowest and highest block, the logical height and the sea level of the dimension.",
         "Edit curve": "Opens the window where the value can be a range, points on a curve or another shape.",
-        "Extract snippet": "Moves these settings into a snippet, a file of their own that other files can use too.",
-        "Inline copy": "Puts a copy of the snippet into this file. Later changes to the snippet do not reach it.",
-        "Select variant": "Picks one variant of the recipe for this entry, or leaves the choice among all of them.",
+        "Inline copy": "Puts a copy of the shared setting into this file. Later changes to the shared setting do not reach it.",
+        "Select variant": "Picks one variant of the procedural object for this entry, or leaves the choice among all of them.",
         "Move up": "Moves the entry one place up in its list.",
         "Move down": "Moves the entry one place down in its list.",
         "Duplicate": "Puts a copy of the entry after it.",
-        "Value": "The value of a file that holds only this one."
+        "Value": "The value of a file that holds only this one.",
+        "All": "Also searches the settings that are not in the file yet.",
+        "Make shared setting": "Moves the group into a file of its own, so that several places can share it. This place then links to that file."
       },
       "Numbers and curves": {
-        "Edit …": "Opens the window where you write this value as a number, a range, points on a curve, or a param if the recipe has any."
+        "Edit …": "Opens the window where you write this value as a number, a range, points on a curve, or a param if the object has any."
       },
       "Design tab": {
         "Set": "Writes the text you typed into the file. **Enter** or a click elsewhere does the same.",
@@ -1658,11 +1462,7 @@
     },
     "property_search.dart": {
       "Settings tab": {
-        "Find nested settings": "Searches all settings below the level you are on, also those that are not in the file yet.",
-        "Search keys, paths and values": "The text to look for in the names, places, values and descriptions of the settings.",
-        "All keys": "Lists every setting that the file can have here.",
-        "Set only": "Lists only the settings that the file already has.",
-        "Locate …": "Closes the search and marks this setting in the list.",
+        "Locate …": "Goes to the level of this setting and marks it.",
         "Add path …": "Creates the settings around this one that are still missing, and shows it in the list. Undo removes them."
       }
     },
@@ -1703,7 +1503,7 @@
       }
     },
     "stencil_editor.dart": {
-      "Recipe editor": {
+      "Procedural objects": {
         "Paint mask": "Opens a brush on the silhouette of the incoming shape. Drag to select blocks through the shape.",
         "Close brush": "Hides the drawing surface and keeps its selection.",
         "Front": "Projects painted cells through the depth of the object.",
@@ -1713,39 +1513,33 @@
       }
     },
     "crown_editor.dart": {
-      "Recipe editor": {
+      "Procedural objects": {
         "Use crown shape": "Removes the drawn profile and grows toward the chosen crown shape."
       }
     },
     "variant_tools.dart": {
-      "Recipe editor": {
-        "Inspect variant …": "Shows this variant in the main preview.",
-        "Hide gallery": "Closes the gallery without changing the selected variant.",
-        "Variant gallery": "Shows up to twelve variants at once.",
+      "Procedural objects": {
         "Favorite": "Keeps this sketch’s rolled values as one of two parents.",
         "Unfavorite": "Removes the sketch from the pair.",
-        "Breed copy": "Starts a new recipe with independent numbers taken in turn from the two favorites.",
-        "Previous page": "Shows the preceding group of variants.",
-        "Next page": "Shows the following group of variants.",
+        "Breed copy": "Starts a new procedural object with independent numbers taken in turn from the two favorites.",
         "Check 100 seeds": "Checks the first sketch of each of a hundred consecutive seeds for empty, clipped and disconnected shapes.",
         "Stop checks": "Stops after the current seed and keeps the list so far."
       }
     },
     "recipe_graph.dart": {
-      "Recipe editor": {
+      "Procedural objects": {
         "Connect …": "Chooses which number on the target takes the selected value.",
         "Add modifier": "Selects a shape operation to apply after the current stages.",
         "Change modifier": "Switches the operation and keeps its inputs.",
         "Add value": "Names a new param, then opens the calculation list.",
-        "Name": "Unique name for a value in this recipe.",
+        "Name": "Unique name for a value in this object.",
         "Calculation": "Picks the operation that combines the inputs of a value.",
-        "Rename value": "Changes the name in the recipe and its connections.",
+        "Rename value": "Changes the name in the object and its connections.",
         "Bypass formula": "Uses the main value directly, retaining the calculation.",
         "Enable formula": "Applies the saved calculation again.",
         "Reroll value": "Changes the seed of this value and recalculates what depends on it.",
         "Connect to": "Picks a target node and then one of its numeric inputs.",
         "Preview to here": "Shows the model after the selected stage, leaving the later stages in the file.",
-        "Show final result": "Includes all enabled stages in the preview again.",
         "Shape": "Returns to the shape controls from a noise input.",
         "Reroll stage": "Changes the noise and range rolls of this stage.",
         "Copies": "Extra copies along X. A negative number repeats them westward.",
@@ -1755,12 +1549,7 @@
         "Modifier": "Adds a stage to the object graph.",
         "Value": "Creates a named number that can drive several inputs.",
         "Full result": "Restores the complete preview after previewing a stage.",
-        "Bypass part": "Skips this part and what grows on it.",
-        "Enable part": "Returns a bypassed branch to the object.",
-        "Reroll part": "Changes the random draws of this branch independently of its siblings.",
-        "Select … …": "Selects a node and shows its settings under **Parts**.",
-        "Hierarchy": "Returns to the list of parts. Warps still affect the preview.",
-        "Add root": null,
+        "Select … …": "Selects a node and shows its settings under **Part**.",
         "Add child": null,
         "Add part": null,
         "Arrange": "Puts the nodes back in growing order, with the result at the right.",
@@ -1768,7 +1557,7 @@
         "Zoom out": "Shows more of the graph.",
         "Previous stage": "Steps back one modifier, stopping at the shape made by the parts.",
         "Next stage": "Steps forward by one modifier, before wear and decoration.",
-        "Preview stage": "Moves through the modifiers without changing the recipe. Zero shows the parts alone.",
+        "Preview stage": "Moves through the modifiers without changing the object. Zero shows the parts alone.",
         "Show all nodes": "Fits the whole graph into the space above the preview.",
         "Add warp": "Puts a noise and a warp before the result. Each warp changes the shape left by the last one.",
         "Move warp earlier": "Exchanges this warp and its noise with the preceding pair.",
@@ -1776,28 +1565,25 @@
         "Displacement": "Opens the distances and the fade of this warp.",
         "Noise": "Opens the pattern that moves the blocks.",
         "Edit warp noise": "Selects the noise feeding this warp.",
-        "Replace with a noise style": "Picks a built-in style for this warp in place of its noise design, image map or snippet.",
+        "Replace with a noise style": "Picks a built-in style for this warp in place of its noise design, image map or shared setting.",
         "Noise design": "Chooses a noise design from the pack to move the blocks.",
-        "New noise design": "Creates a noise design in the pack. Return to **Noise** to choose it for a warp.",
         "Edit noise design": "Opens the chosen design in the noise designer.",
-        "Bypass warp": "Skips this warp and keeps its settings in the recipe.",
+        "Bypass warp": "Skips this warp and keeps its settings in the object.",
         "Enable warp": "Applies a bypassed warp again.",
         "Shift X": "How many blocks a row can move east or west.",
         "Shift Y": "How many blocks a column can move up or down.",
         "Shift Z": "How many blocks a row can move north or south.",
         "Base fade": "Height in blocks where sideways shifts reach full strength. Zero lets the base move too.",
-        "Generate variants": null,
-        "Previous variant": "Shows the preceding variant in the graph preview.",
-        "Next variant": "Shows the following variant in the graph preview.",
         "Subtree": "Switches between the complete object and the branch growing from the selected part.",
         "Finish painting": "Shows the result of the modifier with the current mask.",
         "Paint in 3D": "Shows the blocks before this modifier. Click a block to mark its column in the mask.",
         "Material nodes": "Shows or hides the materials and their ordered lists of rules in the graph.",
-        "Find node": "Searches the visible graph by name or path and brings the selected node into view."
+        "Find node": "Searches the visible graph by name or path and brings the selected node into view.",
+        "Create noise design": "Makes a noise design for this warp. Shown in the list of designs."
       }
     },
     "recipe_controls.dart": {
-      "Recipe editor": {
+      "Procedural objects": {
         "Age": "Sets the age param of the branching manor. The house gains wings and can gain a tower before it wears down.",
         "Floor gap": "Sets the distance between the five-block sections of the disassembling house. Zero puts them together.",
         "Weighted": "Picks straight, slight or crooked walls. Slight lean takes the share left after the two sliders.",
@@ -1807,9 +1593,9 @@
         "Gentle": "Sets roof bend to one block and tilt to zero.",
         "Bent": "Sets roof bend to four blocks and tilt to one where the roof uses it.",
         "Vary roof": "Draws a bend from two to four blocks and a tilt from zero to two on roofs that use it.",
-        "Reroll roof": "Changes the independent roof draws and any variable bend and tilt. Keeps the recipe seed and wall lean.",
-        "Reroll decor": "Changes the independent furniture draws and any variable placement and decor level. Keeps the recipe seed and roof settings.",
-        "Rename …": "Gives this role, param or theme another name, everywhere in the recipe.",
+        "Reroll roof": "Changes the independent roof draws and any variable bend and tilt. Keeps the seed of the object and the wall lean.",
+        "Reroll decor": "Changes the independent furniture draws and any variable placement and decor level. Keeps the seed of the object and the roof settings.",
+        "Rename …": "Gives this role, param or theme another name, everywhere in the object.",
         "All part settings": "Opens the selected part in the **Settings** tab, with every setting it can have.",
         "Material role": "The name of the role. Parts use it to ask for their blocks.",
         "Role": "The name of the role. Parts use it to ask for their blocks.",
@@ -1830,21 +1616,22 @@
         "Furnished": "Tries to fit two main pieces in each room and adds details such as a kitchen table.",
         "Full": "Tries to fit three main pieces in each room and adds the remaining decorations.",
         "Vary": "Chooses a decor level from sparse to full for each variant.",
-        "Recipe seed": "The number that all variants come from. The same seed and settings always give the same variants.",
-        "Preview seed": "Another seed for the preview only. The recipe keeps its own.",
-        "Use seed": "Writes the preview seed into the recipe.",
-        "Reset preview": "Goes back to the seed of the recipe.",
+        "Preview seed": "Another seed for the preview only. The object keeps its own.",
+        "Use seed": "Writes the preview seed into the object.",
+        "Reset preview": "Goes back to the seed of the object.",
         "Mutate": "Changes the numbers of all parts at random by up to 20 percent. The locked ones stay.",
         "Unlock all": "Removes all locks, so that **Mutate** changes every number again.",
         "Other name": "Lets you type a name that is not in the list.",
-        "Set …": "Gives this copy its own value for a parameter in the linked recipe.",
-        "Reset …": "Returns this input to the value chosen by the linked recipe.",
+        "Set …": "Gives this copy its own value for a param of the linked object.",
+        "Reset …": "Returns this input to the value of the linked object.",
         "Earlier rule": "Tests this rule one place sooner.",
         "Later rule": "Tests this rule one place later.",
         "Bypass rule": "Skips this rule and keeps its settings.",
         "Enable rule": "Includes this rule when choosing a block.",
         "Add rule": "Adds a test at the end of the list for this role. The first match supplies the block.",
-        "…  … · Palette": "Opens the rule for this material."
+        "…  … · Palette": "Opens the rule for this material.",
+        "New seed": "Writes a random seed into the object.",
+        "Next preview seed": "Adds one to the preview seed."
       }
     },
     "region_view.dart": {
@@ -1862,8 +1649,7 @@
         "Frame selection": "Centers the part between your cuts and makes it fill the view.",
         "Perspective": "Shows near blocks larger than far ones, in every 3D view. A second click goes back to the isometric view.",
         "Surface": "Removes the cuts along X, Y and Z, so that you see everything again.",
-        "Fit view": "Puts the camera back to its first angle and distance.",
-        "Save region PNG": "Saves the region as you see it as a PNG file."
+        "Fit view": "Puts the camera back to its first angle and distance."
       },
       "Caves": {
         "3D": "Shows the caves of the region in 3D.",
@@ -1872,9 +1658,6 @@
       },
       "Objects": {
         "Fit object": "Puts the camera back to its first angle and makes the object fill the view."
-      },
-      "Iris checks": {
-        "Slice at …": "The position of the cut along that axis. Type a number to move it there."
       },
       "Water": {
         "Retry region": "Makes the region again after an error."
@@ -1894,11 +1677,11 @@
         "Value of …": "Opens the window where this number can become a range, a curve or a param.",
         "Edit … graph": "Opens the window where you change the points or the shape of this curve.",
         "Add to …": "Adds an entry to this list. If the entry needs a block, a name or a key, you pick that first.",
-        "Format of …": "Changes how the setting is written, for example from a list to a snippet.",
+        "Format of …": "Changes how the setting is written, for example from a list to a shared setting.",
         "Reset …": "Takes the setting out of the file, so that its default counts again."
       },
       "Numbers and curves": {
-        "Edit …": "Opens the window where you write this value as a number, a range, points on a curve, or a param if the recipe has any."
+        "Edit …": "Opens the window where you write this value as a number, a range, points on a curve, or a param if the object has any."
       }
     },
     "setting_preview.dart": {
@@ -1913,14 +1696,11 @@
     },
     "shared_editor.dart": {
       "Blocks and mods": {
-        "Edit block and states": "Opens the block browser, where you pick the Minecraft block and the states behind this pack block.",
-        "All references": "Lists every file that uses this block. Shown when more than 12 places use it.",
         "Choose backup": "Picks the block that Iris uses when it cannot create the first one.",
         "Clear backup": "Takes the backup block out of the file.",
         "Open linked backup": "Opens the backup in the **Settings** tab. Shown when it is a link instead of a block.",
         "Tile data": "Opens the extra data that this block carries besides its states, in the **Settings** tab.",
         "Add tile data": "Adds an empty group for extra data that some blocks carry besides their states.",
-        "New block": "Opens the window that creates another block of the pack.",
         "Open …": "Opens the pack block whose file has the same name as this block."
       }
     },
@@ -1928,11 +1708,6 @@
       "Main window": {
         "Toggle sidebar": "Hides the list on the left, or shows it again.",
         "Projects": "Goes back to the start screen, after your last changes are stored.",
-        "Refresh": "Draws the map again.",
-        "Reset zoom": "Goes back to the middle of the world, X 0 and Z 0, at 4 blocks per pixel. On **Rivers** it shows the whole square again.",
-        "Overview": "Opens the page with all kinds of files in the pack and the state of the project.",
-        "History": "Opens the list of versions of the project.",
-        "Search everywhere": "Finds files, settings and actions. `Ctrl` + `K`, or `Command` + `K` on a Mac, opens it too.",
         "Undo": "Takes the last change back.",
         "Redo": "Makes the change again that you took back.",
         "Theme": "Opens the choice between light and dark.",
@@ -1942,15 +1717,7 @@
         "Dismiss": "Closes the message.",
         "Textures offline": "Appears when the pictures of blocks and items could not be loaded, and opens the window to load them. Studio also tries again by itself.",
         "Unsaved": "Appears when your last changes could not be stored, and opens the window to rescue them.",
-        "Agent access (MCP)": "Opens the window that lets programs on your computer read or edit the project. The desktop app has it.",
-        "Export dimension": "Opens the page with all ways to save the pack.",
-        "Shortcuts": "Shows all keys. `/` opens it too.",
-        "Linked folder": "Opens the page of the folder that the project saves into. The desktop app has it."
-      }
-    },
-    "speed_view.dart": {
-      "Speed test": {
-        "Speed test": "Measures how long Iris works on one chunk, and what takes the time. The gauge in **Pack** opens it. Only in the desktop app."
+        "Shortcuts": "Shows all keys. `/` opens it too."
       }
     },
     "speed_panel.dart": {
@@ -1976,7 +1743,9 @@
         "Remove from …": "Stops the structure from generating through this placement. The structure itself stays in the pack.",
         "Spacing in chunks": "The side of a grid cell. Each cell gets one structure at most, so a larger number makes the structure rarer.",
         "Allow submerged starts": "Lets the structure generate where its start is under water. Otherwise Iris skips such a place.",
-        "Allow river crossings": "Lets the structure cover rivers, ponds and lakes. Otherwise its objects keep out of such water."
+        "Allow river crossings": "Lets the structure cover rivers, ponds and lakes. Otherwise its objects keep out of such water.",
+        "Structure": "Shows the settings of the structure and its layout.",
+        "Placement": "Shows where the structure generates, with a map of its places."
       }
     },
     "structure_picture.dart": {
@@ -1992,11 +1761,11 @@
         "Start": "Goes to the first object.",
         "Final layout": "Goes to the last step, which shows the finished structure.",
         "Open …": "Opens that object of the layout in its own editor.",
-        "Missing  …": "The object of this step, which the pack does not have."
-      },
-      "Recipe editor": {
-        "Used by (…)": "Opens the list of structures that use this recipe.",
-        "Used by …": "Picks one of these structures and opens it."
+        "Missing  …": "The object of this step, which the pack does not have.",
+        "Footprint": "Shows the plan from above.",
+        "Side": "Shows the plan from the south. Only for structures with height.",
+        "Textured model": "Shows the structure in 3D with its blocks.",
+        "Outside": "Shows the whole model. The buttons beside it cut it off at a level under the ground."
       }
     },
     "template_editor.dart": {
@@ -2033,17 +1802,9 @@
         "Name": "The name of the copy, or of the project that you make from the template."
       }
     },
-    "thing_list.dart": {
-      "Main window": {
-        "Region caves": "Shows all caves below one region of 512 by 512 blocks.",
-        "Search …": "Keeps the entries whose name contains this word.",
-        "Choose from …": "Opens the list of what this view can show, in a narrow window.",
-        "Open Pack": "Opens the list in **Pack** where you make the first one."
-      }
-    },
     "walk_view.dart": {
       "3D world": {
-        "Exit walk": "Stops walking and goes back to the view of the whole region. `Esc` does the same.",
+        "Exit walk": "Stops walking and shows the whole region again. `Esc` does the same.",
         "Field of view": "How wide you see while you walk, from 40 to 115 degrees."
       }
     },
@@ -2079,6 +1840,7 @@
     "water_settings.dart": {
       "Water": {
         "Water density": "The share of possible rivers, ponds, lakes and cave water that is kept. 0.5 keeps half of them.",
+        "Climate style": "The noise that draws the wet and dry zones.",
         "Flow limit": "How much land, in square blocks, a river drains until it stops getting wider.",
         "Steepness": "How much steeper a bank stays where the ground beside the water is steep.",
         "Seal cave roofs below water": "Keeps caves from opening under rivers and ponds, so that the water cannot drain into them.",
@@ -2122,7 +1884,7 @@
     "water_view.dart": {
       "Water": {
         "Save water image": "Saves the preview or the water map as a PNG file.",
-        "View in 3D": "Opens the view **3D world** with the region at the center of the map or in your selection."
+        "View in 3D": "Opens **3D world** with the region at the center of the map or in your selection."
       }
     },
     "wizard.dart": {
@@ -2130,7 +1892,6 @@
         "Dimension name": "The name of the world that people see. At least two characters.",
         "Author": "Your name, written into the `README.txt` of the pack.",
         "Description": "A few words about the world, written into the `README.txt` of the pack.",
-        "Use an existing ZIP": "Opens a pack from a ZIP file. The dimension you were designing is dropped.",
         "Project": "Opens the step for the name, identifier, author and description.",
         "Foundation": "Opens the step where you pick the landscape that your world starts from.",
         "World settings": "Opens the step for the lowest and highest block, the sea level and the environment.",
@@ -2157,7 +1918,7 @@
         "High offset": "The highest ground of the starter biome, in blocks above sea level. Only shown while no ready-made region is selected.",
         "Terrain scale": "How wide the land is stretched. A larger number gives wider continents and hills.",
         "Land chance": "The share of the world that is land, from 0 for only sea to 1 for only land.",
-        "Generator seed": "The seed saved in the pack's generator. Another number moves the hills and valleys.",
+        "Terrain seed": "The seed saved in the terrain shape of the pack. Another number moves the hills and valleys.",
         "World seed": "The seed of the preview, which is not saved in the pack. Another number shows the same design in another world.",
         "Minimum island Y": "The lowest height of the floating islands. Only shown for **Skylands**.",
         "Maximum island Y": "The highest height of the floating islands. Only shown for **Skylands**.",
@@ -2255,39 +2016,42 @@
       "Create dimension: Underground": {
         "Region caves": "Shows the enclosed air, water and lava of one region in 3D, without the rock around them.",
         "Terrain": "Shows one region with its surface in 3D."
+      },
+      "Create dimension: Structures": {
+        "Model": "Shows the structure itself.",
+        "Distribution": "Shows a map of the places where the structures of the draft start."
+      },
+      "Create dimension: Vegetation": {
+        "Region": "Shows the plants on the land of the draft.",
+        "Tree": "Shows one tree alone."
       }
     },
     "workspace_tools.dart": {
       "Settings tab": {
-        "Switch to …": "Shows the file of this tab.",
+        "Switch to …": "Shows the file of this tab, or the page **Water**.",
         "Close …": "Closes the tab. The file stays in the pack.",
         "Close tab": "Closes this tab.",
         "Close other tabs": "Closes all tabs except this one.",
         "Close tabs to the left": "Closes the tabs before this one.",
         "Close tabs to the right": "Closes the tabs after this one.",
         "Open editors": "Lists every open file, also those whose tab does not fit on the screen."
-      },
-      "Search everywhere": {
-        "Search everywhere": "Finds files, settings and actions in one field.",
-        "Search pack, settings and actions": "A part of a name, of a setting, of its value or of an action.",
-        "All": "Searches everything at once.",
-        "Names": "Searches the names in the pack.",
-        "Settings": "Searches the settings that your files have, and their values.",
-        "Actions": "Searches what Studio can do, such as opening a view.",
-        "Available keys": "Searches the settings that the open file could have too.",
-        "Open … in …": "Opens the file or the setting, or does the action."
       }
     },
     "world_spot.dart": {
       "Map": {
-        "View in 3D": "Opens the region around this place in the view **3D world**. Without a place, it is the region at your selection or at the center of the map.",
-        "Dock": "Brings the picture back from its own window into the main window."
+        "View in 3D": "Opens the region around this place in **3D world**.",
+        "Dock": "Brings the picture back from its own window into the main window.",
+        "Edit water": "Opens the water of the dimension. Shown on **Rivers**.",
+        "Open …": "Opens the page of the biome, region or object that you clicked."
+      },
+      "3D world": {
+        "World": "Shows the region with everything on it.",
+        "Caves": "Shows the caves of the region alone."
       }
     },
     "area_objects_view.dart": {
       "Map": {
         "Save list": "Saves the rows that you see as a CSV file, with the size of every object.",
-        "Hide objects": "Closes the list of objects.",
         "Search objects": "Keeps the rows that have your words in the name of the object, or of the biome or region that places it.",
         "Object": "Sorts the list by the names of the objects. A second click turns the order around, as in every column.",
         "Placed by": "Sorts by the biome or region that places the object.",
@@ -2295,8 +2059,7 @@
         "Chance": "Sorts by how likely the placement is in a chunk.",
         "Density": "Sorts by how many objects Iris tries to place in a chunk when the chance hits.",
         "Share": "Sorts by the share of the area that the biome or region covers.",
-        "Missing": "Stands in place of the size when the pack has no such object.",
-        "Edit …": "Opens the placement of this row in **Pack**."
+        "Edit …": "Opens the placement of this row in its biome or region."
       }
     },
     "noise_cost_view.dart": {
@@ -2329,11 +2092,11 @@
       }
     },
     "recipe_viewport.dart": {
-      "Recipe editor": {
+      "Procedural objects": {
         "Edit repetition": "Opens the nearest part that repeats the selected block.",
         "Edit material": "Shows the material for this role in the object graph.",
         "Window settings": "Opens the window settings of the selected building or wall.",
-        "Decoration settings": "Opens the decorations of this recipe.",
+        "Decoration settings": "Opens the decorations of this object.",
         "Rewind": "Returns to the start of the build.",
         "Pause": "Holds the current stage of the sketch.",
         "Play": "Runs from here or restarts a finished build.",
@@ -2348,7 +2111,7 @@
         "Done": "Closes the brush and shows the result.",
         "Highlight": "Colors the selected part and its children blue in the sketch.",
         "Handles": "Shows a slider for an unlinked numeric setting on this part or modifier.",
-        "Play build": "Plays the construction of the current sketch without editing the recipe."
+        "Play build": "Plays the construction of the current sketch without editing the object."
       }
     },
     "server/pregen_watch.dart": {
@@ -2356,6 +2119,202 @@
         "Watch pregeneration": "Follows the job named in the chat link. Shows progress, rates and time remaining without opening a pack.",
         "Open in desktop": "On a Mac, passes the watch link to the installed app. The app uses its own saved pairing.",
         "Paste pairing link": "Opens the pairing window. Pair with monitor access, then the job opens here."
+      }
+    },
+    "geography_new.dart": {
+      "Geography": {
+        "New region": "The window that adds a region to a dimension.",
+        "New biome": "The window that makes a biome, blank or put together from ready-made parts.",
+        "Name": "The name of the region or the biome. The file name is made from it.",
+        "Dimension": "The dimension that gets the region. **None** makes the file alone.",
+        "First land biome": "The biome that the region starts with. Other regions that use this biome keep it.",
+        "Choose rainfall and ponds": "Opens the list **Rainfall and ponds**.",
+        "Rainfall and ponds": "How much rain the region gets and how many ponds it has. **None** leaves it to the dimension.",
+        "Create": "Makes the region or the biome, writes it into its place and opens it.",
+        "My templates": "Shows the parts that you have kept as templates.",
+        "Start with": "What the biome contains at the beginning. **Blank** has only what it needs, and every other choice brings settings that you change below.",
+        "Biome only": "Covers the whole preview with your biome.",
+        "In region": "Shows your biome in the preview together with the other biomes of the region.",
+        "Land region": "The region that the biome is added to.",
+        "Terrain": "The shape of the ground, such as rolling hills, dunes or a mesa. A change puts the elevation shift back to 0.",
+        "Elevation shift": "Raises or lowers the whole shape by this many blocks.",
+        "Align height": "Sets the shift so that the middle of your terrain is as high as the middle of the neighbor biome in the line below.",
+        "Reset elevation shift": "Sets the elevation shift back to 0.",
+        "Surface layers": "The blocks from the surface down, picked from ready-made layers.",
+        "Climate": "How much rain the biome gets and how many ponds it has.",
+        "Minecraft biome": "The biome that Minecraft takes this place for.",
+        "Object": "What stands in the biome: a generated tree, a boulder or another generated object.",
+        "Ground cover": "The small plants on the ground, such as ferns or wildflowers.",
+        "Underground": "The caves below the biome. Any choice but **None** turns on carving in the dimension.",
+        "Enable hydrology in …": "Also turns on rivers, ponds and lakes in that dimension. Only shown while they are off.",
+        "Water policy": "How wet the biome is and whether streams and ponds start in it. **From climate** takes the numbers of **Climate**.",
+        "Fluid profile": "The fluid that fills rivers and ponds in the biome. **Inherit** leaves it to the region and the dimension.",
+        "Water plants": "The plants in the water of the biome. **Inherit** leaves them to the region and the dimension, **None** keeps the water bare.",
+        "Close choices": "Goes back to the settings of the biome without a choice."
+      }
+    },
+    "image_new.dart": {
+      "Image maps": {
+        "New image map": "The window that makes an image map from a picture.",
+        "Name": "The name of the image map. The file name is made from it.",
+        "Choose image": "Opens the list of pictures in the pack.",
+        "Image": "The picture that the map reads.",
+        "Create": "Makes the image map and opens it.",
+        "Import image": "Asks for a PNG on your computer and copies it into the pack.",
+        "My templates": "Shows the parts that you have kept as templates."
+      }
+    },
+    "kind_page.dart": {
+      "Tree and files": {
+        "New …": "Makes the first one of this kind. Shown while the list is empty.",
+        "Open …": "Opens the page of this file."
+      }
+    },
+    "loot_editor.dart": {
+      "Creatures and loot": {
+        "Item …": "The item that this entry gives.",
+        "Edit drop …": "Opens all settings of that item, such as its enchantments.",
+        "Add item": "Picks an item and adds it to the loot table with an amount of 1 and a chance of 1 in 1.",
+        "Choose a drop": "Picks the item that goes into the loot table.",
+        "Add supplies": "Adds bread, torches and iron ingots to the table, 1 to 4 of each.",
+        "Table rarity": "Lowers the chance of every item in the table: at 2, each one is half as likely.",
+        "Minimum picks": "The smallest number of items that Iris picks from the table at a time.",
+        "Maximum picks": "The largest number of items that Iris picks from the table at a time.",
+        "Attempts": "How many times Iris tries to fill the table before it stops. Items that miss their chance use up a try.",
+        "1 in": "The chance of the item as one in this many: 1 means always, 4 means a quarter of the time.",
+        "Min": "The fewest of the item that come at a time.",
+        "Max": "The most of the item that come at a time.",
+        "Name": "The name of the loot table.",
+        "Rerollable": "Chests keep the name of the table, and Minecraft rolls the items when a player first opens them. When off, Iris puts the items in once."
+      }
+    },
+    "marker_editor.dart": {
+      "Creatures and loot": {
+        "Object placement": "Picks the biome or region placement whose object gets the marker.",
+        "Blocks in this placement": "Lists the blocks of the placed objects with their number. Pick the one that gets the marker.",
+        "Browse other blocks": "Opens the block picker for a block that is not in the list.",
+        "Tag placement block": "Asks for an object placement and a block. One block of that type in each placed object then gets the marker.",
+        "Spawn groups": "The spawn groups that use the marker as their place.",
+        "Empty above": "Sets the marker only where the two blocks above are free.",
+        "Exhaustion chance": "The chance that the marker is gone after it was used once, from 0 for never to 1 for always."
+      }
+    },
+    "mods_state.dart": {
+      "Mods and datapacks": {
+        "Update from a file": "Takes another version of the same mod from a file. What you chose stays.",
+        "Remove": "Takes the mod out of the project, with everything that the pack has from it. Studio first lists the files that it deletes or changes."
+      }
+    },
+    "new_spawns.dart": {
+      "Creatures and loot": {
+        "Choose Spawn in": "Opens the list of dimensions, regions and biomes that can get the spawn group.",
+        "Choose Creature": "Opens the list of creatures.",
+        "Choose Position": "Opens the list of places where the creature can appear, such as on the ground, in caves, under water or on beaches.",
+        "Choose Surface": "Opens the list of blocks that the creature can appear on.",
+        "Choose Drop item": "Opens the list of items that the creature can drop.",
+        "Name tag": "The name shown over the creature. Empty gives it none.",
+        "Initial population": "Spawns the creatures once, when a chunk is ready. When it is off, they keep spawning in the hours shown below.",
+        "Use object marker": "Spawns the creatures at a marked block of an object. After creation you pick that block with **Tag placement block**.",
+        "Replace vanilla drops": "Lets the creature drop the item below in place of its vanilla drops."
+      }
+    },
+    "overview.dart": {
+      "Project issues and export": {
+        "Filter results": "Keeps the lines that contain this word.",
+        "Hide ignored": "Takes the hidden warnings out of the list again.",
+        "Show ignored (…)": "Adds the warnings that you have hidden to the list.",
+        "Ignore warning": "Hides this warning until you close the project.",
+        "Restore warning": "Counts a hidden warning again.",
+        "All places of …": "Shows or hides every place with this issue. A click on a place opens the file there.",
+        "Issue": "The whole text of an issue that belongs to no file.",
+        "Repair": "Opens the window for a name that leads to no file.",
+        "Repair reference": "Shows the missing file and who asks for it, with the ways to correct it.",
+        "Update all … matching references": "Corrects every place that names the missing file, instead of this one alone.",
+        "Apply replacement": "Writes the picked file into the settings.",
+        "Choose replacement": "Picks a file that exists to use instead.",
+        "Replacement resource": "The files that can stand in for the missing one.",
+        "Create missing resource": "Opens the window for a new file with the missing name filled in.",
+        "Open …": "Opens the file of this line.",
+        "Project issues": "Opens the list of all errors and warnings in **Overview**. Issues that say the same share one line. A click on an issue opens the file at the right place. The symbol appears when there are errors or warnings."
+      }
+    },
+    "recipe_parts.dart": {
+      "Procedural objects": {
+        "Child": "Puts the added part under the selected one, so that it grows on it.",
+        "Option": "Adds the part as one more alternative. One of the alternatives grows at that place.",
+        "Limb tips": "Puts the added part at the tip of every branch that the selected part grows, such as a clump of leaves.",
+        "Fingertips": "Puts the added part at the tip of every finger. It takes the place of **Limb tips** while a hand is selected.",
+        "Choose object": "Picks the object from the pack that the part places.",
+        "Choose shared setting": "Picks the shared setting that becomes the part.",
+        "Forget …": "Deletes that saved part from your library. Objects that already use it keep their copy.",
+        "Move part": "Moves the selected part, with everything on it, under another part or to the top of the tree.",
+        "Only this subtree": "Previews only the selected part and what grows on it. The button reads **Subtree**.",
+        "Whole model": "Previews the object with all its parts.",
+        "Toggle …": "Folds or unfolds the parts that grow on that one.",
+        "Select …": "Selects that part and shows its settings under **Parts**.",
+        "Add child": "Opens **Add part** for a part that belongs to the selected one.",
+        "Part name": "The name of the part in your library. It has to be one that the library does not have yet.",
+        "Add part": "Opens the window with a picture of every shape, shared setting and saved part that you can add to the object.",
+        "Add …": "Adds this shape to the object and selects it.",
+        "Add shared setting": "Opens the list of parts among the shared settings of the pack and adds the one that you pick.",
+        "Copy parts from": "Opens the list of procedural objects and copies the parts of the one that you pick.",
+        "Save part": "Opens the window that keeps the selected part, with everything on it.",
+        "Save as object": "Opens the window that makes a procedural object of its own from the part.",
+        "Save to library": "Keeps the part with the materials and the params that it uses. **Add part** lists it under **Saved parts**.",
+        "Duplicate": "Puts a copy of the part beside it.",
+        "Bypass": "Skips the part and everything on it, and keeps their settings.",
+        "Enable": "Builds a bypassed part again.",
+        "Reroll": "Gives the part a new seed, so that its random numbers change.",
+        "Move up": "Moves the part one place up among the parts beside it.",
+        "Move down": "Moves the part one place down among the parts beside it.",
+        "Move to": "Opens the list **Move part**.",
+        "Delete": "Takes the part and everything on it out of the object. **Undo** brings it back.",
+        "Delete …": "Takes the part and everything on it out of the object. **Undo** brings it back.",
+        "Part …": "Opens the menu of the part: duplicate, bypass, reroll, move, save and delete.",
+        "Parts": "Shows the parts as a tree.",
+        "Graph": "Shows the parts, values, materials and modifiers as connected nodes."
+      }
+    },
+    "recipe_scene.dart": {
+      "Procedural objects": {
+        "Variant …": "Shows that variant in the large preview.",
+        "Decay": "How worn the preview looks, from 0 to 100%. It does not change the file.",
+        "Reset decay": "Shows the decay that the file sets again.",
+        "Generate variants": "Lets Iris build all variants in place of the sketch. Only in the desktop app or in a browser linked to it.",
+        "Variant gallery": "Shows twelve variants at once instead of four.",
+        "Previous variants": "Shows the variants before these.",
+        "Next variants": "Shows the variants after these."
+      }
+    },
+    "tree.dart": {
+      "Search": {
+        "Search": "Finds files by name, pages of Studio, and settings with their values. `Ctrl` + `K`, or `Command` + `K` on a Mac, puts the cursor there and selects its text.",
+        "Open … in …": "Opens the file at this setting."
+      },
+      "Tree and files": {
+        "Fold …": "Hides the rows of this group.",
+        "Unfold …": "Shows the rows of this group again.",
+        "Fold Settings": null,
+        "Unfold Settings": null,
+        "Open …": "Opens the list below this row, or the page of this file.",
+        "Close …": "Closes the list below this row.",
+        "New …": "Opens the window that makes a new one of this kind. There you give it a name and choose how it starts.",
+        "Sort and filter": "Opens the menu for the order of the list and the type of the files in it. It appears on the row of the open list.",
+        "By name": "Sorts the list by the alphabet.",
+        "By use": "Puts what the pack uses most at the top. The number says how many settings use it.",
+        "All": "Shows files of every type.",
+        "More types": "Opens the list of all types. Shown when there are more than eight.",
+        "More for …": "Opens the menu of the file, as a right-click on the row does."
+      },
+      "Mods and datapacks": {
+        "Add mod or datapack": "Takes in one or several `.jar` and `.zip` files. You can also drop them on Studio.",
+        "Files": "Asks for `.jar` and `.zip` files. In the desktop app.",
+        "Datapack folder": "Asks for the folder of a datapack. In the desktop app."
+      }
+    },
+    "views.dart": {
+      "Main window": {
+        "Dock": "Brings the picture back from its own window into the main window."
       }
     }
   }

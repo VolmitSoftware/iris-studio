@@ -5,6 +5,7 @@ const {resolve,join}=require('node:path');
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
+const {openPlace,openEntry}=require('./tree.cjs');
 
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -16,11 +17,11 @@ async function main(){
   const click=name=>page.getByRole('button',{name,exact:true}).last().click();
   const git=(...args)=>execFileSync('git',args,{cwd:dir});
   try{
-    await page.goto(pathToFileURL(resolve('build/hosting/index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const chooser=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await chooser).setFiles(resolve('build/tools.zip'));
-    await click('Export dimension');
+    await openPlace(page,'Export');
     await click('Git handoff');
     const pending=page.waitForEvent('download');
     await click('Save Git bundle');
@@ -42,8 +43,7 @@ async function main(){
       const compiled=page.waitForEvent('filechooser');
       await click('Open ZIP');
       await (await compiled).setFiles(resolve('build/night-watch.iris'));
-      await click('Entities and loot');
-      await page.getByRole('button',{name:'entities/rangers.json',exact:true}).first().waitFor();
+      await openEntry(page,'Creatures','Rangers');
     }
     console.log(files.length+' files match in the offline bundle, clone and strict verification passed.');
   }catch(e){

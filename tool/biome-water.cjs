@@ -1,9 +1,10 @@
 // Exercise the biome assistant against a local file, including the ZIP boundary.
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
+const {resolve} = require('node:path');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
-const openDesign = require('./open-design.cjs');
+const {openPlace,openDesign,make} = require('./tree.cjs');
 const {picture,readPicture,changed,restored}=require('./pixels.cjs');
 
 async function check() {
@@ -14,7 +15,7 @@ async function check() {
     page = await browser.newPage({offline:true, viewport:{width:1440,height:918}});
     page.setDefaultTimeout(15000);
     page.on('pageerror', e=>errors.push(e.message));
-    await page.goto(pathToFileURL('build/preview/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
   };
   const click = name => page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const fill = (name,value) => page.getByLabel(name,{exact:true}).last().fill(value);
@@ -35,11 +36,12 @@ async function check() {
     await click('Blank');
     await click('Review');
     await click('Create project');
-    await openDesign(page,'Regions','Starter','Geography');
-    await click('Create biome');
+    await make(page,'biome');
+    await choose('Start with','Forest');
     await toggle();
     await click('Cancel');
-    await click('Create biome');
+    await make(page,'biome');
+    await choose('Start with','Forest');
     assert.equal(await page.getByRole('switch',{name:'Enable hydrology in Fen',exact:true}).last().isChecked(),false);
     await fill('Name','Upper Fen');
     await choose('Object','None');
@@ -102,7 +104,7 @@ async function check() {
     await click('Preview 3D terrain');
     await page.getByText(/512 × 512.*Estimate(?!.*Loading)/).last().waitFor();
     await shot('terrain');
-    await click('Create biome');
+    await click('Create');
     await canvas('upper-fen').waitFor();
     await click('Undo');
     await click('Redo');
@@ -110,7 +112,7 @@ async function check() {
     await click('Preview Rivers map');
     await field('upper-fen').waitFor();
     await restored(field('upper-fen'),wet,'Saved map changed');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const download=page.waitForEvent('download');
     await click('Save ZIP');
     await (await download).saveAs(file);

@@ -4,6 +4,7 @@ const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
 const marked = require('./marked.cjs');
+const {openPlace} = require('./tree.cjs');
 
 async function main() {
   // Use a small imported pack so the test can also run in a clean checkout.
@@ -27,7 +28,7 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
   const button = name => page.getByRole('button',{name,exact:true}).last();
   const click = name => page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const blocked = async () => {
-    await button('Review issues').waitFor();
+    await button('Show errors').waitFor();
     for (const name of ['Save ZIP','Git handoff']) assert.equal(await button(name).count(),0);
   };
   try {
@@ -46,17 +47,18 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await click('Restore warning');
     await page.getByText(/has no listed state facing=sideways/).last().click();
     await marked(page,'facing');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     await blocked();
-    await click('Review issues');
+    await click('Show errors');
     await page.locator('input[name="Filter results"]').fill('first');
     await click('Repair');
     await click('Create missing resource');
     await button('Switch to Biome Lost').waitFor();
-    await click('Export dimension');
+    await openPlace(page,'Export');
     await button('Save ZIP').waitFor();
     await click('Undo');
     await blocked();
+    await click('Show errors');
     await click('Repair');
     await page.getByText('Update all 2 matching references',{exact:true}).click();
     const ticks = await page.locator('.check input:checked').evaluateAll(boxes =>
@@ -71,14 +73,16 @@ with zipfile.ZipFile(sys.stdout.buffer, 'w') as z:
     await page.setViewportSize({width:1320,height:870});
     await page.screenshot({path:'build/repair.png'});
     await click('Apply replacement');
+    await openPlace(page,'Export');
     await button('Save ZIP').waitFor();
     await click('Undo');
     await blocked();
     await click('Redo');
-    await click('Block compatibility (1)');
+    await openPlace(page,'Overview');
+    await click('Block compatibility 1');
     await page.getByText(/has no listed state facing=sideways/).last().click();
     await marked(page,'facing');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const download = page.waitForEvent('download');
     await click('Save ZIP');
     const path = await (await download).path();

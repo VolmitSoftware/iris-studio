@@ -5,8 +5,7 @@ const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {inLine} = require('./controls.cjs');
-const openEntry = require('./pack-list.cjs');
-const openDesign = require('./open-design.cjs');
+const {openPlace,openEntry,openDesign,make} = require('./tree.cjs');
 
 async function check() {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER });
@@ -29,17 +28,11 @@ async function check() {
   const shot = async name => {
     if (process.env.IRIS_CAPTURES) await page.screenshot({path:'build/tool-' + name + '.png'});
   };
-  const make = async kind => {
-    await click('Pack');
-    if (await button('Back to Pack').count()) await click('Back to Pack');
-    await click('New');
-    await click(kind);
-  };
   fs.mkdirSync('build', {recursive:true});
   page.on('pageerror', e => errors.push(e.message));
   const biome = 'Starter Plains', region = 'Starter';
   try {
-    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'web/build','index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Create dimension');
     await fill('Dimension name','River Fields');
     await click('Review');
@@ -77,7 +70,9 @@ async function check() {
     assert.equal(await field('weight').inputValue(),'11');
     if (process.env.IRIS_MODEL) {
       const picker = page.waitForEvent('filechooser');
-      await make('Object');
+      await make(page,'object');
+      await click('Import');
+      await click('Import objects');
       await (await picker).setFiles({name:'crystal.iob',mimeType:'application/octet-stream',buffer:fs.readFileSync(process.env.IRIS_MODEL)});
       await click('Import 1 object');
       await page.locator('[role="img"]:has(> canvas)').first().click({button:'right'});
@@ -87,7 +82,7 @@ async function check() {
       await page.locator('[role=slider][aria-valuenow="'+(top-1)+'"]').first().waitFor();
       await layer.press('ArrowUp');
       await shot('fixed');
-      await click('Place object');
+      await click('Place');
       await click(biome);
       await field('Chance per chunk').fill('0.32');
       await field('Density per chunk').fill('2');
@@ -96,25 +91,25 @@ async function check() {
       await shot('placement');
       assert.equal(await field('density').inputValue(),'2');
     }
-    await make('Tree');
+    await make(page,'tree');
     await fill('Name','Larch');
     await click('Choose start');
     await click('Branching oak');
     await click('Create');
     await click('Design');
     await shot('designer');
-    const sections = ['Parts','Materials','Params','Themes','Variants','Placement'];
+    const sections = ['Part','Materials','Params','Themes','Variants'];
     for (const width of [1500,1360]) {
       await page.setViewportSize({width,height:880});
       for (const name of sections) {
         await click(name);
         await inLine(page,sections);
       }
-      await shot('designer-placement'+(width===1360?'':'-wide'));
+      await shot('designer-variants'+(width===1360?'':'-wide'));
     }
     await page.setViewportSize({width:320,height:880});
     await page.waitForTimeout(300);
-    await page.getByRole('button',{name:'Parts',exact:true}).last().focus();
+    await page.getByRole('button',{name:'Part',exact:true}).last().focus();
     for (const name of sections.slice(1)) {
       await page.keyboard.press('Tab');
       const next = page.getByRole('button',{name,exact:true}).last();
@@ -143,7 +138,7 @@ async function check() {
     await page.keyboard.press('Tab');
     assert(await ringed(),'The ring of a tab is hidden');
     await shot('designer-focus');
-    await click('Parts');
+    await click('Part');
     await page.setViewportSize({width:390,height:844});
     await page.waitForTimeout(300);
     const decay = page.getByRole('slider',{name:'Decay',exact:true});
@@ -179,7 +174,8 @@ async function check() {
     await click('Only this subtree');
     await shot('subtree');
     await click('Whole model');
-    await click('Save part');
+    await click('Part parts.0.children.2');
+    await page.getByRole('menuitem',{name:'Save part',exact:true}).click();
     await page.getByLabel('Part name',{exact:true}).first().pressSequentially('small crown');
     await click('Save to library');
     await click('Select parts.0');
@@ -211,13 +207,11 @@ async function check() {
     await click('Mutate');
     await shot('mutation');
     await click('Variant 2');
-    await click('Placement');
-    await click('Place #2');
+    await click('Place');
     await click(biome);
+    await click('#2');
     await click('Add placement');
-    await click('Views');
-    await click('Objects');
-    await page.getByRole('button').filter({hasText:' × '}).first().click();
+    await openDesign(page,'Trees','Larch');
     await click('Compare');
     await page.locator('[role="img"]:has(> canvas)').first().click({button:'right'});
     await shot('comparison');
@@ -237,7 +231,7 @@ async function check() {
     await click('Duplicate noise');
     await click('Remove noise');
     await click('Output');
-    await enter('Generator zoom','1.31');
+    await enter('Terrain shape zoom','1.31');
     await click('Choose combine');
     await click('Multiply');
     await click('Fit range');
@@ -245,13 +239,10 @@ async function check() {
     await page.locator('[role="img"]:has(> canvas)').first().click({button:'right'});
     await shot('noise-3d');
     await click('2D');
-    await click('Use in biome');
-    await click(biome);
-    await field('Minimum offset').fill('4');
-    await field('Maximum offset').fill('54');
-    await click('Update terrain band');
-    assert.equal(await button('Update terrain band').count(),0);
-    await click('New noise design');
+    await openDesign(page,'Biomes',biome,'Geography');
+    await enter('Terrain 1 min','4');
+    await enter('Terrain 1 max','54');
+    await make(page,'noise design');
     await fill('Name','Island');
     await click('Create');
     await click('Islands');
@@ -265,7 +256,7 @@ async function check() {
     await shot('noise');
     await click('Create heightmap');
     await fill('Name','Coast');
-    await click('Create map');
+    await click('Create');
     await enter('minimumHeight','67');
     await enter('maximumHeight','124');
     await click('Position');
@@ -278,22 +269,20 @@ async function check() {
     await click('Add binding');
     await shot('heightmap');
     const importImage = async (file, name, type) => {
-      await make('Image map');
-      await click('Image');
-      await fill('Name',name);
+      await make(page,'image map');
       const picker=page.waitForEvent('filechooser');
       await click('Import image');
       await (await picker).setFiles(resolve(file));
-      await click('Create image map');
       await click(type);
-      await click('Create map');
+      await fill('Name',name);
+      await click('Create');
     };
     if (fs.existsSync('build/wide.png') && fs.existsSync('build/color.png')) {
       await importImage('build/wide.png','shore','GRAYSCALE_MASK');
       await enter('smoothingRadius','2');
       await click('Bindings');
       await click('Bind to dimension');
-      await fill('Binding key','coastal-mask');
+      await fill('Name','coastal-mask');
       await click('Add binding');
       await click('Binding coast');
       await click('Bindings');
@@ -327,12 +316,11 @@ async function check() {
       await click('SURFACE_BLOCK');
       await click('Add binding');
     }
-    await make('Cave');
+    await make(page,'cave');
     await fill('Name','Pools');
     await click('Choose start');
     await click('Flooded chambers');
     await click('Create');
-    await click('Design');
     await enter('Cavern size','72');
     await click('Add pillars');
     await enter('Pillars spacing','19');
@@ -347,9 +335,10 @@ async function check() {
     await click('Across Z');
     await click('Previous slice');
     await shot('cave');
-    await click('Assign cave');
-    await click('River Fields');
-    await click('Assign cave');
+    await openDesign(page,'Dimension',undefined,'Geography');
+    await click('Choose cave');
+    await click('Pools');
+    await button('Open Cave Pools').waitFor();
     await openEntry(page,'Water');
     await click('Water templates');
     await click('Mountain stream');
@@ -402,7 +391,7 @@ async function check() {
     await enter('Wetness min','0.45');
     await click('No plants');
     await shot('water-policy');
-    await click('Map');
+    await button('Map').click();
     await page.getByText(/does not show an image map/).first().waitFor();
     assert.equal(await page.getByRole('button',{name:'Retry water preview',exact:true}).count(),0);
     await shot('water-plan');
@@ -410,7 +399,7 @@ async function check() {
     await openEntry(page,'Water');
     await click('Channels');
     await shot('water');
-    await make('Town');
+    await make(page,'town');
     await click('Choose start');
     await click('Hamlet');
     await fill('Name','Hearth');
@@ -431,11 +420,10 @@ async function check() {
     await click('HEIGHT_BAND');
     await enter('River Fields 1 maxHeight','24');
     await shot('placement');
-    await openEntry(page,'Building parts','Cottage');
-    await click('Show in Views');
+    await openDesign(page,'Building parts','Cottage');
     await button('Compare').waitFor();
     await shot('part');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const archive = page.waitForEvent('download');
     await click('Save ZIP');
     await (await archive).saveAs('build/tools.zip');

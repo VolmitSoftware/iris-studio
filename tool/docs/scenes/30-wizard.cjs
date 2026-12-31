@@ -143,14 +143,14 @@ module.exports = {
     await s.still('wizard/project', [
       [list, 'The steps'], ['Dimension name', 'Name'], ['Author', 'Author'], ['Description', 'Description'],
       ['Next', 'Next'], [review, 'Review'], ['Cancel', 'Cancel'],
-      [{x: 775, y: 82, width: 487, height: 264}, 'Picture'], [{x: 775, y: 420, width: 487, height: 70}, 'Facts'],
+      [{x: 775, y: 82, width: 487, height: 264}, 'Picture'], [{x: 775, y: 404, width: 487, height: 62}, 'Facts'],
     ]);
   },
   'wizard/tools': async s => {
     await design(s, 'Rolling hills', 'Geography');
     await s.still('wizard/map-tools', [
       ['Height', 'Tab'], ['3D', '3D'], ['Grid', 'Grid'], ['Shading', 'Shading'], ['Fit current region', 'Fit'],
-      [{x: 775, y: 517, width: 350, height: 18}, 'What you see'], [{x: 775, y: 538, width: 487, height: 126}, 'Measured'],
+      [{x: 775, y: 517, width: 378, height: 18}, 'What you see'], [{x: 775, y: 538, width: 487, height: 126}, 'Measured'],
       [{x: 775, y: 669, width: 390, height: 18}, 'Region'],
     ], {crop: pane, pad: 0});
     await press(s, '3D');
@@ -225,7 +225,7 @@ module.exports = {
     await design(s, 'Tropical');
     await s.still('wizard/foundation', [
       [{x: 250, y: 101, width: 200, height: 18}, 'Summary'], [{x: 250, y: 128, width: 470, height: 100}, 'Foundations'],
-      ['Use an existing ZIP', 'ZIP'], [{x: 775, y: 82, width: 487, height: 264}, 'Sample'], [{x: 775, y: 420, width: 487, height: 70}, 'Facts'],
+      [{x: 775, y: 82, width: 487, height: 264}, 'Sample'], [{x: 775, y: 404, width: 487, height: 62}, 'Facts'],
     ]);
   },
   'wizard/foundations': async s => {
@@ -310,7 +310,7 @@ module.exports = {
   'wizard/geography-step': async s => {
     await design(s, 'Rolling hills', 'Geography');
     await s.still('wizard/geography', [
-      ['Terrain scale', 'Scale'], ['Land chance', 'Land'], ['Generator seed', 'Generator seed'], ['World seed', 'World seed'],
+      ['Terrain scale', 'Scale'], ['Land chance', 'Land'], ['Terrain seed', 'Terrain seed'], ['World seed', 'World seed'],
       [map, 'Map'], [{x: 775, y: 538, width: 487, height: 126}, 'Heights'],
     ]);
     await press(s, 'Regions', 'Clear regions', 'Geography');
@@ -345,8 +345,8 @@ module.exports = {
     await s.type('Low offset', '-40');
     await calm(s);
     await s.wait(1);
-    await s.say('Another generator seed gives other mountains with the same settings.');
-    await s.type('Generator seed', '42');
+    await s.say('Another terrain seed gives other mountains with the same settings.');
+    await s.type('Terrain seed', '42');
     await calm(s);
     await s.wait(1.2);
   },
@@ -355,7 +355,7 @@ module.exports = {
     await pair(s, 'high', land, ['32'], ['110', () => set(s, 'High offset', 110)]);
     await pair(s, 'scale', land, ['1'], ['3', () => set(s, 'Terrain scale', 3)]);
     await pair(s, 'low', land, ['3'], ['minus-40', () => set(s, 'Low offset', -40)]);
-    await pair(s, 'generator-seed', land, ['310'], ['42', () => set(s, 'Generator seed', 42)]);
+    await pair(s, 'generator-seed', land, ['310'], ['42', () => set(s, 'Terrain seed', 42)]);
   },
   'wizard/flat': async s => {
     await bareLand(s);
@@ -526,7 +526,7 @@ module.exports = {
     await set(s, 'Find a block', 'moss');
     await s.still('wizard/blocks', [
       ['Back', 'Back'], ['Find a block', 'Search'], [{x: 16, y: 148, width: 932, height: 194}, 'Blocks'], ['Use block', 'Use'],
-      [{x: 990, y: 182, width: 272, height: 76}, 'States'],
+      [{x: 990, y: 182, width: 272, height: 82}, 'States'],
     ]);
   },
   'wizard/materials-clip': async s => {

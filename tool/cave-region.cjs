@@ -2,8 +2,8 @@
 const { chromium } = require('playwright');
 const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
-const openEntry = require('./pack-list.cjs');
-const openDesign = require('./open-design.cjs');
+const {resolve} = require('node:path');
+const {openPlace,openEntry,openDesign} = require('./tree.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -22,11 +22,13 @@ async function check() {
   const field = name=>page.locator('input[name="'+name+'"]').first();
   const previews = [];
   try {
-    await page.goto(pathToFileURL('build/preview/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const zip = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await zip).setFiles('build/browser.zip');
-    await page.getByRole('button',{name:'Caves',exact:true}).last().click();
+    await openPlace(page,'3D world');
+    // The tree has a row of the same name.
+    await button('World').locator('..').getByRole('button',{name:'Caves',exact:true}).click();
     const slider = page.getByRole('slider',{name:'Cave region slice'});
     await slider.waitFor();
     await shot('region');
@@ -50,13 +52,13 @@ async function check() {
     await page.waitForFunction(()=>document.querySelector('[role="img"] canvas')?.height===384);
     await click('3D');
     const pending = page.waitForEvent('popup');
-    await click('Pop out Region caves');
+    await click('Pop out 3D world: Caves');
     const region = await pending;
     listen(region);
-    await button('Dock Region caves',region).waitFor();
+    await button('Dock 3D world: Caves',region).waitFor();
     await canvas(region).waitFor();
     await shot('detached',region);
-    await click('Halls');
+    await openEntry(page,'Caves','Halls');
     await page.getByRole('slider',{name:'Cave slice'}).waitFor();
     const before = await pixels(page);
     const bounds = await canvas(page).boundingBox();
@@ -73,8 +75,7 @@ async function check() {
     const earlier=await pixels(region);
     for (const [list,name] of [['Biomes','Rolling hills'],['Trees','Young yellow'],['Caves','Halls']]) {
       await openEntry(page,list,name);
-      await click('Preview');
-      await page.getByRole('button',{name:/^(Save preview PNG|Download)$/}).first().waitFor();
+      await page.getByRole('button',{name:/^(Save cave image|Download)$/}).first().waitFor();
       const next = page.waitForEvent('popup');
       await click('Pop out Preview');
       const popup = await next;
@@ -83,7 +84,7 @@ async function check() {
       await button('Dock Preview',popup).waitFor();
       assert((await popup.title()).includes(name));
       await canvas(popup).waitFor();
-      assert.equal(await button('Preview').count(),0);
+      await button('Dock Preview').waitFor();
       await shot('window-'+previews.length,popup);
     }
     const cave = previews[2];
@@ -93,7 +94,7 @@ async function check() {
     await field('Cavern size').press('Enter');
     await cave.waitForFunction(previous=>document.querySelector('[role="img"] canvas').toDataURL()!==previous,old);
     await region.waitForFunction(previous=>document.querySelector('[role="img"] canvas').toDataURL()!==previous,earlier);
-    await click('Dock Region caves',region);
+    await click('Dock 3D world: Caves',region);
     await click('Dock Preview',previews[1]);
     await page.waitForTimeout(300);
     assert.deepEqual(previews.map(p=>p.isClosed()),[false,true,false]);

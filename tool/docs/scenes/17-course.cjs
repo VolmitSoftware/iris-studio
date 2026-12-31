@@ -1,5 +1,6 @@
 // Lessons 17 to 21 of the course: plants, structures, creatures, checks and the first walk in Minecraft.
 const {join} = require('node:path');
+const {alone, around, canvas, download, row, start, view} = require('../kit.cjs');
 
 /** Clicks through a list of controls quickly, for the parts of a scene that nobody films. */
 async function go(s, ...targets) {
@@ -35,37 +36,50 @@ const words = text => app => app.getByText(text, {exact: true}).last();
 const option = name => app => app.getByRole('option', {name}).first();
 const search = app => app.getByRole('combobox').first();
 
-/** Opens something in Pack by its name, and one of its tabs, off camera. */
-async function entry(s, kind, name, ...tabs) {
-  await go(s, 'Pack');
-  if (await s.has(button('Back to Pack'))) await go(s, 'Back to Pack');
-  await go(s, button(kind), ...(name ? [`Open ${name}`] : []), ...tabs.map(button));
+/** Opens something of the tree and some of its tabs. The pages that a scene had open before go away with their row of tabs. */
+async function show(s, kind, name, ...tabs) {
+  if (!name || !await s.app.getByRole('button', {name: 'Close ' + kind, exact: true}).count()) await s.click(await row(s, kind), {after: .3});
+  if (name) await s.click(await row(s, 'Open ' + name, kind), {after: .3});
+  await s.quiet();
+  await alone(s, name || 'Pine Coast');
+  for (const tab of tabs) await s.click(button(tab));
+  await s.quiet();
 }
 
-/** Starts something new in Pack, off camera. */
-async function fresh(s, kind) {
-  await go(s, 'Pack');
-  if (await s.has(button('Back to Pack'))) await go(s, 'Back to Pack');
-  await go(s, 'New', last(kind));
+/** Opens the dialog of the plus beside a list. */
+async function fresh(s, kind, noun) {
+  await row(s, kind);
+  await s.click('New ' + noun);
+}
+
+/** Finds something in the Iris templates. The dialog of a new thing leads there. */
+async function find(s, text, type) {
+  await s.click('My templates');
+  await s.click('Browse Iris templates');
+  if (type) await s.click(last(type));
+  await s.type('Find an Iris template', text);
+  await s.wait(.5);
+}
+
+/** Gives the open template to a biome and copies it into the pack. */
+async function use(s, name, home) {
+  await s.click(`Use ${name}`);
+  await s.quiet();
+  if (home) {
+    await s.click('Choose placement');
+    await s.click(option(home));
+  }
+  await s.click('Add to project');
+  await s.quiet();
 }
 
 /** Makes the dungeon of lesson 18 and places it, off camera. */
 async function crypt(s) {
-  await fresh(s, 'Dungeon');
+  await fresh(s, 'Dungeons', 'dungeon');
   await (await s.find(typed('Name'))).fill('Old crypt');
-  await go(s, 'Choose start', option(/^Crypt/), last('Create'), last('Placement'), 'Add placement', option('Pine Coast'));
+  await start(s, 'Crypt');
+  await go(s, last('Create'), last('Placement'), 'Add placement', option('Pine Coast'));
   await put(s, 'Pine Coast 1 spacing', '24');
-}
-
-/** Opens something in Pack in front of the camera. */
-async function show(s, kind, name, ...tabs) {
-  await s.click('Pack');
-  if (await s.has(button('Back to Pack'))) await s.click('Back to Pack');
-  await s.click(button(kind));
-  if (name) await s.click(`Open ${name}`);
-  await s.quiet();
-  for (const tab of tabs) await s.click(button(tab));
-  await s.quiet();
 }
 
 /** Searches an open list of choices and takes one. */
@@ -75,41 +89,40 @@ async function take(s, text, name = text) {
   await s.click(option(name));
 }
 
-/** The drawing of the land beside the settings of a biome, and the larger one in Object placement. */
-const sketch = {x: 330, y: 170, width: 540, height: 430}, trial = {x: 168, y: 150, width: 640, height: 408};
-
-/** What you see while you walk around in that drawing. */
-const view = {x: 304, y: 152, width: 592, height: 490};
+/** The larger drawing of the land in the window that places an object. */
+const trial = app => app.locator('canvas').last();
 
 /** Opens a biome where its land is designed. */
-const biome = (s, name) => entry(s, 'Biomes', name, 'Design', 'Geography');
+const biome = (s, name) => show(s, 'Biomes', name, 'Design', 'Geography');
 
 /** Stands in the land of the open biome and takes a picture of what is seen. */
 async function stand(s, name) {
   await go(s, 'Walk around');
   await s.wait(1.5);
   await s.quiet();
-  for (let turn = 0; turn < 6; turn++) await s.drag(view, 150, 0, {x: .3, seconds: .5});
+  const land = await s.area(canvas);
+  for (let turn = 0; turn < 6; turn++) await s.drag(land, 150, 0, {x: .3, seconds: .5});
   await s.wait(.7);
-  await s.still(name, [], {crop: {...view, y: view.y + 74, height: view.height - 74}, pad: 0});
+  await s.still(name, [], {crop: {...land, y: land.y + 74, height: land.height - 74}, pad: 0});
   await s.page.keyboard.press('Escape');
   await s.wait(.5);
 }
 
 /** Makes the slim pine that lesson 17 builds. */
 async function makePine(s) {
-  await fresh(s, 'Tree');
-  await (await s.find('Name')).fill('Pine');
-  await go(s, 'Choose start', option('Tall spruce'), last('Create'), 'Select parts.0.children.0', 'Remove part');
+  await fresh(s, 'Trees', 'tree');
+  await (await s.find(typed('Name'))).fill('Pine');
+  await start(s, 'Tall spruce');
+  await go(s, last('Create'), 'Select parts.0.children.0', 'Delete parts.0.children.0');
   await s.wait(.5);
 }
 
 /** Makes the foxes that lesson 19 puts into the forest. */
 async function foxes(s) {
-  await fresh(s, 'Spawn group');
-  await go(s, 'Spawn templates', 'Woodland foxes');
+  await fresh(s, 'Spawns', 'spawn group');
   await (await s.find(typed('Name'))).fill('Foxes');
-  await go(s, 'Spawn in', option('Pine Forest'), 'Create linked resources');
+  await start(s, 'Woodland foxes');
+  await go(s, 'Choose Spawn in', option('Pine Forest'), last('Create'));
   await s.wait(.5);
 }
 
@@ -118,28 +131,29 @@ const lookout = join(process.env.IRIS_FILM_PACKS || join(process.env.IRIS_FILM_C
 
 /** Brings the wooden tower into the pack. */
 async function importLookout(s) {
-  await go(s, 'Pack', 'New');
-  await s.choose(last('Object'), lookout);
+  await fresh(s, 'Objects', 'object');
+  await s.click('Import');
+  await s.choose('Import objects', lookout);
   await s.quiet();
   await go(s, 'Import 1 object');
   await s.wait(.5);
 }
 
-/** Copies a structure from the library into the pack and gives it to a biome. */
-async function addStructure(s, name, home) {
-  await go(s, 'Overview', 'My templates', 'Browse Iris templates', button('Structures'));
-  await (await s.find('Find an Iris template')).fill(name);
-  await s.wait(.5);
-  await go(s, `Use ${name}`, 'Choose placement', option(home), 'Add to project');
+/** Copies the stone circle from the library into the pack and gives it to the meadow. */
+async function henge(s) {
+  await fresh(s, 'Structures', 'structure');
+  await find(s, 'henge');
+  await use(s, 'Northern henge', 'Meadow');
   await s.wait(.5);
 }
 
 /** Makes the sheep with their own drop, from lesson 19. */
 async function sheep(s) {
-  await go(s, 'Create spawn group', 'Grazing sheep');
+  await fresh(s, 'Spawns', 'spawn group');
   await (await s.find(typed('Name'))).fill('Sheep');
-  await go(s, 'Spawn in', option('Meadow'), 'Replace vanilla drops', 'Create linked resources');
-  await entry(s, 'Loot', 'Sheep drops', 'Design');
+  await start(s, 'Grazing sheep');
+  await go(s, 'Choose Spawn in', option('Meadow'), 'Replace vanilla drops', last('Create'));
+  await show(s, 'Loot', 'Sheep drops');
   await go(s, 'Add item');
   await (await s.find(search)).fill('mutton');
   await s.wait(.6);
@@ -147,30 +161,32 @@ async function sheep(s) {
   await put(s, 'maxPicked', '2');
 }
 
-/** The line under Object placement that appears when both regions are compared. */
+/** The line in the window that places an object which appears when both regions are compared. */
 const changed = app => app.getByText(/changed block/);
 
 /** Makes the loot table for the chest in the lookout, from lesson 19. */
 async function lookoutLoot(s) {
-  await entry(s, 'Loot');
-  await go(s, 'New loot table');
-  await (await s.find('Name')).fill('Lookout chest');
-  await go(s, last('Create'), button('Design'), 'Add supplies');
+  await fresh(s, 'Loot', 'loot table');
+  await (await s.find(typed('Name'))).fill('Lookout chest');
+  await go(s, last('Create'), 'Add supplies');
   await put(s, 'maxPicked', '4');
   await put(s, 'minPicked', '2');
   await put(s, 'maxTries', '8');
 }
+
+/** The pencil of the revision on top, which is the present state. */
+const newest = app => app.getByRole('button', {name: /^Name Revision/}).first();
 
 /** Where the middle of the fixed lookout goes, from lesson 18. */
 const spot = [['x', '567'], ['y', '102'], ['z', '288']];
 
 /** Puts one lookout at a fixed spot of the dimension, from lesson 18. */
 async function fixedLookout(s) {
-  await entry(s, 'Dimension', '', 'Settings');
+  await show(s, 'Dimension', '', 'Settings');
   await (await s.find('Find a setting')).fill('static'); await s.wait(.5);
   await go(s, 'Add staticObjects', 'Add item');
   await s.wait(.7);
-  await go(s, 'Edit object', option('Lookout'), 'Edit position');
+  await go(s, 'Edit position');
   for (const [axis, value] of spot) {
     await go(s, `Add ${axis}`);
     await put(s, app => app.locator(`input[aria-label="${axis}"]`), value);
@@ -179,7 +195,7 @@ async function fixedLookout(s) {
 
 /** Puts the loot table of the lookout into the settings of the dimension, from lesson 19. */
 async function dimensionLoot(s) {
-  await entry(s, 'Dimension', '', 'Settings');
+  await show(s, 'Dimension', '', 'Settings');
   await (await s.find('Find a setting')).fill('loot'); await s.wait(.5);
   await go(s, 'Add loot', 'Add tables'); await s.wait(.7);
 }
@@ -188,8 +204,8 @@ module.exports = {
   'course2/ferns': async s => {
     await s.load('course-6');
     await s.roll();
-    await s.say('The pine forest is still bare. Open its design in Pack.');
-    await show(s, 'Biomes', 'Pine Forest', 'Design', 'Geography');
+    await s.say('The pine forest is still bare. Open it in the tree.');
+    await show(s, 'Biomes', 'Pine Forest', 'Geography');
     await s.say('Ground cover is a small set of plants that belong together.');
     await s.click('Add ground cover');
     await s.click(option('Forest ferns'));
@@ -203,7 +219,7 @@ module.exports = {
     await s.click('Walk around');
     await s.quiet();
     await s.wait(.5);
-    await s.drag(view, 680, 0, {x: .08, seconds: 2.2});
+    await s.drag(canvas, 480, 0, {x: .1, seconds: 2.2});
     await s.press('w', {hold: 1.5});
     await s.wait(1);
   },
@@ -229,7 +245,7 @@ module.exports = {
   'course2/flowers': async s => {
     await s.load('course-6');
     await biome(s, 'Meadow');
-    await s.wheel(sketch, -1500, {turns: 16});
+    await s.wheel(canvas, -1500, {turns: 16});
     await s.quiet();
     await s.roll();
     await s.say('A meadow needs grass first. Add Meadow grass.');
@@ -256,6 +272,7 @@ module.exports = {
     await s.say('With chance 0.3 the patches appear.');
     await s.wait(2);
     await s.say('Spread zoom 0.7 makes them smaller, about ten blocks wide.');
+    await s.wheel({x: 940, y: 430, width: 60, height: 100}, 240, {turns: 6});
     await s.type('Cover 2 style zoom', '0.7', {enter: true});
     await s.wait(1);
     await s.quiet();
@@ -267,12 +284,12 @@ module.exports = {
     await s.wait(2.5);
   },
   'course2/patch-fill-pictures': async s => {
-    const land = {x: 330, y: 194, width: 540, height: 430};
     await s.create('Rolling hills', 'Amber Hills');
     await biome(s, 'Rolling hills');
     await go(s, 'Add ground cover', option('Wildflowers'), 'Choose Cover 1 style');
     await (await s.find(search)).fill('SIMPLEX'); await s.wait(.5);
     await go(s, option(/^SIMPLEX(?!_)/)); await put(s, 'Cover 1 style zoom', '0.7'); await put(s, 'Cover 1 chance', '0.3');
+    const land = await s.area(canvas);
     await s.wheel(land, -1100, {turns: 12});
     for (const [value, name] of [['0.05', 'patch-fill-low'], ['1', 'patch-fill-high']]) {
       await put(s, 'Cover 1 patchFill', value); await s.wait(1); await s.quiet();
@@ -282,23 +299,20 @@ module.exports = {
   'course2/pine': async s => {
     await s.load('course-6');
     await s.roll();
-    await s.say('A tree is something new in the pack. New is the plus beside the search.');
-    await s.click('Pack');
-    await s.click('New');
-    await s.click(last('Tree'));
+    await s.say('The plus beside Trees makes a new tree.');
+    await fresh(s, 'Trees', 'tree');
     await s.say('Give it a name.');
-    await s.type('Name', 'Pine');
+    await s.type(typed('Name'), 'Pine');
     await s.say('Tall spruce is a good start for a pine.');
-    await s.click('Choose start');
-    await s.click(option('Tall spruce'));
+    await start(s, 'Tall spruce');
     await s.click(last('Create'));
     await s.quiet();
-    await s.say('Hierarchy shows the parts: a stem, branches and a crown.');
+    await s.say('Parts lists what the tree is made of: a stem, branches and a crown.');
     await s.click('Select parts.0.children.0');
-    await s.say('A pine is slim. Take the branches away.');
-    await s.click('Remove part');
+    await s.say('A pine is slim. The bin takes the branches away.');
+    await s.click('Delete parts.0.children.0');
     await s.quiet();
-    await s.say('One recipe makes six different trees, so the forest looks natural.');
+    await s.say('Studio makes six different trees of it, so the forest looks natural.');
     await s.click('Variant 2');
     await s.quiet();
     await s.wait(1);
@@ -308,15 +322,14 @@ module.exports = {
     await makePine(s);
     await s.page.mouse.move(700, 660); await s.wait(.5);
     await s.still('course2/pine-designer', [
-      ['New template', 'Starts another recipe'],
-      ['Select parts.0', 'The parts of the tree'],
+      ['Add part', 'Adds one more part'],
+      [await around(s, 'Select parts.0', 'Select parts.0.children.0'), 'The parts of the tree', 'foot'],
       ['Variant 0', 'The different trees it makes'],
-      [last('Placement'), 'Puts the tree into the world'],
+      ['Place', 'Puts the tree into the world'],
     ]);
     await s.roll();
-    await s.say('The tree exists, but nothing uses it yet. Open Placement.');
-    await s.click(last('Placement'));
-    await s.click('Place object');
+    await s.say('The tree exists, but nothing uses it yet. Click Place.');
+    await s.click('Place');
     await s.say('Choose the biome where it grows.');
     await s.click(option('Pine Forest'));
     await s.quiet();
@@ -337,9 +350,10 @@ module.exports = {
   'course2/forest-pictures': async s => {
     await s.load('course-6');
     await makePine(s);
-    await go(s, last('Placement'), 'Place object', option('Pine Forest')); await s.wait(1.5); await s.quiet();
+    await go(s, 'Place', option('Pine Forest')); await s.wait(1.5); await s.quiet();
     await put(s, 'Chance per chunk', '1'); await s.wait(1); await s.quiet();
-    await s.still('course2/forest-thin', [], {crop: trial, pad: 0});
+    const box = await s.area(trial), land = {...box, y: box.y + 6, height: box.height - 6};
+    await s.still('course2/forest-thin', [], {crop: land, pad: 0});
     await put(s, 'Density per chunk', '3'); await s.wait(1.5); await s.quiet();
     await s.still('course2/placement-panel', [
       ['Chance per chunk', 'How many chunks get this object'],
@@ -350,20 +364,16 @@ module.exports = {
       ['Add placement', 'Writes it into the biome'],
     ]);
     await put(s, 'Density per chunk', '6'); await s.wait(1.5); await s.quiet();
-    await s.still('course2/forest-thick', [], {crop: trial, pad: 0});
+    await s.still('course2/forest-thick', [], {crop: land, pad: 0});
     await put(s, 'Spacing', '24'); await s.wait(1.5); await s.quiet();
-    await s.still('course2/forest-spaced', [], {crop: trial, pad: 0});
+    await s.still('course2/forest-spaced', [], {crop: land, pad: 0});
   },
   'course2/rocks': async s => {
     await s.load('course-6');
     await s.roll();
-    await s.say('Studio brings hundreds of finished recipes. They are under My templates.');
-    await s.click('Overview');
-    await s.click('My templates');
-    await s.click('Browse Iris templates');
-    await s.click(button('Recipes'));
-    await s.type('Find an Iris template', 'boulder');
-    await s.wait(.5);
+    await s.say('Studio brings hundreds of finished objects. My templates leads to them.');
+    await fresh(s, 'Plants and rocks', 'plant or rock');
+    await find(s, 'boulder', 'Procedural');
     await s.click('Use Boulder nest · Frost');
     await s.quiet();
     await s.say('Place in puts it straight into a biome. Choose the highlands.');
@@ -377,8 +387,8 @@ module.exports = {
   'course2/kelp': async s => {
     await s.load('course-6');
     await s.roll();
-    await s.say('The sea floor is bare. Open the design of the sea.');
-    await show(s, 'Biomes', 'Sea', 'Design', 'Geography');
+    await s.say('The sea floor is bare. Open the sea in the tree.');
+    await show(s, 'Biomes', 'Sea', 'Geography');
     await s.say('Add a set of plants and change it.');
     await s.click('Add ground cover');
     await s.click(option('Meadow grass'));
@@ -406,7 +416,7 @@ module.exports = {
     await s.load('course-6');
     await biome(s, 'Meadow');
     await go(s, 'Add ground cover', option('Meadow grass'), 'Add ground cover', option('Mushrooms'));
-    await s.wheel(sketch, -1500, {turns: 16}); await s.quiet();
+    await s.wheel(canvas, -1500, {turns: 16}); await s.quiet();
     await s.roll();
     await s.say('Mushrooms do not belong in a meadow. The X takes the set away.');
     await s.click('Remove cover 2');
@@ -425,27 +435,27 @@ module.exports = {
     await s.load('course-7');
     await s.roll();
     await s.say('A building of your own comes in as a schematic.');
-    await s.click('Pack');
-    await s.click('New');
-    await s.say('Choose Object, then the file on your computer.');
-    await s.choose(last('Object'), lookout);
+    await fresh(s, 'Objects', 'object');
+    await s.say('Choose Import, then the file on your computer.');
+    await s.click('Import');
+    await s.choose('Import objects', lookout);
     await s.quiet(); await s.wait(.8);
     await s.say('This tower is 15 blocks tall. Its name comes from the file.');
     await s.click('Import 1 object');
     await s.quiet(); await s.wait(.6);
     await s.say('Turn it with the right mouse button to look at every side.');
-    await s.drag({x: 560, y: 180, width: 280, height: 260}, 160, 10, {button: 'right', seconds: 1.6});
+    await s.drag(canvas, 160, 10, {button: 'right', seconds: 1.6});
     await s.wait(1);
   }},
   'course2/lookout-place': {after: 'course2/plants-pack', play: async s => {
     await s.load('course-7');
     await importLookout(s);
-    await go(s, 'Views');
+    await view(s, 'Map');
     await s.roll();
-    await s.say('Open your lookout in Pack.');
-    await show(s, 'Objects', 'Lookout', 'Design');
-    await s.say('Place object spreads it over a biome, like the pines.');
-    await s.click('Place object');
+    await s.say('Open your lookout in the tree.');
+    await show(s, 'Objects', 'Lookout');
+    await s.say('Place spreads it over a biome, like the pines.');
+    await s.click('Place');
     await s.click(option('Highlands'));
     await s.quiet();
     await s.say('One chunk in ten is far too many. Take one in two hundred.');
@@ -459,7 +469,9 @@ module.exports = {
     await s.cut(async () => { await s.find(changed, {limit: 240}); await s.wait(2); await s.quiet(); });
     await s.wait(.5);
     await s.say('Drag with the right mouse button to see it from the side.');
-    await s.drag(trial, -300, -80, {button: 'right', x: .7, y: .6, seconds: 2.2});
+    const land = await s.area(trial);
+    await s.drag(land, -45, -60, {button: 'right', x: .7, y: .6, seconds: 1.6});
+    await s.wheel(land, -120, {x: .58, y: .6});
     await s.quiet(); await s.wait(1);
     await s.say('One side sinks into the slope. VACUUM shapes the land to fit.');
     await s.click(words('VACUUM'));
@@ -482,10 +494,9 @@ module.exports = {
     await s.click('Add item');
     await s.quiet();
     await s.wait(1.2);
-    await s.say('Choose the lookout as the object.');
-    await s.click('Edit object');
-    await s.click(option('Lookout'));
-    await s.quiet();
+    await s.say('The lookout is already chosen. It is the only saved object of the pack.');
+    await s.mark('Edit object', 'Which object');
+    await s.wait(1);
     await s.say('Open position and type where the middle of the lookout goes.');
     await s.click('Edit position');
     await s.wait(.7);
@@ -499,12 +510,8 @@ module.exports = {
     await s.load('course-7');
     await s.roll();
     await s.say('Structures are built from several parts. Take a ready-made one.');
-    await s.click('Overview');
-    await s.click('My templates');
-    await s.click('Browse Iris templates');
-    await s.click(button('Structures'));
-    await s.type('Find an Iris template', 'henge');
-    await s.wait(.5);
+    await fresh(s, 'Structures', 'structure');
+    await find(s, 'henge');
     await s.click('Use Northern henge');
     await s.quiet();
     await s.say('The list names everything this stone circle brings with it.');
@@ -513,21 +520,18 @@ module.exports = {
     await s.click(option('Meadow'));
     await s.click('Add to project');
     await s.quiet();
-    await s.say('The structure is in your pack. Preview shows it large.');
-    await s.click(button('Preview'));
-    await s.quiet();
+    await s.say('The structure is in your pack. The picture shows what it can look like.');
     await s.wait(1);
-    await s.drag(sketch, 60, 4, {button: 'right', seconds: 1.4});
+    await s.drag(canvas, 60, 4, {button: 'right', seconds: 1.4});
     await s.wait(1);
   }},
   'course2/henge-map': {after: 'course2/plants-pack', play: async s => {
     await s.load('course-7');
-    await addStructure(s, 'Northern henge', 'Meadow');
-    await go(s, 'Views');
+    await henge(s);
+    await view(s, 'Map');
     await s.roll();
     await s.say('How often it stands in the world is part of its design. Open Placement.');
-    await show(s, 'Structures', 'Northern henge', 'Design');
-    await s.click(last('Placement'));
+    await show(s, 'Structures', 'Northern henge', 'Placement');
     await s.quiet();
     await s.zoom({x: 500, y: 50, width: 780, height: 500}, 1.5);
     await s.say('The meadows are light green. Two orange dots lie in them.');
@@ -546,8 +550,8 @@ module.exports = {
   }},
   'course2/henge-pictures': {after: 'course2/plants-pack', play: async s => {
     await s.load('course-7');
-    await addStructure(s, 'Northern henge', 'Meadow');
-    await entry(s, 'Structures', 'Northern henge', 'Design'); await go(s, last('Placement')); await s.wait(1.5); await s.quiet();
+    await henge(s);
+    await go(s, 'Placement'); await s.wait(1.5); await s.quiet();
     const map = app => app.getByRole('img', {name: /Structure distribution/});
     await s.still('course2/henge-32', [], {crop: map, pad: 0});
     await put(s, 'Meadow 1 spacing', '12'); await s.wait(1.5); await s.quiet();
@@ -564,21 +568,18 @@ module.exports = {
   }},
   'course2/dungeon': {after: 'course2/plants-pack', play: async s => {
     await s.load('course-7');
-    await go(s, 'Pack');
     await s.roll();
-    await s.say('New makes a dungeon from a template.');
-    await s.click('New');
-    await s.click(last('Dungeon'));
+    await s.say('The plus beside Dungeons makes a new one.');
+    await fresh(s, 'Dungeons', 'dungeon');
     await s.type(typed('Name'), 'Old crypt');
-    await s.click('Choose start');
-    await s.wait(.4);
-    await s.click(option(/^Crypt/));
+    await s.say('Start with a finished crypt.');
+    await start(s, 'Crypt');
     await s.click(last('Create'));
     await s.quiet();
     await s.say('These are the kinds of rooms that Iris builds for a crypt.');
     await s.wait(1.5);
     await s.say('Place it in the whole dimension.');
-    await s.click(last('Placement'));
+    await s.click('Placement');
     await s.quiet();
     await s.click('Add placement');
     await s.wait(.4);
@@ -592,24 +593,20 @@ module.exports = {
   'course2/foxes': {after: 'course2/structures-pack', play: async s => {
     await s.load('course-8');
     await s.roll();
-    await s.say('Animals come from a spawn group. Make one in Pack.');
-    await s.click('Pack');
-    await s.click('New');
-    await s.click(last('Spawn group'));
-    await s.click('Spawn templates');
-    await s.quiet();
-    await s.say('A preset fills in everything. Woodland foxes suit a pine forest.');
-    await s.click('Woodland foxes');
+    await s.say('Animals come from a spawn group. The plus beside Spawns makes one.');
+    await fresh(s, 'Spawns', 'spawn group');
     await s.type(typed('Name'), 'Foxes');
+    await s.say('Woodland foxes suit a pine forest.');
+    await start(s, 'Woodland foxes');
     await s.say('Spawn in decides where they live.');
-    await s.click('Spawn in');
+    await s.click('Choose Spawn in');
     await s.click(option('Pine Forest'));
     await s.quiet();
     await s.say('The blue strip shows the hours when foxes may appear.');
     await s.wait(.6);
-    await s.click('Create linked resources');
+    await s.click(last('Create'));
     await s.quiet();
-    await s.say('Studio made the fox and the spawner that brings it.');
+    await s.say('Studio made the fox and the spawn group that brings it.');
     await s.wait(1.5);
   }},
   'course2/foxes-pictures': {after: 'course2/structures-pack', play: async s => {
@@ -618,12 +615,12 @@ module.exports = {
     await s.page.mouse.move(700, 660); await s.wait(.5);
     await s.still('course2/spawner', []);
     await s.still('course2/spawner-panel', [
-      [{x: 954, y: 314, width: 184, height: 32}, 'The hours'],
+      [await around(s, 'Day', 'Any time'), 'The hours'],
       ['Entity 1', 'Which creature, and how many'],
-      [{x: 1089, y: 197, width: 178, height: 26}, 'How many a chunk may hold'],
+      ['maxEntitiesPerChunk', 'How many a chunk may hold'],
       ['Light min', 'How bright it may be'],
       ['Add maximum rate', 'How often it may happen'],
-      ['Assign spawner', 'Adds it to another biome'],
+      ['Assign spawn group', 'Adds it to another biome'],
     ]);
   }},
   'course2/sheep': {after: 'course2/structures-pack', play: async s => {
@@ -631,18 +628,18 @@ module.exports = {
     await foxes(s);
     await s.roll();
     await s.say('These sheep get a drop of their own. Start with Grazing sheep.');
-    await s.click('Create spawn group');
-    await s.click('Grazing sheep');
+    await fresh(s, 'Spawns', 'spawn group');
     await s.type(typed('Name'), 'Sheep');
-    await s.click('Spawn in');
+    await start(s, 'Grazing sheep');
+    await s.click('Choose Spawn in');
     await s.click(option('Meadow'));
     await s.quiet();
     await s.say('Replace vanilla drops swaps the normal drops for a loot table.');
     await s.click('Replace vanilla drops');
-    await s.click('Create linked resources');
+    await s.click(last('Create'));
     await s.quiet();
     await s.say('The loot table is a part of its own. Open it.');
-    await show(s, 'Loot', 'Sheep drops', 'Design');
+    await show(s, 'Loot', 'Sheep drops');
     await s.say('Add item puts one more thing into it.');
     await s.click('Add item');
     await take(s, 'mutton');
@@ -656,15 +653,12 @@ module.exports = {
     await s.load('course-8');
     await foxes(s);
     await sheep(s);
-    await go(s, 'Views');
+    await view(s, 'Map');
     await s.roll();
     await s.say('The chest in the lookout is empty. Make a loot table for it.');
-    await show(s, 'Loot');
-    await s.click('New loot table');
-    await s.type('Name', 'Lookout chest');
+    await fresh(s, 'Loot', 'loot table');
+    await s.type(typed('Name'), 'Lookout chest');
     await s.click(last('Create'));
-    await s.quiet();
-    await s.click(button('Design'));
     await s.quiet();
     await s.say('Add supplies fills in bread, torches and iron.');
     await s.click('Add supplies');
@@ -691,26 +685,29 @@ module.exports = {
     await foxes(s);
     await sheep(s);
     await lookoutLoot(s);
+    await alone(s, 'Lookout chest');
     await s.page.mouse.move(700, 660); await s.wait(.5);
     await s.still('course2/loot-table', [
       ['Add item', 'One more item'],
       ['Add supplies', 'Bread, torches and iron at once'],
-      ['Drop 1 minAmount', 'How many you get'],
-      ['Drop 1 rarity', 'How rare it is'],
+      [await around(s, 'Drop 1 minAmount', 'Drop 1 maxAmount'), 'How many you get', 'within'],
+      ['Drop 1 rarity', 'How rare it is', 'above'],
       ['maxPicked', 'How many entries are picked'],
       ['maxTries', 'How often Iris rolls'],
     ]);
   }},
   'course2/issues': {after: 'course2/creatures-pack', play: async s => {
     await s.load('course-9');
-    await entry(s, 'Terrain shapes', 'Hills');
+    await show(s, 'Terrain shapes', 'Hills');
     await s.roll();
     await s.say('This terrain shape makes the forest hills. See what happens without it.');
-    await s.click('Delete resource');
+    await s.click('More for Hills');
+    await s.wait(.3);
+    await s.click(app => app.getByRole('menuitem', {name: 'Delete', exact: true}));
     await s.wait(.5);
-    await s.click('Delete');
+    await s.click(last('Delete'));
     await s.quiet();
-    await s.say('The sign at the top turns red: something in the pack is broken.');
+    await s.say('A red sign appears at the top: something in the pack is broken.');
     await s.click('Project issues');
     await s.wait(1);
     await s.say('The line names what is missing and how many biomes need it. Repair helps to fix it.');
@@ -724,30 +721,31 @@ module.exports = {
   }},
   'course2/issues-pictures': {after: 'course2/creatures-pack', play: async s => {
     await s.load('course-9');
-    await entry(s, 'Terrain shapes', 'Hills'); await go(s, 'Delete resource', 'Delete', 'Project issues'); await s.wait(.5);
+    await show(s, 'Terrain shapes', 'Hills');
+    await go(s, 'More for Hills', app => app.getByRole('menuitem', {name: 'Delete', exact: true}), last('Delete'), 'Project issues'); await s.wait(.5);
     await s.still('course2/issues', [
       [app => app.getByText(/errors? ·/), 'Errors stop the pack, warnings are advice'],
-      [{x: 342, y: 146, width: 556, height: 37}, 'Shows the biomes that need it', 'end'],
+      [app => app.getByRole('button', {name: /^All places of/}), 'Shows the biomes that need it', 'within'],
       ['Repair', 'Chooses another shape or makes a new one'],
     ]);
-    await s.press('Escape'); await go(s, 'Undo');
-    await go(s, 'Export dimension'); await s.wait(.5);
+    await go(s, 'Undo');
+    await view(s, 'Export');
     await s.still('course2/export', [
       ['Save ZIP', 'The pack for your server'],
-      ['Save as template', 'A starting point for other dimensions'],
       ['Git handoff', 'For people who use Git'],
-      ['Region screenshot', 'A picture of the land'],
-      [app => app.getByText('Local reference checks passed.'), 'The result of the check'],
+      ['VSCode and Zed files', 'For people who write the files by hand'],
+      ['Remove unused files', 'Leaves out what nothing uses'],
     ]);
   }},
   'course2/export-zip': {after: 'course2/creatures-pack', play: async s => {
     await s.load('course-9');
     await s.roll();
-    await s.say('Open Export at the bottom right, or press Ctrl and S.');
-    await s.click('Export dimension');
-    await s.quiet();
-    await s.say('Green means that everything the pack names is there.');
-    await s.mark(app => app.getByText('Local reference checks passed.'), 'Ready to save');
+    await s.say('Overview lists what is wrong with the pack.');
+    await view(s, 'Overview');
+    await s.say('No issues means that everything the pack names is there.');
+    await s.mark(words('No issues.'), 'Ready to save');
+    await s.say('Open Export at the end of the tree, or press Ctrl and S.');
+    await view(s, 'Export');
     await s.say('Save ZIP downloads the whole pack.');
     const [zip] = await Promise.all([s.page.waitForEvent('download'), s.click('Save ZIP')]);
     await zip.cancel();
@@ -755,32 +753,34 @@ module.exports = {
   }},
   'course2/history': {after: 'course2/creatures-pack', play: async s => {
     await s.load('course-9');
-    await go(s, 'History', 'Name version');
+    await view(s, 'History');
+    await go(s, newest);
     await (await s.find('Version name')).fill('Before the storm hills');
     await go(s, 'Save version');
     await biome(s, 'Highlands');
     await put(s, 'Terrain 1 max', '272');
-    await go(s, 'History', app => app.getByText('Before the storm hills', {exact: true}).first());
+    await view(s, 'History');
+    await go(s, 'Compare Before the storm hills');
     await s.page.mouse.move(700, 660); await s.wait(1);
     await s.still('course2/history', []);
   }},
   'course2/versions': {after: 'course2/creatures-pack', play: async s => {
     await s.load('course-9');
-    await go(s, 'History');
     await s.roll();
-    await s.say('History remembers your steps. Give a good state a name.');
-    await s.click('Name version');
+    await s.say('History remembers your steps.');
+    await view(s, 'History');
+    await s.say('The newest one is on top. The pencil gives it a name.');
+    await s.click(newest);
     await s.type('Version name', 'Before the storm hills');
     await s.click('Save version');
     await s.quiet();
     await s.say('Now try something wild: highlands twice as high.');
-    await show(s, 'Biomes', 'Highlands', 'Design', 'Geography');
+    await show(s, 'Biomes', 'Highlands', 'Geography');
     await s.type('Terrain 1 max', '272', {enter: true});
     await s.quiet(); await s.wait(1);
     await s.say('Too much. Open History and choose the version you named.');
-    await s.click('History');
-    await s.quiet();
-    await s.click(app => app.getByText('Before the storm hills', {exact: true}).first());
+    await view(s, 'History');
+    await s.click('Compare Before the storm hills');
     await s.wait(1);
     await s.say('It lists what is different. Restore version brings the old state back.');
     await s.click('Restore version');
@@ -804,31 +804,29 @@ module.exports = {
     }
     await makePine(s);
     for (const [home, chance, density] of [['Pine Forest', '1', '3'], ['Highlands', '0.3', '1']]) {
-      await entry(s, 'Trees', 'Pine', 'Design');
-      await go(s, last('Placement'), 'Place object', option(home));
+      await show(s, 'Trees', 'Pine');
+      await go(s, 'Place', option(home));
       await put(s, 'Chance per chunk', chance); await put(s, 'Density per chunk', density);
       await go(s, 'Add placement'); await s.wait(1);
     }
-    await go(s, 'Overview', 'My templates', 'Browse Iris templates', button('Recipes'));
-    await (await s.find('Find an Iris template')).fill('boulder'); await s.wait(.5);
-    await go(s, 'Use Boulder nest · Frost', 'Choose placement', option('Highlands'), 'Add to project');
+    await fresh(s, 'Plants and rocks', 'plant or rock');
+    await find(s, 'boulder', 'Procedural');
+    await use(s, 'Boulder nest · Frost', 'Highlands');
     await s.save('course-7');
     // The tower that lesson 18 imports is one of the library, saved as a file.
-    await go(s, 'Overview', 'My templates', 'Browse Iris templates', button('Objects'));
-    await (await s.find('Find an Iris template')).fill('tower'); await s.wait(.5);
-    await go(s, button('Use Tower'), 'Add to project');
-    await go(s, 'Download');
-    const [tower] = await Promise.all([s.page.waitForEvent('download'), s.click(app => app.getByRole('menuitem', {name: 'Schematic', exact: true}))]);
-    await tower.saveAs(lookout);
+    await fresh(s, 'Objects', 'object');
+    await find(s, 'tower');
+    await use(s, 'Tower');
+    await (await download(s, 'Schematic')).saveAs(lookout);
   },
   'course2/structures-pack': {after: 'course2/plants-pack', play: async s => {
     await s.load('course-7');
     await importLookout(s);
-    await go(s, 'Place object', option('Highlands')); await s.wait(1);
+    await go(s, 'Place', option('Highlands')); await s.wait(1);
     await put(s, 'Chance per chunk', '0.005'); await put(s, 'Spacing', '128');
     await go(s, words('VACUUM'), 'Add placement'); await s.wait(1);
-    await addStructure(s, 'Northern henge', 'Meadow');
-    await entry(s, 'Structures', 'Northern henge', 'Design'); await go(s, last('Placement')); await s.wait(1);
+    await henge(s);
+    await go(s, 'Placement'); await s.wait(1);
     await put(s, 'Meadow 1 spacing', '12'); await s.wait(1);
     await crypt(s);
     await fixedLookout(s);

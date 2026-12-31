@@ -5,6 +5,7 @@ const {resolve} = require('node:path');
 const {execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
 const {picture,steady,changed}=require('./pixels.cjs');
+const {openPlace,make}=require('./tree.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath: process.env.BROWSER});
@@ -17,7 +18,7 @@ async function check() {
   const fill = (name,value) => page.getByLabel(name,{exact:true}).last().fill(value);
   const shot = name => page.screenshot({path:'build/landmark-'+name+'.png'});
   try {
-    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/preview','index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Create dimension');
     await fill('Dimension name','Old Roads');
     await click('Foundation');
@@ -74,17 +75,16 @@ async function check() {
     await click('Review region');
     await page.getByText(new RegExp('Region '+rx+', '+rz+'.*Seed 281')).first().waitFor();
     await click('Create project');
-    await click('Overview');
+    await make(page,'structure');
     await click('My templates');
     await click('Browse Iris templates');
-    await click('Structures');
     await fill('Find an Iris template','broken-mill');
     await click('Use Broken mill');
     await fill('Name','Old mill');
     await click('Choose placement');
     await click('Starter');
     await click('Add to project');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const download = page.waitForEvent('download');
     await click('Save ZIP');
     const archive = 'build/placement-roads.zip';

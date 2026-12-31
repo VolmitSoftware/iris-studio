@@ -5,6 +5,7 @@ const {resolve} = require('node:path');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
 const saveView = require('./save-view.cjs');
+const {openDesign,openPlace} = require('./tree.cjs');
 
 async function main() {
   const code = readFileSync(process.env.IRIS_PREVIEW_FILE,'utf8').trim();
@@ -26,20 +27,16 @@ async function main() {
     const data=r.postDataJSON();
     if(data.map) maps.push(data);
   });
-  // A picture that is still being drawn can be cancelled.
+  // A picture that is still being drawn can be cancelled. A map is asked for again until Iris has planned its rivers.
   const idle=async()=>{
     await page.waitForTimeout(100);
-    await page.getByRole('button',{name:'Cancel',exact:true}).first().waitFor({state:'detached',timeout:98000});
+    await page.getByRole('button',{name:'Cancel',exact:true}).first().waitFor({state:'detached',timeout:310000});
   };
   page.on('pageerror',e=>errors.push(e.name));
   await page.route('**/*',r=> r.request().url().startsWith('file:') || r.request().url()===url ?
     r.continue() : r.abort());
-  const click = name=>page.getByRole('button',{name,exact:true}).last().click();
-  // The sides of the sidebar.
-  const visit = async name=>{
-    await click('Iris');
-    await click(name);
-  };
+  // The page comes before the tree, which has a Biomes and a Regions of its own.
+  const click = name=>page.getByRole('button',{name,exact:true}).first().click();
   const wait = re=>page.getByText(re).first().waitFor({timeout:98000});
   const orbit = async canvas=>{
     await canvas.scrollIntoViewIfNeeded();
@@ -56,20 +53,19 @@ async function main() {
     const pick=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await pick).setFiles(process.env.IRIS_PREVIEW_PACK);
-    const forMap=process.env.IRIS_PAIR_FOR_MAP==='1';
-    await visit(forMap?'Connection':'Iris checks');
+    await openPlace(page,'Connection');
     await page.getByLabel('Preview code',{exact:true}).last().fill(code);
     await click('Connect preview');
-    await wait(/Iris on Studio desktop|Cannot reach|projects differ|Preview unavailable/);
-    await page.getByText('Iris on Studio desktop',{exact:true}).first().waitFor();
-    if(forMap) {
-      await click('Views');
+    await wait(/^Studio desktop until|Cannot reach|projects differ|Preview unavailable/);
+    await page.getByText(/^Studio desktop until/).first().waitFor();
+    if(process.env.IRIS_PAIR_FOR_MAP==='1') {
+      await openPlace(page,'Map');
       await idle();
       assert.equal(await page.getByText(/^Estimate/).count(),0);
       assert.equal(maps.at(-1).seed,1337);
-      await visit('Iris checks');
     }
     assert.equal((await request()).status,401);
+    await openPlace(page,'Iris checks');
     await click('Generate chunk');
     await wait(/Chunk 0, 0.*Seed 1337/);
     const image = page.locator('[aria-label^="Chunk at Y"] canvas').first();
@@ -84,43 +80,38 @@ async function main() {
     await wait(/Chunk -7, 12.*Seed -246/);
     await page.screenshot({path:'build/paired-chunk.png'});
     assert((await saveView(page,'Picture')).suggestedFilename().endsWith('-7-12.png'));
-    const regionButton='Generate region 32 × 32';
     const posted=key=>page.waitForRequest(r=>r.url()===url && r.method()==='POST' && key in r.postDataJSON());
     const started=posted('region');
-    await click(regionButton);
+    await openPlace(page,'3D world');
     const aborted=(await started).postDataJSON();
-    const cancelled=posted('cancelRegion');
-    await click('Cancel');
+    const cancelled=posted('cancelRegion'), restarted=page.waitForRequest(r=>r.url()===url && r.method()==='POST' &&
+      ![undefined,aborted.region].includes(r.postDataJSON().region));
+    await click('Refresh region');
     assert.equal((await cancelled).postDataJSON().cancelRegion,aborted.region);
-    const restarted=posted('region');
-    await click(regionButton);
     const query=(await restarted).postDataJSON();
-    assert.notEqual(query.region,aborted.region);
     assert.deepEqual(query,{region:query.region,seed:-246,x:-32,z:0,part:0});
-    const result=/Seed -246.*Region -1, 0.*512 × 512/;
+    const result=/r\.-1\.0\s+·\s+512 × 512 blocks\s+·\s+1,024 chunks/;
     await Promise.race([
       page.getByText(result).first().waitFor({timeout:305000}),
       page.getByText(/FormatException|Unexpected region|transfer was interrupted|could not generate/i)
         .first().waitFor({timeout:305000}).then(async()=>{
-          throw Error((await page.locator('body').innerText()).split('Iris checks').at(-1).slice(0,340));
+          throw Error((await page.locator('body').innerText()).slice(0,340));
         }),
     ]);
-    await page.getByRole('button',{name:'Cancel',exact:true}).first().waitFor({state:'detached',timeout:305000});
     const ruler=page.getByRole('slider',{name:'Region slice',exact:true});
     await fill('Slice at Y','23');
     await page.waitForFunction(r=>r.getAttribute('aria-valuenow')==='23',await ruler.elementHandle());
     await ruler.press('ArrowUp');
-    await wait(/Y 24/);
     await orbit(page.locator('[aria-label^="Region at Y 24"] canvas').first());
     const saved=await saveView(page,'Picture');
     assert(saved.suggestedFilename().endsWith('r.-1.0.png'));
     assert.equal(readFileSync(await saved.path()).readUInt32BE(16),1024);
-    await click('Show chunk');
+    await openPlace(page,'Iris checks');
     await wait(/Chunk -7, 12.*Seed -246/);
-    await click('Show region');
+    await openPlace(page,'3D world');
     await wait(result);
     await page.screenshot({path:'build/paired-volume.png'});
-    await click('Views');
+    await openPlace(page,'Map');
     await click('Biomes');
     await idle();
     assert.equal(await page.getByText(/^Estimate/).count(),0);
@@ -131,52 +122,59 @@ async function main() {
     assert.equal(maps.at(-1).map.display,'BOTH');
     await click('Regions');
     await idle();
-    const row=page.getByRole('button',{name:'Hide legend',exact:true}).last().locator('xpath=following::button[1]');
+    const row=page.getByRole('button',{name:'Whole dimension',exact:true}).first().locator('xpath=following::button[1]');
     const region=await row.getAttribute('aria-label');
     await row.click();
     await idle();
     const file=maps.at(-1).map.highlight;
     assert.match(file,/^regions\/.+\.json$/);
-    await click('Clear highlight');
+    // The map without a highlight is a kept one, so only the row shows that it is off.
+    const look=()=>row.locator('.arcane-bounded-row').getAttribute('style');
+    const lit=await look();
+    await row.click();
     await idle();
+    assert.notEqual(await look(),lit);
     await click('Whole dimension');
-    await click(region);
+    await page.getByRole('option',{name:region,exact:true}).click();
     await idle();
     assert.equal(maps.at(-1).map.region,file.slice(8,-5));
+    assert.equal(maps.at(-1).map.highlight ?? null,null);
     await click('Position');
     await fill('Block X','-512');
     await fill('Block Z','123');
+    await fill('Blocks per pixel','1');
     await click('Go to position');
     await idle();
     assert.equal(maps.at(-1).map.x,-512);
     assert.equal(maps.at(-1).map.z,123);
     await page.screenshot({path:'build/paired-region.png'});
-    await click('Position');
     const saveMap=page.waitForEvent('download');
-    await click('Save map');
+    await click('Download');
     const png=readFileSync(await (await saveMap).path());
     assert.equal(png.subarray(1,4).toString(),'PNG');
     assert.equal(png.readUInt32BE(16),640);
-    await page.keyboard.press('Escape');
     await click('Height');
     await click('Land');
     await click('Rivers');
     await idle();
     await wait(/Water features/i);
     assert.equal(maps.at(-1).map.layer,'RIVER');
-    await click('Pack');
-    await click('Water');
+    await openDesign(page,'Water');
     await click('Sample water');
     await idle();
     await page.getByRole('button',{name:'Save water image',exact:true}).last().waitFor();
     assert.equal(maps.at(-1).map.size,384);
     await click('Rivers map');
     await idle();
-    await visit('Connection');
+    await openPlace(page,'Connection');
     await click('End preview link');
-    await click('Views');
-    await wait(/^Sketch$/);
-    await visit('Iris checks');
+    const asked=maps.length;
+    await openPlace(page,'Map');
+    await click('Height');
+    await idle();
+    await page.getByLabel('Height map field',{exact:true}).waitFor();
+    assert.equal(maps.length,asked);
+    await openPlace(page,'Connection');
     await page.getByLabel('Preview code',{exact:true}).last().waitFor();
     assert.deepEqual(errors,[]);
     console.log('Verified project matching, origin refusal, one-use preview pairing, chunks, full region cancellation and regeneration, rotation, slicing, PNG, map labels, picks, region selection, layer changes, water and offline fallback.');

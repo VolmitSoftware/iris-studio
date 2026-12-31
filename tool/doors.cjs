@@ -4,6 +4,7 @@ const {execFileSync} = require('node:child_process');
 const {resolve} = require('node:path');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
+const {rows,search,show,openPlace,find,make} = require('./tree.cjs');
 
 const buffer = execFileSync('python3',['-c',`
 import json,sys,zipfile
@@ -57,10 +58,6 @@ async function check(width) {
     await field.fill(value);
     await field.press('Enter');
   };
-  const find = async path => {
-    await click('Search everywhere');
-    await enter('Search pack, settings and actions',path);
-  };
   const shot = async name => {
     await page.waitForTimeout(600);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} is wider than ${width} px`);
@@ -74,14 +71,9 @@ async function check(width) {
     await (await chooser).setFiles({name:'hills.zip',mimeType:'application/zip',buffer});
 
     // A template brings its objects with their doors, and they are sketched as they join.
-    await find('dimensions/hills.json');
-    if (width < 500) await click('Toggle sidebar');
-    await click('Pack');
-    if (await button('Back to Pack').count()) await click('Back to Pack');
-    await click('New');
-    await click('Structure');
+    await make(page,'structure');
     await click('Choose start');
-    for (const name of ['Assembly','Cloister','Keep over crypts']) await button(name).last().waitFor();
+    for (const name of ['Blank assembly','Cloister','Keep over crypts']) await button(name).last().waitFor();
     await shot('templates');
     await click('Sunken vaults');
     await page.getByLabel('Name',{exact:true}).last().fill('My vaults');
@@ -90,7 +82,7 @@ async function check(width) {
     await page.locator('img[alt="Assembly"]').waitFor();
     await shot('sketch');
 
-    await find('objects/my-vaults/hall.iob');
+    await find(page,'objects/my-vaults/hall.iob');
     await click('Design');
     await button('Door 2').first().waitFor();
     const before = await doors();
@@ -167,12 +159,13 @@ async function check(width) {
     assert.equal(await markers(),0);
 
     // The doors are a part of the object, so no list has their file.
-    await click('Search everywhere');
-    const search = page.locator('input[name="Search pack, settings and actions"]').last();
-    await search.fill('hall');
-    // The object and its place in the layout.
-    await page.getByText(/^2 matches/).waitFor();
-    await page.keyboard.press('Escape');
+    await show(page);
+    await search(page).fill('hall');
+    const found = rows(page).getByRole('button',{name:'Open Hall',exact:true});
+    await found.waitFor();
+    assert.equal(await found.count(),1,'The search lists the doors of the hall beside it');
+    await search(page).fill('');
+    if (width < 500) await page.keyboard.press('Escape');
     // The last door takes the file with it, and one step back brings both again.
     for (let left=before;left>0;left--) {
       await click('Door 1');
@@ -184,19 +177,10 @@ async function check(width) {
     await click('Undo');
     await button('Door 2').last().waitFor();
 
-    await click('Show in Views');
-    await button('Edit in Pack').waitFor();
-    await click('Door 1');
-    assert.equal(await button('Add door').count(),0,'The view changes doors');
-    assert.equal(await button('Delete door').count(),0,'The view changes doors');
-    await shot('view');
-
-    if (width < 500) await click('Toggle sidebar');
-    await click('Iris');
-    await click('Connection');
+    await openPlace(page,'Connection');
     await page.getByLabel('Preview code',{exact:true}).last().fill('IRP1.41739.'+'A'.repeat(43));
     await click('Connect preview');
-    await find('structures/my-vaults.json');
+    await find(page,'structures/my-vaults.json');
     await click('Design');
     await button('Assemble').waitFor();
     await page.getByText('Refused',{exact:true}).waitFor();

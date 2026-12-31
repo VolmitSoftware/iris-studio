@@ -1,9 +1,10 @@
-// Exercise focused resource previews offline with the blank-wizard export.
+// Exercise focused resource previews offline with the Test Valley ZIP from tool/browser.cjs.
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
+const {resolve}=require('node:path');
 const assert=require('node:assert/strict');
-const openEntry=require('./pack-list.cjs');
 const {picture}=require('./pixels.cjs');
+const {openEntry} = require('./tree.cjs');
 
 async function check(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -20,12 +21,14 @@ async function check(){
   const shot=(name,p=page)=>p.screenshot({path:'build/terrain-'+name+'.png'});
   const dimension='dimensions/test-valley.json', region='regions/uplands.json';
   try {
-    await page.goto(pathToFileURL('build/preview/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const file=page.waitForEvent('filechooser');
     await click('Open ZIP');
-    await (await file).setFiles(process.env.IRIS_TERRAIN_PACK||'build/return-export.zip');
-    await page.getByRole('button',{name:'Search everywhere',exact:true}).first().waitFor();
+    await (await file).setFiles(process.env.IRIS_TERRAIN_PACK||'build/browser.zip');
+    await page.getByPlaceholder('Search',{exact:true}).waitFor();
     await page.keyboard.press('Control+e');
+    await field(dimension).waitFor();
+    await click('Settings');
     await field(dimension).waitFor();
     await shot('small');
     await click('Expand preview');
@@ -56,7 +59,7 @@ async function check(){
     await detached.waitFor();
     assert.equal(await detached.evaluate((c,prior)=>c.toDataURL()===prior,pixels),true,'Detached terrain lost its frame');
     await shot('window',win);
-    await openEntry(page,'Regions','uplands');
+    await openEntry(page,'Regions','Uplands');
     await click('Preview 3D terrain');
     await canvas(region).waitFor();
     await page.getByText(/Estimate(?!.*Loading).*512 × 512/).first().waitFor();

@@ -3,6 +3,7 @@ const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const assert=require('node:assert/strict');
+const {openPlace}=require('./tree.cjs');
 
 async function check(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
@@ -21,7 +22,7 @@ async function check(){
     page.setDefaultTimeout(6500);
     page.on('pageerror',error=>errors.push(error.message));
     const button=name=>page.getByRole('button',{name,exact:true}).last();
-    await page.goto(pathToFileURL(resolve('web/build/index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await button('End').click();
     await page.getByText(/Seed 1337 .*Region 0, 0/).first().waitFor();
     await button('Use End').click();
@@ -35,14 +36,14 @@ async function check(){
     await page.getByText('Main island',{exact:true}).first().waitFor();
     await button('Review').click();
     await button('Create project').click();
-    await button('Export dimension').click();
+    await openPlace(page,'Export');
     const download=page.waitForEvent('download');
     await button('Save ZIP').click();
     await (await download).saveAs('build/far-islands.zip');
     await page.close();
   }
   try{
-    await p.goto(pathToFileURL(resolve('web/build/index.html')).href);
+    await p.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await click('Skylands');
     await shot('home');
     await click('Use Skylands');
@@ -99,7 +100,7 @@ async function check(){
     assert.equal(await p.evaluate(()=>document.body.scrollWidth <= innerWidth),true);
     await p.setViewportSize({width:1380,height:900});
     await click('Create project');
-    await click('Export dimension');
+    await openPlace(p,'Export');
     const download=p.waitForEvent('download');
     await click('Save ZIP');
     await (await download).saveAs('build/azure-isles.zip');

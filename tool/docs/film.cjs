@@ -15,7 +15,11 @@ const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png',
   '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.json': 'application/json', '.css': 'text/css',
 };
+// A rehearsal plays the scenes fast and keeps the pictures and one image of every step, but no film.
+const rehearsal = process.env.IRIS_FILM_REHEARSE === '1';
 const sleep = seconds => new Promise(done => setTimeout(done, seconds * 1000));
+/** A wait for the viewer and not for Studio. */
+const pause = seconds => sleep(rehearsal ? seconds * .3 : seconds);
 
 // Mojang's ranges are kept on disk, so a hundred scenes ask for them once.
 async function outside(route) {
@@ -90,7 +94,8 @@ class Scene {
   // Recording
 
   async roll() {
-    this.temp = fs.mkdtempSync(join(tmpdir(), 'film-'));
+    this.temp ??= fs.mkdtempSync(join(tmpdir(), 'film-'));
+    if (rehearsal) return;
     this.session = await this.page.context().newCDPSession(this.page);
     this.session.on('Page.screencastFrame', ({data, metadata, sessionId}) => {
       void this.session.send('Page.screencastFrameAck', {sessionId}).catch(() => {});
@@ -127,6 +132,7 @@ class Scene {
   }
 
   async finish() {
+    if (rehearsal) await this.step();
     if (!this.rolling) return;
     await sleep(Math.max(.9, this.readUntil - Date.now() / 1000));
     const end = Date.now() / 1000 - this.cutTime;
@@ -246,6 +252,10 @@ class Scene {
     const v = await this.page.evaluate(() => film.view());
     const [fromX, fromY] = this.at, dx = x - fromX, dy = y - fromY, far = Math.hypot(dx, dy);
     if (far < 1) return;
+    if (rehearsal) {
+      this.at = [x, y];
+      return this.page.mouse.move(v.x + x * v.s, v.y + y * v.s, {steps: 3});
+    }
     const time = seconds ?? Math.min(1.1, (.2 + .13 * Math.log2(far / 24 + 1)) * this.some(.9, 1.15));
     const bend = far < 30 ? 0 : this.some(.03, .09) * (this.some(0, 1) < .5 ? -1 : 1);
     const middle = [fromX + dx * .45 - dy * bend, fromY + dy * .45 + dx * bend];
@@ -278,12 +288,12 @@ class Scene {
 
   async click(target, options = {}) {
     await this.move(target, options);
-    await sleep(this.some(.09, .24));
+    await pause(this.some(.09, .24));
     await this.page.mouse.down({button: options.button ?? 'left'});
-    await sleep(this.some(.05, .1));
+    await pause(this.some(.05, .1));
     await this.page.mouse.up({button: options.button ?? 'left'});
     await this.page.evaluate(() => film.clear());
-    await sleep(options.after ?? this.some(.35, .6));
+    await pause(options.after ?? this.some(.35, .6));
   }
 
   /** Types unevenly: quicker inside a word, with a short breath before the next one. */
@@ -294,7 +304,7 @@ class Scene {
     await this.page.keyboard.press('ControlOrMeta+A');
     for (const letter of String(text)) {
       await this.page.keyboard.type(letter);
-      await sleep(pace * this.some(.55, 1.5) + (letter === ' ' ? this.some(.02, .1) : 0));
+      if (!rehearsal) await sleep(pace * this.some(.55, 1.5) + (letter === ' ' ? this.some(.02, .1) : 0));
     }
     await sleep(this.some(.1, .25));
     if (enter) await this.page.keyboard.press('Enter');
@@ -328,7 +338,7 @@ class Scene {
   async press(key, {shown = key.replace('ControlOrMeta', 'Ctrl').replaceAll('+', ' + '), hold = 0} = {}) {
     await this.page.evaluate(text => film.keys(text), shown);
     await this.page.keyboard.press(key, {delay: hold * 1000});
-    await sleep(.9);
+    await pause(.9);
     await this.page.evaluate(() => film.keys(''));
   }
 
@@ -345,6 +355,7 @@ class Scene {
   async say(text) {
     const wait = this.readUntil - Date.now() / 1000;
     if (this.rolling && wait > 0) await sleep(wait);
+    if (rehearsal) await this.step();
     this.caption = text;
     await this.page.evaluate(words => { film.clear(); film.say(words); }, text);
     const reading = Math.max(1.5, text.split(/\s+/).length * .29);
@@ -355,12 +366,19 @@ class Scene {
     }
   }
 
-  wait(seconds) { return sleep(seconds); }
+  /** Keeps what a step of the rehearsal ended with. */
+  async step() {
+    if (!this.caption) return;
+    const path = join(this.out, 'steps', `${this.id}-${String(this.steps.push({text: this.caption})).padStart(2, '0')}.jpg`);
+    await this.page.screenshot({path, type: 'jpeg', quality: 70, scale: 'css'});
+  }
+
+  wait(seconds) { return pause(seconds); }
 
   async mark(target, text, {side, hold = .5} = {}) {
     const box = await this.onFilm(await this.area(target));
     await this.page.evaluate(mark => film.mark(mark), {box, text, side});
-    await sleep(hold);
+    await pause(hold);
   }
 
   async clear() {
@@ -416,18 +434,46 @@ class Scene {
     const button = await this.find('Open ZIP');
     const [dialog] = await Promise.all([this.page.waitForEvent('filechooser'), button.click()]);
     await dialog.setFiles(pack.endsWith('.zip') ? resolve(pack) : join(packs, pack + '.zip'));
-    await this.find('Search everywhere');
+    await this.ready();
+    await this.park();
     await this.quiet();
   }
 
   /** Keeps the pack as it is now for a scene that names this one in `after`. */
   save(name) {
-    return this.cut(async () => {
-      await (await this.find('Export dimension')).click();
-      const button = await this.find('Save ZIP');
-      const [file] = await Promise.all([this.page.waitForEvent('download'), button.click()]);
-      await file.saveAs(join(packs, name + '.zip'));
-    });
+    return this.cut(async () => (await this.zip()).saveAs(join(packs, name + '.zip')));
+  }
+
+  /** Takes the ZIP of the project from its page Export. */
+  async zip() {
+    await this.quick('Export');
+    const button = await this.find('Save ZIP');
+    const [file] = await Promise.all([this.page.waitForEvent('download'), button.click()]);
+    return file;
+  }
+
+  /** Opens a page of the tree through its search. */
+  async quick(name) {
+    const search = this.app.getByPlaceholder('Search', {exact: true}).first();
+    await search.fill(name);
+    await sleep(.3);
+    for (const item of await this.app.getByRole('button', {name, exact: true}).all()) {
+      if ((await this.box(item)).x < 60) { await item.click(); break; }
+    }
+    await search.fill('');
+    await this.park();
+    await this.quiet();
+  }
+
+  /** Puts the pointer back to where the film has it, after clicks off camera. */
+  async park() {
+    const v = await this.page.evaluate(() => film.view());
+    await this.page.mouse.move(v.x + this.at[0] * v.s, v.y + this.at[1] * v.s);
+  }
+
+  /** Waits until a project is open. */
+  async ready() {
+    await this.app.getByRole('button', {name: '3D world', exact: true}).first().waitFor({timeout: 60_000});
   }
 
   /** Creates a project from a foundation without going through the steps. */
@@ -439,7 +485,8 @@ class Scene {
     await (await this.find(foundation)).click();
     await (await this.find('Review')).click();
     await (await this.find('Create project')).click();
-    await this.find('Search everywhere', {limit: 60});
+    await this.ready();
+    await this.park();
     await this.quiet();
   }
 }
@@ -541,7 +588,7 @@ async function main() {
     }
   };
   await Promise.all(Array.from({length: Math.min(queue.length, Number(process.env.IRIS_FILM_LANES || 6))}, lane));
-  console.log(failed.length ? `${failed.length} scenes failed: ${failed.join(' ')}` : 'Every scene is on film.');
+  console.log(failed.length ? `${failed.length} scenes failed: ${failed.join(' ')}` : rehearsal ? 'Every scene works.' : 'Every scene is on film.');
   if (failed.length) process.exitCode = 1;
 }
 

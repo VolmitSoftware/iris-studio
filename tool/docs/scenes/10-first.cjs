@@ -1,4 +1,5 @@
 // The first page of the course: a dimension from a template, from the start page to a ZIP.
+const {row} = require('../kit.cjs');
 const button = name => app => app.getByRole('button', {name, exact: true}).first();
 
 module.exports = {
@@ -32,7 +33,7 @@ module.exports = {
     await s.wait(.6);
     await s.say('Review lists what will be made. Create project makes the files.');
     await s.click('Create project');
-    await s.find('Search everywhere', {limit: 60});
+    await s.ready();
     await s.quiet();
     await s.say('This is the workspace. Your dimension is ready to look at.');
     await s.wait(1.5);
@@ -40,13 +41,14 @@ module.exports = {
   'first/look': async s => {
     await s.create('Rolling hills', 'Amber Hills');
     await s.still('first/workspace', [
-      [{x: 2, y: 78, width: 266, height: 620}, 'Views', 'inside'], ['Pack', 'What it is made of'], ['Search everywhere', 'Search'], ['Export dimension', 'Export'],
+      [{x: 8, y: 44, width: 254, height: 28}, 'Search', 'end'], [{x: 3, y: 82, width: 264, height: 616}, 'What the dimension is made of', 'right'],
+      [{x: 274, y: 80, width: 678, height: 618}, 'The map', 'inside'], [{x: 957, y: 80, width: 320, height: 618}, 'The biomes on the map', 'left'],
     ]);
     await s.roll();
     await s.say('The map shows your world from above: biomes, with water over them.');
     await s.wait(1);
     await s.say('Choose 3D world to see the land itself.');
-    await s.click(button('3D world'));
+    await s.click(await row(s, '3D world'));
     await s.quiet();
     await s.say('Hold the right mouse button and drag to turn the land.');
     const land = {x: 480, y: 160, width: 600, height: 400};
@@ -63,9 +65,8 @@ module.exports = {
   'first/save': async s => {
     await s.create('Rolling hills', 'Amber Hills');
     await s.roll();
-    await s.say('To take the dimension to a server, open Export at the bottom right.');
-    await s.mark('Export dimension', 'Export');
-    await s.click('Export dimension');
+    await s.say('To take the dimension to a server, open Export at the end of the tree.');
+    await s.click(await row(s, 'Export'));
     await s.quiet();
     await s.say('Save ZIP downloads the whole pack as one file.');
     await s.mark('Save ZIP', 'Download');

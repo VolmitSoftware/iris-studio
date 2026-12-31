@@ -1,4 +1,4 @@
-// The recipes of scenes/56-wild.cjs. Each is complete, so the pictures and the download of the page show what a scene builds.
+// The procedural objects of scenes/56-wild.cjs. Each is complete, so the pictures and the download of the page show what a scene builds.
 const {make, mat, mix} = require('./kit.cjs');
 
 const timber = [mat('wall', 'white_terracotta'), mat('foundation', 'cobblestone'), mat('frame', 'dark_oak_log'), mat('trim', 'dark_oak_planks'), mat('floor', 'spruce_planks'), mat('roof', 'deepslate_tiles'), mat('chimney', 'bricks')];

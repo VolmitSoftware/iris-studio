@@ -66,7 +66,7 @@ Json tool(
 final tools = [
   tool(
     'project',
-    'Inspect the open pack, current revision, editor, access, resource counts and available views.',
+    'Inspect the open pack, current revision, editor, access, resource counts and available pages.',
     {},
   ),
   tool(
@@ -109,12 +109,12 @@ final tools = [
   ),
   tool(
     'views',
-    'List navigable workspace views and current render canvases in index order.',
+    'List the pages of the sidebar and the layers of the map by name, and current render canvases in index order.',
     {},
   ),
   tool(
     'open',
-    'Navigate Studio. Choose a view from iris_views, or use path with Settings, Design, Preview, Source, File or Uses.',
+    'Navigate Studio. Choose a view from iris_views, or use path with Design, Settings, Source or Uses.',
     {...path, 'view': string},
     [],
     true,
@@ -270,7 +270,7 @@ class Request {
   static final random = Random.secure();
   Future<Json> send(String name, Json args) async {
     const inactive = FormatException(
-      'Open a project in Iris Studio desktop and enable Agent access (MCP) in the footer.',
+      'Open a project in Iris Studio desktop and turn on Agent access (MCP) in the Iris group of the sidebar.',
     );
     final marker = File('${support.path}/iris-mcp-active');
     if (!await marker.exists()) throw inactive;

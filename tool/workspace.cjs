@@ -1,10 +1,11 @@
-// Use the local file preview and the Test Valley ZIP from tool/browser.cjs.
+// Uses a web build and the Test Valley ZIP from tool/browser.cjs.
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
 const {press,quiet} = require('./controls.cjs');
 const marked = require('./marked.cjs');
+const {openPlace,make} = require('./tree.cjs');
 
 /** A map that was never touched, and what stays of a zoom. */
 async function views(page,click) {
@@ -15,8 +16,7 @@ async function views(page,click) {
     return values;
   };
   const map=page.getByLabel('Biomes map field',{exact:true});
-  await click('Views');
-  await click('Map');
+  await openPlace(page,'Map');
   await map.waitFor();
   const from=await place();
   await page.keyboard.press('ArrowLeft');
@@ -33,7 +33,7 @@ async function views(page,click) {
 
   const canvas=page.locator('[aria-label^="Region at"] canvas').first();
   const lens=()=>canvas.evaluate(node=>node.style.transform);
-  await click('3D world');
+  await openPlace(page,'3D world');
   await canvas.waitFor({timeout:40000});
   const fit=await lens();
   const {x,y,width,height}=await canvas.boundingBox();
@@ -42,9 +42,9 @@ async function views(page,click) {
   await page.waitForFunction(fit=>document.querySelector('[aria-label^="Region at"] canvas').style.transform!==fit,fit);
   await page.waitForTimeout(600);
   const close=await lens();
-  await click('Map');
+  await openPlace(page,'Map');
   await map.waitFor();
-  await click('3D world');
+  await openPlace(page,'3D world');
   await canvas.waitFor();
   await page.waitForFunction(close=>document.querySelector('[aria-label^="Region at"] canvas')?.style.transform===close,close);
   await page.setViewportSize({width:390,height:844});
@@ -64,25 +64,30 @@ async function main(){
   const button=name=>page.getByRole('button',{name,exact:true}).last();
   const click=name=>button(name).click();
   const field=name=>page.locator('input[name="'+name+'"]').last();
-  const search=field('Search pack, settings and actions');
+  const search=page.getByPlaceholder('Search',{exact:true});
   const shot=name=>page.screenshot({path:'build/workspace-'+name+'.png'});
   const type=async text=>{
     await page.keyboard.press('Control+k');
-    await page.waitForFunction(()=>document.activeElement?.name==='Search pack, settings and actions');
+    await page.waitForFunction(()=>{
+      const {placeholder,value,selectionStart,selectionEnd}=document.activeElement;
+      return placeholder==='Search' && selectionStart===0 && selectionEnd===value.length;
+    });
     await page.keyboard.type(text);
     assert.equal(await search.inputValue(),text);
   };
   const go=async text=>{
     await type(text);
     await search.press('Enter');
-    await search.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.placeholder!=='Search');
   };
   try {
-    await page.goto(pathToFileURL(resolve('build/preview/index.html')).href);
+    // Only a page marked as the local preview gives out its state.
+    await page.addInitScript(()=>document.addEventListener('readystatechange',()=>document.documentElement.toggleAttribute('data-studio-preview',true),{once:true}));
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const picker=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await picker).setFiles(resolve('build/browser.zip'));
-    await button('Search everywhere').waitFor();
+    await search.waitFor();
     await type('minecraft:oak_log');
     await search.press('ArrowDown');
     await search.press('ArrowUp');
@@ -102,7 +107,6 @@ async function main(){
     await click('Close Terrain shape Terrain');
     assert.equal(await button('Switch to Terrain shape Terrain').count(),0);
     await page.setViewportSize({width:1200,height:700});
-    await click('Search everywhere');
     const tops=[];
     for(const text of ['a','oak_l','zzzz','surface zones']) {
       await search.fill(text);
@@ -110,14 +114,10 @@ async function main(){
       tops.push((await search.boundingBox()).y);
     }
     assert.equal(new Set(tops).size,1,`The search field moves: ${tops}`);
-    await click('Settings');
-    await search.fill('rarity');
-    await click('Available keys');
-    assert.equal(await field('Search keys, paths and values').inputValue(),'rarity');
-    await page.keyboard.press('Escape');
     await page.setViewportSize({width:1360,height:910});
 
     await go('biomes/dune');
+    await click('Settings');
     await click('Select /layers/0/minHeight');
     await page.keyboard.press('7');
     await page.keyboard.press('g');
@@ -125,10 +125,7 @@ async function main(){
     for(const _ of ['close','open']) await click('layers');
     await press(page,'Add item');
     await quiet(page);
-    await click('Pack');
-    await click('Back to Pack');
-    await click('New');
-    await click('Biome');
+    await make(page,'biome');
     await page.getByLabel('Name',{exact:true}).last().fill('Glade');
     await press(page,'Create');
     await button('Close Biome Glade').waitFor();
@@ -139,9 +136,8 @@ async function main(){
     await click('Open editors');
     await page.getByRole('option',{name:'Steppe',exact:true}).click();
     await shot('phone');
-    await go('Caves');
-    await page.getByText('Region caves',{exact:true}).last().waitFor();
-    await click('Search everywhere');
+    await openPlace(page,'3D world');
+    await click('Toggle sidebar');
     await search.fill('oak_stairs');
     await shot('mobile-search');
     await search.press('Enter');

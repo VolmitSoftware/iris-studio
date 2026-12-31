@@ -3,6 +3,7 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {execFileSync}=require('node:child_process');
 const assert=require('node:assert/strict');
+const {openPlace,make} = require('./tree.cjs');
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
   const page=await browser.newPage({offline:true,viewport:{width:1410,height:916}});
@@ -12,17 +13,14 @@ async function main(){
   const click=name=>page.getByRole('button',{name,exact:true}).or(page.getByRole('option',{name,exact:true})).last().click();
   const fill=(s,v)=>page.getByLabel(s,{exact:true}).last().fill(v);
   try{
-    await page.goto(pathToFileURL(resolve('build/hosting/index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const pick=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await pick).setFiles(resolve('build/amber-hills.zip'));
-    await click('Pack');
-    await click('New');
-    await click('Block');
+    await make(page,'block');
     await fill('Name','Stair');
     await click('Create');
-    await click('Design');
-    await click('Edit block and states');
+    await click('Choose block');
     await fill('Find a block','oak_stairs');
     await click('oak_stairs');
     await click('east');
@@ -34,11 +32,10 @@ async function main(){
     await click('cobblestone');
     await click('Use block');
     await page.screenshot({path:'build/block-design.png'});
-    await click('New block');
+    await make(page,'block');
     await fill('Name','Upper');
     await click('Create');
-    await click('Design');
-    await click('Edit block and states');
+    await click('Choose block');
     await click('Pack blocks (2)');
     assert.equal(await page.getByRole('button',{name:'stone',exact:true}).count(),0);
     await fill('Find a block','stair');
@@ -47,8 +44,9 @@ async function main(){
     await click('top');
     await click('Use block');
     await click('Open Stair');
+    await click('Uses');
     await page.getByText(/Used by.*1/i).first().waitFor();
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const pending=page.waitForEvent('download');
     await click('Save ZIP');
     await (await pending).saveAs('build/shared.zip');

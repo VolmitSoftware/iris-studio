@@ -5,6 +5,7 @@ const {readFileSync} = require('node:fs');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const {openPlace,openDesign} = require('./tree.cjs');
 
 const read = name => JSON.parse(readFileSync(`build/iris/${name}.json`,'utf8'));
 const iris = read('defaults');
@@ -42,20 +43,13 @@ async function check() {
       assert.equal(Number(await field.inputValue()),value,name);
     }
   };
-  const file = async path => {
-    await click('Search everywhere');
-    const field = page.locator('input[name="Search pack, settings and actions"]');
-    await field.fill(path);
-    await field.press('Enter');
-    await click('Design');
-  };
   try {
     await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const chooser = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await chooser).setFiles({name:'plain.zip',mimeType:'application/zip',buffer});
 
-    await file('caves/plain.json');
+    await openDesign(page,'Caves','Plain');
     const width = iris.CaveTunnel.width;
     await shows({'Tunnel width min':width.min,'Tunnel width max':width.max,'Tunnel softness':iris.CaveTunnelCoverage.softness});
     await click('Limits');
@@ -64,33 +58,31 @@ async function check() {
     await shows({fluidLevel:70,lavaLevel:-32+20});
 
     // One end of a range that is left out keeps the other end of Iris.
-    await file('caves/noise.json');
+    await openDesign(page,'Caves','Noise');
     const range = iris.IrisCaveProfile.verticalRange;
     await shows({min:range.min,max:range.max});
     const top = page.locator('input[name="max"]').last();
     await top.fill('200');
     await top.press('Enter');
-    await click('Preview');
+    await click('Settings');
     await click('Design');
     await shows({min:range.min,max:200});
 
-    await file('spawners/plain.json');
+    await openDesign(page,'Spawns','Plain');
     await shows({'Light min':3,'Light max':iris.IrisRange.max});
 
-    await file('dimensions/plain.json');
+    await openPlace(page,'Water');
+    // The tree has a Caves row too, and it is there before the tabs.
     const tab = name => page.getByRole('button',{name,exact:true}).first();
-    await tab('Water').click();
-    // The list on the left has a Caves entry too, and it is there before the tabs.
     await tab('Climate').waitFor();
     await tab('Caves').click();
     await shows({'Pool deepFluidMaxY':iris.IrisCavePools.deepFluidMaxY});
 
-    await file('procedural/plain.json');
+    await openDesign(page,'Objects','Plain');
     await shows({Length:6});
     // Iris has no number for a curve that is left out. It is a straight line.
     assert.equal(await page.locator('input[name="Lean curve"]').inputValue(),'');
-    await click('Placement');
-    await click('Place #0');
+    await click('Place');
     await page.getByRole('option',{name:'Plain',exact:true}).first().click();
     for (const mode of modes) await page.getByRole('button',{name:mode,exact:true}).waitFor();
     assert.deepEqual(errors,[]);

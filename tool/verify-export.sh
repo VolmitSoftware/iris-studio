@@ -43,7 +43,7 @@ if (root/"objects/landmark.iob").exists():
     assert read("structures/landmark")["layout"]["site"]["center"] == [{"place": ["landmark"], "sink": 1}]
 assert read("biomes/starter")["layers"][0]["palette"][0]["data"]["axis"] == "x"
 assert "dune" in read("regions/starter")["landBiomes"]
-assert read("biomes/dune")["objects"][0]["place"] == ["procedural/trees/ridge"]
+assert read("biomes/dune")["objects"][0]["place"] == ["procedural/ridge"]
 PY
 "$engine/runtime/bin/java" -cp "$engine/lib/*" \
   art.arcane.iris.probe.GenerationProbe "$work/test-valley" test-valley 1 1 0 0 false false 1337

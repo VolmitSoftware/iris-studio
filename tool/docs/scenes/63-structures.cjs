@@ -1,5 +1,6 @@
 // Houses, villages and other structures that follow rules.
 const fs = require('node:fs'), {tmpdir} = require('node:os'), {join} = require('node:path'), {gunzipSync, gzipSync} = require('node:zlib');
+const {row, open, alone, view, around} = require('../kit.cjs');
 const name = (s, text) => s.click(app => app.getByRole('button', {name: text, exact: true}).last());
 const option = (s, text) => s.click(app => app.getByRole('option', {name: text}).first());
 const input = label => app => app.locator(`input[aria-label="${label}"]`).first();
@@ -21,13 +22,15 @@ const tall = async (s, file, clip) => {
   await s.page.evaluate(() => film.plain(false));
   s.stills.push({name: file, labels: []});
 };
-/** Opens a new project in Pack, off camera. */
-const project = async s => { await s.create('Rolling hills', 'Amber Hills'); await name(s, 'Pack'); await s.quiet(); };
+const project = s => s.create('Rolling hills', 'Amber Hills');
+const lists = {object: 'Objects', town: 'Towns', castle: 'Castles', dungeon: 'Dungeons', structure: 'Structures'};
+/** Clicks the plus of a list. */
+const fresh = async (s, kind) => { await row(s, lists[kind]); await s.click('New ' + kind, {after: .4}); };
 /** Chooses what a new file starts with. */
 const start = async (s, template) => { await s.click('Choose start'); await s.wait(.4); await option(s, template); await s.wait(.3); };
-/** Creates a file from a template of New. */
+/** Creates a thing from a template. */
 const make = async (s, kind, template, text) => {
-  await name(s, 'New'); await name(s, kind); await s.wait(.3);
+  await fresh(s, kind);
   await s.type(title, text, {pace: .03});
   await start(s, template);
   await name(s, 'Create');
@@ -48,27 +51,22 @@ const lift = async (s, target, y = 210) => {
 };
 /** Opens a piece of the vaults that a template brought, off camera. */
 const piece = async (s, text) => {
-  await project(s); await make(s, 'Structure', /^Sunken vaults/, 'My vaults');
-  if (await s.has('Back to Pack')) await s.click('Back to Pack');
-  await name(s, 'Building parts');
-  await s.type(app => app.locator('input[placeholder^="Search "]').first(), text);
-  await s.click('Open ' + text); await s.click('Design');
-  await s.quiet(); await s.wait(1);
+  await project(s); await make(s, 'structure', /^Sunken vaults/, 'My vaults');
+  await open(s, 'Building parts', text);
 };
 
 module.exports = {
   'structures/house': async s => {
     await project(s);
     await s.roll();
-    await s.say('The plus in Pack makes something new.');
-    await name(s, 'New');
-    await s.say('A house is a recipe. Start with the cottage.');
-    await name(s, 'Recipe');
+    await s.say('A house is a procedural object. Click the plus beside Objects.');
+    await fresh(s, 'object');
+    await s.say('Start with the cottage.');
     await s.type(title, 'Hill cottage');
     await start(s, /^Cottage/);
     await name(s, 'Create');
     await s.quiet();
-    await s.say('One recipe makes eight houses.');
+    await s.say('One object makes eight houses.');
     await s.click('Variant 1'); await s.wait(.8);
     await s.click('Variant 2'); await s.wait(.8);
     await s.say('Make all of them taller.');
@@ -93,7 +91,7 @@ module.exports = {
     await s.wait(1.5);
   },
   'structures/route': async s => {
-    await project(s); await make(s,'Dungeon',/^Crypt/,'Lower chambers');
+    await project(s); await make(s, 'dungeon',/^Crypt/,'Lower chambers');
     await s.roll(); await s.say('Design route gives the crypt an entrance, a guard room and a vault.');
     await s.click('Design route'); await s.wait(.6);
     await s.say('Grow a library from the guard room.');
@@ -109,7 +107,7 @@ module.exports = {
     await s.click('Show dungeon'); await s.wait(1.2);
   },
   'structures/lean': async s => {
-    await project(s); await make(s, 'Recipe', /^Crooked house/, 'Hill house');
+    await project(s); await make(s, 'object', /^Crooked house/, 'Hill house');
     await s.roll();
     await s.say('Open Params to change the whole house.');
     await name(s, 'Params');
@@ -137,7 +135,7 @@ module.exports = {
     await s.wait(1.5);
   },
   'structures/manor': async s => {
-    await project(s); await make(s, 'Recipe', /^Branching manor/, 'Gable court');
+    await project(s); await make(s, 'object', /^Branching manor/, 'Gable court');
     await name(s, 'Params'); await s.quiet();
     await (await s.find('Age')).fill('0'); await s.quiet();
     await s.roll();
@@ -159,10 +157,7 @@ module.exports = {
     await (await s.find('Age')).fill('.45'); await s.quiet(); await s.wait(1);
   },
   'structures/disassembly': async s => {
-    await project(s); await name(s, 'New'); await name(s, 'Recipe');
-    await s.type(title, 'Open house'); await s.click('Choose start');
-    await s.wheel('Crooked house', 290); await option(s, /^Disassembling house/);
-    await name(s, 'Create'); await s.quiet();
+    await project(s); await make(s, 'object', /^Disassembling house/, 'Open house');
     await name(s,'Params'); await (await s.find('Floor gap')).fill('0'); await s.quiet();
     await s.roll(); await s.say('Floor gap pulls the storeys apart in five-block sections.');
     for (const gap of [1,2,3,5,7]) {
@@ -172,41 +167,40 @@ module.exports = {
     await (await s.find('Floor gap')).fill('0'); await s.quiet(); await s.wait(1);
   },
   'structures/domed-tower': async s => {
-    await project(s); await make(s, 'Recipe', /^Domed tower/, 'Sandstone tower');
+    await project(s); await make(s, 'object', /^Domed tower/, 'Sandstone tower');
     await name(s, 'Params'); await s.quiet();
     await s.page.mouse.move(720, 40);
     await s.still('structures/domed-tower', [], {crop: {x: 480, y: 116, width: 800, height: 524}, pad: 0});
   },
   'structures/rooms': async s => {
-    await project(s); await make(s, 'Recipe', /^Cottage/, 'Hill cottage');
+    await project(s); await make(s, 'object', /^Cottage/, 'Hill cottage');
     const rooms = app => app.getByRole('button', {name: /^Open Rooms$/}).first();
     await lift(s, rooms);
     await s.click(rooms);
     await s.click(app => app.getByRole('button', {name: /^Open Rooms 1$/}).first());
     await lift(s, app => app.getByRole('button', {name: /^Close Rooms 1$/}).first(), 170);
-    await settings(s, 'structures/room', app => app.getByRole('button', {name: /^Close Rooms$/}).first(), app => app.getByText('Part', {exact: true}).last());
+    await settings(s, 'structures/room', app => app.getByRole('button', {name: /^Close Rooms$/}).first(), app => app.getByRole('button', {name: /^Open Rooms 2$/}).first());
     const furniture = app => app.getByRole('button', {name: /^Open Rooms 1 furniture$/}).first();
     await lift(s, furniture, 170);
     await s.click(furniture);
     await s.click(app => app.getByRole('button', {name: /^Open Rooms 1 furniture 1$/}).first());
     await s.click(app => app.getByRole('button', {name: /^Open Rooms 1 furniture 1 blocks$/}).first());
     await lift(s, app => app.getByRole('button', {name: /^Close Rooms 1 furniture 1$/}).first(), 170);
-    await settings(s, 'structures/furniture', app => app.getByRole('button', {name: /^Close Rooms 1 furniture$/}).first(), app => app.getByRole('button', {name: /^Open Rooms 2$/}).first());
+    await settings(s, 'structures/furniture', app => app.getByRole('button', {name: /^Close Rooms 1 furniture$/}).first(), app => app.getByText('Beside', {exact: true}).first());
   },
   'structures/kinds': async s => {
     await project(s);
-    await name(s, 'New'); await s.wait(.6);
-    await s.still('structures/kinds', [], {crop: {x: 300, y: 32, width: 680, height: 490}, pad: 0});
+    await fresh(s, 'structure'); await s.click('Choose start'); await s.wait(.6);
+    await s.still('structures/kinds', [], {crop: {x: 301, y: 223, width: 678, height: 282}, pad: 0});
   },
   'structures/town': async s => {
     await project(s);
     await s.roll();
-    await s.say('A village is a town. Start with the hamlet.');
-    await name(s, 'New');
-    await name(s, 'Town');
+    await s.say('A village is a town. Click the plus beside Towns and start with the hamlet.');
+    await fresh(s, 'town');
     await s.type(title, 'Hamlet');
     await start(s, /^Hamlet/);
-    await s.say('Studio makes the village and the recipes of its buildings.');
+    await s.say('Studio makes the village and all of its buildings.');
     await name(s, 'Create');
     await s.quiet();
     await s.say('Set how many buildings each village has.');
@@ -235,16 +229,16 @@ module.exports = {
   },
   'structures/designs': async s => {
     await project(s);
-    for (const [kind, template, file] of [['Town', 'Hamlet', 'town'], ['Castle', 'Border fort', 'compound'], ['Structure', 'Stone circle', 'site'], ['Dungeon', 'Crypt', 'dungeon'], ['Structure', 'Sunken vaults', 'assembly']]) {
+    for (const [kind, template, file] of [['town', 'Hamlet', 'town'], ['castle', 'Border fort', 'compound'], ['structure', 'Stone circle', 'site'], ['dungeon', 'Crypt', 'dungeon'], ['structure', 'Sunken vaults', 'assembly']]) {
       await make(s, kind, new RegExp('^' + template), 'Old ' + template.toLowerCase());
-      await s.page.mouse.move(700, 40); await s.wait(1); await s.quiet();
-      await s.still('structures/' + file, [], {crop: {x: 270, y: 116, width: 1010, height: 584}, pad: 0});
-      if (await s.has('Back to Pack')) await s.click('Back to Pack');
+      await alone(s, 'Old ' + template.toLowerCase());
+      await s.wait(1); await s.quiet();
+      await s.still('structures/' + file, [], {crop: {x: 270, y: 78, width: 1010, height: 592}, pad: 0});
     }
   },
   'structures/ground': async s => {
     await project(s);
-    await name(s, 'New'); await name(s, 'Structure'); await s.wait(.3);
+    await fresh(s, 'structure');
     await s.type(title, 'Stone hand', {pace: .03});
     await name(s, 'Create'); await s.quiet(); await s.wait(.6);
     await s.click('Choose Ground'); await s.wait(.6);
@@ -255,7 +249,7 @@ module.exports = {
     await s.page.setViewportSize({width: 1280, height: 1040});
     for (const ground of ['FOLLOW', 'KEEP']) {
       if (ground === 'KEEP') { await s.click('Choose Ground'); await s.wait(.4); await option(s, ground); await s.quiet(); }
-      await tall(s, 'structures/ground-' + ground.toLowerCase(), {x: 934, y: 193, width: 346, height: 730});
+      await tall(s, 'structures/ground-' + ground.toLowerCase(), {x: 934, y: 152, width: 346, height: 738});
     }
   },
   'structures/doors': async s => {
@@ -308,14 +302,12 @@ module.exports = {
     await s.quiet(); await s.wait(2);
   },
   'structures/pieces': async s => {
-    await project(s); await make(s, 'Structure', /^Sunken vaults/, 'My vaults');
-    if (await s.has('Back to Pack')) await s.click('Back to Pack');
-    await name(s, 'Building parts'); await s.quiet(); await s.wait(.6);
+    await project(s); await make(s, 'structure', /^Sunken vaults/, 'My vaults');
     const home = fs.mkdtempSync(join(tmpdir(), 'pieces-')), path = join(home, 'hall.schem');
     await s.roll();
-    await s.say('The template brought its pieces along. The object grid shows them.');
-    await s.click('Object grid');
-    await s.click('objects/my-vaults'); await s.quiet(); await s.wait(.8);
+    await s.say('The template brought its pieces along. The list Building parts shows them.');
+    await view(s, 'Building parts');
+    await s.click('All folders'); await s.wait(.3); await option(s, 'objects/my-vaults'); await s.quiet(); await s.wait(.8);
     await s.say('Export saves a piece for WorldEdit.');
     await s.click('Select'); await s.click('Select Hall');
     await s.click('Export'); await s.wait(.6);
@@ -325,9 +317,12 @@ module.exports = {
     // What somebody does with it in the game. Both names have the same length in the file.
     const blocks = gunzipSync(fs.readFileSync(path)).toString('latin1').replaceAll('minecraft:deepslate_bricks', 'minecraft:smooth_sandstone');
     fs.writeFileSync(path, gzipSync(Buffer.from(blocks, 'latin1')));
-    await s.say('Change it in Minecraft, then import the file under the same name.');
+    await s.say('Change it in Minecraft. New object also imports files.');
     await s.click('Done');
-    await s.choose('Import', path); await s.quiet(); await s.wait(.6);
+    await fresh(s, 'object'); await s.click('Import'); await s.wait(.3);
+    await s.choose('Import objects', path); await s.quiet(); await s.wait(.6);
+    await s.say('Take the same folder and click Replace.');
+    await s.click('Choose folder'); await s.wait(.3); await option(s, 'my-vaults'); await s.wait(.4);
     await s.click('Replace'); await s.wait(.4);
     await s.click('Import 1 object'); await s.quiet(); await s.wait(.8);
     await s.say('The hall has other walls, and its doors still fit.');
@@ -338,20 +333,17 @@ module.exports = {
     fs.rmSync(home, {recursive: true, force: true});
   },
   'structures/view': async s => {
-    await project(s); await make(s, 'Town', /^Hamlet/, 'Old hamlet');
-    await name(s, 'Views'); await name(s, 'Structures');
-    await s.quiet();
-    const row = app => app.getByRole('button', {name: 'Old hamlet', exact: true}).first();
-    await s.type('Search structures', 'hamlet', {enter: false}); await s.wait(.6);
-    await s.click(row);
-    await s.page.mouse.move(700, 700); await s.wait(1); await s.quiet();
+    await project(s); await make(s, 'town', /^Hamlet/, 'Old hamlet');
+    await s.page.mouse.move(700, 60); await s.wait(1); await s.quiet();
     await s.still('structures/view', [
-      [row, 'The structures'], ['Placement', 'Building or map'], ['Decay', 'Show it older'],
-      [app => app.getByRole('button', {name: /^Open .*cottage/i}).first(), 'One of its buildings'], ['Edit in Pack', 'Change it'],
+      [{x: 8, y: 80, width: 258, height: 296}, 'The structures', 'end'], [await around(s, 'Structure', 'Placement'), 'Building or map', 'right'],
+      [{x: 286, y: 86, width: 224, height: 28}, 'Another plan', 'right'], [{x: 278, y: 147, width: 640, height: 30}, 'Show it older', 'within'],
+      [await around(s, 'Footprint', 'Cutaway'), 'Ways to look at it', 'right'], [{x: 282, y: 215, width: 634, height: 326}, 'The model', 'inside'],
+      [{x: 282, y: 546, width: 634, height: 62}, 'Step by step', 'right'], ['Open step resource', 'One building', 'within'],
     ]);
   },
   'structures/placement': async s => {
-    await project(s); await make(s, 'Town', /^Hamlet/, 'Old hamlet');
+    await project(s); await make(s, 'town', /^Hamlet/, 'Old hamlet');
     await name(s, 'Placement');
     await s.click('Add placement'); await s.wait(.4);
     await option(s, /starter/i);
@@ -366,9 +358,9 @@ module.exports = {
     ]);
   },
   'structures/place': async s => {
-    await project(s); await make(s, 'Town', /^Hamlet/, 'Hamlet');
+    await project(s); await make(s, 'town', /^Hamlet/, 'Hamlet');
     await s.roll();
-    await s.say('The Placement tab puts the village into the world.');
+    await s.say('The tab Placement puts the village into the world.');
     await name(s, 'Placement');
     await s.quiet();
     await s.click('Add placement');

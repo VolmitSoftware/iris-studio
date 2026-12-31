@@ -4,6 +4,7 @@ const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const {find,make} = require('./tree.cjs');
 
 const buffer = execFileSync('python3',['-c',`
 import json, sys, zipfile
@@ -60,12 +61,7 @@ async function check(browser, name) {
     return box.y >= area.y-1 && box.y+box.height <= area.y+area.height+1;
   };
   const shown = () => tab.getByRole('option').evaluateAll(rows=>rows.map(e=>e.getAttribute('aria-label')));
-  const file = async path => {
-    await click('Search everywhere');
-    const field = tab.locator('input[name="Search pack, settings and actions"]');
-    await field.fill(path);
-    await field.press('Enter');
-  };
+  const file = path => find(tab,path);
   const setting = query => tab.locator('input[name="Find a setting"]').fill(query);
   const shot = part => process.env.IRIS_CAPTURES
     ? tab.screenshot({path:`build/options-${name}-${part}.png`}) : null;
@@ -78,6 +74,7 @@ async function check(browser, name) {
 
     // A long list opens on its value with the field ready for typing.
     await file('biomes/dunes.json');
+    await click('Settings');
     await setting('derivative');
     await click('Edit derivative');
     await search.waitFor();
@@ -191,7 +188,7 @@ async function check(browser, name) {
       await key('Escape');
       await returns('Edit outOfBounds');
       await tab.setViewportSize(screens[name].viewport);
-      await tab.getByPlaceholder('Search image maps').waitFor();
+      await tab.getByPlaceholder('Search',{exact:true}).waitFor();
     }
 
     // List entries and map keys use it too.
@@ -334,7 +331,7 @@ async function check(browser, name) {
     // A block without a name opens on the default one.
     await file('blocks/blank.json');
     await click('Design');
-    await click('Edit block and states');
+    await click('Choose block');
     await click('Use block');
     await tab.getByText('minecraft:grass_block',{exact:true}).first().waitFor();
 
@@ -354,9 +351,9 @@ async function check(browser, name) {
     assert.equal(await button('Choose State turn').getByText('Unknown',{exact:true}).count(),0);
 
     // A picker over a dialog gives way to it, on Escape as well.
-    await file('regions/first.json');
-    await click('Design');
-    await click('Create spawn group');
+    await make(tab,'spawn group');
+    await click('Choose start');
+    await press(row('Night patrol'));
     await click('Choose Creature');
     await search.waitFor();
     await key('Escape');
@@ -369,7 +366,9 @@ async function check(browser, name) {
     await click('Cancel');
 
     // The biome planner keeps its preview next to the choices.
-    await click('Create biome');
+    await make(tab,'biome');
+    await click('Choose Start with');
+    await press(row('Forest'));
     await click('Choose Climate');
     await search.waitFor();
     await shot('planner');

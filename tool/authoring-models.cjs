@@ -4,7 +4,7 @@ const {execFileSync}=require('node:child_process');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
-const openDesign=require('./open-design.cjs');
+const {openDesign}=require('./tree.cjs');
 const {picture,readPicture,changed}=require('./pixels.cjs');
 
 const buffer=execFileSync('python3',['-c',`
@@ -65,7 +65,7 @@ async function check(){
     }
   }
   try{
-    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/preview','index.html')).href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const file=page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await file).setFiles({name:'crossroads.zip',mimeType:'application/zip',buffer});

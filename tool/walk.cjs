@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
 const { pathToFileURL } = require('node:url');
+const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -21,7 +22,7 @@ async function check() {
   };
   const range=async slider=>(await slider.getAttribute('aria-valuetext')).split('range ')[1].split(' to ').map(Number);
   try {
-    await p.goto(pathToFileURL('build/preview/index.html').href);
+    await p.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     await slider('Sample slice').waitFor();
     await p.locator('[role=img][aria-label^="Region"]').first().click();
     await p.waitForFunction(()=>document.querySelector('canvas')?.width===1024);

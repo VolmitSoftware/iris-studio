@@ -4,7 +4,7 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const assert=require('node:assert/strict');
 const {picture,readPicture,until,changed}=require('./pixels.cjs');
-const openDesign=require('./open-design.cjs');
+const {openPlace,openDesign}=require('./tree.cjs');
 
 const home=pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href;
 const file='build/workers.zip';
@@ -144,7 +144,7 @@ async function main() {
       console.log('Rivers at',at,'differ by',apart.toFixed(1));
       assert(apart<4,`Rivers at ${at} shows other land at one block per pixel`);
     }
-    await page.press('Export dimension');
+    await openPlace(page,'Export');
     const download=page.waitForEvent('download');
     await page.press('Save ZIP');
     await (await download).saveAs(file);
@@ -204,17 +204,19 @@ async function main() {
     assert((await page.trace()).some(e=>e.op==='done'));
     await close(page,'no WebAssembly');
 
-    page=await open({crash:1});
-    await same(page,'Rivers',rivers);
-    await same(page,'Height',height);
-    assert.equal(await page.starts(),3);
-    await close(page,'crash');
+    for(const crash of [1,2]) {
+      page=await open({crash});
+      await same(page,'Rivers',rivers);
+      await same(page,'Height',height);
+      assert.equal(await page.starts(),2+crash);
+      await close(page,crash===1 ? 'crash' : 'second crash');
+    }
 
-    page=await open({crash:2});
+    page=await open({crash:3});
     await page.press('Rivers');
-    await page.getByText('The sketch stopped. Change a setting or reload the page.').first().waitFor();
+    await page.getByText('The sketch stopped. Change a setting or click Refresh.').first().waitFor();
     await page.press('Refresh');
-    await until(page.map('Rivers'),now=>now.pixels===rivers.pixels,'Rivers differs after two crashes');
+    await until(page.map('Rivers'),now=>now.pixels===rivers.pixels,'Rivers differs after three crashes');
     await close(page,'repeated crash');
 
     page=await visit({silent:true},true);
@@ -255,7 +257,7 @@ async function main() {
     for(const p of [page,refused]) {
       await openDesign(p,'Terrain shapes','Plain');
       await p.press('Dunes');
-      await p.press('Views');
+      await openPlace(p,'Map');
     }
     await refused.press('Rivers');
     const dunes=await refused.whole('Rivers');
@@ -295,7 +297,7 @@ async function main() {
     assert.deepEqual(await held(),before,'Maps left something behind');
     await page.press('3D world');
     await page.getByRole('img',{name:/^Region/}).first().waitFor();
-    await page.press('Iris');
+    await openPlace(page,'Connection');
     await page.map('Height').waitFor({state:'detached'});
     assert.equal((await held()).loose,0,'A closed view kept its canvases');
     await close(page,'steady page');

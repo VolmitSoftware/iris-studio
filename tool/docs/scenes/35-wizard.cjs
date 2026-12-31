@@ -3,6 +3,7 @@ const {mkdtempSync, writeFileSync} = require('node:fs');
 const {tmpdir} = require('node:os');
 const {join} = require('node:path');
 const {gunzipSync} = require('node:zlib');
+const {row} = require('../kit.cjs');
 
 const step = name => app => app.getByRole('button', {name, exact: true}).first();
 
@@ -31,14 +32,13 @@ async function design(s, foundation, name, {seed, alone = false} = {}) {
 async function create(s) {
   await step('Review')(s.app).click();
   await (await s.find('Create project')).click();
-  await s.find('Search everywhere', {limit: 60});
+  await s.ready();
   await s.quiet();
 }
 
-/** Opens Water on the side Pack of the workspace. */
+/** Opens the page Water of the tree. */
 async function openWater(s) {
-  await (await s.find('Pack')).click();
-  await (await s.find('Water')).click();
+  await s.click(await row(s, 'Water'));
   await s.quiet();
 }
 
@@ -64,7 +64,7 @@ const high = {...land, y: 82};
 const panel = {x: 240, y: 40, width: 508, height: 650};
 const idle = {x: 620, y: 700, width: 4, height: 4};
 const model = {x: 580, y: 152, width: 354, height: 322};
-const channel = {x: 428, y: 222, width: 346, height: 298};
+const channel = {x: 412, y: 197, width: 378, height: 302};
 const sample = {x: 638, y: 170, width: 480, height: 324};
 
 /** Waits until the land in 3D is complete. */
@@ -503,7 +503,7 @@ module.exports = {
     await s.wait(1.5);
     await s.quiet();
     await s.still('wizard2/landmarks', [
-      [{x: 311, y: 74, width: 182, height: 27}, 'Two lists'], ['Watchtowers', 'A set'], ['Model 1', 'Its models'], ['Add set', 'Choose it'], ['Use selection', 'Done'],
+      [{x: 311, y: 74, width: 230, height: 27}, 'Three lists'], ['Watchtowers', 'A set'], ['Model 1', 'Its models'], ['Add set', 'Choose it'], ['Use selection', 'Done'],
     ]);
     for (const name of ['Watchtowers', 'Broken mill', 'Woodland homes', 'Temple ruins', 'Sandstone ruins', 'Lost outposts', 'Fallen swords', 'Stone gates',
       'Oak spindles', 'Amethyst geodes', 'Marsh giants', 'Buried hands']) {
@@ -581,7 +581,6 @@ module.exports = {
     await s.wheel(panel, 420);
     await s.still('wizard2/review-files', [], {crop: panel, pad: 0});
     await create(s);
-    await (await s.find('Pack')).click();
     await s.move(idle);
     await s.still('wizard2/after');
   },
@@ -612,7 +611,7 @@ module.exports = {
     await s.wait(.6);
     await s.say('Create project saves the design and opens the workspace.');
     await s.click('Create project');
-    await s.cut(async () => { await s.find('Search everywhere', {limit: 60}); await s.quiet(); });
+    await s.cut(async () => { await s.ready(); await s.quiet(); });
     await s.say('Your dimension is saved in this browser. You can change everything here.');
     await s.wait(1.2);
   },
@@ -643,16 +642,14 @@ module.exports = {
     await create(s);
     await s.roll();
     await s.say('The project exists. Now you want more water in it.');
-    await s.click('Pack');
-    await s.say('Pack has an editor for every design step. This one is Water.');
-    await s.click('Water');
+    await s.say('In the tree, Water has everything about rivers, ponds and coasts.');
+    await s.click(await row(s, 'Water'));
     await s.quiet();
     await s.click('3D');
     await s.quiet();
     await s.wait(1);
     await s.say('Water density is the number you set in the Water step.');
-    await s.type('density', '1');
-    await s.click('Set');
+    await s.type('density', '1', {enter: true});
     await s.quiet();
     await s.wait(1.8);
     await s.say('Studio saves the change by itself. Undo takes it back.');

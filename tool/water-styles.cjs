@@ -2,7 +2,7 @@
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
 const assert = require('node:assert/strict');
-const openDesign = require('./open-design.cjs');
+const {openPlace,openDesign} = require('./tree.cjs');
 const marked = require('./marked.cjs');
 const {picture,readPicture,changed,restored}=require('./pixels.cjs');
 const {resolve} = require('node:path');
@@ -12,7 +12,7 @@ async function check() {
   const options = {offline:true,viewport:{width:1480,height:970}};
   let page;
   const errors = [];
-  const home = pathToFileURL('build/preview/index.html').href;
+  const home = pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href;
   const file = resolve('build/inland-export.zip');
   async function open() {
     page = await browser.newPage(options);
@@ -82,7 +82,7 @@ async function check() {
     const final = await pixels('Review region');
     await shot('review');
     await click('Create project');
-    await click('Export dimension');
+    await openPlace(page,'Export');
     const zip = page.waitForEvent('download');
     await click('Save ZIP');
     await (await zip).saveAs(file);
@@ -96,11 +96,11 @@ async function check() {
     await wait(/coverage/);
     await page.getByRole('button',{name:'Show water features',exact:true}).first().waitFor();
     await shot('rivers');
-    await click('View in 3D');
+    await openPlace(page,'3D world');
     await wait(/r\.0\.0.*Estimate(?!.*Loading)/);
     await shot('opened');
     await click('Rivers in this region');
-    await click('Edit in Pack');
+    await click('Edit water');
     await click('Channels');
     await click('stream');
     await page.locator('input[name="Tier minCatchment"]').first().waitFor();
@@ -123,8 +123,8 @@ async function check() {
     await page.locator('input[name="Filter results"]').fill('Minimum wetness');
     await page.getByText(/Minimum wetness exceeds maximum wetness/).last().click();
     await marked(page,'min');
-    await click('Export dimension');
-    await page.getByRole('button',{name:'Review issues',exact:true}).waitFor();
+    await openPlace(page,'Export');
+    await page.getByRole('button',{name:'Show errors',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Save ZIP',exact:true}).count(),0);
     await click('Undo');
     await page.getByRole('button',{name:'Save ZIP',exact:true}).waitFor();

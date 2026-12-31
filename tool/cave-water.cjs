@@ -1,8 +1,9 @@
 // Use the local fixture from desktop/check_cave_pools.dart --mixed --images.
 const {chromium} = require('playwright');
 const {pathToFileURL} = require('node:url');
+const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
-const openEntry = require('./pack-list.cjs');
+const {openEntry} = require('./tree.cjs');
 
 async function check() {
   const browser = await chromium.launch({executablePath:process.env.BROWSER});
@@ -20,7 +21,7 @@ async function check() {
     return c && c.toDataURL()!==old;
   },[selector,old]);
   try {
-    await page.goto(pathToFileURL('build/preview/index.html').href);
+    await page.goto(pathToFileURL(resolve(process.env.IRIS_WEB_ROOT || 'build/hosting','index.html')).href);
     const file = page.waitForEvent('filechooser');
     await click('Open ZIP');
     await (await file).setFiles('build/pools-mixed.zip');
