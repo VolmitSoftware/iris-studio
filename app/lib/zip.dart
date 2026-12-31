@@ -25,55 +25,58 @@ const String _cp437 =
 
 int crc32(Uint8List data) => getCrc32(data);
 
-/// One record of the central directory. [start] is where its [packed] bytes
-/// begin in the archive.
-class ZipEntry {
-  final Uint8List _archive;
+/// The location and checks for one file. A worker can receive these without
+/// copying the archive or reading its central directory again.
+class ZipSlice {
   final String name;
   final int method, crc, packed, size, start;
-  final bool folder, link;
-  const ZipEntry._(
-    this._archive,
-    this.name,
-    this.method,
-    this.crc,
-    this.packed,
-    this.size,
-    this.start, {
-    required this.folder,
-    required this.link,
-  });
+  const ZipSlice._(this.name, this.method, this.crc, this.packed, this.size, this.start);
 
   FormatException get checksumError =>
       FormatException('zip: CRC32 of $name does not match');
   FormatException get sizeError =>
       FormatException('zip: uncompressed size of $name does not match');
 
-  /// The compressed bytes, without a copy.
-  Uint8List get body => Uint8List.sublistView(_archive, start, start + packed);
-
-  /// The checked content in a buffer of its own.
-  Uint8List inflate() {
-    final Uint8List data = method == 0
-        ? Uint8List.fromList(body)
-        : _inflate(this);
+  Uint8List inflateFrom(Uint8List archive) {
+    final Uint8List body = Uint8List.sublistView(archive, start, start + packed);
+    final Uint8List data;
+    try {
+      // A small entry can expand to gigabytes, so inflation stops at its own size.
+      data = method == 0
+          ? Uint8List.fromList(body)
+          : const ZLibDecoder().decodeBytes(body, raw: true, maxOutputSize: size);
+    } on ArchiveLimitException {
+      throw sizeError;
+    }
     if (data.length != size) throw sizeError;
     if (crc32(data) != crc) throw checksumError;
     return data;
   }
 }
 
-// A small entry can expand to gigabytes, so inflating stops at its own size.
-Uint8List _inflate(ZipEntry entry) {
-  try {
-    return const ZLibDecoder().decodeBytes(
-      entry.body,
-      raw: true,
-      maxOutputSize: entry.size,
-    );
-  } on ArchiveLimitException {
-    throw entry.sizeError;
-  }
+/// One record of the central directory, with the archive it came from.
+class ZipEntry extends ZipSlice {
+  final Uint8List _archive;
+  final bool folder, link;
+  const ZipEntry._(
+    this._archive,
+    super.name,
+    super.method,
+    super.crc,
+    super.packed,
+    super.size,
+    super.start, {
+    required this.folder,
+    required this.link,
+  }) : super._();
+
+  ZipSlice get slice => ZipSlice._(name, method, crc, packed, size, start);
+
+  /// The compressed bytes, without a copy.
+  Uint8List get body => Uint8List.sublistView(_archive, start, start + packed);
+
+  /// The checked content in a buffer of its own.
+  Uint8List inflate() => inflateFrom(_archive);
 }
 
 String _decodeName(Uint8List bytes) {

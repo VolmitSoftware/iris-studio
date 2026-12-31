@@ -23,27 +23,36 @@ Future<Pack> readPack(String path, String name, {int? threads}) => Isolate.run((
   try {
     final Uint8List archive = memory.asTypedList(length);
     if (file.readIntoSync(archive) != length) throw FileSystemException('File changed while it was read', path);
-    final int size = packEntries(archive).fold<int>(0, (int sum, ZipEntry entry) => sum + entry.size);
+    final List<ZipEntry> entries = packEntries(archive);
+    final int size = entries.fold<int>(0, (int sum, ZipEntry entry) => sum + entry.size);
     final int parts = math.max(1, math.min(threads ?? _threads, size ~/ _byteShare));
-    final List<Map<String, Uint8List>> files = parts == 1
-        ? <Map<String, Uint8List>>[unzip(archive)]
-        : await Future.wait(<Future<Map<String, Uint8List>>>[
-            for (int part = 0; part < parts; part++) _unpack(memory.address, length, part, parts, size),
-          ]);
-    return Pack.open(
-      <String, Uint8List>{for (final Map<String, Uint8List> part in files) ...part}, filename: name);
+    if (parts == 1) {
+      return Pack.open(<String, Uint8List>{
+        for (final ZipEntry entry in entries) entry.name: entry.inflate(),
+      }, filename: name);
+    }
+
+    // Consecutive groups preserve directory order, including trailing empty files.
+    final groups = List.generate(parts, (_) => <ZipSlice>[]);
+    int at = 0;
+    for (final entry in entries) {
+      groups[math.min(at * parts ~/ size, parts - 1)].add(entry.slice);
+      at += entry.size;
+    }
+    final files = await Future.wait([
+      for (final group in groups)
+        if (group.isNotEmpty) _unpack(memory.address, length, group),
+    ]);
+    return Pack.open(<String, Uint8List>{for (final part in files) ...part}, filename: name);
   } finally {
     malloc.free(memory);
     file.closeSync();
   }
 });
 
-Future<Map<String, Uint8List>> _unpack(int address, int length, int part, int parts, int size) => Isolate.run(() {
-  final Map<String, Uint8List> files = <String, Uint8List>{};
-  int at = 0;
-  for (final ZipEntry entry in packEntries(Pointer<Uint8>.fromAddress(address).asTypedList(length))) {
-    if (math.min(at * parts ~/ size, parts - 1) == part) files[entry.name] = entry.inflate();
-    at += entry.size;
-  }
-  return files;
+Future<Map<String, Uint8List>> _unpack(int address, int length, List<ZipSlice> entries) => Isolate.run(() {
+  final archive = Pointer<Uint8>.fromAddress(address).asTypedList(length);
+  return <String, Uint8List>{
+    for (final entry in entries) entry.name: entry.inflateFrom(archive),
+  };
 });
