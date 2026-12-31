@@ -58,26 +58,42 @@ class DraftFolder implements DraftStore {
   Future<Map<String, String>> list() async {
     final List<(int, String, String)> found = <(int, String, String)>[];
     if (!await root.exists()) return <String, String>{};
+    // Keep the number of open heads bounded, and keep directory order for tied dates.
+    final batch = <(Directory, String)>[];
+    Future<void> readBatch() async {
+      final entries = await Future.wait([
+        for (final (folder, id) in batch) _listing(folder, id),
+      ]);
+      found.addAll(entries.nonNulls);
+      batch.clear();
+    }
+
     await for (final FileSystemEntity folder in root.list(followLinks: false)) {
       final String id = folder.path.split(Platform.pathSeparator).last;
       if (folder is! Directory || !_id.hasMatch(id)) continue;
-      try {
-        final _Head? head = await _Head.read(folder);
-        if (head != null) {
-          found.add((head.saved, id, head.label));
-        } else if (DateTime.now().difference((await folder.stat()).modified) >
-            const Duration(days: 1)) {
-          // The first save of this draft never finished.
-          await folder.delete(recursive: true);
-        }
-      } on FormatException {
-        found.add((0, id, 'Damaged draft'));
-      }
+      batch.add((folder, id));
+      if (batch.length == 8) await readBatch();
     }
+    if (batch.isNotEmpty) await readBatch();
     found.sort(((int, String, String) a, (int, String, String) b) => a.$1.compareTo(b.$1));
     return <String, String>{
       for (final (int _, String id, String label) in found) id: label,
     };
+  }
+
+  static Future<(int, String, String)?> _listing(Directory folder, String id) async {
+    try {
+      final _Head? head = await _Head.read(folder);
+      if (head != null) return (head.saved, id, head.label);
+      if (DateTime.now().difference((await folder.stat()).modified) >
+          const Duration(days: 1)) {
+        // The first save of this draft never finished.
+        await folder.delete(recursive: true);
+      }
+      return null;
+    } on FormatException {
+      return (0, id, 'Damaged draft');
+    }
   }
 
   @override

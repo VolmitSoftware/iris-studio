@@ -631,15 +631,17 @@ class _Studio extends State<Studio> {
 
   Future<void> restore() async {
     try {
-      final theme = await host.read('appearance');
+      final (theme, projection, library) = await (
+        host.read('appearance'),
+        host.read('projection'),
+        host.read('part-library'),
+      ).wait;
       if (theme != null &&
           mounted &&
           ['Match system', 'Light', 'Dark'].contains(theme)) {
         setState(() => look = theme);
       }
-      final String? projection = await host.read('projection');
       if (mounted) _Projection.show(projection == 'Perspective');
-      final library = await host.read('part-library');
       if (library != null && mounted) {
         final data = jsonDecode(library);
         if (data is Json) {
@@ -649,8 +651,7 @@ class _Studio extends State<Studio> {
           });
         }
       }
-      await servers.restore();
-      final Map<String, String> stored = await host.drafts.list();
+      final (_, stored) = await (servers.restore(), host.drafts.list()).wait;
       if (stored.isNotEmpty && mounted) {
         setState(() => recent.addAll(stored));
         await readPlaces();

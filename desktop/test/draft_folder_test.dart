@@ -79,6 +79,25 @@ void main() {
     test('folder $name', () => check(() => DraftFolder(temp)));
   });
 
+  test('listing several batches keeps save order and damaged drafts', () async {
+    for (int i = 18; i >= 0; i--) {
+      final folder = await Directory('${temp.path}/pack-$i').create();
+      await File('${folder.path}/head').writeAsString(i == 0 ? '{' : jsonEncode({
+        'token': 'save',
+        'key': 'test',
+        'label': 'Draft $i',
+        'saved': i,
+        'files': [['save.files', 128, 0]],
+        'history': null,
+        'records': {},
+      }));
+    }
+    final labels = await DraftFolder(temp).list();
+    expect(labels.keys, [for (int i = 0; i <= 18; i++) 'pack-$i']);
+    expect(labels['pack-0'], 'Damaged draft');
+    expect(labels['pack-18'], 'Draft 18');
+  });
+
   Future<int> bytesIn(Directory folder) async {
     int size = 0;
     await for (final FileSystemEntity file in folder.list(recursive: true)) {
