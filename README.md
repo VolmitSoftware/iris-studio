@@ -274,6 +274,14 @@ node tool/docs/film.cjs server/
 node tool/docs/apps.cjs stop                     # stops and deletes the server
 ```
 
+The town scenes in `wild/` show the desktop app too, and need no server. Save their pack and draw them first. `wild/project` also saves `wild-builds.zip`, the download of the page, in `.cache/film/packs`. Copy it to `docs/iris-assets/packs`.
+
+```sh
+node tool/docs/film.cjs wild/project
+node tool/docs/apps.cjs draw toadstool-town pagoda-city witch-fort
+node tool/docs/film.cjs wild/
+```
+
 To add a page, write `docs/iris/studio/NN-name.md`, link it from `iris/studio.md` and add its scenes. A new view also needs its page under `views` in `tool/docs/reference.json`.
 
 ```sh

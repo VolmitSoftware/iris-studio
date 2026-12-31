@@ -125,7 +125,7 @@ class _Film {
 
   /// Waits until Iris has planned the open structure and its picture stands still.
   Future<void> planned() async {
-    await until(() => shows('COMPLETE'), 'the plan');
+    await until(() => shows('COMPLETE'), 'the plan', limit: 60);
     await wait(1.5);
   }
 
@@ -238,8 +238,119 @@ class _Film {
     _note('$name.film', <String, Object?>{'frames': frames, 'places': places(), 'seconds': watch.elapsedMilliseconds / 1000});
   }
 
+  /// Makes a structure from a template of New and keeps a picture of every step.
+  Future<void> make(String kind, String template, String name) async {
+    await tap('Pack');
+    await drawn();
+    await until(() => !shows('Sampling'), 'the map beside the settings');
+    await shot('pack');
+    await tap('New');
+    await shot('new');
+    await tap(kind);
+    await shot('kind');
+    await tester.enterText(fields.last, name);
+    await wait(.4);
+    await shot('name');
+    await tap('Choose start');
+    await shot('start');
+    await tap(template);
+    await shot('chosen');
+    await tap('Create');
+    await planned();
+    await tap('Toggle sidebar');
+    await wait(1.5);
+    await shot('made');
+  }
+
+  /// Puts another recipe into the first entry of a list of the open structure.
+  Future<void> pickPlace(String name, String list, String recipe) async {
+    await slide('$name-to', 'Open $list');
+    await tap('Open $list');
+    await shot('$name-list');
+    // The place of a single entry is open already.
+    if (control('Open $list 1').evaluate().isNotEmpty) await tap('Open $list 1');
+    if (control('Open $list 1 place').evaluate().isNotEmpty) await tap('Open $list 1 place');
+    await shot('$name-place');
+    await tap('Choose $list 1 place 1');
+    await shot('$name-choose');
+    await tester.enterText(fields.last, recipe);
+    await wait(.5);
+    await shot('$name-found');
+    await tap(recipe);
+    await planned();
+    await shot('$name-set');
+    await tap('Close $list');
+    await shot('$name-closed');
+  }
+
+  /// Clicks a control of the open structure and waits for the new plan.
+  Future<void> press(String name, String target) async {
+    await slide('$name-to', target);
+    await tap(target);
+    await planned();
+    await shot(name);
+  }
+
+  Future<void> reset(String name, String setting) => press(name, 'Reset $setting');
+
+  /// Types a number of the open structure.
+  Future<void> enter(String name, String setting, String value) async {
+    await slide('$name-to', setting);
+    final double line = tester.getCenter(control(setting).last).dy;
+    await type(find.byElementPredicate((Element e) => e.widget is EditableText && (tester.getCenter(find.byElementPredicate((Element o) => o == e)).dy - line).abs() < 12), value);
+    await planned();
+    await shot(name);
+  }
+
+  /// Goes on to other plans from the same rules.
+  Future<void> seeds(int count) async {
+    for (int i = 1; i <= count; i++) {
+      await tap(named('Next seed'));
+      await planned();
+      await shot('seed-$i');
+    }
+  }
+
+  /// Scrolls to a control and keeps the pictures on the way.
+  Future<void> slide(String name, String target) async {
+    final Element goal = control(target).evaluate().last;
+    final ScrollPosition position = Scrollable.of(goal).position;
+    final double from = position.pixels;
+    final double to = RenderAbstractViewport.of(goal.renderObject)
+        .getOffsetToReveal(goal.renderObject!, .35)
+        .offset
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    await _steps(name, 10, (double part) async => position.jumpTo(from + (to - from) * Curves.easeInOut.transform(part)));
+  }
+
+  /// Goes closer to a town with the wheel and keeps the pictures on the way.
+  Future<void> near(double by) async {
+    const int steps = 12;
+    final TestPointer wheel = TestPointer(9, PointerDeviceKind.mouse)..hover(const Offset(465, 378));
+    await _steps('near', steps, (double part) async {
+      if (part > 0) await tester.sendEventToBinding(wheel.scroll(Offset(0, -by / steps)));
+    });
+    await wait(1);
+    await shot('close');
+  }
+
+  /// Keeps a picture of each step of a short film.
+  Future<void> _steps(String name, int count, Future<void> Function(double part) move) async {
+    final List<Object?> frames = <Object?>[];
+    for (int i = 0; i <= count; i++) {
+      await move(i / count);
+      await wait(.05);
+      final String file = '$name-${'$i'.padLeft(2, '0')}.png';
+      final ui.Image image = await _image();
+      await _write(image, file);
+      image.dispose();
+      frames.add(<Object?>[i * .05, file]);
+    }
+    _note('$name.film', <String, Object?>{'frames': frames, 'places': places(), 'seconds': count * .05});
+  }
+
   /// Turns the land around one place with the right mouse button and keeps a picture of each step.
-  Future<void> turn(Offset place) async {
+  Future<void> turn(Offset place, {double down = 60}) async {
     const int steps = 30;
     final TestGesture hand = await tester.startGesture(
       place,
@@ -248,7 +359,7 @@ class _Film {
     );
     await wait(.1);
     for (int i = 1; i <= steps; i++) {
-      await hand.moveBy(const Offset(240 / steps, 60 / steps));
+      await hand.moveBy(Offset(240 / steps, down / steps));
       await wait(.12);
       await shot('turn-${'$i'.padLeft(2, '0')}');
     }
@@ -337,7 +448,7 @@ _Play _create(String template, String name) => (_Film f) async {
   await f.wait(2);
 };
 
-const String _amber = 'amber-hills', _pine = 'pine-coast';
+const String _amber = 'amber-hills', _pine = 'pine-coast', _wild = 'wild-parts';
 final RegExp _made = RegExp(r'(?<!/ )1,024 chunks');
 
 final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
@@ -502,6 +613,75 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.shot('vaults');
     await f.tap('Side');
     await f.shot('side');
+  }),
+  // Towns out of the recipes of tool/docs/wild.cjs. The scene wild/project saves the pack.
+  'toadstool-town': (_wild, (_Film f) async {
+    await f.make('Town', 'Hamlet', 'Toadstool town');
+    await f.pickPlace('house', 'Buildings', 'Toadstool house');
+    await f.reset('own', 'Themes');
+    await f.pickPlace('tree', 'Center', 'Corkscrew tree');
+    await f.pickPlace('lamp', 'Furniture', 'Mushroom lamp');
+    await f.seeds(1);
+    await f.near(150);
+    await f.turn(const Offset(560, 330), down: 0);
+  }),
+  'pagoda-city': (_wild, (_Film f) async {
+    await f.make('Town', 'Hamlet', 'Pagoda city');
+    await f.enter('radius', 'Radius in chunks', '10');
+    await f.reset('own', 'Themes');
+    await f.pickPlace('house', 'Buildings', 'Pagoda');
+    await f.pickPlace('temple', 'Center', 'Great pagoda');
+    await f.pickPlace('tree', 'Furniture', 'Cherry');
+    await f.slide('count-to', 'Value of Count');
+    await f.tap('Value of Count');
+    await f.shot('count');
+    await f.type(f.field('8').last, '18');
+    await f.type(f.field('12').last, '22');
+    await f.shot('counted');
+    await f.tap('Apply Count');
+    await f.planned();
+    await f.shot('large');
+    await f.press('wall', 'Add Wall');
+    await f.press('moat', 'Add Wall moat');
+    await f.seeds(1);
+    await f.near(150);
+    await f.turn(const Offset(560, 330), down: 0);
+  }),
+  'witch-fort': (_wild, (_Film f) async {
+    await f.make('Castle', 'Border fort', 'Witch fort');
+    await f.enter('radius', 'Radius in chunks', '8');
+    await f.reset('own', 'Themes');
+    await f.pickPlace('tower', 'Main', 'Witch tower');
+    await f.pickPlace('hut', 'Buildings', 'Bird hut');
+    await f.pickPlace('kraken', 'Center', 'Kraken');
+    await f.press('wall', 'Open Wall');
+    await f.press('moat', 'Add Wall moat');
+    await f.press('fluid', 'Add Wall moat fluid');
+    await f.press('palette', 'Open Wall moat fluid palette');
+    await f.press('entry', 'Open Wall moat fluid palette 1');
+    await f.slide('block-to', 'Choose Wall moat fluid palette 1 block');
+    await f.tap('Choose Wall moat fluid palette 1 block');
+    await f.wait(1);
+    await f.shot('block');
+    await f.type(f.fields.last, 'lava');
+    await f.shot('lava');
+    await f.tap(f.named('lava'));
+    await f.shot('picked');
+    await f.tap('Use block');
+    await f.planned();
+    await f.shot('burning');
+    await f.press('towers', 'Open Wall towers');
+    await f.press('roofs', 'Open Wall towers roofs');
+    await f.press('roof', 'Open Wall towers roofs 1');
+    await f.press('shape', 'Choose Wall towers roofs 1 shape');
+    await f.tap('WITCH_HAT');
+    await f.planned();
+    await f.shot('hats');
+    await f.enter('pitch', 'Wall towers roofs 1 pitch', '3');
+    await f.enter('bend', 'Wall towers roofs 1 bend', '4');
+    await f.seeds(1);
+    await f.near(190);
+    await f.turn(const Offset(560, 330), down: 0);
   }),
   // Tests the pack twice, the second time with more trees in a biome that the test meets often.
   'speed': (_amber, (_Film f) async {
