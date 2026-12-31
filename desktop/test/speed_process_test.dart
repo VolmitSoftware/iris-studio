@@ -21,8 +21,11 @@ class _ShellJava extends IrisJava {
   const _ShellJava(super.home);
 
   @override
-  Future<Process> launch(Directory folder, List<String> arguments) =>
-      Process.start('bash', <String>['$home/runtime/bin/java', ...arguments], workingDirectory: folder.path);
+  Future<Process> launch(Directory folder, List<String> arguments) {
+    // Windows can select the WSL launcher in System32 before Git Bash on PATH.
+    final File gitBash = File("${Platform.environment['ProgramFiles']}/Git/usr/bin/bash.exe");
+    return Process.start(gitBash.existsSync() ? gitBash.path : 'bash', <String>['$home/runtime/bin/java', ...arguments], workingDirectory: folder.path);
+  }
 }
 
 /// An engine whose Java is [script]. It runs in the folder of the test and tells where that is.
@@ -65,7 +68,10 @@ void main() {
   });
 
   test('stopping ends the process and removes its folder', () async {
-    final (SpeedProcess speed, File place) = await _engine('echo "STUDIO_PROGRESS 0.1 Warm-up"\nexec sleep 60');
+    // MSYS starts an extra process for sleep even with exec. Wait inside
+    // Bash itself so the process being cancelled also owns the output pipe.
+    final String wait = Platform.isWindows ? 'read -r -t 60 line' : 'exec sleep 60';
+    final (SpeedProcess speed, File place) = await _engine('echo "STUDIO_PROGRESS 0.1 Warm-up"\n$wait');
     final Future<Json> running = speed.speed(_pack, 'test', (String _, [double? done]) {
       if (done == .1) speed.cancel();
     });
