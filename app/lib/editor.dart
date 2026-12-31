@@ -26,9 +26,8 @@ extension _Editor on _Studio {
   void openResource(
     String file, {
     List<dynamic> trail = const [],
-    String section = 'Settings',
+    String section = '',
     String part = '',
-    bool remember = true,
   }) {
     if (!opens(file)) {
       setState(() => message = 'Missing ${called(file)}');
@@ -47,17 +46,14 @@ extension _Editor on _Studio {
       }
     }
     setState(() {
-      if (remember && tab == 'Resources' && path != file && path.isNotEmpty) {
-        backStack.add((path: path, trail: List.of(crumbs)));
-      }
       if (tab != 'Resources' || path != file) viewError = '';
-      // Every side has its own path.
       tab = 'Resources';
       path = file;
       revealBranch = safeTrail.isNotEmpty;
       branchOffset = 0;
-      pane = section;
-      if (part.isNotEmpty) designPart = part;
+      pane = section.isNotEmpty ? section : trail.isNotEmpty ? 'Settings' : panes[Schemas.forPath(file)] ?? 'Design';
+      waterOpen = file == pack.dimension && part == 'Water';
+      if (part.isNotEmpty && !waterOpen) designPart = part;
       leadToFile();
       allKeys = true;
       referenceQuery = '';
@@ -65,7 +61,7 @@ extension _Editor on _Studio {
       crumbs
         ..clear()
         ..addAll(safeTrail);
-      filter = selectedKey = placementQuery = newName = query = message =
+      filter = selectedKey = query = message =
           drawer = '';
       dialog = null;
       rememberEditor();
@@ -80,7 +76,7 @@ extension _Editor on _Studio {
   /// Opens the settings of [file] with the setting at [trail] marked.
   void locate(String file, List<dynamic> trail) {
     final int parent = math.max(0, trail.length - 1);
-    openResource(file, trail: trail.take(parent).toList());
+    openResource(file, trail: trail.take(parent).toList(), section: 'Settings');
     if (trail.isEmpty || path != file || crumbs.length != parent) return;
     setState(() {
       selectedKey = '${trail.last}';
@@ -92,11 +88,11 @@ extension _Editor on _Studio {
   Widget linkRow(Link link) => _linkRow(
     'Edit ${called(link.from)} ${settingTitle(link.trail)}',
     link.from,
-    link,
+    settingTitle(link.trail),
     () => locate(link.from, link.trail),
   );
 
-  Widget _linkRow(String name, String file, Link link, void Function()? open, {bool missing = false}) => _Press(
+  Widget _linkRow(String name, String file, String detail, void Function()? open, {bool missing = false}) => _Press(
     name,
     open,
     fill: true,
@@ -109,7 +105,7 @@ extension _Editor on _Studio {
         Expanded(
           child: stack(<Widget>[
             nameLabel(file, color: missing ? paint.problem : null),
-            label(settingTitle(link.trail), size: 11, muted: true),
+            label(detail, size: 11, muted: true),
           ], gap: 1),
         ),
         if (missing) label('Missing', size: 12, color: paint.problem),
@@ -117,29 +113,25 @@ extension _Editor on _Studio {
     ),
   );
 
+  /// Leaves the group of settings that is shown.
   void up() {
-    if (crumbs.isNotEmpty) {
-      setState(() {
-        expanded.remove(jsonEncode(crumbs));
-        selectedKey = '${crumbs.removeLast()}';
-        filter = '';
-        revealBranch = true;
-      });
-    } else if (backStack.isNotEmpty) {
-      final previous = backStack.removeLast();
-      if (opens(previous.path)) {
-        openResource(previous.path, trail: previous.trail, remember: false);
-      } else {
-        up();
-      }
-    } else {
-      navigate('Overview');
-    }
+    if (crumbs.isEmpty) return;
+    setState(() {
+      expanded.remove(jsonEncode(crumbs));
+      selectedKey = '${crumbs.removeLast()}';
+      filter = '';
+      revealBranch = true;
+    });
+  }
+
+  /// Goes to what was shown before, or to the map when there is nothing.
+  void goBack() {
+    if (!visits.move(this, -1)) goTo(mapView);
   }
 
   Widget workspace(double w, double h) {
     return switch (tab) {
-      'Maps' => viewContent(w, h),
+      'Maps' => onMap ? worldMap(w, h) : worldRegion(w, h),
       'Resources' when editors.length > 1 && h > 335 => stack([
         editorTabs(w),
         rule(),
@@ -147,11 +139,14 @@ extension _Editor on _Studio {
       ], gap: 0),
       'Resources' => resource(w, h),
       'Objects' => objectWall(w, h),
-      'History' => versions(w, h),
-      'Linked folder' when host.folders != null => folderPage(w, h),
-      'Tool' => viewContent(w, h),
+      'Noise' => noiseDesk(w, h),
+      'Mods' => modList(w, h),
+      'List' => kindPage(w, h),
       'Iris' => irisContent(w, h),
-      _ => overview(w, h, export: tab == 'Export'),
+      historyPage => versions(w, h),
+      exportPage => exportContent(w, h),
+      linkedPage when host.folders != null => folderPage(w, h),
+      _ => overview(w, h),
     };
   }
 
@@ -162,16 +157,15 @@ extension _Editor on _Studio {
     final dynamic doc = open?.value;
     final String? parseError = open?.problem;
     final isJson = path.endsWith('.json') && parseError == null;
-    final isModel = path.endsWith('.iob');
-    final preview = isModel || path.endsWith('.png') || isJson && (doc is Json &&
-        (widget.schemas.types.contains(fileType) || fileType.startsWith('snippet/')) || isSampled(fileType));
-    final compact = w < (preview ? 709 : 615);
-    final sections = [
-      if (isJson) 'Settings',
-      if (preview && !windows.containsKey(path)) 'Preview',
-      if (canDesign(path) && (isJson || !path.endsWith('.json'))) 'Design' else if (!isJson) 'File',
-      if (path.endsWith('.json')) 'Source',
-      'Uses',
+    final bool pictured = path.endsWith('.iob') || path.endsWith('.png') || isJson && (doc is Json || isSampled(fileType));
+    final compact = w < 615;
+    final sections = <String>[
+      if (pictured || !path.endsWith('.json')) 'Design',
+      if (!inWater) ...<String>[
+        if (isJson) 'Settings',
+        if (path.endsWith('.json')) 'Source',
+        'Uses',
+      ],
     ];
     final current = pane == 'Selection' && sections.contains('Source')
         ? 'Source'
@@ -179,9 +173,9 @@ extension _Editor on _Studio {
         ? pane
         : sections.first;
     return stack([
-      _resourceHeader(w, sections, current, compact: compact, settings: isJson),
+      _resourceHeader(w, sections, current, compact: compact, detaches: pictured && (current == 'Design' || current == 'Settings')),
       rule(),
-      if (compact) _sectionTabs(w, sections, current),
+      if (compact && sections.length > 1) _sectionTabs(w, sections, current),
       ((double height) {
         if (current == 'Source') {
           final steps = validTrail(doc, crumbs);
@@ -249,53 +243,16 @@ extension _Editor on _Studio {
             id: 'source/$path/$pane',
           );
         }
-        if (current == 'Preview') {
-          return resourcePreview(height);
-        }
         if (current == 'Uses') return uses(height);
-        if (current == 'Design') return design(w, height);
-        if (isJson) return settingsArea(properties(w, height, doc, preview:preview && !previewDetached));
-        return scroll(
-          inset(
-            stack([
-              heading(nameOf(path).full),
-              hint(counted(bytes.length, 'byte')),
-              if (parseError != null)
-                Text('Cannot read JSON. $parseError', color: TextColor.error),
-              if (path.endsWith('.png'))
-                picture(
-                  PngImage(bytes),
-                  alt: nameOf(path).full,
-                  height: math.min(height * .6, 560.0),
-                  fillWidth: true,
-                ),
-              if (RegExp(r'\.(md|txt|csv|properties|yml|yaml)$').hasMatch(path))
-                label(
-                  utf8.decode(bytes, allowMalformed: true),
-                  mono: true,
-                  selectable: true,
-                  wrap: true,
-                ),
-              bar([
-                action(
-                  'Save file',
-                  () => run(() async {
-                    await host.save(path.split('/').last, bytes);
-                  }),
-                ),
-              ]),
-            ]),
-          ),
-          height,
-          id: path,
-        );
-      })(h - _editorRow - (compact ? 32 : 0)),
+        if (current == 'Settings') return settingsArea(properties(w, height, doc, preview: pictured && !previewDetached));
+        return design(w, height);
+      })(h - _editorRow - (compact && sections.length > 1 ? 32 : 0)),
     ], gap: 0);
   }
 
   Widget _sectionTool(String name, String current, double height, double? padding) => tool(
     name,
-    () => setState(() => pane = name),
+    () => setState(() => pane = panes[fileType] = name),
     active: current == name,
     tab: true,
     height: height,
@@ -315,9 +272,9 @@ extension _Editor on _Studio {
 
   Widget _resourceHeader(double w, List<String> sections, String current, {
     required bool compact,
-    required bool settings,
+    required bool detaches,
   }) => part((
-    path, nameOf(path), compact ? '' : sections.join(), current, settings, previewDetached, w < 640,
+    index, path, compact ? '' : sections.join(), current, detaches, previewDetached, inWater,
   ), () => Container(
     height: _editorHeader,
     color: paint.panel,
@@ -325,39 +282,25 @@ extension _Editor on _Studio {
     child: Row(
       spacing: 6,
       children: [
-        tool('Back', up, icon: ArcaneIcon.arrowLeft),
-        fileIcon(path),
-        Expanded(child: Tooltip(message: called(path), child: nameLabel(path, bold: true))),
-        if (!compact)
+        tool('Back', goBack, icon: ArcaneIcon.arrowLeft),
+        fileIcon(openTab),
+        Expanded(
+          child: Tooltip(
+            message: called(openTab),
+            child: nameLabel(openTab, bold: true),
+          ),
+        ),
+        if (!compact && sections.length > 1)
           for (final String name in sections) _sectionTool(name, current, _editorHeader, null),
-        ?showInViews(path, compact: w < 540),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (previewDetached)
               tool('Dock Preview', () => dock(previewKey), icon: ArcaneIcon.panelRight)
-            else if (current == 'Design' && w >= 640)
+            else if (detaches)
               detachTool('Preview'),
-            if (settings)
-              tool('Find nested settings', searchNested, icon: ArcaneIcon.search),
-            if (w >= 640)
-              tool(
-                'Duplicate resource',
-                () => duplicateResource(path),
-                icon: ArcaneIcon.copy,
-              ),
-            if (path != pack.dimension)
-              tool(
-                'Delete resource',
-                () => deleteFiles(<String>[path]),
-                icon: ArcaneIcon.trash2,
-                tip: 'Delete resource (Delete)',
-              ),
-            tool(
-              'Manage resource',
-              () => manageResource(path),
-              icon: ArcaneIcon.ellipsis,
-            ),
+            if (!inWater && fileMenu(path).isNotEmpty)
+              _MenuTool('More', ArcaneIcon.ellipsis, items: fileMenu(path)),
           ],
         ),
       ],
@@ -375,12 +318,26 @@ extension _Editor on _Studio {
     ];
     final List<Link> incoming = matching(index.usedBy[path], (Link link) => link.from);
     final List<Link> outgoing = matching(index.uses[path], (Link link) => link.to);
+    final Set<String> direct = <String>{for (final Link link in index.usedBy[path] ?? const <Link>[]) link.from};
+    final List<String> structures = <String>[
+      for (final String file in index.structuresWith(path))
+        if (!direct.contains(file) && words.every('$file ${called(file)}'.toLowerCase().contains)) file,
+    ];
     Widget title(String name, int count) => Container(
-      height: _entryRow,
+      height: _entryRow - 2,
       alignment: Alignment.bottomLeft,
       padding: const EdgeInsets.fromLTRB(6, 0, 0, 7),
       child: label('$name   $count', bold: true),
     );
+    final List<Widget Function()> rows = <Widget Function()>[
+      () => title('Used by', incoming.length),
+      for (final Link link in incoming) () => linkRow(link),
+      if (structures.isNotEmpty) () => title('Also in structures', structures.length),
+      for (final String file in structures)
+        () => _linkRow('Open ${called(file)}', file, capital(nameOf(file).kind.noun), () => openResource(file)),
+      () => title('Uses', outgoing.length),
+      for (final Link link in outgoing) () => _use(link),
+    ];
     return stack(<Widget>[
       inset(
         searchBox('Filter uses', referenceQuery, (String text) => setState(() => referenceQuery = text)),
@@ -390,14 +347,9 @@ extension _Editor on _Studio {
       ListView.builder(
         key: ValueKey<(String, String)>((path, referenceQuery)),
         itemExtent: _entryRow,
-        itemCount: incoming.length + outgoing.length + 2,
+        itemCount: rows.length,
         height: math.max(_entryRow, h - 44),
-        itemBuilder: (_, int i) {
-          if (i == 0) return inset(title('Used by', incoming.length), x: 10, y: 0);
-          if (i <= incoming.length) return inset(linkRow(incoming[i - 1]), x: 10, y: 1);
-          if (i == incoming.length + 1) return inset(title('Uses', outgoing.length), x: 10, y: 0);
-          return inset(_use(outgoing[i - incoming.length - 2]), x: 10, y: 1);
-        },
+        itemBuilder: (_, int i) => inset(rows[i](), x: 10, y: 1),
       ),
     ], gap: 0);
   });
@@ -409,7 +361,7 @@ extension _Editor on _Studio {
         child: _linkRow(
           'Open ${called(link.to)}',
           link.to,
-          link,
+          settingTitle(link.trail),
           exists ? () => openResource(link.to) : null,
           missing: !exists,
         ),
@@ -418,122 +370,5 @@ extension _Editor on _Studio {
         tool('Repair', () => repairReference(link), tip: 'Repair ${called(link.to)}'),
       tool('Edit ${settingTitle(link.trail)}', () => locate(path, link.trail), icon: ArcaneIcon.slidersHorizontal),
     ]);
-  }
-
-  void saveZip() => run(() async {
-    final Pack source = await exported();
-    final name = '${source.key}.zip';
-    if (await saveArchive(name, source)) message = 'Exported $name';
-  });
-
-  Widget overview(double w, double h, {bool export = false}) {
-    final List<IssueGroup> errors = index.errorGroups, engine = engineIssues;
-    final Set<String> notes = <String>{...index.designNotes, ...index.notes};
-    final ready = errors.isEmpty;
-    final List<String> unused = index.detached;
-    return scroll(
-      inset(
-        stack([
-          heading(export ? 'Export ${pack.key}' : 'Dimension overview'),
-          if (export) ...[
-            bar([
-              action('Save ZIP', ready ? () => saveZip() : null, primary: true),
-              if (host.canExportFolder)
-                action(
-                  'Export pack folder',
-                  ready
-                      ? () => run(() async {
-                          final Pack source = await exported();
-                          if (await host.exportFolder(source)) message = 'Exported ${source.key}/';
-                        })
-                      : null,
-                ),
-              action('Save as template', () => saveTemplate(pack.dimension)),
-              action('Git handoff', ready ? gitExport : null),
-              action('Region screenshot', ready ? regionScreenshot : null),
-            ]),
-            folderOptions(),
-            if (host.hasEngine)
-              nativeExports(ready)
-            else
-              hint(
-                'For .iris compilation, native verification and Minecraft datapacks, open the ZIP in Iris Studio desktop.',
-              ),
-          ] else ...[
-            bar([
-              action('New resource', newThing),
-              action('New noise design', () => newResource(kind: PackKind.noise)),
-              action('Geography', () => openResource(pack.dimension, section: 'Design', part: 'Geography')),
-              action('My templates', () => templateLibrary()),
-              action('History', () => navigate('History')),
-              action('Export dimension', () => navigate('Export dimension')),
-              if (official != null) commitControl(),
-            ]),
-          ],
-          rule(),
-          heading('Project health'),
-          if (ignoredWarnings.isNotEmpty)
-            action('Manage ignored warnings', reviewIssues),
-          if (ready && engine.isEmpty)
-            const Text(
-              'Local reference checks passed.',
-              color: TextColor.success,
-            ),
-          if (engine.isNotEmpty)
-            Text('${counted(engine.length, 'error')} from Iris', color: TextColor.error),
-          if (errors.isNotEmpty)
-            Text(
-              errors.length == 1
-                  ? 'Resolve one issue before export'
-                  : '${errors.length} issues to resolve before export',
-              color: TextColor.error,
-            ),
-          if (errors.isNotEmpty || engine.isNotEmpty) ...[
-            for (final IssueGroup error in engine.followedBy(errors).take(4))
-              Row(spacing: 5, children: <Widget>[issueIcon(true), Expanded(child: issueRow(error))]),
-            bar([
-              action(
-                'Review issues',
-                reviewIssues,
-              ),
-            ]),
-          ],
-          if (notes.isNotEmpty)
-            rowItem(
-              'Design observations (${notes.length})',
-              () => reviewHealth('Design observations', notes),
-              leading: ArcaneIcon.info(size: IconSize.sm),
-            ),
-          if (index.compatibility.isNotEmpty)
-            rowItem(
-              'Block compatibility (${index.compatibility.length})',
-              () => reviewHealth('Block compatibility', index.compatibility),
-              leading: art('palettes'),
-            ),
-          if (index.unrecognized.isNotEmpty)
-            rowItem(
-              'Unlisted keys (${index.unrecognized.values.expand((Set<String> keys) => keys).map((String s) => s.split('/').last).toSet().length})',
-              () => reviewHealth('Unlisted keys', [
-                for (final e in index.unrecognized.entries)
-                  for (final String key in e.value.map((String s) => s.split('/').last).toSet()) '${e.key}   $key',
-              ]),
-              leading: art('file'),
-            ),
-          if (!export && unused.isNotEmpty)
-            rowItem(
-              'Unused (${unused.length})',
-              () => pickChoice('Unused', '', fileChoices(unused, detail: (String file) => nameOf(file).what), openResource),
-              leading: ArcaneIcon.folderClosed(size: IconSize.sm),
-            ),
-          hint(
-            '${counted(index.reachable.length, 'linked file')}. Minecraft ${assets.server?.minecraft ?? minecraftVersion} reference catalog. Verify generation against the Iris and Minecraft versions you plan to use.',
-          ),
-        ], gap: 8),
-        x: 18,
-        y: 16,
-      ),
-      h,
-      id: tab,
-    );
   }
 }

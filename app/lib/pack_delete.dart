@@ -1,9 +1,9 @@
 part of 'studio.dart';
 
 extension _Deletion on _Studio {
-  /// What the Delete key takes on the Pack side: the selected objects, or the open file.
+  /// What the Delete key takes: the selected objects or part, or the open file.
   bool deleteSelected() {
-    if (side != Side.pack) return false;
+    if (tab == 'Resources' && removeSelectedPart()) return true;
     if (tab == 'Resources' && path.startsWith(_modTab)) return deleteMod();
     final List<String> files = wallShown
         ? wallUI.wall(index).filesOf(wallUI.selected)
@@ -26,7 +26,7 @@ extension _Deletion on _Studio {
         history!.edit(index.without(gone));
         if (wallShown) wallUI.stopSelecting();
       });
-      if (next != null) openResource(next, remember: false);
+      if (next != null) openResource(next);
     }
 
     panel('Delete ${gone.length == 1 ? nameOf(gone.single).kind.noun : counted(gone.length, 'file')}', (double w, double h) {
@@ -75,20 +75,24 @@ extension _Deletion on _Studio {
     final PackNames names = index.names;
     final String entry = names.entryOf(path);
     if (!gone.contains(entry)) return entry;
-    final List<String> shown = packUI.files(index);
+    final List<String> shown = _listed(nameOf(entry).kind) ?? const <String>[];
     final List<String> files = shown.contains(entry) ? shown : names.sorted(nameOf(entry).kind);
     final int at = files.indexOf(entry);
     return files.skip(at + 1).followedBy(files.take(math.max(0, at)).toList().reversed).where((String file) => !gone.contains(file)).firstOrNull ??
         pack.dimension;
   }
 
-  /// The menu of an entry on a list or a card of the grid.
-  Widget fileMenu(String file, Widget trigger, {void Function()? select}) => ArcaneContextMenu(
-    trigger: trigger,
-    items: <ArcaneMenuItem>[
-      if (select != null) MenuItemAction(label: 'Select', onSelect: select),
+  /// All that can be done with a file as a whole.
+  List<ArcaneMenuItem> fileMenu(String file) {
+    if (file.startsWith(_modTab)) return modMenu(file.substring(_modTab.length));
+    final String type = Schemas.forPath(file);
+    return <ArcaneMenuItem>[
+      MenuItemAction(label: 'Rename', onSelect: () => renameResource(file)),
       MenuItemAction(label: 'Duplicate', onSelect: () => duplicateResource(file)),
-      MenuItemAction(label: 'Manage', onSelect: () => manageResource(file)),
+      if (type != doorType && (widget.schemas.root(type).isNotEmpty || type == 'images' || type == 'objects'))
+        MenuItemAction(label: 'Save as template', onSelect: () => saveTemplate(file)),
+      MenuItemAction(label: 'Download', onSelect: () => run(() => host.save(file.split('/').last, pack.files[file]!))),
+      if (type == 'dimensions' && file != pack.dimension) MenuItemAction(label: 'Use as world', onSelect: () => useAsWorld(file)),
       const MenuItemSeparator(),
       MenuItemAction(
         label: 'Delete',
@@ -98,6 +102,6 @@ extension _Deletion on _Studio {
             ? wallUI.wall(index).filesOf(wallUI.selected)
             : <String>[file]),
       ),
-    ],
-  );
+    ];
+  }
 }

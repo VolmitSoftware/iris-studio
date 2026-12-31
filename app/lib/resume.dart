@@ -23,17 +23,17 @@ extension _Resume on _Studio {
 
   String workspaceState() {
     rememberEditor();
-    final _WaterState waterUI = packPictures.water;
+    final _WaterState waterUI = pictures.water;
     return jsonEncode({
       'id': draftId,
       'tab': tab,
-      'packTab': side == Side.pack ? tab : packTab,
-      'view': view,
+      'place': inWater ? PackKind.water.title : tab == 'Resources' ? '' : _shownPlace,
       'layer': layer,
-      'shown': shown,
       'regionCaves': regionCaves,
-      'irisPage': irisPage,
-      'file': packFile,
+      'list': tree.open?.name,
+      'groups': tree.groups.toList(),
+      'panes': panes,
+      'file': path,
       'part': designPart,
       'recentEditors': recentEditors.toList(),
       'pane': pane,
@@ -133,8 +133,6 @@ extension _Resume on _Studio {
     await servers.attach();
   }
 
-  static const Set<String> _packTabs = <String>{'Resources', 'Objects', 'Overview', 'History', 'Linked folder', 'Export'};
-
   void restoreWorkspace(Json state, StoredDraft stored) {
     final Pack source = stored.pack;
     try {
@@ -156,7 +154,7 @@ extension _Resume on _Studio {
           }
         }
       }
-      if (state['file'] case final String file when opens(file)) packFile = file;
+      if (state['file'] case final String file when opens(file)) path = file;
       if (state['part'] case final String part) designPart = part;
       final recent = state['recentEditors'];
       final order = recent is List
@@ -166,10 +164,10 @@ extension _Resume on _Studio {
         ..clear()
         ..addAll(editors.keys.where((name) => !order.contains(name)))
         ..addAll(order);
-      if (state['packTab'] == 'Resources' && editors.containsKey(packFile)) {
+      if (state['tab'] == 'Resources' && editors.containsKey(path)) {
         recentEditors
-          ..remove(packFile)
-          ..add(packFile);
+          ..remove(path)
+          ..add(path);
       }
       trimEditors();
       mapX = state['x'];
@@ -196,7 +194,7 @@ extension _Resume on _Studio {
       if (state['sideWidth'] case final num width) {
         sideWidth = width.toDouble().clamp(200.0, 4096.0);
       }
-      final _WaterState waterUI = packPictures.water;
+      final _WaterState waterUI = pictures.water;
       waterUI.tab = state['waterTab'];
       waterUI.view = state['waterView'];
       if (state['waterArea'] case [int x, int z, num span]
@@ -207,40 +205,28 @@ extension _Resume on _Studio {
         waterUI.cameras['3D'] = camera;
       }
       waterUI.tier = state['tier'];
-      regionCaves = state['regionCaves'] != false;
-      if (state['shown'] case final Json files) {
-        for (final StudioView item in studioViews) {
-          if (files[item.name] case final String file when source.files.containsKey(file) && item.shows(file)) {
-            shown[item.name] = file;
+      regionCaves = state['regionCaves'] == true;
+      if (state['layer'] case final String id when layerNamed(id) != null) layer = id;
+      if (state['groups'] case final List<dynamic> folded) tree.groups.addAll(folded.whereType<String>());
+      if (state['panes'] case final Json last) panes.addAll(<String, String>{for (final MapEntry<String, dynamic> pane in last.entries) pane.key: '${pane.value}'});
+      if (PackKind.values.where((PackKind kind) => kind.name == state['list']).firstOrNull case final PackKind kind?) tree.show(kind);
+      final String place = '${state['place']}';
+      if (place.isNotEmpty) {
+        if (placeNamed(place) case final TreePlace known? when _isOffered(known)) {
+          if (known.name == mapView) {
+            tab = 'Maps';
+          } else {
+            goTo(known.name);
           }
         }
-      }
-      if (state['irisPage'] case final String page when irisPages.any((IrisPage item) => item.name == page)) {
-        irisPage = page;
-      }
-      if (state['layer'] case final String id when layerNamed(id) != null) layer = id;
-      final Object? saved = state['tab'];
-      final StudioView? last = viewNamed('${state['view']}');
-      if (state['packTab'] case final String tab when _packTabs.contains(tab)) packTab = tab;
-      if (last != null) view = last.name;
-      if (packTab == 'Resources' && editors.containsKey(packFile)) {
-        returnToEditor(packFile);
-      } else if (packTab == 'Resources' && opens(packFile)) {
+      } else if (editors.containsKey(path)) {
+        returnToEditor(path);
+      } else if (opens(path)) {
         openResource(
-          packFile,
+          path,
           trail: List<dynamic>.of(state['crumbs']),
           section: state['pane'],
-          remember: false,
         );
-      }
-      if (_packTabs.contains(saved)) {
-        tab = packTab;
-      } else if (saved == 'Iris') {
-        tab = 'Iris';
-      } else if (last == null || last.types.isEmpty) {
-        tab = 'Maps';
-      } else {
-        showView(last.name);
       }
     } catch (_) {
       load(source, draftId, stored);

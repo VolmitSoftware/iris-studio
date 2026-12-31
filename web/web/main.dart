@@ -73,7 +73,7 @@ Future<void> main() async {
             browserEditorTab(tab, render(tab.child)))
         ..registerLayout(choiceSlot, browserChoices())
         ..registerLayout(settingsSlot, browserSettings)
-        ..registerLayout(startSlot, (control, render) => StartFocus(render(control)))
+        ..registerLayout(startSlot, (start, render) => StartFocus(render(start.child), takes: start.takes))
         ..register(shadeSlot, browserShade)
         ..registerLayout(partSlot, BrowserPart.new)
         ..registerLayout(noiseSheetSlot, (sheet, render) => browserNoiseSheet(sheet, render(sheet.child)))
@@ -160,15 +160,6 @@ class Browser extends StudioHost {
     final key = storage.getItem('iris.reload');
     storage.removeItem('iris.reload');
     return key;
-  }
-
-  @override
-  void focusProjectSearch() {
-    // HTML autofocus is processed only once per document.
-    web.window.requestAnimationFrame(((num _) {
-      final field = web.document.querySelector('input[name="Search pack, settings and actions"]');
-      if (field is web.HTMLInputElement) field.focus();
-    }).toJS);
   }
 
   Browser() {

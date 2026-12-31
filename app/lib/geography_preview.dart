@@ -1,6 +1,12 @@
 part of 'studio.dart';
 
 extension _GeographyWindows on _Studio {
+  /// What every picture of [file] shares, with the rows beside them.
+  LiveGeography geographyOf(Pack source, String file) => geographyPreviews.putIfAbsent(
+    file,
+    () => LiveGeography(host.createBiomeWorker(), file, cx, cz, grid: RegionGrid.of(source), sketches: sketches),
+  );
+
   void closeGeographyPreviews() {
     for (final preview in geographyPreviews.values) {
       preview.dispose();
@@ -10,17 +16,7 @@ extension _GeographyWindows on _Studio {
 }
 
 class _GeographyPreviewState extends State<_ResourcePreview> {
-  late final preview = widget.app.geographyPreviews.putIfAbsent(
-    widget.path,
-    () => LiveGeography(
-      widget.app.host.createBiomeWorker(),
-      widget.path,
-      widget.app.cx,
-      widget.app.cz,
-      grid: RegionGrid.of(widget.source),
-      sketches: widget.app.sketches,
-    ),
-  );
+  late final LiveGeography preview = widget.app.geographyOf(widget.source, widget.path);
   bool get layers => preview.layer == GeographyLayer.layers;
   bool get room => preview.layer == GeographyLayer.room;
 
@@ -154,8 +150,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
       widget.app.resourceCameras.remove(cameraKey);
       if (!apart) preview.terrain.terrainSlice = null;
     } else {
-      final x = widget.app.cx, z = widget.app.cz;
-      preview.move(preview.grid.area(preview.grid.at(x * 16), preview.grid.at(z * 16)));
+      preview.move(preview.home(widget.app.cx, widget.app.cz));
     }
     setState(() {
       selection = null;
@@ -195,15 +190,6 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
             child: label(title, size: 12, bold: true),
           ),
         ),
-        if (preview.biome &&
-            widget.embedded &&
-            !small &&
-            app.history?.current == widget.source)
-          tool(
-            'Save as template',
-            () => app.saveTemplate(widget.path),
-            icon: ArcaneIcon.save,
-          ),
         for (final layer in preview.availableLayers)
           _Press(
             'Preview ${layer.title}',
@@ -236,8 +222,8 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
             icon: ArcaneIcon.squareDashed,
             tip: 'Left-drag to measure · Middle-drag to pan · Right-click to clear',
           ),
-        if (!small && width >= 380)
-          tool('Next sample', preview.nextSeed, icon: ArcaneIcon.repeat),
+        if (!small && width >= 340)
+          tool('Next sample', preview.nextSeed, icon: ArcaneIcon.repeat, padding: 4),
         tool('Fit preview', reset, icon: ArcaneIcon.maximize, padding: 4),
         if (!small && !preview.in3D && !apart)
           tool(
@@ -249,7 +235,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
         if (widget.small)
           tool(
             'Expand preview',
-            () => app.setState(() => app.pane = 'Preview'),
+            () => app.geographyFile(widget.path),
             icon: ArcaneIcon.maximize2,
             padding: 4,
           ),
@@ -259,9 +245,7 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
             () => app.dock(widget.path),
             icon: ArcaneIcon.panelRight,
             padding: 4,
-          )
-        else if (!widget.embedded && !app.previewDetached)
-          app.detachTool('Preview'),
+          ),
       ],
     );
   }
@@ -363,4 +347,52 @@ class _GeographyPreviewState extends State<_ResourcePreview> {
         ),
     ], gap: 0);
   }
+}
+
+/// The regions or biomes of the map of [preview] and how much of it each has. They stay while
+/// the picture shows something else, such as the terrain in 3D.
+class _ShareRows extends StatefulWidget {
+  final LiveGeography preview;
+  final Widget Function(List<Share> shares) show;
+  const _ShareRows(this.preview, this.show, {super.key});
+  @override
+  State<_ShareRows> createState() => _ShareRowsState();
+}
+
+class _ShareRowsState extends State<_ShareRows> {
+  WorldMap? _map;
+
+  WorldMap? get _next {
+    final LiveGeography preview = widget.preview;
+    return preview.layer.assigns ? preview.frame ?? _map : _map;
+  }
+
+  void _follow() {
+    if (mounted && !identical(_next, _map)) setState(() => _map = _next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _map = _next;
+    widget.preview.listeners.add(_follow);
+  }
+
+  @override
+  void didUpdateWidget(_ShareRows old) {
+    super.didUpdateWidget(old);
+    if (identical(old.preview, widget.preview)) return;
+    old.preview.listeners.remove(_follow);
+    widget.preview.listeners.add(_follow);
+    _map = _next;
+  }
+
+  @override
+  void dispose() {
+    widget.preview.listeners.remove(_follow);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.show(_map?.shares ?? const <Share>[]);
 }

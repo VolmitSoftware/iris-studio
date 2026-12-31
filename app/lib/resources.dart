@@ -750,6 +750,9 @@ class ResourceIndex {
     });
   }
 
+  /// Where the file at [path] and those that share its key go when it becomes [dest].
+  Map<String, String> movesTo(String path, String dest) => <String, String>{path: dest, ?partnerIn(path): ?partnerOf(dest)};
+
   Pack rename(String path, String dest, {bool duplicate = false}) {
     if (!pack.files.containsKey(path)) throw StateError('Choose an unused resource key.');
     if (path.contains('/') != dest.contains('/') ||
@@ -757,7 +760,7 @@ class ResourceIndex {
       throw StateError('Keep the resource type.');
     }
     checkPath(dest);
-    final Map<String, String> moves = <String, String>{path: dest, ?partnerIn(path): ?partnerOf(dest)};
+    final Map<String, String> moves = movesTo(path, dest);
     if (moves.values.any(pack.files.containsKey)) throw StateError('Choose an unused resource key.');
     final changes = <String, Json>{};
     if (!duplicate) {

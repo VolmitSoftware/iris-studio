@@ -35,7 +35,7 @@ LiveCatalog _server(String digest, Map<String, dynamic> blocks) => LiveCatalog(
 void main() {
   testWidgets('blocks of a connected server are listed, marked and drawn without an image', (WidgetTester tester) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1550, 1100);
+    tester.view.physicalSize = const Size(1550, 1600);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     final _Host host = _Host();
@@ -60,9 +60,7 @@ void main() {
       'create:shaft': <String, dynamic>{},
     });
     await settle();
-    await tester.tap(text('Pack').first);
-    await settle();
-    await tester.tap(text('Blocks').first);
+    await tester.tap(text('Blocks').last);
     await settle();
     await tester.tap(text('Gear').first);
     await settle();
@@ -74,7 +72,7 @@ void main() {
     await settle();
     expect(text('Unknown'), findsNothing);
 
-    await tester.tap(text('Edit block and states').first);
+    await tester.tap(find.byWidgetPredicate((Widget it) => it is Semantics && it.properties.label == 'Choose block'));
     await settle();
     expect(text('4 blocks'), findsOneWidget);
     expect(text('create:shaft'), findsOneWidget);

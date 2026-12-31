@@ -56,23 +56,27 @@ extension _ObjectImport on _Studio {
 
   static String _endings() => buildFiles.map((String ending) => '.$ending').join(', ');
 
-  /// Asks for builds and shows what they will be. They go to [folder], or to the one on the wall.
-  void importObjects({String? folder}) => run(() async {
+  /// Asks for builds and shows what they will be. They go to the list of [kind].
+  void importObjects({PackKind? kind}) => run(() async {
     final List<NamedFile> files = await host.pickAll(buildFiles);
-    if (mounted && files.isNotEmpty) bringIn(files, folder: folder);
+    if (mounted && files.isNotEmpty) bringIn(files, kind: kind);
   });
 
-  void bringIn(List<NamedFile> files, {String? folder}) {
+  void bringIn(List<NamedFile> files, {PackKind? kind}) {
     if (!_importShown) importing?.stop();
-    final _ImportState ui = _importShown ? importing! : importing = _ImportState(folder ?? _wallFolder);
+    final _ImportState ui = _importShown ? importing! : importing = _ImportState(_importFolder(kind));
     ui.files.addAll(<BuildFile>[for (final NamedFile file in files) BuildFile(file.name, file.bytes)]);
     _showImport();
     unawaited(_readBuilds(ui));
   }
 
-  String get _wallFolder {
-    final String? folder = wallShown ? wallUI.folder : null;
-    return folder != null && folder.startsWith('objects/') ? folder.substring('objects/'.length) : '';
+  /// The folder of the list of [kind], or the one on the wall if that list has none.
+  /// A folder that would make trees or plants of its objects is only for files without a list.
+  String _importFolder(PackKind? kind) {
+    final String own = folderOf(kind), folder = wallShown ? wallUI.folder ?? '' : '';
+    if (own.isNotEmpty || !folder.startsWith('objects/')) return own;
+    if (kind != null && const <String>['/trees/', '/plants/'].any('$folder/'.contains)) return '';
+    return folder.substring('objects/'.length);
   }
 
   Future<void> _readBuilds(_ImportState ui) async {
@@ -123,7 +127,7 @@ extension _ObjectImport on _Studio {
     final int taken = plain.where(pack.files.containsKey).length;
     final Map<String, int> unknown = summed(ready.map((BuildFile file) => file.unknown));
     final Map<String, int> left = summed(ready.map((BuildFile file) => file.build!.left));
-    return stack(<Widget>[
+    return form(h, <Widget>[
       ListView.builder(
         // Half of a row shows that there are more.
         height: math.min(ui.files.length, 5.5) * _fileRow,
@@ -154,15 +158,14 @@ extension _ObjectImport on _Studio {
         ]),
       if (unknown.isNotEmpty) _counts('Not in $_minecraft', unknown),
       if (left.isNotEmpty) _counts('Left out', left),
-      bar(<Widget>[
-        action(
-          ready.isEmpty ? 'Import' : 'Import ${counted(ready.length, 'object')}',
-          ready.isEmpty || !ui.isRead ? null : () => _finishImport(ui),
-          primary: true,
-        ),
-        action('Add files', busy ? null : importObjects),
-        action('Cancel', _endImport, quiet: true),
-      ]),
+    ], <Widget>[
+      action(
+        ready.isEmpty ? 'Import' : 'Import ${counted(ready.length, 'object')}',
+        ready.isEmpty || !ui.isRead ? null : () => _finishImport(ui),
+        primary: true,
+      ),
+      action('Add files', busy ? null : importObjects),
+      action('Cancel', _endImport, quiet: true),
     ], gap: 10);
   }
 
@@ -211,8 +214,7 @@ extension _ObjectImport on _Studio {
     ui.folder,
     Choices.of(<Choice>[
       const Choice('', '', null, 'objects'),
-      for (final String folder in wallUI.wall(index).folders.keys)
-        if (folder.startsWith('objects/')) Choice(folder.substring('objects/'.length)),
+      for (final String folder in wallUI.wall(index).importFolders) Choice(folder.substring('objects/'.length)),
     ], open: true),
     (String folder) {
       ui.folder = objectFolder(folder);
@@ -232,8 +234,10 @@ extension _ObjectImport on _Studio {
     _endImport();
     change(() => history!.edit(pack.edit(made)));
     if (paths.length == 1) return openResource(paths.single, section: 'Design');
-    editObjects();
+    showObjects(nameOf(paths.first).kind);
     setState(() => wallUI
+      // An object that was opened since the wall was on screen would bring its own folder.
+      ..follow(wallUI.wall(index), _openObject)
       ..search('', ui.folder.isEmpty ? 'objects' : 'objects/${ui.folder}')
       ..selecting = true
       ..selected = paths.toSet()

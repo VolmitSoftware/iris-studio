@@ -38,6 +38,7 @@ class _ModState {
 }
 
 Widget drawMods(State<Studio> studio, double w, double h) => (studio as _Studio)._modList(w, h);
+void updateMod(State<Studio> studio, String key) => (studio as _Studio)._updateMod(studio.mods.at(key)!);
 Widget drawMod(State<Studio> studio, String key, double w, double h) => (studio as _Studio)._modPage(key, w, h);
 Future<void> readMods(State<Studio> studio, List<NamedFile> files) => (studio as _Studio)._addMods(files);
 void removeMod(State<Studio> studio, String key) => (studio as _Studio)._removeMod(studio.mods.at(key)!);
@@ -47,8 +48,8 @@ Future<String> openMods(State<Studio> studio, String draft) => (studio as _Studi
 const String _modTab = 'mod:';
 
 extension _Mods on _Studio {
-  /// Whether Pack can show [file]: a file of the pack, or the page of a mod.
-  bool opens(String file) => pack.files.containsKey(file) || _isMod(file);
+  /// Whether Studio can show [file]: a file of the pack, its water, or the page of a mod.
+  bool opens(String file) => pack.files.containsKey(file) || file == _waterTab || _isMod(file);
 
   /// The tab of a stored mod waits until the mod is read.
   bool _isMod(String file) =>
@@ -67,15 +68,30 @@ extension _Mods on _Studio {
     return loadPart(_LaterPart.mods, h, () => mod_desk.drawMod(this, key, w, h), key: ValueKey<String>(path));
   }
 
-  /// The list of mods, wherever Studio is.
+  /// The list of mods with those that the server offers.
   void showMods() {
-    if (side != Side.pack) navigate('Resources');
+    leaveScreen();
     setState(() {
-      packUI.open(PackKind.mods);
-      showSide = true;
-      mobileMenu = narrow;
+      tab = 'Mods';
+      mobileMenu = false;
+      message = '';
     });
+    if (tree.open != PackKind.mods) openKind(PackKind.mods);
   }
+
+  void pickModFolder() => run(() async {
+    final NamedFile? folder = await host.chooseDatapackFolder!();
+    if (mounted && folder != null) unawaited(bringMods(<NamedFile>[folder]));
+  });
+
+  /// What can be done with a mod. The code that does it is there as soon as one is listed.
+  List<ArcaneMenuItem> modMenu(String key) => mods.at(key)?.stored == null
+      ? const <ArcaneMenuItem>[]
+      : <ArcaneMenuItem>[
+          MenuItemAction(label: 'Update from a file', onSelect: () => mod_desk.updateMod(this, key)),
+          const MenuItemSeparator(),
+          MenuItemAction(label: 'Remove', destructive: true, onSelect: () => mod_desk.removeMod(this, key)),
+        ];
 
   void pickMods() => run(() async {
     final List<NamedFile> files = await host.pickAll(const <String>['jar', 'zip']);
@@ -201,12 +217,16 @@ extension _Mods on _Studio {
     _useMods();
     setState(() {
       forgetEditors(editors.keys.where((String file) => !opens(file)).toSet());
-      if (!opens(packFile)) {
-        packFile = pack.dimension;
-        crumbs.clear();
-        leadToFile();
-      }
+      leaveGone();
     });
+  }
+
+  /// Leaves the page of a file or mod that is gone.
+  void leaveGone() {
+    if (opens(path)) return;
+    if (tab == 'Resources' && path.startsWith(_modTab)) tab = 'Mods';
+    path = pack.dimension;
+    crumbs.clear();
   }
 
   /// Undo brings a removed mod back.

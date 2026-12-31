@@ -56,11 +56,11 @@ class SketchCancelled implements Exception {
   String toString() => 'Sketch cancelled';
 }
 
-/// A thread died twice under the same job.
+/// Every thread died under the same job.
 class SketchStopped implements Exception {
   const SketchStopped();
   @override
-  String toString() => 'The sketch stopped. Change a setting or reload the page.';
+  String toString() => 'The sketch stopped. Change a setting or click Refresh.';
 }
 
 /// [result] fails with [SketchCancelled] once [cancel] has run.

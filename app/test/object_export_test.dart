@@ -11,6 +11,7 @@ import 'package:iris_studio/object_jobs.dart' show modelObject;
 import 'package:iris_studio/object_pictures.dart';
 import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_kinds.dart';
 import 'package:iris_studio/preview.dart' show Model, Voxel;
 import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/sketches.dart';
@@ -22,8 +23,9 @@ const Voxel _stone = (x: 0, y: 0, z: 0, block: 'minecraft:stone');
 
 void main() {
   final Uint8List stone = encodeFixedObject(1, 1, 1, const <Voxel>[_stone]);
-  final WallObject oak = WallObject('objects/trees/oak.iob', null, 'Oak'), rock = WallObject('objects/rock.iob', null, 'Rock');
-  WallObject tent(int variant) => WallObject('procedural/tent.json', variant, 'Tent');
+  final WallObject oak = WallObject(PackKind.trees, 'objects/trees/oak.iob', null, 'Oak');
+  final WallObject rock = WallObject(PackKind.plants, 'objects/rock.iob', null, 'Rock');
+  WallObject tent(int variant) => WallObject(PackKind.objects, 'procedural/tent.json', variant, 'Tent');
   final Pack pack = Pack('trial', <String, Uint8List>{oak.path: stone, rock.path: Uint8List.fromList(<int>[1, 2, 3])})
       .write('procedural/tent.json', recipeTemplate(recipeTemplates.first));
   final Sketches sketches = LocalSketches(() async => SmoothIris() as IrisNoise);
@@ -34,7 +36,7 @@ void main() {
 
   test('files keep their folders and get names of their own', () {
     expect(
-      exportNames(<WallObject>[oak, tent(0), tent(12), WallObject('objects/tent-0.iob', null, 'Tent 0')], BlockFormat.schematic, drawn: false),
+      exportNames(<WallObject>[oak, tent(0), tent(12), WallObject(PackKind.objects, 'objects/tent-0.iob', null, 'Tent 0')], BlockFormat.schematic, drawn: false),
       <String>['trees/oak.schem', 'tent-0.schem', 'tent-12.schem', 'tent-0-2.schem'],
     );
     expect(exportNames(<WallObject>[oak, tent(3)], BlockFormat.object, drawn: true), <String>['trees/oak.iob', 'tent-3-sketch.iob']);

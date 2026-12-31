@@ -59,9 +59,6 @@ class RuleTable {
         table._drops(<String, dynamic>{'loot': <Json>[doc]});
     }
     if (table.rows.isEmpty && table.hours == null) table._settings(doc, '');
-    if (table.rows.isEmpty && table.hours == null) {
-      throw const FormatException('Add a setting to preview this resource.');
-    }
     return table;
   }
 

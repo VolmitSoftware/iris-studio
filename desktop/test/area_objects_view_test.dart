@@ -87,8 +87,8 @@ void main() {
   testWidgets('a click opens the object, and another one its placement', (WidgetTester tester) async {
     final (EditingDesk desk, _Host _) = await map(tester, const Size(1500, 1000));
     await desk.pressHere('Tall');
-    expect(desk.has('Edit in Pack'), isTrue);
-    expect(desk.has('Objects in view'), isFalse);
+    expect(desk.host.agent.draft!.selection()['path'], 'objects/rock/tall.iob');
+    expect(desk.has('Save list'), isFalse);
     // The list is still open.
     await desk.show('Map');
     for (int i = 0; i < 40 && !desk.has('Edit Objects 2'); i++) {
@@ -101,8 +101,7 @@ void main() {
 
   testWidgets('the list can be searched and saved with every size', (WidgetTester tester) async {
     final (EditingDesk desk, _Host host) = await map(tester, const Size(1500, 1000));
-    await tester.enterText(find.byType(EditableText).last, 'oak');
-    await desk.settle();
+    await desk.fill('Search objects', 'oak');
     expect(desk.has('Small'), isFalse);
     expect(desk.has('Oak'), isTrue);
     await desk.pressHere('Save list');
@@ -138,14 +137,17 @@ void main() {
 
   testWidgets('the legend and the list take turns', (WidgetTester tester) async {
     final (EditingDesk desk, _Host _) = await map(tester, const Size(1500, 1000));
-    expect(desk.has('Hide legend'), isFalse);
+    expect(desk.has('Drag to measure   ·   Middle-drag to pan'), isFalse);
     await desk.pressHere('Legend');
     await desk.settle();
-    expect(desk.has('Hide legend'), isTrue);
-    expect(desk.has('Hide objects'), isFalse);
+    expect(desk.has('Drag to measure   ·   Middle-drag to pan'), isTrue);
+    expect(desk.has('Save list'), isFalse);
     await desk.pressHere('Objects in view');
     await desk.settle();
-    await desk.pressHere('Hide objects');
+    expect(desk.has('Drag to measure   ·   Middle-drag to pan'), isFalse);
+    expect(desk.has('Save list'), isTrue);
+    await desk.pressHere('Objects in view');
+    await desk.settle();
     expect(desk.has('Save list'), isFalse);
     await desk.close();
   });

@@ -26,7 +26,18 @@ String words(String key) {
 
 /// The caption of the setting [key] of a [definition]. One whose key says too little gets a longer one.
 String settingCaption(String key, String? definition) =>
-    key == 'apart' && (definition ?? '').endsWith('structurelayout') ? 'Blocks to next site' : words(key);
+    switch (key) {
+      'apart' when (definition ?? '').endsWith('structurelayout') => 'Blocks to next site',
+      'generator' when (definition ?? '').endsWith('biomegeneratorlink') => 'Terrain shape',
+      _ => settingWords(key),
+    };
+
+/// The setting [key] in words. Placements of procedural objects and terrain shapes have other names in the files.
+String settingWords(String key) => switch (key) {
+  'recipes' => 'Placements',
+  'generators' => 'Terrain shapes',
+  _ => words(key),
+};
 
 /// [text] with a capital at its start.
 String capital(String text) => text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
@@ -43,14 +54,13 @@ enum PackKind {
   caves('Land', 'Caves', 'cave', 'caves'),
   trees('Nature', 'Trees', 'tree', 'tree'),
   plants('Nature', 'Plants and rocks', 'plant or rock', 'plant'),
-  objects('Nature', 'Objects', 'object', 'objects'),
-  recipes('Nature', 'Recipes', 'recipe', 'procedural'),
-  castles('Buildings', 'Castles', 'castle', 'castle'),
-  dungeons('Buildings', 'Dungeons', 'dungeon', 'dungeon'),
-  towns('Buildings', 'Towns', 'town', 'town'),
-  structures('Buildings', 'Structures', 'structure', 'structure'),
-  parts('Buildings', 'Building parts', 'building part', 'part'),
-  doors('Buildings', 'Doors', 'doors', 'door'),
+  objects('Builds', 'Objects', 'object', 'objects'),
+  towns('Builds', 'Towns', 'town', 'town'),
+  castles('Builds', 'Castles', 'castle', 'castle'),
+  dungeons('Builds', 'Dungeons', 'dungeon', 'dungeon'),
+  structures('Builds', 'Structures', 'structure', 'structure'),
+  parts('Builds', 'Building parts', 'building part', 'part'),
+  doors('Builds', 'Doors', 'doors', 'door'),
   creatures('Life', 'Creatures', 'creature', 'creature'),
   spawns('Life', 'Spawns', 'spawn group', 'spawn'),
   loot('Life', 'Loot', 'loot table', 'loot'),
@@ -81,7 +91,7 @@ enum PackKind {
     'images': images,
     'caves': caves,
     'objects': objects,
-    'procedural': recipes,
+    'procedural': objects,
     'structures': structures,
     'doors': doors,
     'entities': creatures,
@@ -99,6 +109,7 @@ enum PackKind {
 /// a kind has several types.
 String typeNoun(String type) => switch (type) {
   'images' => 'image',
+  'procedural' => 'procedural object',
   _ when type.startsWith('snippet/') => 'shared ${words(type.substring(8)).toLowerCase()}',
   _ when PackKind._types.containsKey(type) => PackKind._types[type]!.noun,
   _ => 'file',
@@ -107,6 +118,7 @@ String typeNoun(String type) => switch (type) {
 /// The name of a list of files of [type], such as "Image maps".
 String typeTitle(String type) => switch (type) {
   'images' => 'Images',
+  'procedural' => 'Procedural',
   _ when type.startsWith('snippet/') => words(type.substring(8)),
   _ => PackKind.ofType(type).title,
 };
@@ -119,6 +131,9 @@ class PackName {
 
   String get type => Schemas.forPath(file);
   String get full => suffix.isEmpty ? title : '$title · $suffix';
+
+  /// Whether the suffix is or has the type, as in "Valleys · Image map".
+  bool get saysType => suffix.split(', ').contains(capital(typeNoun(type)));
 
   /// What it is, such as "Cave". It is the type where the kind says less.
   String get what {

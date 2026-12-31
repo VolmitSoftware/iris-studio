@@ -1,7 +1,7 @@
 part of 'studio.dart';
 
-/// The side for what needs Iris to run, or a server to answer.
-extension _IrisSide on _Studio {
+/// The pages for what needs Iris to run, or somebody outside of Studio.
+extension _IrisPages on _Studio {
   void showIris(String page) {
     leaveScreen();
     setState(() {
@@ -15,76 +15,43 @@ extension _IrisSide on _Studio {
     });
   }
 
-  /// What answers at the moment.
-  String get connected => <String>[
-    if (host.hasEngine) 'Iris on this computer' else if (previewLink != null) 'Iris on Studio desktop',
-    if (servers.files?.online ?? false) servers.nameOf(servers.follow!.id),
-  ].join('  ·  ');
+  /// The server of the project, or else where Iris runs. The row of the tree has room for one of them.
+  String get connected {
+    if (servers.files?.online ?? false) return servers.nameOf(servers.follow!.id);
+    return host.hasEngine ? 'This computer' : previewLink != null ? 'Studio desktop' : '';
+  }
 
-  Widget irisSide(double h) => part((irisPage, connected, h), () => scroll(
-    inset(
-      stack(<Widget>[
-        SizedBox(
-          height: 34,
-          child: inset(Row(spacing: 6, children: <Widget>[
-            Expanded(child: label(connected.isEmpty ? 'Not connected' : connected, muted: connected.isEmpty, size: 12)),
-            if (connected.isEmpty && irisPage != connectionPage) action('Connect', () => showIris(connectionPage)),
-          ]), x: 8, y: 0),
-        ),
+  Widget irisContent(double w, double h) {
+    if (irisPage == speedPage) {
+      final double body = math.max(1, h - _editorRow - 20);
+      return stack(<Widget>[
+        placeHeader(speedPage),
         rule(),
-        for (final (int i, IrisPage page) in irisPages.indexed) ...<Widget>[
-          if (i == 0 || irisPages[i - 1].group != page.group) group(page.group),
-          rowItem(
-            page.name,
-            () => showIris(page.name),
-            leading: _pageIcon(page.name),
-            trailing: page.key.isEmpty ? null : keycap(page.key),
-            active: page.name == irisPage,
-          ),
-        ],
-      ], gap: 0),
-      x: 6,
-      y: 4,
-    ),
-    h,
-    id: 'iris',
-    name: 'Iris',
-  ));
-
-  Widget _pageIcon(String page) => switch (page) {
-    connectionPage => ArcaneIcon.link(size: IconSize.sm),
-    changesPage => ArcaneIcon.gitCompare(size: IconSize.sm),
-    monitorPage => ArcaneIcon.activity(size: IconSize.sm),
-    _ => art(irisPages.firstWhere((IrisPage item) => item.name == page).icon),
-  };
-
-  Widget irisContent(double w, double h) => scroll(
-    inset(switch (irisPage) {
+        inset(loadPart(_LaterPart.speed, body, () => speed_desk.drawSpeed(this, w - 32, body)), x: 16, y: 10),
+      ], gap: 0);
+    }
+    return placePage(irisPage, switch (irisPage) {
       connectionPage => connectionContent(),
       changesPage => serverChanges(),
       monitorPage => switch (servers.follow) {
         final ServerFollow follow? => _ServerMonitor(this, follow, key: ValueKey<Object>(follow)),
-        null => _noServer(monitorPage),
+        null => notConnected('server'),
       },
-      _ => generation(h, batch: irisPage == 'Pregeneration'),
-    }, x: 16, y: 14),
-    h,
-    id: 'iris-$irisPage',
-    name: irisPage,
-  );
+      agentPage => agentAccess(host.agent!),
+      _ => generation(math.max(1, h - _editorRow)),
+    }, h);
+  }
 
-  Widget _noServer(String page) => stack(<Widget>[
-    heading(page),
-    hint('No server connected.'),
+  /// What a page shows that needs a [side] which is not there.
+  Widget notConnected(String side) => stack(<Widget>[
+    hint('No $side connected.'),
     bar(<Widget>[action('Connect', () => showIris(connectionPage), primary: true)]),
   ]);
 
   Widget connectionContent() {
     final String? server = servers.page ?? servers.follow?.id;
-    final bool known = server != null && servers.hub.server(server) != null;
     final PreviewLink? link = previewLink;
     return stack(<Widget>[
-      heading(connectionPage),
       group('Iris', flush: true),
       if (host.hasEngine) ...<Widget>[
         label('Iris $irisVersion on this computer'),
@@ -96,13 +63,15 @@ extension _IrisSide on _Studio {
         bar(<Widget>[action('End preview link', disconnectPreview)]),
       ],
       rule(),
-      if (known)
-        serverPage(server)
-      else
-        Container(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: stack(<Widget>[group('Servers', flush: true), ...serverRows()], gap: 2),
-        ),
+      group('Servers', flush: true),
+      Container(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: stack(serverRows(shown: server), gap: 2),
+      ),
+      if (server != null && servers.hub.server(server) != null) ...<Widget>[
+        rule(),
+        serverPage(server),
+      ],
     ], gap: 10);
   }
 
@@ -146,12 +115,12 @@ extension _IrisSide on _Studio {
     ];
   }
 
-  void generateChunk({bool batch = false}) {
+  void generateChunk() {
     if (invalid.isNotEmpty || history == null) return;
     final Pack source = pack;
     final int x = cx, z = cz, s = seed;
     final PreviewLink? link = previewLink;
-    final int radius = batch ? batchRadius : 0;
+    final int radius = host.hasEngine ? batchRadius : 0;
     final int count = (2 * radius + 1) * (2 * radius + 1);
     generateView<Chunk>(
       (Report report) async {
@@ -164,7 +133,7 @@ extension _IrisSide on _Studio {
         for (int i = -radius; i <= radius; i++) {
           for (int j = -radius; j <= radius; j++) {
             final Chunk c = await host.generate(source, s, x + i, z + j, report: (String text, [double? value]) {
-              report(batch ? '$done / $count  ·  $text' : text, batch ? done / count : value);
+              report(radius > 0 ? '$done / $count  ·  $text' : text, radius > 0 ? done / count : value);
             });
             if (i == 0 && j == 0) center = c;
             done++;
@@ -173,57 +142,33 @@ extension _IrisSide on _Studio {
         return center!;
       },
       (Chunk result) {
-        regionMode = false;
         chunk = result;
-        if (batch) message = 'Generated ${counted(count, 'chunk')} in ${watch.elapsed.inSeconds}s.';
+        if (radius > 0) message = 'Generated ${counted(count, 'chunk')} in ${watch.elapsed.inSeconds}s.';
       },
     );
   }
 
-  Widget generation(double height, {required bool batch}) {
-    if (!host.hasEngine && (batch || previewLink == null)) {
-      return stack(<Widget>[
-        heading(irisPage),
-        if (batch) ...<Widget>[
-          hint('Pregeneration runs in Studio desktop.'),
-          bar(<Widget>[action('Export dimension', () => navigate('Export dimension'))]),
-        ] else
-          _PairPreview(this),
-      ]);
-    }
-    final Chunk? current = regionMode && !batch ? null : chunk;
-    final (RegionStep, int)? area = regionMode && !batch ? generatedArea : null;
+  Widget generation(double height) {
+    if (!host.hasEngine && previewLink == null) return notConnected('Iris');
     return stack(<Widget>[
-      heading(irisPage),
       bar(<Widget>[
         number('World seed', seed, (num v) => seed = v.toInt()),
         number('Chunk X', cx, (num v) => cx = v.toInt(), min: -1875000, max: 1875000),
         number('Chunk Z', cz, (num v) => cz = v.toInt(), min: -1875000, max: 1875000),
-        if (batch) number('Radius in chunks', batchRadius, (num v) => batchRadius = v.toInt(), min: 0),
+        if (host.hasEngine) number('Radius in chunks', batchRadius, (num v) => batchRadius = v.toInt(), min: 0),
       ]),
       bar(<Widget>[
-        if (generating)
-          action('Cancel', () => setState(cancelGeneration))
-        else
-          action(
-            batch
-                ? 'Generate ${counted(math.pow(batchRadius * 2 + 1, 2).toInt(), 'chunk')}'
-                : 'Generate chunk',
-            invalid.isEmpty ? () => generateChunk(batch: batch) : null,
-            primary: true,
-          ),
-        if ((host.hasEngine || previewLink?.supportsRegions == true) && !batch && !generating)
-          action('Generate region 32 × 32', invalid.isEmpty ? generateArea : null),
-        if (!batch && generatedArea != null && chunk != null)
-          tool(regionMode ? 'Show chunk' : 'Show region', () => setState(() => regionMode = !regionMode)),
+        action(
+          host.hasEngine && batchRadius > 0
+              ? 'Generate ${counted(math.pow(batchRadius * 2 + 1, 2).toInt(), 'chunk')}'
+              : 'Generate chunk',
+          invalid.isEmpty && !generating ? generateChunk : null,
+          primary: true,
+        ),
         if (generating) hint('$activity   ${watch.elapsed.inSeconds}s'),
       ]),
       if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
-      if (area != null) ...<Widget>[
-        regionalView(area.$1.volume, math.max(250, height - 200), area.$2, pack.key),
-        if (area.$1.complete < RegionStream.chunks && !generating) hint(area.$1.progress),
-      ]
-      else if (current != null) ...<Widget>[
+      if (chunk case final Chunk current?) ...<Widget>[
         chunkView(current, math.max(250, height - 260), pack.key),
         heading(
           'Chunk ${current.x}, ${current.z}  ·  Seed ${current.seed}  ·  ${current.height} levels  ·  ${counted(current.palette.length, 'block')}',
@@ -271,8 +216,7 @@ class _PairPreviewState extends State<_PairPreview> {
           ..previewLink = link
           ..previewExpiry = Timer(link.expires.difference(DateTime.now()), app.disconnectPreview)
           ..world = null;
-        app.packPictures.unlink();
-        app.viewPictures.unlink();
+        app.pictures.unlink();
       } on FormatException catch (error) {
         if (mounted) setState(() => _problem = error.message);
       }

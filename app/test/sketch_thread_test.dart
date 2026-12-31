@@ -105,7 +105,7 @@ void main() {
     expect(bench.thread.refused, isTrue);
   });
 
-  test('a crash sends the job and its pack to a fresh thread once', () async {
+  test('a crash sends the job and its pack to a fresh thread', () async {
     final _Bench bench = _Bench();
     final Pack pack = _pack('{}');
     final SketchJob<String> job = bench.run('a', pack: pack);
@@ -122,14 +122,14 @@ void main() {
     expect(bench.local, 0);
   });
 
-  test('a second crash fails that job and spares the next one', () async {
+  test('a third crash fails that job and spares the next one', () async {
     final _Bench bench = _Bench();
     final SketchJob<String> bad = bench.run('bad'), good = bench.run('good');
     final Future<void> failed = expectLater(bad.result, throwsA(isA<SketchStopped>()));
-    await bench.ready();
-    bench.port.fail();
-    await bench.ready();
-    bench.port.fail();
+    for (int i = 0; i < 3; i++) {
+      await bench.ready();
+      bench.port.fail();
+    }
     await failed;
     await bench.ready();
     expect(bench.port.jobs.single.parcel.meta['name'], 'good');
@@ -149,6 +149,20 @@ void main() {
     expect(silent.closed, isTrue);
     await bench.ready();
     silent.done(silent.jobs.single, 'late');
+    bench.port.done(bench.port.jobs.single);
+    expect(await job.result, 'ok');
+  });
+
+  test('the next thread of a job may be silent for longer', () async {
+    final _Bench bench = _Bench(beat: _beat);
+    final SketchJob<String> job = bench.run('a');
+    await bench.ready();
+    while (bench.ports.length < 2) {
+      await Future<void>.delayed(_beat);
+    }
+    await bench.ready();
+    await Future<void>.delayed(_beat * 9);
+    expect(bench.port.closed, isFalse);
     bench.port.done(bench.port.jobs.single);
     expect(await job.result, 'ok');
   });

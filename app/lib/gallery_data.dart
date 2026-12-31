@@ -3,14 +3,14 @@ part of 'gallery.dart';
 const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   Foundation.blank: (
     edition: 'overworld',
-    counts: '1 region   ·   1 biome   ·   1 generator   ·   0 models   ·   0 recipes',
+    counts: '1 region   ·   1 biome   ·   1 terrain shape   ·   0 objects',
     habitats: <(String, int)>[
     ],
     places: 2, x: 0, z: 0, floor: -64, height: 384, cut: null,
   ),
   Foundation.overworld: (
     edition: 'overworld',
-    counts: '3 regions   ·   13 biomes   ·   7 generators   ·   4 models   ·   461 recipes',
+    counts: '3 regions   ·   13 biomes   ·   7 terrain shapes   ·   465 objects',
     habitats: <(String, int)>[
       ('Golden orchards', 0x9bee61),
       ('Redwood foothills', 0x9cb0b9),
@@ -19,7 +19,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.desert: (
     edition: 'overworld',
-    counts: '3 regions   ·   18 biomes   ·   7 generators   ·   0 models   ·   221 recipes',
+    counts: '3 regions   ·   18 biomes   ·   7 terrain shapes   ·   221 objects',
     habitats: <(String, int)>[
       ('Oasis country', 0xd1cd44),
       ('Painted mesas', 0xce7141),
@@ -28,7 +28,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.frozen: (
     edition: 'overworld',
-    counts: '3 regions   ·   18 biomes   ·   8 generators   ·   2 models   ·   211 recipes',
+    counts: '3 regions   ·   18 biomes   ·   8 terrain shapes   ·   213 objects',
     habitats: <(String, int)>[
       ('Blue ice fields', 0x44c3d1),
       ('Winter pines', 0x6ea78f),
@@ -37,7 +37,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.volcanic: (
     edition: 'overworld',
-    counts: '3 regions   ·   20 biomes   ·   9 generators   ·   0 models   ·   214 recipes',
+    counts: '3 regions   ·   20 biomes   ·   9 terrain shapes   ·   214 objects',
     habitats: <(String, int)>[
       ('Cinder highlands', 0xd85836),
       ('Magnetic badlands', 0x7b9ec9),
@@ -46,7 +46,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.islands: (
     edition: 'overworld',
-    counts: '4 regions   ·   28 biomes   ·   10 generators   ·   0 models   ·   369 recipes',
+    counts: '4 regions   ·   28 biomes   ·   10 terrain shapes   ·   369 objects',
     habitats: <(String, int)>[
       ('Coral keys', 0x3ac8cb),
       ('Bamboo headwaters', 0x54ea2c),
@@ -56,7 +56,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.standard: (
     edition: 'overworld',
-    counts: '6 regions   ·   46 biomes   ·   16 generators   ·   4 models   ·   720 recipes',
+    counts: '6 regions   ·   46 biomes   ·   16 terrain shapes   ·   724 objects',
     habitats: <(String, int)>[
       ('Golden orchards', 0x9bee61),
       ('Redwood foothills', 0x9cb0b9),
@@ -68,7 +68,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.continental: (
     edition: 'overworld',
-    counts: '5 regions   ·   39 biomes   ·   15 generators   ·   3 models   ·   534 recipes',
+    counts: '5 regions   ·   39 biomes   ·   15 terrain shapes   ·   537 objects',
     habitats: <(String, int)>[
       ('Alpine divide', 0x446600),
       ('Redwood foothills', 0x9cb0b9),
@@ -79,7 +79,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.skylands: (
     edition: 'overworld',
-    counts: '3 regions   ·   12 biomes   ·   10 generators   ·   0 models   ·   263 recipes',
+    counts: '3 regions   ·   12 biomes   ·   10 terrain shapes   ·   263 objects',
     habitats: <(String, int)>[
       ('Windcut spires', 0x8873c7),
       ('Bloomspire groves', 0xb26be8),
@@ -88,7 +88,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.cavernous: (
     edition: 'overworld',
-    counts: '4 regions   ·   30 biomes   ·   16 generators   ·   0 models   ·   321 recipes',
+    counts: '4 regions   ·   30 biomes   ·   16 terrain shapes   ·   321 objects',
     habitats: <(String, int)>[
       ('Giant mushroom beds', 0xf1c3ef),
       ('Amethyst terraces', 0xbd83de),
@@ -98,7 +98,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.tropical: (
     edition: 'overworld',
-    counts: '5 regions   ·   36 biomes   ·   12 generators   ·   0 models   ·   387 recipes',
+    counts: '5 regions   ·   36 biomes   ·   12 terrain shapes   ·   387 objects',
     habitats: <(String, int)>[
       ('Bamboo headwaters', 0x54ea2c),
       ('Coral keys', 0x3ac8cb),
@@ -109,7 +109,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.fantasy: (
     edition: 'overworld',
-    counts: '5 regions   ·   30 biomes   ·   18 generators   ·   0 models   ·   345 recipes',
+    counts: '5 regions   ·   30 biomes   ·   18 terrain shapes   ·   345 objects',
     habitats: <(String, int)>[
       ('Bloomspire groves', 0xb26be8),
       ('Windcut spires', 0x8873c7),
@@ -120,7 +120,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.underworld: (
     edition: 'underworld',
-    counts: '5 regions   ·   43 biomes   ·   15 generators   ·   2 models   ·   491 recipes',
+    counts: '5 regions   ·   43 biomes   ·   15 terrain shapes   ·   493 objects',
     habitats: <(String, int)>[
       ('Emberbark wastes', 0xd35a47),
       ('Soul glass barrens', 0x6a7e83),
@@ -131,7 +131,7 @@ const Map<Foundation, GalleryEntry> galleryEntries = <Foundation, GalleryEntry>{
   ),
   Foundation.end: (
     edition: 'end',
-    counts: '7 regions   ·   7 biomes   ·   2 generators   ·   56 models   ·   0 recipes',
+    counts: '7 regions   ·   7 biomes   ·   2 terrain shapes   ·   56 objects',
     habitats: <(String, int)>[
       ('Galaxy', 0xd9c8ff),
       ('Helix Reach', 0xd9b8ff),

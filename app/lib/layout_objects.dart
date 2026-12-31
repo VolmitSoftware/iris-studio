@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -23,6 +24,12 @@ class LayoutObjects {
     for (final List<String> place in _places(layout, <String>{})) ...place,
   }.toList();
 
+  /// The object of each entry that stands for it in a [sketch].
+  List<String> shown(Json layout) => <String>{
+    for (final List<String> place in _places(layout, <String>{}))
+      ...place.where((String key) => pack.files.containsKey(targetPath('objects', key))).take(1),
+  }.take(_most).toList();
+
   /// The theme that [seed] draws for every recipe of [layout], or null when each has its own.
   Json? themeOf(Json layout, int seed) => drawnByWeight(<Json>[
     if (layout['themes'] case final List<dynamic> themes)
@@ -45,23 +52,19 @@ class LayoutObjects {
   }
 
   /// The pieces of an assembly as they join, from its start on.
-  List<StructureStep> joined(Json layout, int seed) => switch (layout['assembly']) {
-    final Json assembly => AssemblySketch(pack, seed, drawer(layout, seed)).steps(assembly),
+  List<StructureStep> joined(Json layout, int seed, {double? decay}) => switch (layout['assembly']) {
+    final Json assembly => AssemblySketch(pack, seed, drawer(layout, seed, decay: decay)).steps(assembly),
     _ => const <StructureStep>[],
   };
 
   /// One object of each entry in rows, or an assembly with its pieces joined, until Iris has
-  /// planned the layout.
-  StructureReplay sketch(Json layout, int seed) {
-    final List<StructureStep> assembled = joined(layout, seed);
+  /// planned the layout. [decay] stands in for the wear of the layout.
+  StructureReplay sketch(Json layout, int seed, {double? decay}) {
+    final List<StructureStep> assembled = joined(layout, seed, decay: decay);
     if (assembled.isNotEmpty) return StructureReplay(assembled, _outcome(assembled.length));
-    final Set<String> keys = <String>{
-      for (final List<String> place in _places(layout, <String>{}))
-        ...place.where((String key) => pack.files.containsKey(targetPath('objects', key))).take(1),
-    };
-    final Model? Function(String key) draw = drawer(layout, seed);
+    final Model? Function(String key) draw = drawer(layout, seed, decay: decay);
     final List<(String, Model, StructureBox)> objects = <(String, Model, StructureBox)>[
-      for (final String key in keys.take(_most))
+      for (final String key in shown(layout))
         if (draw(key) case final Model model)
           (key, model, StructureBox.of(model.voxels.map((Voxel v) => (x: v.x, y: v.y, z: v.z)))),
     ];
@@ -95,19 +98,29 @@ class LayoutObjects {
 
   static String _outcome(int objects) => 'Sketch · ${counted(objects, 'object')}';
 
-  /// Draws the objects of [layout] by their keys, with its theme and wear. One without blocks
-  /// is null.
-  Model? Function(String key) drawer(Json layout, int seed) {
+  /// The objects drawn last, and the seed, wear and theme they were drawn with.
+  Map<String, Model?> _drawn = <String, Model?>{};
+  (int, double?, String)? _drawnWith;
+
+  /// Draws the objects of [layout] by their keys, with its theme and wear, each of them once.
+  /// One without blocks is null.
+  Model? Function(String key) drawer(Json layout, int seed, {double? decay}) {
     final Json? theme = themeOf(layout, seed);
-    final double? decay = decayOf(layout);
-    return (String key) {
+    final double? worn = decay ?? decayOf(layout);
+    final (int, double?, String) wanted = (seed, worn, jsonEncode(theme));
+    if (_drawnWith != wanted) {
+      _drawnWith = wanted;
+      _drawn = <String, Model?>{};
+    }
+    final Map<String, Model?> drawn = _drawn;
+    return (String key) => drawn.putIfAbsent(key, () {
       try {
-        final Model found = model(key, seed, theme: theme, decay: decay);
+        final Model found = model(key, seed, theme: theme, decay: worn);
         return found.voxels.isEmpty ? null : found;
       } on FormatException {
         return null;
       }
-    };
+    });
   }
 
   late final Set<String> _snippetTypes = <String>{

@@ -51,7 +51,7 @@ void main() {
   test('a failure reads as a sentence', () {
     expect(problemText(StateError('The browser is full.')), 'The browser is full.');
     expect(problemText(const FormatException('Invalid pack identifier')), 'Invalid pack identifier');
-    expect(problemText(const SketchStopped()), 'The sketch stopped. Change a setting or reload the page.');
+    expect(problemText(const SketchStopped()), 'The sketch stopped. Change a setting or click Refresh.');
   });
 
   draftChecks.forEach((

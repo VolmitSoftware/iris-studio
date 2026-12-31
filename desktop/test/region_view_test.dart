@@ -98,17 +98,6 @@ class _LandHost extends _Host {
   }
 }
 
-/// Answers the page with the checks. Its live region never asks for anything.
-class _ChecksHost extends _LandHost {
-  int cancelled = 0;
-  @override
-  void cancelPreview() => cancelled++;
-  @override
-  Future<void> generateRegion(Pack pack, int seed, int x, int z, RegionTake take) => super.liveRegion(pack, seed, x, z, take);
-  @override
-  Future<void> liveRegion(Pack pack, int seed, int x, int z, RegionTake take) => Completer<void>().future;
-}
-
 /// The edges of what [image] shows.
 ({int left, int right, int top, int bottom}) _extent(Raster image) {
   final Pixels pixels = image.pixels();
@@ -372,7 +361,9 @@ void main() {
     final StudioHost host = _CaveHost();
     await _start(tester, host, (Creation(Foundation.blank)..key = 'fen'..name = 'Fen').build());
     await tester.pump();
-    host.onKey!('C', false, false);
+    host.onKey!('5', false, false);
+    await tester.pump();
+    await tester.tap(_control('Caves').first);
     await _appears(tester);
     await tester.pump(const Duration(seconds: 1));
     final TerrainFrame Function() view = _view(tester);
@@ -448,44 +439,6 @@ void main() {
     final ({int left, int right, int top, int bottom}) lowered = _extent(view().source);
     expect((lowered.left, lowered.right, lowered.bottom), (turned.left, turned.right, turned.bottom));
     expect(lowered.top, greaterThan(turned.top));
-    await _close(tester);
-  });
-
-  testWidgets('a region of the checks shows its chunks while the others are made', (tester) async {
-    final _ChecksHost host = _ChecksHost();
-    await _start(tester, host, (Creation(Foundation.blank)..key = 'fen'..name = 'Fen').build());
-    await tester.pump();
-    await tester.tap(find.text('Iris', findRichText: true).first);
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('Generate region 32 × 32', findRichText: true));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.textContaining('Loading terrain', findRichText: true), findsWidgets);
-    expect(_terrain, findsNothing);
-    unawaited(host.call.take(host._part(60, land: 64)));
-    await _appears(tester);
-    expect(_terrain, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.textContaining('Terrain · 64 / 1,024 chunks', findRichText: true), findsWidgets);
-    final Raster first = _view(tester)().source;
-
-    // What has come so far stays, and tells that it is only a part.
-    final int before = host.cancelled;
-    await tester.tap(find.text('Cancel', findRichText: true).first);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(host.cancelled, before + 1);
-    expect(_terrain, findsOneWidget);
-    expect(find.text('Terrain · 64 / 1,024 chunks', findRichText: true), findsWidgets);
-    host.call.result.completeError(const PreviewCancelled());
-    await tester.pump();
-
-    await tester.tap(find.text('Generate region 32 × 32', findRichText: true));
-    await tester.pump(const Duration(milliseconds: 400));
-    host.deliver(60);
-    for (int i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 400));
-    }
-    expect(find.textContaining('/ 1,024 chunks', findRichText: true), findsNothing);
-    expect(_view(tester)().source, isNot(same(first)));
     await _close(tester);
   });
 

@@ -1,20 +1,17 @@
-import 'package:flutter/widgets.dart' show EditableText;
 import 'package:iris_studio/atlas.dart' show Json;
 
 import 'desktop_widgets.dart';
 import 'editing.dart';
 
 extension on EditingDesk {
-  /// Makes a new [kind] called [name] that starts with [template].
-  Future<void> make(String kind, String template, String name) async {
-    await press('Pack');
-    if (has('Back to Pack')) await press('Back to Pack');
-    await press('New');
-    await press(kind);
-    await tester.enterText(find.byType(EditableText).last, name);
-    await settle();
-    await press('Choose start');
-    await press(template);
+  /// Makes a new [noun] called [name] that starts with [template], or with what it starts with by itself.
+  Future<void> make(String noun, String template, String name) async {
+    await press('New $noun');
+    await fill('Name', name);
+    if (template.isNotEmpty) {
+      await press('Choose start');
+      await press(template);
+    }
     await press('Create');
   }
 
@@ -22,6 +19,69 @@ extension on EditingDesk {
 }
 
 void main() {
+  testWidgets('a new thing starts blank', (WidgetTester tester) async {
+    final EditingDesk desk = EditingDesk(tester, engine: false);
+    await desk.openAll(editingPack());
+    for (final (String noun, String name, String file, String shown) in const <(String, String, String, String)>[
+      ('tree', 'Birch', 'procedural/trees/birch.json', 'Materials'),
+      ('plant or rock', 'Fern', 'procedural/plants/fern.json', 'Materials'),
+      ('object', 'Lamp', 'procedural/lamp.json', 'Materials'),
+      ('town', 'Hollow', 'structures/hollow.json', 'Block replacements'),
+      ('cave', 'Den', 'caves/den.json', 'Add tunnel'),
+      ('noise design', 'Drift', 'expressions/drift.json', 'Hills with detail'),
+    ]) {
+      final Set<String> before = desk.files;
+      await desk.make(noun, '', name);
+      expect(desk.files.difference(before), <String>{file});
+      if (file.startsWith('procedural/')) expect(desk.pack.read(file)['parts'], isEmpty, reason: file);
+      expect(desk.has(shown), isTrue, reason: '$file opens on Design');
+    }
+    await desk.close();
+  });
+
+  testWidgets('an empty cave shows no error, and its picture has the way to begin', (WidgetTester tester) async {
+    final EditingDesk desk = EditingDesk(tester, engine: false);
+    await desk.openAll(editingPack());
+    bool refused() => desk.controls.any((String text) => text.contains('Cave design is unavailable'));
+    await desk.make('cave', '', 'Den');
+    expect(refused(), isFalse);
+    expect(desk.pack.read('caves/den.json'), isEmpty);
+    await desk.press('Settings');
+    expect(refused(), isFalse);
+    await desk.press('Design');
+    expect(desk.named('Add cavern'), findsNWidgets(2), reason: 'in the picture and beside its heading');
+    await desk.pressHere('Add cavern');
+    expect(desk.pack.read('caves/den.json'), <String, dynamic>{'cavern': <String, dynamic>{}});
+    expect(desk.named('Add tunnel'), findsOneWidget, reason: 'the picture has a room to show');
+    await desk.close();
+  });
+
+  testWidgets('a renamed file keeps its page, also when that is undone', (WidgetTester tester) async {
+    final EditingDesk desk = EditingDesk(tester, engine: false);
+    await desk.openAll(editingPack());
+    await desk.design('caves/hall.json');
+    await desk.press('Limits');
+    expect(desk.has('Absolute world Y'), isTrue);
+    int tabs() => desk.controls.where((String name) => name.startsWith('Switch to ')).length;
+    final int before = tabs();
+    void stays(String name) {
+      expect(desk.host.agent.draft!.selection()['path'], 'caves/${name.toLowerCase()}.json');
+      expect(desk.has('Absolute world Y'), isTrue, reason: '$name shows the same tab');
+      expect(tabs(), before, reason: 'nothing else has opened');
+    }
+
+    await desk.press('More');
+    await desk.press('Rename');
+    await desk.fill('Name', 'Crypt');
+    await desk.press('Rename');
+    stays('Crypt');
+    await desk.press('Undo');
+    stays('Hall');
+    await desk.press('Redo');
+    stays('Crypt');
+    await desk.close();
+  });
+
   testWidgets('a building starts from a template by its name', (WidgetTester tester) async {
     final EditingDesk desk = EditingDesk(tester, engine: false);
     await desk.openAll(editingPack());
@@ -31,10 +91,10 @@ void main() {
       ('Ruined house', 'Oak', 'procedural/oak-2.json'),
     ]) {
       final Set<String> before = desk.files;
-      await desk.make('Recipe', template, name);
+      await desk.make('object', template, name);
       expect(desk.files.difference(before), <String>{file});
       expect(((desk.pack.read(file)['parts'] as List<dynamic>).first as Json).keys, contains('building'));
-      expect(desk.has('Hierarchy'), isTrue, reason: '$template opens on Design');
+      expect(desk.has('Graph'), isTrue, reason: '$template opens on Design');
     }
     await desk.close();
   });
@@ -43,7 +103,7 @@ void main() {
     final desk = EditingDesk(tester, engine: false);
     await desk.openAll(editingPack());
     for (final (template, key) in [('Crooked house', 'crooked'), ('Domed tower', 'domed')]) {
-      await desk.make('Recipe', template, key);
+      await desk.make('object', template, key);
       await desk.press('Params');
       Object? value(String name) {
         final params = desk.pack.read('procedural/$key.json')['params'] as List<dynamic>;
@@ -107,16 +167,16 @@ void main() {
 
   testWidgets('a structure starts from a template with what it places', (WidgetTester tester) async {
     final EditingDesk desk = EditingDesk(tester, engine: false);
-    // One of the recipes is there already, so the hamlet takes the next key.
+    // One of the objects is there already, so the hamlet takes the next key.
     await desk.openAll(<String, Object>{...editingPack(), 'procedural/my-hamlet/well.json': editingPack()['procedural/oak.json']!});
-    for (final (String kind, String template, String key, Set<String> recipes) in const <(String, String, String, Set<String>)>[
-      ('Structure', 'Stone circle', 'my-stone-circle', <String>{'stone', 'altar'}),
-      ('Town', 'Hamlet', 'my-hamlet-2', <String>{'cottage', 'tower', 'well', 'lamp'}),
-      ('Castle', 'Border fort', 'my-border-fort', <String>{'tower', 'cottage', 'well'}),
-      ('Dungeon', 'Crypt', 'my-crypt', <String>{}),
+    for (final (String noun, String template, String key, Set<String> recipes) in const <(String, String, String, Set<String>)>[
+      ('structure', 'Stone circle', 'my-stone-circle', <String>{'stone', 'altar'}),
+      ('town', 'Hamlet', 'my-hamlet-2', <String>{'cottage', 'tower', 'well', 'lamp'}),
+      ('castle', 'Border fort', 'my-border-fort', <String>{'tower', 'cottage', 'well'}),
+      ('dungeon', 'Crypt', 'my-crypt', <String>{}),
     ]) {
       final Set<String> before = desk.files;
-      await desk.make(kind, template, 'My ${template.toLowerCase()}');
+      await desk.make(noun, template, 'My ${template.toLowerCase()}');
       expect(desk.files.difference(before), <String>{
         'structures/$key.json',
         for (final String recipe in recipes) 'procedural/$key/$recipe.json',

@@ -1,7 +1,9 @@
 part of 'studio.dart';
 
-/// What the wall of objects remembers. Views and Pack show the same one.
+/// What the wall of objects remembers.
 class _WallState {
+  /// The list whose objects are on the wall. A selection can have objects of several.
+  PackKind kind = PackKind.objects;
   String term = '';
 
   /// Null shows every folder.
@@ -19,15 +21,15 @@ class _WallState {
   double top = 0;
   WallGrid? grid;
 
-  /// The object beside the wall that was open last.
+  /// The object that was open last.
   String _open = '';
 
   /// The object that the wall scrolls to.
   String sought = '';
   ResourceIndex? _index;
   late ObjectWall _wall;
-  Object? _searched;
-  late List<WallObject> _found;
+  Object? _searched, _ordered;
+  late List<WallObject> _found, _listed;
 
   ObjectWall wall(ResourceIndex index) {
     if (_index != index) {
@@ -36,18 +38,45 @@ class _WallState {
       if (selected.any((String key) => _wall[key] == null)) {
         selected = selected.where((String key) => _wall[key] != null).toSet();
       }
-      if (!_wall.folders.containsKey(folder)) folder = null;
+      if (!_wall.foldersOf(kind).containsKey(folder)) folder = null;
     }
     return _wall;
   }
 
   List<WallObject> found(ObjectWall wall) {
-    final Object searched = (wall, term, folder);
+    final Object searched = (wall, term, kind, folder);
     if (_searched != searched) {
       _searched = searched;
-      _found = wall.find(term, folder: folder);
+      _found = wall.find(term, kind: kind, folder: folder);
     }
     return _found;
+  }
+
+  /// What was [found] of one [type], with what is used most first where [byUse] is set.
+  List<WallObject> listed(List<WallObject> found, ResourceIndex index, String type, {required bool byUse}) {
+    if (type.isEmpty && !byUse) return found;
+    final Object ordered = (found, type, byUse);
+    if (_ordered == ordered) return _listed;
+    _ordered = ordered;
+    _listed = <WallObject>[
+      for (final WallObject object in found)
+        if (type.isEmpty || Schemas.forPath(object.path) == type) object,
+    ];
+    if (byUse) {
+      final Map<WallObject, int> place = <WallObject, int>{for (final (int i, WallObject object) in _listed.indexed) object: i};
+      int uses(WallObject object) => index.usedBy[object.path]?.length ?? 0;
+      _listed.sort((WallObject a, WallObject b) => switch (uses(b) - uses(a)) {
+        0 => place[a]! - place[b]!,
+        final int more => more,
+      });
+    }
+    return _listed;
+  }
+
+  void show(PackKind next) {
+    if (kind == next) return;
+    kind = next;
+    search('', null);
   }
 
   void search(String term, String? folder) {
@@ -56,13 +85,14 @@ class _WallState {
     top = 0;
   }
 
-  /// Notices that another object is open than before. A search that hides it ends.
+  /// Notices that another object was opened than before. A search that hides it ends.
   void follow(ObjectWall wall, String key) {
     if (key == _open) return;
     _open = key;
     final WallObject? object = wall[key];
-    sought = object == null ? '' : key;
-    if (object == null || found(wall).contains(object)) return;
+    final bool here = object?.kind == kind;
+    sought = here ? key : '';
+    if (object == null || !here || found(wall).contains(object)) return;
     search('', folder != null && object.path.startsWith('$folder/') ? folder : null);
   }
 
@@ -176,28 +206,36 @@ class _WallObjectCardState extends State<_WallObjectCard> {
         ], gap: 0),
       ),
     );
-    if (app.side != Side.pack) return card;
-    return app.fileMenu(object.path, card, select: selected == true ? null : () => app.selectObject(object));
+    return ArcaneContextMenu(
+      trigger: card,
+      items: <ArcaneMenuItem>[
+        if (selected != true) MenuItemAction(label: 'Select', onSelect: () => app.selectObject(object)),
+        ...app.fileMenu(object.path),
+      ],
+    );
   }
 }
 
 extension _ObjectWallView on _Studio {
   /// The thin bars of a browser are up to 12 pixels wide.
-  static const double _folders = 220, _pad = 8, _scrollbar = 12, _caption = 36;
+  static const double _pad = 8, _scrollbar = 12, _caption = 36;
 
   /// Whether the wall is on screen.
-  bool get wallShown => tab == 'Objects' || tab == 'Tool' && view == objectsView;
+  bool get wallShown => tab == 'Objects';
 
-  /// Whether a view shows an object beside the wall.
-  bool get objectOpen => tab == 'Tool' && view == objectsView && path.isNotEmpty;
-
-  /// The object on screen as the wall has it.
+  /// The object that is open, or was last, as the wall has it.
   String get _openObject => path.startsWith('procedural/') ? '$path#$modelIndex' : path;
 
-  void closeObject() => setState(() {
-    if (generating) cancelGeneration();
-    path = '';
-  });
+  /// Every object of [kind] at once.
+  void showObjects(PackKind kind) {
+    leaveScreen();
+    setState(() {
+      tab = 'Objects';
+      wallUI.show(kind);
+      mobileMenu = false;
+      message = '';
+    });
+  }
 
   void selectObject(WallObject object) => setState(() => wallUI
     ..selecting = true
@@ -205,21 +243,16 @@ extension _ObjectWallView on _Studio {
 
   void pressObject(WallObject object) {
     if (wallUI.selecting) return setState(() => wallUI.toggle(object.key));
-    if (side == Side.pack) {
-      openResource(object.path, section: 'Design');
-      if (object.variant case final int variant) setState(() => showVariant(object.path, variant));
-      return;
-    }
-    setState(() {
-      if (generating) cancelGeneration();
-      viewError = '';
-      if (path != object.path) comparison.on = false;
-      path = object.path;
-      if (object.variant case final int variant) showVariant(object.path, variant);
-    });
+    openObject(object.path, object.variant);
   }
 
-  /// Shows [variant] of the recipe [file] on this side.
+  /// Opens the object [file] with one of its variants.
+  void openObject(String file, [int? variant]) {
+    openResource(file, section: 'Design');
+    if (variant != null) setState(() => showVariant(file, variant));
+  }
+
+  /// Shows [variant] of the procedural object [file].
   void showVariant(String file, int variant) {
     final _DesignerState ui = designer;
     if (ui.resource != file) {
@@ -233,138 +266,42 @@ extension _ObjectWallView on _Studio {
     ui.offset = variant ~/ 4 * 4;
   }
 
-  /// The wall in Pack, where it can change the pack.
-  void editObjects() {
-    leaveScreen();
-    setState(() {
-      tab = 'Objects';
-      mobileMenu = false;
-      message = '';
-    });
-  }
-
   Widget objectWall(double w, double h) {
     final _WallState ui = wallUI;
     final ObjectWall wall = ui.wall(index);
-    final bool open = objectOpen;
-    ui.follow(wall, open ? _openObject : '');
-    final List<WallObject> found = ui.found(wall);
-    Widget split(double width, double height, {required Widget Function(double, double) before}) {
-      final StudioView item = viewNamed(objectsView)!;
-      if (open && width < 640) {
-        return _thing(item, width, height, tool('Back to Objects', closeObject, icon: ArcaneIcon.arrowLeft));
-      }
-      final double side = open ? paneWidth('Object', width * .48, 340, width - 300) : 0;
-      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-        Expanded(child: before(width - side, height)),
-        if (open) ...<Widget>[
-          paneDivider('Object', side, height, 340, width - 300),
-          SizedBox(
-            width: side - 6,
-            child: _thing(item, side - 6, height, null, close: tool('Close', closeObject, icon: ArcaneIcon.x)),
-          ),
-        ],
-      ]);
-    }
-
-    if (w < 860) {
-      return split(w, h, before: (double w, double h) => stack(<Widget>[
-        Container(
-          height: _editorHeader,
-          color: paint.panel,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          child: Row(spacing: 6, children: <Widget>[
-            Expanded(child: _wallSearch()),
-            action(wall.folders[ui.folder]?.title ?? 'All folders', () => _chooseFolder(wall)),
-          ]),
-        ),
-        rule(),
-        _objectPane(w, h - _editorRow, wall, found),
-      ], gap: 0));
-    }
-    final double side = paneWidth('Object folders', _folders, 170, w - 650);
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-      Container(
-        width: side - 6,
-        height: h,
-        color: paint.panel,
-        child: stack(<Widget>[
-          Container(
-            height: _editorHeader,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: _wallSearch(),
-          ),
-          rule(),
-          _folderList(wall, h - _editorRow),
-        ], gap: 0),
-      ),
-      paneDivider('Object folders', side, h, 170, w - 650, left: true),
-      Expanded(child: split(w - side, h, before: (double w, double h) => _objectPane(w, h, wall, found))),
-    ]);
-  }
-
-  Widget _wallSearch() => searchBox(
-    'Search objects',
-    wallUI.term,
-    (String term) => setState(() => wallUI.search(term, wallUI.folder)),
-  );
-
-  void _showFolder(String? folder) => setState(() => wallUI.search(wallUI.term, folder));
-
-  Widget _folderList(ObjectWall wall, double h) => part((wall, wallUI.folder, h), () => scroll(
-    inset(
-      stack(<Widget>[
-        rowItem(
-          'All',
-          () => _showFolder(null),
-          active: wallUI.folder == null,
-          trailing: label('${wall.objects.length}', size: 11, muted: true),
-        ),
-        for (final WallFolder folder in wall.folders.values)
-          rowItem(
-            folder.path,
-            () => _showFolder(folder.path),
-            text: folder.title,
-            indent: folder.depth * 12,
-            active: wallUI.folder == folder.path,
-            trailing: label('${folder.count}', size: 11, muted: true),
-          ),
-      ], gap: 0),
-      x: 6,
-      y: 4,
-    ),
-    h,
-    id: 'object-folders',
-    name: 'Object folders',
-  ));
-
-  void _chooseFolder(ObjectWall wall) => pickChoice(
-    'Object folders',
-    wallUI.folder ?? '',
-    Choices.of(<Choice>[
-      Choice('', '${wall.objects.length}', null, 'All folders'),
-      for (final WallFolder folder in wall.folders.values) Choice(folder.path, '${folder.count}'),
-    ]),
-    (String folder) => _showFolder(folder.isEmpty ? null : folder),
-  );
-
-  Widget _objectPane(double w, double h, ObjectWall wall, List<WallObject> found) {
-    final _WallState ui = wallUI;
+    ui.follow(wall, _openObject);
+    final bool follows = tree.open == ui.kind;
+    final List<WallObject> found = ui.listed(ui.found(wall), index, follows ? tree.type : '', byUse: follows && tree.byUse);
+    final int files = <String>{for (final WallObject object in found) object.path}.length;
     final int size = ui.size ??= w < 500 ? 0 : 1;
-    final double body = math.max(1, h - _editorRow);
+    final bool wide = w >= 860;
+    final int count = wall.countOf(ui.kind);
+    final bool split = !wide && count > 0;
+    final double body = math.max(1, h - _editorRow * (split ? 2 : 1));
+    Widget line(List<Widget> children) => Container(
+      height: _editorHeader,
+      color: paint.editor,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      child: Row(spacing: 4, children: children),
+    );
+    final List<Widget> filters = <Widget>[
+      Expanded(child: _wallSearch()),
+      action(wall.foldersOf(ui.kind)[ui.folder]?.title ?? 'All folders', () => _chooseFolder(wall)),
+    ];
     return stack(<Widget>[
-      Container(
-        height: _editorHeader,
-        color: paint.editor,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        child: Row(spacing: 4, children: ui.selecting ? _selectionTools(wall, found) : _wallTools(wall, found, size)),
-      ),
+      line(<Widget>[
+        if (ui.selecting) ..._selectionTools(wall, found) else ...<Widget>[
+          art(ui.kind.icon),
+          label(ui.kind.title, bold: true),
+          label(wide && files < found.length ? '$files  ·  ${counted(found.length, 'picture')}' : '$files', size: 12, muted: true),
+          if (wide && count > 0) ...filters else const Spacer(),
+          if (count > 0) ..._wallTools(found, size),
+        ],
+      ]),
       rule(),
-      if (wall.objects.isEmpty)
-        SizedBox(height: body, child: Center(child: stack(<Widget>[
-          Center(child: hint('This pack has no objects.')),
-          if (side == Side.pack) Center(child: action('Import objects', importObjects)),
-        ])))
+      if (split) ...<Widget>[line(filters), rule()],
+      if (count == 0)
+        emptyKind(ui.kind, body)
       else if (found.isEmpty)
         SizedBox(height: body, child: inset(hint('No matches.')))
       else
@@ -372,27 +309,31 @@ extension _ObjectWallView on _Studio {
     ], gap: 0);
   }
 
-  List<Widget> _wallTools(ObjectWall wall, List<WallObject> found, int size) {
+  Widget _wallSearch() => searchBox(
+    'Filter ${wallUI.kind.title.toLowerCase()}',
+    wallUI.term,
+    (String term) => setState(() => wallUI.search(term, wallUI.folder)),
+  );
+
+  void _showFolder(String? folder) => setState(() => wallUI.search(wallUI.term, folder));
+
+  void _chooseFolder(ObjectWall wall) => pickChoice(
+    'Object folders',
+    wallUI.folder ?? '',
+    Choices.of(<Choice>[
+      Choice('', '${wall.countOf(wallUI.kind)}', null, 'All folders'),
+      for (final WallFolder folder in wall.foldersOf(wallUI.kind).values) Choice(folder.path, '${folder.count}'),
+    ]),
+    (String folder) => _showFolder(folder.isEmpty ? null : folder),
+  );
+
+  List<Widget> _wallTools(List<WallObject> found, int size) {
     void resize(int next) => setState(() => wallUI.size = next);
     return <Widget>[
-      Flexible(child: label(wall.folders[wallUI.folder]?.title ?? objectsView, bold: true)),
-      label('${found.length}', size: 12, muted: true),
-      const Spacer(),
       tool('Select', found.isEmpty ? null : () => setState(() => wallUI.selecting = true)),
       tool('Smaller pictures', size == 0 ? null : () => resize(size - 1), icon: ArcaneIcon.zoomOut),
       tool('Larger pictures', size + 1 == wallSizes.length ? null : () => resize(size + 1), icon: ArcaneIcon.zoomIn),
-      if (side == Side.pack) ...<Widget>[
-        _Press(
-          'Show in Views',
-          () => showView(objectsView),
-          tip: 'Show in Views (V)',
-          padding: 6,
-          child: ArcaneIcon.eye(size: IconSize.sm),
-        ),
-        ?leafTool(found),
-        action('Import', importObjects),
-      ] else if (!objectOpen)
-        _Press('Edit in Pack', editObjects, outlined: true, tip: 'Edit in Pack (E)'),
+      ?leafTool(found),
     ];
   }
 
@@ -406,11 +347,9 @@ extension _ObjectWallView on _Studio {
         ui.selected = all ? ui.selected.difference(keys.toSet()) : ui.selected.union(keys.toSet());
       })),
       tool('Export', some ? exportObjects : null),
-      if (side == Side.pack) ...<Widget>[
-        ?leafTool(<WallObject>[for (final String key in ui.selected) ?wall[key]]),
-        tool('Place', some ? placeSelected : null),
-        tool('Delete', some ? deleteSelected : null),
-      ],
+      ?leafTool(<WallObject>[for (final String key in ui.selected) ?wall[key]]),
+      tool('Place', some ? placeSelected : null),
+      tool('Delete', some ? deleteSelected : null),
       action('Done', () => setState(ui.stopSelecting)),
     ];
   }
@@ -430,7 +369,7 @@ extension _ObjectWallView on _Studio {
       ui.sought = '';
     }
     return ListView.builder(
-      key: ui.rows.keyFor((ui.term, ui.folder)),
+      key: ui.rows.keyFor((ui.term, ui.kind, ui.folder)),
       height: h,
       itemCount: grid.rows(found.length),
       itemExtent: grid.row,
@@ -447,7 +386,7 @@ extension _ObjectWallView on _Studio {
             ? ''
             : <int>[for (int i = start; i < end; i++) ui.selected.contains(found[i].key) ? 1 : 0].join();
         return part(
-          (found, row, grid.columns, grid.card, side, active, picked, pack, widget.atlas),
+          (found, row, grid.columns, grid.card, active, picked, pack, widget.atlas),
           () => Padding(
             padding: const EdgeInsets.fromLTRB(_pad, WallGrid.gap, 0, 0),
             child: Row(spacing: WallGrid.gap, children: <Widget>[
@@ -470,20 +409,18 @@ extension _ObjectWallView on _Studio {
   /// Adds the selected objects to a biome or a region. One alone can be tried there first.
   void placeSelected() {
     final ObjectWall wall = wallUI.wall(index);
+    if (wallUI.selected.length == 1) {
+      final WallObject only = wall[wallUI.selected.single]!;
+      final Uint8List? file = wallUI.pictures.fileOf(pack, only);
+      final bool several = only.variant != null && index.variantsOf(only.path) > 1;
+      return placeObject(only.path, file == null ? null : objectUI.fixed(file).model, variant: several ? only.variant : null, single: several);
+    }
     final List<String> keys = wall.placementKeys(wallUI.selected);
-    final WallObject? only = wallUI.selected.length == 1 ? wall[wallUI.selected.single] : null;
     selectAsset(
-      'Place ${only?.name ?? counted(wallUI.selected.length, 'object')}',
+      'Place ${counted(wallUI.selected.length, 'object')}',
       <String>[...?index.byType['biomes'], ...?index.byType['regions']],
       '',
       (String owner) {
-        if (only != null) {
-          final Uint8List? file = wallUI.pictures.fileOf(pack, only);
-          final Model? model = file == null ? null : objectUI.fixed(file).model;
-          panel('Object placement', (double w, double h) =>
-              _ObjectTrial(this, owner, keys.single, model, w, h, key: ValueKey<(String, String)>((owner, keys.single))));
-          return;
-        }
         change(() {
           history!.edit(placeObjects(pack, owner, keys));
           wallUI.stopSelecting();

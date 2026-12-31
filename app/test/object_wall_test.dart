@@ -4,6 +4,7 @@ import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/iob.dart';
 import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_kinds.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/recipes.dart';
 import 'package:iris_studio/resources.dart';
@@ -12,7 +13,8 @@ import 'package:test/test.dart';
 
 final Uint8List _stone = encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:stone')]);
 
-Map<String, dynamic> _recipe(int variants) => <String, dynamic>{...recipeTemplate(recipeTemplates.first), 'variants': variants};
+Map<String, dynamic> _recipe(int variants, [String? template]) =>
+    <String, dynamic>{...recipeTemplate(template ?? recipeTemplates.first), 'variants': variants};
 
 void main() {
   final PackInspector inspector = PackInspector(Schemas(repositoryBundle('..', 'iris/editor')));
@@ -22,7 +24,7 @@ void main() {
     'objects/trees/oak/notes.txt': Uint8List(3),
   })
       .write('procedural/trees/canopy.json', _recipe(3))
-      .write('procedural/arch.json', _recipe(1))
+      .write('procedural/arch.json', _recipe(1, buildingTemplates.first))
       .write('biomes/plains.json', <String, dynamic>{
         'objects': <dynamic>[
           <String, dynamic>{'place': <dynamic>['trees/oak/oak9', 'procedural/trees/canopy#1']},
@@ -49,11 +51,19 @@ void main() {
     expect(wall['procedural/trees/canopy.json#2']!.name, endsWith('#2'));
   });
 
-  test('folders count what is in them and in theirs', () {
-    expect(<String>[for (final WallFolder f in wall.folders.values) '${f.depth} ${f.title} ${f.count}'], <String>[
-      '0 Objects 5', '1 Rocks 1', '1 Trees 3', '2 Birch 1', '2 Oak 2', //
-      '0 Recipes 4', '1 Trees 3',
+  test('the folders of a list count what is in them and in theirs', () {
+    List<String> folders(PackKind kind) =>
+        <String>[for (final WallFolder f in wall.foldersOf(kind).values) '${f.depth} ${f.title} ${f.count}'];
+    expect(folders(PackKind.trees), <String>[
+      '0 Objects 3', '1 Trees 3', '2 Birch 1', '2 Oak 2', //
+      '0 Procedural 3', '1 Trees 3',
     ]);
+    expect(folders(PackKind.plants), <String>['0 Objects 2', '1 Rocks 1']);
+    expect(folders(PackKind.objects), <String>['0 Procedural 1']);
+    expect(folders(PackKind.parts), isEmpty);
+    expect(<int>[for (final PackKind kind in <PackKind>[PackKind.trees, PackKind.plants, PackKind.objects, PackKind.parts]) wall.countOf(kind)],
+        <int>[6, 2, 1, 0]);
+    expect(wall.importFolders, <String>{'objects/rocks', 'objects/trees', 'objects/trees/birch', 'objects/trees/oak'});
   });
 
   test('a search finds names and paths inside a folder', () {
@@ -62,6 +72,8 @@ void main() {
     expect(keys(wall.find('', folder: 'objects/trees')), hasLength(3));
     expect(keys(wall.find('oak', folder: 'objects/rocks')), isEmpty);
     expect(wall.find('', folder: 'objects/tree'), isEmpty);
+    expect(keys(wall.find('', kind: PackKind.plants)), <String>['objects/loose.iob', 'objects/rocks/boulder.iob']);
+    expect(wall.find('oak', kind: PackKind.plants), isEmpty);
   });
 
   test('a placement takes a whole recipe or some of its variants', () {

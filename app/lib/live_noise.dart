@@ -1,57 +1,49 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'atlas.dart' show Json;
 import 'host.dart';
 import 'noise_grid.dart';
 import 'pack.dart';
 import 'problem.dart';
 import 'resources.dart';
 
-/// Track the immutable bytes of this field, including missing references.
-/// Engine streams can use any part of a dimension, so keep those fields
-/// tied to the full revision.
+/// The files that a field is made from, also those that are missing.
 class NoiseInputs {
   final String path, project;
-  final _files = <String, Uint8List?>{};
-  Pack? _dynamic;
+  final Map<String, Uint8List?> _files;
 
-  /// Whether some value of the field comes from a world or an image.
-  bool get needsWorld => _dynamic != null || _files.keys.any((String file) => file.startsWith('image-maps/'));
+  /// Whether the field reads an image, which only Iris does. One that also reads a world has no picture at all.
+  final bool needsIris;
 
-  NoiseInputs(ResourceIndex index, this.path) : project = index.pack.key {
-    final pack = index.pack;
-    for (final file in index.dependencies(path)) {
-      final bytes = _files[file] = pack.files[file];
-      if (bytes == null || !file.startsWith('expressions/')) continue;
-      try {
-        final doc = pack.read(file);
-        for (final key in ['variables', 'functions']) {
-          final rows = doc[key];
-          if (rows != null &&
-              (rows is! List ||
-                  rows.any(
-                    (v) =>
-                        v is! Map ||
-                        v['engineValue'] != null ||
-                        v['engineStreamValue'] != null,
-                  ))) {
-            _dynamic = pack;
-          }
-        }
-      } on FormatException {
-        _dynamic = pack;
-      }
+  factory NoiseInputs(ResourceIndex index, String path) {
+    final Pack pack = index.pack;
+    final Map<String, Uint8List?> files = <String, Uint8List?>{
+      for (final String file in index.dependencies(path)) file: pack.files[file],
+    };
+    return NoiseInputs._(path, pack.key, files, files.keys.any((String file) => file.startsWith('image-maps/')) &&
+        !files.keys.any((String file) => file.startsWith('expressions/') && _readsWorld(pack, file)));
+  }
+  NoiseInputs._(this.path, this.project, this._files, this.needsIris);
+
+  static bool _readsWorld(Pack pack, String file) {
+    if (!pack.files.containsKey(file)) return false;
+    try {
+      final Json document = pack.read(file);
+      return <Object?>[document['variables'], document['functions']].whereType<List<dynamic>>().any((List<dynamic> rows) =>
+          rows.any((Object? row) => row is Json && (row['engineValue'] ?? row['engineStreamValue']) != null));
+    } on FormatException {
+      return false;
     }
   }
 
   bool matches(Pack pack, String file) =>
       path == file &&
       project == pack.key &&
-      (_dynamic == null || _dynamic == pack) &&
-      _files.entries.every((e) => identical(pack.files[e.key], e.value));
+      _files.entries.every((MapEntry<String, Uint8List?> each) => identical(pack.files[each.key], each.value));
 }
 
-/// Samples a field that needs a world. One visible field owns one sampler. Changes to palette, layout or selection
+/// Samples a field with Iris. One visible field owns one sampler. Changes to palette, layout or selection
 /// never invalidate the underlying samples or start another engine.
 class LiveNoise {
   final NoiseWorker worker;

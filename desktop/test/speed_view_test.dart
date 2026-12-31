@@ -65,14 +65,13 @@ Future<(Desk, _Iris)> _open(WidgetTester tester, {Pack? pack, bool engine = true
   final _Iris iris = _Iris();
   final Desk desk = Desk(tester, engine: engine, host: iris);
   await desk.start(pack ?? _pack());
-  await desk.press('Pack');
   return (desk, iris);
 }
 
 extension on Desk {
-  /// The panel loads its code when it opens for the first time, which takes real time.
+  /// The page loads its code when it opens for the first time, which takes real time.
   Future<void> openTest() async {
-    await press('Speed test');
+    await show('Speed test');
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await settle();
     await settle();
@@ -98,7 +97,7 @@ void main() {
     iris.answer.complete(_answer(20));
     await desk.settle();
     expect((desk.has('20.0 ms'), desk.has('50.0'), desk.has('± 1.00 ms')), (true, true, true));
-    expect((desk.has('Caves'), desk.has('75%'), desk.has('15.0 ms')), (true, true, true));
+    expect((desk.here('Caves'), desk.has('75%'), desk.has('15.0 ms')), (true, true, true));
     expect(desk.has('Difference'), isFalse);
     expect(iris.log.runs.single.iris, irisCommit);
     await desk.close();
@@ -108,11 +107,10 @@ void main() {
     final (Desk desk, _Iris iris) = await _open(tester);
     await desk.openTest();
     await desk.measure(iris, 20);
-    await desk.press('Biomes');
+    await desk.pressHere('Biomes');
     expect(desk.has('25% of the area'), isTrue);
     await desk.tap(desk.text('25% of the area'));
     expect((desk.has('Start'), iris.agent.draft!.selection()['path']), (false, _biome));
-    await desk.press('Back to Pack');
     await desk.openTest();
     expect(desk.has('25% of the area'), isTrue);
     await desk.close();
@@ -150,11 +148,11 @@ void main() {
     expect((iris.stops, iris.log.runs.length), (2, 1));
   });
 
-  testWidgets('a test goes on while its panel is closed, and ends with the project', (WidgetTester tester) async {
+  testWidgets('a test goes on while another page is on screen, and ends with the project', (WidgetTester tester) async {
     final (Desk desk, _Iris iris) = await _open(tester);
     await desk.openTest();
     await desk.press('Start');
-    await desk.press('Close');
+    await desk.show('Map');
     iris.report('Round 1 of 3', .3);
     iris.answer.complete(_answer(20));
     await desk.settle();
@@ -189,7 +187,7 @@ void main() {
     await desk.measure(iris, 42);
     expect((desk.has('+110%'), desk.has('Before')), (true, false));
     expect(tester.takeException(), isNull);
-    // The page behind the panel comes first.
+    // The bar of the window comes first.
     for (int i = 0; i < 90 && iris.tests.length < 3; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       final BuildContext? focused = FocusManager.instance.primaryFocus?.context;
@@ -203,7 +201,10 @@ void main() {
 
   testWidgets('there is no test without an engine', (WidgetTester tester) async {
     final (Desk desk, _Iris _) = await _open(tester, engine: false);
-    expect((desk.has('New'), desk.has('Speed test')), (true, false));
+    // Every place of the tree is in sight.
+    tester.view.physicalSize = const Size(1500, 2000);
+    await desk.settle();
+    expect((desk.has('Iris checks'), desk.has('Speed test')), (true, false));
     await desk.close();
   });
 }

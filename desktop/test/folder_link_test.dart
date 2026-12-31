@@ -78,7 +78,7 @@ class _Folder {
 
   Future<void> link() async {
     await desk.press('Open folder');
-    await until(() => desk.has('Linked folder'));
+    await until(() => desk.has('Map'));
     await until(() => links.notes.isNotEmpty);
   }
 
@@ -101,12 +101,6 @@ class _Folder {
 
   /// The draft as other programs see it.
   Pack get pack => host.agent.draft!.current();
-  Future<void> allowEdits() async {
-    await desk.press('Agent access (MCP)');
-    await desk.press('Edit draft');
-    await desk.press('Close');
-  }
-
   Future<void> edit(Pack Function(Pack) change) async {
     final Pack before = pack;
     final Future<String?> done = host.agent.draft!.edit!(before, change(before));
@@ -125,7 +119,7 @@ void main() {
     final _Folder app = _Folder(tester, _Folder.starter());
     await app.open();
     await app.link();
-    await app.allowEdits();
+    await app.desk.access();
     expect(app.pack.key, 'frost');
     expect(app.disk.writes, isEmpty);
     await app.edit((Pack pack) => pack.write(_biome, _named('Ice')).write('loot/a.json', _named('A')));
@@ -145,7 +139,7 @@ void main() {
     final _Folder app = _Folder(tester, _Folder.starter());
     await app.open();
     await app.link();
-    await app.allowEdits();
+    await app.desk.access();
     await app.edit((Pack pack) => pack.write(_biome, _named('Ice')));
     app.disk.change(<String, Uint8List?>{'loot/a.json': _named('A'), app.start.dimension: _named('Outside')});
     await app.rest();
@@ -164,7 +158,7 @@ void main() {
     final _Folder app = _Folder(tester, _Folder.starter());
     await app.open();
     await app.link();
-    await app.allowEdits();
+    await app.desk.access();
     app.disk.change(<String, Uint8List?>{for (int i = 0; i < 100; i++) 'biomes/b$i.json': _named('B$i')});
     await app.until(() => app.pack.files.length == app.start.files.length + 100);
     expect(app.disk.writes, isEmpty);
@@ -175,7 +169,7 @@ void main() {
     final _Folder app = _Folder(tester, _Folder.starter());
     await app.open();
     await app.link();
-    await app.allowEdits();
+    await app.desk.access();
     await app.desk.press('Shortcuts');
     app.disk.change(<String, Uint8List?>{_biome: _named('Outside')});
     await app.rest();
@@ -190,7 +184,7 @@ void main() {
     final _Folder app = _Folder(tester, _Folder.starter().write('biomes/other.json', _named('Other')));
     await app.open();
     await app.link();
-    await app.allowEdits();
+    await app.desk.access();
     app.disk.refuse[_biome] = app.disk.refuse['biomes/other.json'] = 'No write permission';
     await app.edit((Pack pack) => pack.write(_biome, _named('Studio one')).write('biomes/other.json', _named('Studio two')));
     expect(app.desk.has('2 files not saved'), isTrue);
@@ -219,7 +213,7 @@ void main() {
     final _Folder app = _Folder(tester, _Folder.starter());
     await app.open();
     await app.link();
-    await app.allowEdits();
+    await app.desk.access();
     app.disk.refuse[_biome] = 'No write permission';
     await app.edit((Pack pack) => pack.write(_biome, _named('Ice')));
     await app.desk.press('1 file not saved');
@@ -236,7 +230,7 @@ void main() {
     final _Folder app = _Folder(tester, _Folder.starter());
     await app.open();
     await app.link();
-    await app.allowEdits();
+    await app.desk.access();
     await app.edit((Pack pack) => pack.write(_biome, _named('Ice')));
     await app.desk.press('Projects');
     await app.rest();
@@ -244,8 +238,8 @@ void main() {
     app.disk.disk['loot/a.json'] = _named('A');
     final int opened = app.links.opened.length;
     await app.desk.press('Open folder');
-    await app.until(() => app.links.opened.length > opened && app.desk.has('Linked folder'));
-    await app.allowEdits();
+    await app.until(() => app.links.opened.length > opened && app.desk.has('Map'));
+    await app.desk.access();
     await app.rest();
     expect(app.links.notes, hasLength(1));
     expect(app.pack.files, app.disk.disk);
@@ -258,7 +252,7 @@ void main() {
     final _Folder app = _Folder(tester, _Folder.starter());
     await app.open();
     await app.link();
-    await app.allowEdits();
+    await app.desk.access();
     app.disk.change(const <String, Uint8List?>{}, missing: true);
     await app.rest();
     await app.edit((Pack pack) => pack.write(_biome, _named('Ice')));
@@ -277,8 +271,8 @@ void main() {
     final _Folder app = _Folder(tester, pack);
     await app.open();
     await app.link();
-    await app.allowEdits();
-    await app.desk.press('Linked folder');
+    await app.desk.access();
+    await app.desk.place('Linked folder');
     await app.desk.press('Unlink');
     await app.rest();
     app.disk.disk.clear();
@@ -295,7 +289,7 @@ void main() {
     app.disk
       ..path = '/packs/frost-work'
       ..project[zedFile] = utf8.encode('{ // mine\n}');
-    await app.desk.press('Linked folder');
+    await app.desk.place('Linked folder');
     await app.desk.press('VSCode and Zed files');
     final String workspace = workspaceFile('frost');
     await app.until(() => app.disk.project.containsKey(workspace));
@@ -310,11 +304,11 @@ void main() {
     final _Folder app = _Folder(tester, _Folder.starter());
     await app.open();
     await app.link();
-    await app.allowEdits();
+    await app.desk.access();
     await app.edit((Pack pack) => pack.write('biomes/hard-frost.json', _named('Ice')));
     expect(app.disk.project, isEmpty);
 
-    await app.desk.press('Linked folder');
+    await app.desk.place('Linked folder');
     await app.desk.press('VSCode and Zed files');
     await app.until(() => app.disk.project.containsKey(editorLists));
     bool lists(String key) => utf8.decode(app.disk.project[editorLists]!).contains('"$key"');
@@ -341,7 +335,7 @@ void main() {
     app.host.programs = const <String>['VSCode', 'Zed'];
     await app.open();
     await app.link();
-    await app.desk.press('Linked folder');
+    await app.desk.place('Linked folder');
     await app.desk.press('Open in VSCode');
     await app.until(() => app.host.opened.isNotEmpty);
     expect(app.host.opened.single, ('VSCode', '/packs/frost/frost.code-workspace'));
@@ -358,7 +352,7 @@ void main() {
     app.host.programs = const <String>['VSCode'];
     await app.open();
     await app.link();
-    await app.desk.press('Linked folder');
+    await app.desk.place('Linked folder');
     await app.desk.press('Unlink');
     await app.rest();
     app.disk.disk.clear();
@@ -374,8 +368,9 @@ void main() {
   testWidgets('without folders there is nothing to link', (WidgetTester tester) async {
     final _Host host = _Host(null);
     final Desk desk = Desk(tester, host: host);
-    await desk.start(_Folder.starter());
-    expect(desk.has('Linked folder'), isFalse);
+    // Every place of the tree is in sight.
+    await desk.start(_Folder.starter(), size: const Size(1500, 2000));
+    expect((desk.has('History'), desk.has('Linked folder')), (true, false));
     await desk.close();
   });
 }

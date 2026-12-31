@@ -15,10 +15,11 @@ Component browserSettings(Widget child, Component Function(Widget) render) =>
       children: <Component>[render(child)],
     );
 
-/// Gives the keyboard to the button in it as soon as that is there.
+/// Gives the keyboard to the button or the field in it as soon as that is there.
 class StartFocus extends StatefulComponent {
   final Component child;
-  const StartFocus(this.child);
+  final bool takes;
+  const StartFocus(this.child, {required this.takes});
   @override
   State<StartFocus> createState() => _StartFocusState();
 }
@@ -29,7 +30,14 @@ class _StartFocusState extends State<StartFocus> {
   @override
   void initState() {
     super.initState();
-    context.binding.addPostFrameCallback(() => (_around.currentNode?.querySelector('button') as web.HTMLElement?)?.focus());
+    if (component.takes) context.binding.addPostFrameCallback(_take);
+  }
+
+  void _take() {
+    final web.HTMLElement? control = _around.currentNode?.querySelector('button, input') as web.HTMLElement?;
+    if (control == null) return;
+    control.focus();
+    if (control.tagName == 'INPUT') (control as web.HTMLInputElement).select();
   }
 
   @override
@@ -63,9 +71,9 @@ class KeyFocus {
     _ => false,
   };
 
-  /// [steps] is true while up and down in a field move through a list.
+  /// [steps] is true while up and down in a field move through a list. The search opens from every field.
   bool keeps(String key, bool command, {required bool steps}) {
-    if (key == 'ESCAPE') return false;
+    if (key == 'ESCAPE' || command && key == 'K') return false;
     final web.Element? active = web.document.activeElement;
     final bool vertical = key == 'ARROWUP' || key == 'ARROWDOWN';
     if (vertical && steps) return false;

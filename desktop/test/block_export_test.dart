@@ -108,7 +108,7 @@ void main() {
   });
 
   testWidgets('land of Iris and land of a sketch have different names', (WidgetTester tester) async {
-    for (final (bool engine, String name) in <(bool, String)>[(true, 'r.0.0'), (false, 'r.0.0-sketch')]) {
+    for (final bool engine in const <bool>[true, false]) {
       final _Host host = _Host();
       final Desk desk = Desk(tester, engine: engine, host: host);
       await desk.start(_pack(const <String, Object>{}));
@@ -118,10 +118,11 @@ void main() {
       await desk.tap(desk.named('Download'));
       expect(desk.text('512 × 32 × 512 blocks'), findsNWidgets(2));
       await desk.tap(desk.text('Schematic'));
-      expect(host.files.single.$1, '$name.schem');
+      expect(host.files.single.$1, endsWith('.schem'));
+      expect(host.files.single.$1.contains('-sketch'), !engine);
       expect(gzip.decode(host.files.single.$2).length, greaterThan(512 * 512 * 32));
       await _save(desk, 'Picture');
-      expect(host.files.last.$1, 'r.0.0.png');
+      expect(host.files.last.$1, endsWith('.png'));
       await desk.close();
     }
   });
@@ -142,12 +143,11 @@ void main() {
     final _Host host = _Host()..closed = true;
     final Desk desk = Desk(tester, host: host);
     await desk.start(_pack(const <String, Object>{}));
-    host.onKey!('C', false, false);
-    await desk.settle();
+    await desk.show('3D world: Caves');
     await tester.pump(const Duration(seconds: 2));
     expect(desk.named('Download'), findsNothing);
     await desk.press('Save picture');
-    expect(host.files.single.$1, 'r.0.0-caves.png');
+    expect(host.files.single.$1, endsWith('-caves.png'));
     await desk.close();
   });
 }

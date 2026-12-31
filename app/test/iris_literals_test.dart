@@ -38,6 +38,7 @@ allowed = <(String, Set<String>, String)>[
   ),
   ('app/preview', <String>{'fallback'}, 'a switch of the drawing'),
   ('app/fields', <String>{'fallback'}, 'an empty text field'),
+  ('app/placement_editor', <String>{'objects'}, 'the number of rows so far'),
   (
     'app/image_editor',
     <String>{'fallbackTarget'},
@@ -245,6 +246,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/template_editor', <String>{'collection', 'root', 'favorite', 'preview'}, 'the header of a template'),
   ('app/expression', <String>{'n', 'u', 'm', 'k'}, 'the letters of a number'),
   ('app/chrome', <String>{'tree', 'plant', 'castle', 'creature', 'spawn', 'shared', 'mod'}, 'the icon of a kind'),
+  ('app/chrome', <String>{'checks', 'speed', 'connection', 'changes', 'monitor', 'agent', 'overview', 'history', 'folder', 'export'}, 'the icon of a page'),
   ('app/noise_designer_edit', <String>{'fit'}, 'a node of the noise canvas'),
   ('app/creation', <String>{'starter', 'landmark'}, 'a name in a new pack'),
   ('app/layout_templates', <String>{'stone', 'altar', 'post', 'cottage', 'tower', 'well', 'lamp'}, 'a name in a new pack'),
@@ -339,7 +341,6 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
 /// The objects that can be of more classes than the constants beside them say.
 const List<(String, Set<String>, String)> mixed = <(String, Set<String>, String)>[
   ('app/water_sketch', <String>{'section'}, 'a river or a pond'),
-  ('app/noise_editor', <String>{'doc'}, 'a generator or an expression'),
   ('app/noise_designer', <String>{'data'}, 'a variable or a function'),
   ('app/landscapes', <String>{'entry.value', '_editions[\'end\']'}, 'the app data'),
   ('app/mod_structure_spot', <String>{'placement'}, 'the placement of Minecraft'),

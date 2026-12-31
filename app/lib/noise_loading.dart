@@ -1,9 +1,9 @@
 part of 'studio.dart';
 
-/// The atlas in Views, and the Design tab of a noise in Pack.
+/// The wall of every noise, and the Design tab of one.
 Widget drawNoise(State<Studio> studio, double w, double h) {
   final _Studio app = studio as _Studio;
-  if (app.side == Side.views) return app.noiseAtlasView(w, h);
+  if (app.tab == 'Noise') return app.noiseAtlasView(w, h);
   return app.fileType == 'expressions' ? app.noiseDesign(w, h) : app.noiseDesigner(w, h, app.pack.read(app.path));
 }
 

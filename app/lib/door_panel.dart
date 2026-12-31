@@ -1,9 +1,9 @@
 part of 'studio.dart';
 
-Widget drawDoors(State<Studio> studio, String object, {required bool edits}) => (studio as _Studio)._doorPanel(object, edits);
+Widget drawDoors(State<Studio> studio, String object) => (studio as _Studio)._doorPanel(object);
 
 extension _DoorPanel on _Studio {
-  Widget _doorPanel(String object, bool edits) {
+  Widget _doorPanel(String object) {
     final ObjectSize? size = sizeOf(pack, object);
     if (size == null) return const SizedBox.shrink();
     final _DoorState ui = doorUI.of(object);
@@ -21,7 +21,7 @@ extension _DoorPanel on _Studio {
           active: ui.chosen == i,
           choose: () => ui.choose(door: ui.chosen == i ? null : i),
           problem: unfit[i],
-          fields: edits ? () => _doorFields(object, i, listed, size) : null,
+          fields: () => _doorFields(object, i, listed, size),
         ),
       if (markers.isNotEmpty) group('Markers'),
       for (final (int i, ListedMarker listed) in markers.indexed)
@@ -32,7 +32,7 @@ extension _DoorPanel on _Studio {
           active: ui.marker == i,
           choose: () => ui.choose(marker: ui.marker == i ? null : i),
           problem: misplaced[i],
-          fields: edits ? () => _markerFields(object, i, listed) : null,
+          fields: () => _markerFields(object, i, listed),
         ),
     ], gap: 2);
   }
@@ -52,7 +52,7 @@ extension _DoorPanel on _Studio {
     required bool active,
     required void Function() choose,
     String? problem,
-    Widget Function()? fields,
+    required Widget Function() fields,
   }) => stack(<Widget>[
     rowItem(
       name,
@@ -65,7 +65,7 @@ extension _DoorPanel on _Studio {
       ),
     ),
     if (problem != null) inset(label(capital(problem), size: 12, color: paint.problem, wrap: true), x: 8, y: 0),
-    if (active && fields != null) inset(fields(), x: 8, y: 4),
+    if (active) inset(fields(), x: 8, y: 4),
   ], gap: 1);
 
   Widget _whole(String name, String title, int value, void Function(int value) put, [({num min, num max})? range]) => Expanded(

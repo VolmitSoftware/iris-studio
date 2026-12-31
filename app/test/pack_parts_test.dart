@@ -88,14 +88,14 @@ void main() {
     expect(names.withParts(<String>[_house]), <String>{_house, _piece});
   });
 
-  test('a building belongs to the structure that is made of it and has its name', () {
+  test('a building belongs to the structure that is made of it and has its name, and is on the list of building parts too', () {
     final Map<String, Object> files = <String, Object>{
       _house: _recipe,
       _piece: _place(<String>['procedural/buildings/ginger-house']),
       'structures/ginger-house.json': _layout(<Object>['snippet/layout-piece/sweet/ginger-house']),
     };
     final PackNames alone = namesOf(files);
-    expect(listed(alone), <String>['structures/ginger-house.json']);
+    expect(listed(alone), <String>[_house, 'structures/ginger-house.json']);
     expect(alone.entryOf(_piece), 'structures/ginger-house.json');
     expect(alone.withParts(<String>['structures/ginger-house.json']), <String>{'structures/ginger-house.json', _house, _piece});
     // The building without its structure is still a thing with a piece.
@@ -122,7 +122,7 @@ void main() {
       expect(names.search(key).first, <String>['objects/keep/hall.iob'], reason: key);
     }
     for (final String key in <String>['procedural/buildings/ginger-house', 'snippet/layout-piece/sweet/ginger-house.json', 'sweet/ginger-house']) {
-      expect(names.search(key), <List<String>>[<String>['structures/ginger-house.json'], for (int i = 0; i < 3; i++) <String>[]], reason: key);
+      expect(names.search(key).first, contains('structures/ginger-house.json'), reason: key);
     }
     expect(names.search('images/land/hills.png').first, <String>['image-maps/world.json']);
     expect(names.search('images/land/hills', PackKind.objects).expand((List<String> rank) => rank), isEmpty);

@@ -397,18 +397,22 @@ class _DesignState {
       if (_subject != subject) shown.source = null;
       _subject = subject;
     }
-    // A world reads the file, so it only knows the design that is written.
-    final bool world = !staged && solo == null && app.host.hasEngine && needsWorld(design, Design.output);
-    if ((shown.trial == null) != world) {
+    final NoiseInputs inputs = switch (shown.inputs) {
+      final NoiseInputs known? when known.matches(app.pack, path) => known,
+      _ => NoiseInputs(app.index, path),
+    };
+    // Iris reads the file, so it only knows the design that is written.
+    final bool iris = !staged && solo == null && app.canSampleTools && inputs.needsIris;
+    if ((shown.trial == null) != iris) {
       shown.source = null;
-    } else if (!world && shown.source != null && shown.source != app.pack && !_readsFiles) {
+    } else if (!iris && shown.source != null && shown.source != app.pack && !_readsFiles) {
       // The picture is made from this document and not from the pack.
       shown
         ..source = app.pack
-        ..inputs = NoiseInputs(app.index, path);
+        ..inputs = inputs;
     }
     shown
-      ..trial = world ? null : _document
+      ..trial = iris ? null : _document
       ..load(path, app.index);
   }
 

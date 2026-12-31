@@ -5,7 +5,6 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart' show ArcaneApp;
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/iob.dart';
-import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/studio.dart';
@@ -50,9 +49,7 @@ void main() {
           ..name = 'Test'
           ..trees = true)
         .build());
-    host.agent.draft!.reveal('', 'Objects');
-    await desk.settle();
-    await desk.press(ObjectWall(host.agent.draft!.index()).objects.firstWhere((WallObject o) => o.variant != null).name);
+    await desk.design(desk.pack.files.keys.firstWhere((String file) => file.startsWith('procedural/')));
     await desk.press('Compare');
     await desk.settle();
     final List<Pixels> before = _shown(tester);

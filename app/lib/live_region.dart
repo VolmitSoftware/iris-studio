@@ -423,6 +423,7 @@ class LiveRegion {
       if (!current()) return;
       _working = false;
       error = problemText(e);
+      problem = e is NoiseProblem ? e : null;
       _status = area == null
           ? 'Generation failed'
           : 'Update failed · Incomplete region';

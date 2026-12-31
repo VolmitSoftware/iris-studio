@@ -13,7 +13,7 @@ void main() {
   }
 
   Future<void> apply() async {
-    await desk.page('Server changes');
+    await desk.show('Server changes');
     await desk.press('Apply to server');
     await desk.rest(16);
   }

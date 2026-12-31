@@ -635,7 +635,7 @@ class Recipe {
 
   bool removable(RecipePart part) => switch (_place(part)) {
     null => !part.parent!.needsCopy,
-    (final List<dynamic> list, _) => list.length > 1 || part.parent != null && part.option == null,
+    (final List<dynamic> list, _) => list.length > 1 || part.option == null,
   };
 
   void remove(RecipePart part) {
@@ -644,7 +644,7 @@ class Recipe {
     }
     if (_place(part) case (final List<dynamic> list, final int i)) {
       list.removeAt(i);
-      if (list.isEmpty) part.parent!.data.remove('children');
+      if (list.isEmpty) part.parent?.data.remove('children');
     } else {
       part.parent!.shape.remove('part');
     }
@@ -913,6 +913,18 @@ const recipeTemplates = [
   'Cupped hand',
   'Almost touching hands',
 ];
+
+/// The ones of [recipeTemplates] that grow or lie on the ground and are no trees.
+const Set<String> plantTemplates = <String>{
+  'Bush',
+  'Boulder',
+  'Crystal fan',
+  'Stalactite',
+  'Stone arch',
+  'Basalt spires',
+  'Giant mushroom',
+};
+
 /// The recipe of a name in [recipeTemplates] or [buildingTemplates].
 Json recipeTemplate(String name) {
   final draft = Creation(Foundation.overworld);

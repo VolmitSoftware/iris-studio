@@ -174,7 +174,7 @@ extension _Library on _Studio {
       final String key = region.keys[galleryBiome];
       return stack(<Widget>[
         _ResourcePreview(this, examplePack(type), 'biomes/$key.json', draft.seed,
-            height, false, embedded: true, key: ValueKey((type,key))),
+            height, false, key: ValueKey((type,key))),
         if (region.land.length > 1)
           bar(<Widget>[
             for (final (int i, String name) in region.land.indexed)
@@ -241,7 +241,7 @@ extension _Library on _Studio {
       ),
       rule(),
       group('Servers'),
-      ...serverRows(),
+      ...serverRows(shown: server),
       rule(),
       group('Official packs'),
       officialRow('Overworld', OfficialPack.overworld),
@@ -398,7 +398,7 @@ extension _Library on _Studio {
         server != null
             ? stack(<Widget>[
                 bar(<Widget>[tool('Back', () => setState(() => servers.page = null), icon: ArcaneIcon.arrowLeft)]),
-                serverPage(server),
+                serverPage(server, packs: side == 0),
               ])
             : wide
             ? preview()

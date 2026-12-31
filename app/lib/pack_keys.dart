@@ -37,10 +37,10 @@ String stemOf(String file) {
 /// An unused path for a file of [type] called [name]. Its last part is unique within the
 /// type, because Iris also finds some files by it alone.
 ///
-/// Iris takes an object or a recipe for a tree when its key starts with trees/.
-String freeFile(PackPaths paths, String type, String name, {bool tree = false}) => _free(
+/// Iris takes an object for a tree when its key starts with trees/, the [folder] of trees.
+String freeFile(PackPaths paths, String type, String name, {String folder = ''}) => _free(
   paths,
-  folder: tree ? '$type/trees' : type,
+  folder: folder.isEmpty ? type : '$type/$folder',
   type: type,
   ending: '.${extensionFor(type)}',
   stem: _stem(name, typeNoun(type)),

@@ -1,6 +1,6 @@
 part of 'studio.dart';
 
-typedef _PlanKey = (Pack, String file, int seed, int layoutSeed, double? decay);
+typedef _PlanKey = (Pack, String file, int seed, int layoutSeed, double? decay, bool iris);
 
 /// Plans a layout when it is shown and after every change, once nothing changes any more.
 class _AutoPlan extends StatefulWidget {
@@ -69,7 +69,7 @@ class _StructureState {
   LayoutObjects? objects;
   Object? imageKey;
 
-  /// What [replay] shows and what Iris was asked for last.
+  /// What [replay] shows and what was asked for last.
   _PlanKey? revision, asked;
   Pixels? image;
   Model? volume;

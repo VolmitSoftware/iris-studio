@@ -2,7 +2,7 @@ part of 'studio.dart';
 
 // File previews are keyed by pack path. These views have no backing file.
 const _liveWindow = 'Live region',
-    _caveWindow = 'Region caves',
+    _caveWindow = '$regionView: Caves',
     _worldWindow = regionView;
 
 /// Keep detached tools in this editor's widget tree. The host supplies a
@@ -86,7 +86,7 @@ extension _Panes on _Studio {
   );
 
   String get previewKey {
-    if (tab != 'Tool' && pane == 'Design' && shownPart == 'Water') return waterWindow(path);
+    if (pane == 'Design' && shownPart == 'Water') return waterWindow(path);
     final key=modelKey;
     if (key!=null && (modelWindows.containsKey(key) || switch (fileType) {
       'structures' => structureTextured,
@@ -162,9 +162,6 @@ extension _Panes on _Studio {
                 noiseWindows[file] = noiseUI.file == file
                     ? noiseUI
                     : (_NoiseState()..seed = seed..selectFile(file));
-              }
-              if (tab == 'Resources' && path == file && pane == 'Preview') {
-                pane = file.endsWith('.json') ? 'Settings' : canDesign(file) ? 'Design' : 'File';
               }
             });
           }
@@ -280,7 +277,7 @@ extension _Panes on _Studio {
       caption: title,
       dock: dockButton,
       example: false,
-      save: saveAs('r.${area.regionX}.${area.regionZ}${cave ? "-caves" : ""}'),
+      save: saveAs(regionFile(input, caves: cave)),
     );
     return stack([
       if (error != null) inset(problemLine(error, session.problem, room: trouble - 16)),

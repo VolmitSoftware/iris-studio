@@ -22,7 +22,8 @@ IconData partIcon(String kind) => switch (kind) {
 };
 
 extension _RecipeControls on _Studio {
-  Widget partInspector(Recipe recipe, RecipePart part) {
+  /// The settings of [part], with the [tools] that the graph has no list for.
+  Widget partInspector(Recipe recipe, RecipePart part, {List<Widget> tools = const <Widget>[]}) {
     final Json doc = recipe.doc;
     if (part.file != null) {
       return stack(<Widget>[
@@ -31,6 +32,7 @@ extension _RecipeControls on _Studio {
           children: <Widget>[
             partIcon(part.kind)(size: IconSize.sm),
             Expanded(child: heading(part.title)),
+            ...tools,
           ],
         ),
         _FormRow(this, _Cursor(this, doc, part.trail.sublist(0, part.trail.length - 1)), part.trail.last, 1).row,
@@ -44,7 +46,8 @@ extension _RecipeControls on _Studio {
           partIcon(part.kind)(size: IconSize.sm),
           Expanded(child: heading(part.title)),
           if (recipe.roles.contains(role)) tool('Rename role $role', () => _renameRole(recipe, role as String), icon: ArcaneIcon.pencil),
-          tool('All part settings', () => jump(part.trail), icon: ArcaneIcon.ellipsis),
+          tool('All part settings', () => jump(part.trail), icon: ArcaneIcon.slidersHorizontal),
+          ...tools,
         ],
       ),
       settingForm(doc, part.trail, names: const <String>['role']),
@@ -142,7 +145,7 @@ extension _RecipeControls on _Studio {
               }),
               icon: ArcaneIcon.pencil,
             ),
-            tool('All settings of $title', () => jump(<dynamic>[key, i]), icon: ArcaneIcon.ellipsis),
+            tool('All settings of $title', () => jump(<dynamic>[key, i]), icon: ArcaneIcon.slidersHorizontal),
             tool('Remove $title', required && entries.length == 1 ? null : () => list!.remove(i), icon: ArcaneIcon.trash2),
           ],
         ),
@@ -177,6 +180,7 @@ extension _RecipeControls on _Studio {
     ),
     rule(),
     settingForm(recipe.doc, const <dynamic>[], names: const <String>['decorations']),
+    if (models.isNotEmpty && models[modelIndex].voxels.isNotEmpty) ...<Widget>[rule(), materialCounts(models[modelIndex])],
   ], gap: 5);
 
   Widget recipeParams(Recipe recipe) => stack([
@@ -338,7 +342,7 @@ extension _RecipeControls on _Studio {
       if (weighted && lean['value'] == 0 && (lean['formula']['b'] ?? ProceduralFormula.b) == 1 && (lean['formula']['c'] ?? ProceduralFormula.c) == 2)
         _leanShares(recipe.params.indexOf(lean), lean['formula'])
       else if (weighted)
-        hint('Edit the custom choices on the crookedness node in Object graph.'),
+        hint('Edit the custom choices on the crookedness node in Graph.'),
       heading('Roof bend'),
       bar([
         houseChoice('roof_bend', 'Level', 0, tilt: 0),
@@ -375,13 +379,24 @@ extension _RecipeControls on _Studio {
     settingForm(recipe.doc, const <dynamic>[], names: const <String>['wear']),
   ], gap: 5);
 
+  Widget _seedRow(String name, int seed, void Function(int seed) put, IconData icon, String another, void Function() change) => Row(
+    children: <Widget>[
+      Expanded(child: inspectorField(name, seed, (dynamic next) => put(next as int))),
+      tool(another, change, icon: icon),
+    ],
+  );
+
   Widget variationSettings(Recipe recipe) {
     final ui = designer;
     final doc = recipe.doc;
-    final seed = doc['seed'] ?? ProceduralObject.seed;
+    final int seed = recipe.seed, preview = ui.previewSeed ?? seed;
+    void showSeed(int next) => setState(() => ui.previewSeed = next);
+    void writeSeed(int next) => mutate((Json d) {
+      d['seed'] = next;
+      ui.previewSeed = null;
+    });
     final Set<String> amounts = recipe.amounts(widget.schemas);
     return stack([
-      heading('Variations'),
       inspectorField(
         'Variants',
         doc['variants'] ?? ProceduralObject.variants,
@@ -389,24 +404,11 @@ extension _RecipeControls on _Studio {
         min: ProceduralObject.variantsRange.min,
         max: ProceduralObject.variantsRange.max,
       ),
-      inspectorField(
-        'Recipe seed',
-        seed,
-        (n) => mutate((d) {
-          d['seed'] = n;
-          ui.previewSeed = null;
-        }),
-      ),
-      inspectorField('Preview seed', ui.previewSeed ?? seed, (n) => setState(() => ui.previewSeed = n)),
+      _seedRow('Seed', seed, writeSeed, ArcaneIcon.dices, 'New seed', () => writeSeed(math.Random().nextInt(2147483647))),
+      _seedRow('Preview seed', preview, showSeed, ArcaneIcon.plus, 'Next preview seed', () => showSeed(preview + 1)),
       if (ui.previewSeed != null)
         bar([
-          tool(
-            'Use seed',
-            () => mutate((d) {
-              d['seed'] = ui.previewSeed;
-              ui.previewSeed = null;
-            }),
-          ),
+          tool('Use seed', () => writeSeed(preview)),
           tool('Reset preview', () => setState(() => ui.previewSeed = null)),
         ]),
       _variantTools(recipe),
@@ -452,14 +454,14 @@ extension _GeneratorInputs on _Studio {
     final inputs = part.shape['inputs'] as List? ?? const [];
     return [
       rowItem(
-        'Open linked recipe',
+        'Open linked object',
         () => openResource(file, section: 'Design'),
         text: nameOf(file).title,
         leading: ArcaneIcon.link(size: IconSize.sm),
       ),
       if (generator.params.isNotEmpty) ...[
         group('Instance inputs'),
-        hint('Set a value here or keep the roll from the linked recipe.'),
+        hint('Set a value here or keep the roll from the linked object.'),
         for (final p in generator.params)
           if (inputs.indexWhere((entry) => entry is Json && entry['name'] == p['name']) case final i)
             if (i < 0)

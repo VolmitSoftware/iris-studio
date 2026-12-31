@@ -81,10 +81,11 @@ class _KeyAreaState extends State<KeyArea> {
   );
 }
 
-/// Gives the keyboard to the control in it as soon as that is there.
+/// Gives the keyboard to the control in it as soon as that is there. A field selects its text on its own then.
 class StartFocus extends StatefulWidget {
   final Widget child;
-  const StartFocus(this.child, {super.key});
+  final bool takes;
+  const StartFocus(this.child, {required this.takes, super.key});
   @override
   State<StartFocus> createState() => _StartFocusState();
 }
@@ -95,7 +96,9 @@ class _StartFocusState extends State<StartFocus> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _around.traversalDescendants.firstOrNull?.requestFocus());
+    if (widget.takes) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _around.traversalDescendants.firstOrNull?.requestFocus());
+    }
   }
 
   @override

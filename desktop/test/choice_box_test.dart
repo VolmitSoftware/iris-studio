@@ -126,6 +126,36 @@ void main() {
     expect(opener.hasPrimaryFocus, isFalse);
   });
 
+  testWidgets('finds the control again in a dialog that was built anew', (tester) async {
+    a.Widget dialog(int opened) => a.Column(
+      key: a.ValueKey<int>(opened),
+      children: <a.Widget>[
+        for (final String name in <String>['Name', 'Start'])
+          a.Card(ariaLabel: name, onTap: () {}, child: a.Text(name)),
+      ],
+    );
+    String? focused() => FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<Semantics>()?.properties.label;
+    Future<void> choose(a.Widget opener) async {
+      final ChoiceCursor cursor = ChoiceCursor(Choices.values(<String>['A', 'B']), 'B');
+      await tester.pumpWidget(_app(_box(cursor, (_) {}), opener: opener));
+      await tester.pump();
+      expect(tester.widget<EditableText>(_field()).focusNode.hasPrimaryFocus, isTrue);
+    }
+
+    await tester.pumpWidget(_app(null, opener: dialog(0)));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(focused(), 'Start');
+    await choose(const a.SizedBox.shrink());
+    // A choice of the first list opens another one.
+    await choose(const a.SizedBox.shrink());
+    await tester.pumpWidget(_app(null, opener: dialog(1)));
+    await tester.pump();
+    expect(focused(), 'Start');
+  });
+
   testWidgets('picks once while Enter is held', (tester) async {
     final List<String> picked = <String>[];
     final ChoiceCursor cursor = ChoiceCursor(Choices.values(['A', 'B']), 'B');

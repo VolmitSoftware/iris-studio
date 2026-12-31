@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:iris_studio/host.dart';
@@ -108,8 +109,44 @@ void main() {
     expect(calls, 1);
   });
 
+  test('a linked desktop is asked again after a pause until the map is complete', () async {
+    for (final String layer in <String>['BIOME', 'RIVER']) {
+      final List<WorldMap> plan = <WorldMap>[frame(layer: layer), frame(layer: layer), frame(layer: layer, complete: true)];
+      final Stopwatch elapsed = Stopwatch()..start();
+      int calls = 0;
+      final WorldMap result = await followWater(
+        sample: () async => plan[calls++],
+        active: () => true,
+        partial: (_) {},
+        progressive: true,
+        pause: const Duration(milliseconds: 30),
+      );
+      expect(result, same(plan.last), reason: layer);
+      expect(elapsed.elapsedMilliseconds, greaterThanOrEqualTo(60));
+    }
+  });
+
+  test('a view that closes during the pause asks for nothing more', () async {
+    int calls = 0;
+    bool open = true;
+    await expectLater(
+      followWater(
+        sample: () async {
+          calls++;
+          return frame();
+        },
+        active: () => open,
+        partial: (_) => Timer.run(() => open = false),
+        progressive: true,
+        pause: const Duration(milliseconds: 30),
+      ),
+      throwsA(isA<PreviewCancelled>()),
+    );
+    expect(calls, 1);
+  });
+
   test(
-    'a paired map retries once and other layers pass through unchanged',
+    'a request on its own retries once and other layers pass through unchanged',
     () async {
       for (final layer in ['RIVER', 'BIOME']) {
         int calls = 0;

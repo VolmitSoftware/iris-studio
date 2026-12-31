@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'host.dart';
+import 'iris_noise.dart' show NoiseProblem;
 import 'preview_map.dart';
 import 'preview_tools.dart';
 import 'pack.dart';
@@ -81,6 +82,9 @@ class PreviewLink {
     );
   }
 
+  /// What keeps the link from an answer is no fault of the pack.
+  static NoiseProblem _limit(String message) => NoiseProblem('', '', message, limit: true);
+
   static Future<Map> _post(
     PreviewRequest request,
     Uri uri,
@@ -91,19 +95,17 @@ class PreviewLink {
     try {
       response = await request(uri, body: jsonEncode(data), bearer: token);
     } catch (_) {
-      throw const FormatException(
-        'Cannot reach Studio desktop. Check the preview link and local network access.',
-      );
+      throw _limit('Cannot reach Studio desktop. Check the preview link and local network access.');
     }
     if (response.$1 != 200) {
-      throw FormatException(switch (response.$1) {
-        400 => 'Check the selected resource and preview options.',
-        413 => 'This preview is too large for the link. Open it on desktop.',
-        409 => 'The projects differ. Open the same authoring ZIP on desktop and in this browser.',
-        429 => 'Desktop is generating a preview. Try again when it finishes.',
-        422 => 'Iris could not generate this preview. Check the project in Studio desktop.',
-        _ => 'Preview unavailable. Start a new link in Studio desktop.',
-      });
+      throw switch (response.$1) {
+        422 => const FormatException('Iris could not generate this preview. Check the project in Studio desktop.'),
+        400 => _limit('Check the selected resource and preview options.'),
+        413 => _limit('This preview is too large for the link. Open it on desktop.'),
+        409 => _limit('The projects differ. Open the same authoring ZIP on desktop and in this browser.'),
+        429 => _limit('Desktop is generating a preview. Try again when it finishes.'),
+        _ => _limit('Preview unavailable. Start a new link in Studio desktop.'),
+      };
     }
     final result = jsonDecode(response.$2);
     if (result is! Map) {
@@ -143,9 +145,7 @@ class PreviewLink {
       if (_closed ||
           !identical(source, _source) ||
           !expires.isAfter(DateTime.now())) {
-        throw const FormatException(
-          'Start a new link for this project revision.',
-        );
+        throw _limit('Start a new link for this project revision.');
       }
       try {
         final response = await send(id);

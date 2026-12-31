@@ -141,7 +141,7 @@ extension _NoiseGraphView on _Studio {
           () => setState(() => ui.connecting = true),
           text: 'Move branch…',
           leading: ArcaneIcon.gitBranch(size: IconSize.sm),
-          tip: 'Move this layer and its children to another part of the generator',
+          tip: 'Move this layer and its children to another part of the terrain shape',
         ),
     ], gap: 0);
   }

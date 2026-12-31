@@ -74,7 +74,7 @@ extension _NoiseCostView on _Studio {
     final Stopwatch since = Stopwatch()..start();
     late final SketchJob<bool> job;
     job = sketches.costs(files.pack, (wanted: missing.isEmpty ? all : missing, all: all), (String source, double? cost, double done) {
-      if (!mounted || !identical(viewPictures.atlas, atlas)) return job.cancel();
+      if (!mounted || !identical(pictures.atlas, atlas)) return job.cancel();
       if (costs.job != job) return;
       costs
         ..kept.keep(source, wall[source]!.file == null ? null : files, cost)

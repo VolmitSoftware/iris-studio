@@ -79,7 +79,7 @@ class ResourceRenderer {
   final bool interactiveObjects;
   final ({int x,int z,double span})? area;
 
-  /// The samples of a noise that needs a world.
+  /// The samples of a noise that needs Iris.
   final NoiseGrid? samples;
 
   /// The place a cave is shown in. The region map decides without one.
@@ -373,16 +373,8 @@ class ResourceRenderer {
     final caption =
         '${source.width} × ${source.height}   ·   ${field.type.toLowerCase().replaceAll("_", " ")}';
     if (field.heights && !alternate) {
-      final n = side ?? (small ? 224 : 512);
-      final heights = Float32List(n * n);
-      for (int i = 0; i < heights.length; i++) {
-        final p = preview.worldAt((i % n + .5) / n, (i ~/ n + .5) / n);
-        heights[i] =
-            (field.height(p.x, p.z) - field.min) /
-            math.max(1, field.max - field.min);
-      }
       return ResourceImage(
-        NoiseGrid(heights, n).image(relief: true, turn: turn),
+        preview.heights(side ?? (small ? 224 : 512)).image(relief: true, turn: turn),
         'Height field',
         caption,
         rotate: true,

@@ -155,6 +155,7 @@ void main() {
       await desk.rest();
       expect(desk.has('Pairing ended'), isTrue);
       await desk.press('Twin Peaks');
+      await desk.press('Pair again');
       expect(desk.shows('/iris editor pair'), isTrue);
       await desk.enter(fakeCode());
       await desk.press('Pair');
@@ -165,7 +166,7 @@ void main() {
 
     testWidgets('Forget server can be taken back, else it ends the pairing', (WidgetTester tester) async {
       await begin(tester, iris());
-      await desk.press('Connection of Twin Peaks');
+      await desk.press('Twin Peaks');
       await desk.press('Forget server');
       expect(desk.has('Forgot Twin Peaks.'), isTrue);
       expect(desk.has('Twin Peaks'), isFalse);
@@ -173,7 +174,7 @@ void main() {
       await desk.rest();
       expect(state(), ServerState.online);
       expect(desk.iris.ended, isEmpty);
-      await desk.press('Connection of Twin Peaks');
+      await desk.press('Twin Peaks');
       await desk.press('Forget server');
       await desk.rest(30);
       expect(desk.has('Undo'), isFalse);
@@ -241,7 +242,7 @@ void main() {
     testWidgets('the monitor follows a pregeneration and controls it', (WidgetTester tester) async {
       await begin(tester, iris());
       await desk.openPack('frost');
-      await desk.page('Monitor');
+      await desk.show('Monitor');
       expect(desk.has('No job'), isTrue);
       desk.iris.work(const <String, Object?>{
         'job': 'a1',
@@ -269,7 +270,7 @@ void main() {
     testWidgets('the monitor of a narrower pairing names the command', (WidgetTester tester) async {
       await begin(tester, iris()..scopes = <String>['read']);
       await desk.openPack('frost');
-      await desk.page('Monitor');
+      await desk.show('Monitor');
       expect(desk.has('Not in this pairing'), isTrue);
       expect(desk.shows('/iris editor pair scopes=read,monitor pack=frost'), isTrue);
       await desk.close();
@@ -278,7 +279,7 @@ void main() {
 
   testWidgets('the pages fit a phone', (WidgetTester tester) async {
     await begin(tester, iris(), size: phone);
-    await desk.press('Connection of Twin Peaks');
+    await desk.press('Twin Peaks');
     expect(desk.has('Forget server'), isTrue);
     await desk.press('Back');
     await desk.press('Pair a server');

@@ -353,7 +353,7 @@ class _RecipeCanvasState extends State<_RecipeCanvas> {
 extension _ObjectGraphEditor on _Studio {
   void _chooseObjectNode(ObjectNode n) => setState(() {
     final ui = designer;
-    ui.section = 'Parts';
+    ui.section = 'Part';
     ui.picked = null;
     ui.painting = null;
     if (n.kind == ObjectNodeKind.part) {
@@ -374,7 +374,7 @@ extension _ObjectGraphEditor on _Studio {
     designer
       ..through = null
       ..stage = edit(ObjectGraph(recipe))
-      ..section = 'Parts'
+      ..section = 'Part'
       ..isolated = false;
   });
 
@@ -545,13 +545,12 @@ extension _ObjectGraphEditor on _Studio {
   }
 
   Widget _stagePreview(int stage) => tool(
-    designer.through == stage ? 'Show final result' : 'Preview to here',
-    () => setState(() {
-      designer
-        ..isolated = false
-        ..through = designer.through == stage ? null : stage;
-    }),
-    active: designer.through == stage,
+    'Preview to here',
+    designer.through == stage
+        ? null
+        : () => setState(() => designer
+            ..isolated = false
+            ..through = stage),
   );
 
   Widget _warpControls(ObjectGraph graph, ObjectNode node) {
@@ -574,6 +573,15 @@ extension _ObjectGraphEditor on _Studio {
           ..['style'] = style;
       }),
     );
+    void design(Pack source, String name) {
+      final Json doc = source.read(path), warp = Recipe(doc).warps[i];
+      if (warp['noise'] is! Json) warp['noise'] = Schemas.copy(ProceduralWarp.noise);
+      (warp['noise'] as Json)
+        ..remove('imageMap')
+        ..['expression'] = name;
+      change(() => history!.edit(source.write(path, doc)));
+    }
+
     final String? expression = noise?['expression']?.toString();
     final image = designer.fields.swatch(warp, designer.previewSeed ?? graph.recipe.seed);
     final bool field = node.kind == ObjectNodeKind.noise;
@@ -585,7 +593,6 @@ extension _ObjectGraphEditor on _Studio {
     final usesNoise = graph.nodes.containsKey('noise$i');
     final showSpan = inputs.contains('span');
     final title = words(mode.name.toLowerCase());
-    final offers = widget.schemas.values.resource('expressions', index);
     return stack([
       Row(
         children: [
@@ -624,27 +631,19 @@ extension _ObjectGraphEditor on _Studio {
           trailing: ArcaneIcon.chevronDown(size: IconSize.xs),
         ),
         bar([
-          if (offers.items.isNotEmpty)
-            action(
+          action(
+            'Noise design',
+            () => pickChoice(
               'Noise design',
-              () => pickChoice(
-                'Noise design',
-                expression ?? '',
-                offers,
-                (name) => pattern((n) {
-                  n
-                    ..remove('imageMap')
-                    ..['expression'] = name;
-                }),
-              ),
+              expression ?? '',
+              widget.schemas.values.resource('expressions', index),
+              (String name) => design(pack, name),
+              other: createResource(type: 'expressions', linked: design),
             ),
-          if (expression != null)
-            tool('Edit noise design', () => openResource('expressions/$expression.json', section: 'Design'))
-          else
-            tool('New noise design', () => newResource(kind: PackKind.noise)),
+          ),
+          if (expression != null) tool('Edit noise design', () => openResource('expressions/$expression.json', section: 'Design')),
         ]),
         if (expression != null) hint('Using $expression. Choose a style to replace it.'),
-        if (offers.items.isEmpty) hint('Create a design, then return here to choose it.'),
         if (warp['noise'] is Json)
           settingForm(graph.recipe.doc, [...trail, 'noise'], without: {'style', 'expression'})
         else
@@ -777,30 +776,21 @@ extension _ObjectGraphEditor on _Studio {
     ], gap: 8);
   }
 
-  Widget _graphWorkspace(ObjectGraph graph, RecipePart? part, Widget inspector, double w, double h) {
+  Widget _graphWorkspace(ObjectGraph graph, RecipePart part, Widget inspector, double w, double h) {
     final ui = designer, recipe = graph.recipe;
     final bool narrow = w < 680;
-    final double side = narrow ? 0 : paneWidth('Recipe settings', 390, 302, w - 360);
+    final double side = narrow ? 0 : paneWidth('Object settings', 390, 302, w - 360);
     final double width = w - side;
     final double height = narrow ? (h * .26).clamp(150, 205) : paneWidth('Object nodes', (h * .38).clamp(180, 370), 150, math.max(180, h - 250));
     final bool canAdd =
         graph.warps.length < PackLimits.MAX_PROCEDURAL_WARPS &&
         (recipe.doc['warps'] == null || recipe.doc['warps'] is List && recipe.doc['warps'].length == graph.warps.length);
-    final bool ready = recipe.issues.isEmpty && models.isNotEmpty;
-    final sub = part != null && ui.stage.isEmpty;
+    final bool sub = ui.stage.isEmpty;
     final canvas = stack([
       inset(
         tabLine([
-          tool(
-            'Hierarchy',
-            () => setState(() {
-              ui.graph = false;
-              ui.through = null;
-              ui.stage = '';
-            }),
-            icon: width < 500 ? ArcaneIcon.boxes : null,
-          ),
-          tool('Add root', () => insertPart(null), icon: ArcaneIcon.plus),
+          ...partsTabs(),
+          tool('Add part', () => insertPart(null), icon: ArcaneIcon.plus),
           tool('Add child', sub && _slots(part).isNotEmpty ? () => insertPart(part) : null, icon: ArcaneIcon.cornerDownRight),
           action('Add warp', canAdd ? () => _editStages((g) => g.addWarp()) : null, primary: true),
           action('Modifier', canAdd ? () => _modePicker(graph, null) : null),
@@ -812,7 +802,7 @@ extension _ObjectGraphEditor on _Studio {
               if (ui.materialGraph) {
                 final i = graph.recipe.materials.indexWhere((m) => m is Json);
                 ui.stage = i >= 0 ? 'material$i' : '';
-                ui.section = 'Parts';
+                ui.section = 'Part';
               }
               ui.layout
                 ..size = null
@@ -856,67 +846,22 @@ extension _ObjectGraphEditor on _Studio {
       rule(),
       _RecipeCanvas(this, graph, width, height),
       if (!narrow) rowDivider('Object nodes', height, 150, math.max(180, h - 250)) else rule(),
+      if (ui.through != null && graph.warps.isNotEmpty)
+        inset(_stageScrubber(graph), x: 8, y: 3),
       inset(
-        tabLine([
-          if (canSampleTools)
-            action(
-              'Generate variants',
-              generating || !ready || ui.through != null || ui.painting != null
-                  ? null
-                  : () {
-                      ui.isolated = false;
-                      generateModels(previewSeed: ui.previewSeed, decay: ui.decay);
-                    },
-              primary: true,
-            ),
-          if (ready) ...[
-            tool(
-              'Previous variant',
-              modelIndex > 0
-                  ? () => setState(() {
-                      variation(recipe, models, --modelIndex);
-                    })
-                  : null,
-              icon: ArcaneIcon.chevronLeft,
-            ),
-            label('${ui.exact ? "Iris" : "Sketch"} #$modelIndex', size: 12, bold: true),
-            tool(
-              'Next variant',
-              modelIndex + 1 < models.length
-                  ? () => setState(() {
-                      variation(recipe, models, ++modelIndex);
-                    })
-                  : null,
-              icon: ArcaneIcon.chevronRight,
-            ),
+        recipeScene(
+          recipe,
+          narrow ? (h * .35).clamp(220, 300) : math.max(240, h - height - 270),
+          tools: <Widget>[
             if (ui.through != null)
               action('Full result', () => setState(() => ui.through = null))
             else
               tool('Subtree', sub ? () => setState(() => ui.isolated = !ui.isolated) : null, active: ui.isolated),
-            label(counted(models[modelIndex].voxels.length, 'block'), muted: true, size: 12),
           ],
-        ]),
-        x: 7,
-        y: 4,
-      ),
-      if (ui.through != null && graph.warps.isNotEmpty)
-        inset(_stageScrubber(graph), x: 8, y: 3),
-      if (recipe.doc['wear'] != null || recipe.warps.any((w) => w['when']?['decay'] != null))
-        inset(
-          decaySlider(
-            recipeValue(objectOrEmpty(recipe.doc['wear'])['decay'], 0, fallback: ProceduralWear.decay, params: recipe.usualParams),
-            ui.decay,
-            (next) => ui.decay = next,
-          ),
-          x: 8,
-          y: 2,
         ),
-      if (!ui.exact && ui.fields.pending) hint('Sampling warp noise…'),
-      if (ui.fields.error case final String error when !ui.exact) hint('Approximate warp. $error'),
-      if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
-      for (final problem in recipe.issues.take(2)) hint(problem),
-      if (ready) _RecipeViewport(this, recipe, narrow ? (h * .35).clamp(220, 300) : math.max(215, h - height - 98), key: ValueKey(path)),
-      if (ui.clipped) hint('Only part of this large recipe is drawn.'),
+        x: 8,
+        y: 5,
+      ),
     ], gap: 0);
     if (narrow) {
       return scroll(stack([canvas, inset(inspector)]), h, id: 'compact-object-graph');
@@ -925,7 +870,7 @@ extension _ObjectGraphEditor on _Studio {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(child: scroll(canvas, h, id: 'recipe-canvas')),
-        paneDivider('Recipe settings', side, h, 302, w - 360),
+        paneDivider('Object settings', side, h, 302, w - 360),
         Container(
           width: side - 6,
           height: h,
@@ -936,7 +881,7 @@ extension _ObjectGraphEditor on _Studio {
     );
   }
 
-  Widget _graphTools(ObjectGraph graph, RecipePart? selected) {
+  Widget _graphTools(ObjectGraph graph, RecipePart selected) {
     final Recipe recipe = graph.recipe;
     final ObjectNode? node = graph.nodes[designer.stage];
     if (node != null && (node.kind == ObjectNodeKind.material || node.kind == ObjectNodeKind.rule)) return _materialControls(graph, node);
@@ -952,20 +897,6 @@ extension _ObjectGraphEditor on _Studio {
             rowItem('Inspect ${other.key}', () => _chooseObjectNode(other), text: '${other.title} · ${other.subtitle}'),
       ]);
     }
-    if (selected == null) return action('Add part', () => insertPart(null));
-    return stack([
-      _partTools(recipe, selected, compact: true),
-      if (selected.file == null)
-        bar([
-          tool(
-            (selected.data['enabled'] ?? ProceduralPart.enabled) == false ? 'Enable part' : 'Bypass part',
-            () => recipeEdit((r) => r.byKey(selected.key).data['enabled'] = (selected.data['enabled'] ?? ProceduralPart.enabled) == false),
-            active: (selected.data['enabled'] ?? ProceduralPart.enabled) == false,
-          ),
-          tool('Reroll part', () => recipeEdit((r) => _reroll(r.byKey(selected.key).data, ProceduralPart.salt))),
-        ]),
-      hint('Drag the right socket to another part to move this branch.'),
-      partInspector(recipe, selected),
-    ], gap: 6);
+    return partInspector(recipe, selected, tools: _partTools(recipe, selected, chosen: true));
   }
 }

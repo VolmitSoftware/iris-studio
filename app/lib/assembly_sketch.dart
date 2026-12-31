@@ -53,10 +53,12 @@ class AssemblySketch {
   _Shape? _shape(String key) {
     final String? file = targetPath('objects', key);
     final ObjectSize? size = sizeOf(pack, file);
-    final Model? model = size == null ? null : _model(key);
-    if (size == null || model == null) return null;
-    return _Shape(key, model, size, <ObjectDoor>[
-      for (final ListedDoor listed in listedDoors(pack, _written(partnerOf(file!)!))) listed.door,
+    // Iris assembles saved objects only, which are the ones that can have doors.
+    final String? doors = file == null ? null : partnerOf(file);
+    final Model? model = size == null || doors == null ? null : _model(key);
+    if (model == null) return null;
+    return _Shape(key, model, size!, <ObjectDoor>[
+      for (final ListedDoor listed in listedDoors(pack, _written(doors!))) listed.door,
     ]);
   }
 

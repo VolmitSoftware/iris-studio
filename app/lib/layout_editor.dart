@@ -9,9 +9,12 @@ extension _LayoutEditor on _Studio {
   };
 
   Json _startLayout(String kind) {
-    final String? building = firstBuilding(pack, index.byType['procedural'] ?? const <String>[]);
+    // Iris assembles saved objects only.
+    final String? object = kind == 'assembly'
+        ? index.byType['objects']?.map((String file) => referenceKey('objects', file)).firstOrNull
+        : firstBuilding(pack, index.byType['procedural'] ?? const <String>[]) ?? index.firstKey('objects');
     return <String, dynamic>{
-      ...startLayout(widget.schemas, kind, (String folder) => folder == 'objects' && building != null ? building : index.firstKey(folder)),
+      ...startLayout(widget.schemas, kind, (String folder) => folder == 'objects' ? object : index.firstKey(folder)),
       if (kind == 'assembly') ...startAssembly(pack, index.byType[doorType] ?? const <String>[]),
     };
   }
@@ -25,6 +28,8 @@ extension _LayoutEditor on _Studio {
     layout[kind] ??= _startLayout(kind);
     structure['layout'] = layout;
     change(() => history!.edit(pack.write(path, structure)));
+    // The kind of layout decides which list of the tree the structure is in.
+    setState(leadToFile);
   }
 
   /// The kinds of layout, with the one of the structure [doc] marked.

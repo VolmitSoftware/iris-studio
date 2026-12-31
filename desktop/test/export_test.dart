@@ -72,7 +72,7 @@ void main() {
     final _Exports host = _Exports();
     final Desk desk = Desk(tester, host: host);
     await desk.start(of ?? pack, size: size);
-    await desk.press('Export dimension');
+    await desk.show('Export');
     return (desk, host);
   }
 
@@ -98,6 +98,17 @@ void main() {
     });
     await desk.settle();
     expect(Pack.unzip(host.files['hills.zip']!).files.keys, unorderedEquals(hills.files.keys));
+    await desk.close();
+  });
+
+  testWidgets('Overview lists an object that nothing names beside the other unused files', (WidgetTester tester) async {
+    final (Desk desk, _) = await open(tester);
+    await desk.show('Overview');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await desk.settle();
+    await desk.press('Unused files   2');
+    expect(find.text('Rock'), findsWidgets);
+    expect(find.text('Spare'), findsWidgets);
     await desk.close();
   });
 

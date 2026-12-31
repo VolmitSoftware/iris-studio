@@ -189,13 +189,14 @@ class StudioTemplate {
     );
   }
 
-  /// The files of a copy called [newName], by the files they are copied from.
-  Map<String, String> destinations(Pack? into, String newName) {
+  /// The files of a copy called [newName], by the files they are copied from. Without a
+  /// [folder] below its type, a tree and a plant stay what they are.
+  Map<String, String> destinations(Pack? into, String newName, {String? folder}) {
     final String dest = freeFile(
       PackPaths(project ? const <String>[] : into!.files.keys),
       type,
       newName,
-      tree: root.startsWith('$type/trees/'),
+      folder: folder ?? const <String>['trees', 'plants'].where((String own) => root.startsWith('$type/$own/')).firstOrNull ?? '',
     );
     final occupied = <String>{
       dest.toLowerCase(),
@@ -227,8 +228,8 @@ class StudioTemplate {
     return result;
   }
 
-  Pack instantiate(Pack? into, String newName, Map<String, String> inputs) {
-    final paths = destinations(into, newName);
+  Pack instantiate(Pack? into, String newName, Map<String, String> inputs, {String? folder}) {
+    final paths = destinations(into, newName, folder: folder);
     final Map<String, Uint8List> outputs = <String, Uint8List>{};
     for (final e in paths.entries) {
       Json? doc;

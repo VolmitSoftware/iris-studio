@@ -20,6 +20,12 @@ extension on Desk {
     await press('Generate variants');
     return host.asked.last.$2.read(_file);
   }
+
+  /// Chooses [item] from the menu of the selected part.
+  Future<void> part(String item) async {
+    await tap(find.byWidgetPredicate((Widget it) => it is Semantics && (it.properties.label ?? '').startsWith('Part parts.')));
+    await press(item);
+  }
 }
 
 const Json _stone = <String, dynamic>{'role': 'stone', 'block': 'minecraft:stone'};
@@ -36,7 +42,7 @@ void main() {
       'stem': <String, dynamic>{'length': 4},
     }));
     for (final String kind in shapesByName.keys.where((String kind) => kind != 'object')) {
-      await desk.press('Add root');
+      await desk.press('Add part');
       await desk.press('Add $kind');
       expect(find.textContaining(partName(kind), findRichText: true), findsWidgets, reason: kind);
       expect(tester.takeException(), isNull, reason: kind);
@@ -49,7 +55,7 @@ void main() {
     await desk.close();
   });
 
-  testWidgets('a recipe is joined as a whole and a part as its parent or on its own', (WidgetTester tester) async {
+  testWidgets('an object is joined as a whole and a part as its parent or on its own', (WidgetTester tester) async {
     final Desk desk = Desk(tester);
     await desk.openRecipe(_recipe(<String, dynamic>{
       'stem': <String, dynamic>{'length': 4},
@@ -62,7 +68,7 @@ void main() {
     await desk.press('Variants');
     await desk.turn('Joined', true);
     expect(await joined(), <Object?>[true, null]);
-    await desk.press('Parts');
+    await desk.press('Part');
     await desk.press('Joined false');
     expect(await joined(), <Object?>[true, false]);
     await desk.press('Joined true');
@@ -81,7 +87,7 @@ void main() {
     await desk.press('Add param');
     await desk.press('Add param');
     await desk.type('Value', '12');
-    await desk.press('Parts');
+    await desk.press('Part');
     await desk.press('Value of Length');
     await desk.press('Param');
     await desk.type('Times', '0.5');
@@ -134,7 +140,7 @@ void main() {
     await desk.press('Add Wear keep');
     await desk.press('stone');
     await desk.press('Add Wear overgrowth');
-    await desk.press('Parts');
+    await desk.press('Part');
     await desk.press('Add When');
     await desk.press('Choose When theme');
     await desk.press('theme');
@@ -175,10 +181,10 @@ void main() {
     await desk.press('Add child');
     await desk.press('Add wall');
     await desk.type('Weight', '3');
-    await desk.press('Move part up');
+    await desk.part('Move up');
     await desk.press('Add child');
     await desk.press('Add roof');
-    await desk.press('Move part');
+    await desk.part('Move to');
     await desk.press('Root');
     expect(await desk.recipe, _recipe(<String, dynamic>{
       'choose': <Json>[
@@ -202,12 +208,12 @@ void main() {
       ],
     });
     await desk.press('Add child');
-    await desk.press('Add snippet');
+    await desk.press('Add shared setting');
     await desk.press('Crown');
     expect(desk.text('1  crown'), findsWidgets);
     await desk.press('Choose Children 1');
     await desk.press('Roots');
-    await desk.press('Duplicate part');
+    await desk.part('Duplicate');
     final Json recipe = await desk.recipe;
     expect((recipe['parts'] as List<dynamic>).single, <String, dynamic>{
       'stem': <String, dynamic>{'length': 4},
@@ -219,7 +225,7 @@ void main() {
     await desk.close();
   });
 
-  testWidgets('the decay slider reaches the exact preview and not the recipe', (WidgetTester tester) async {
+  testWidgets('the decay slider reaches the exact preview and not the file', (WidgetTester tester) async {
     final Desk desk = Desk(tester);
     await desk.openRecipe(_recipe(<String, dynamic>{'box': <String, dynamic>{}}));
     expect((await desk.recipe)['wear'], isNull);
@@ -237,10 +243,10 @@ void main() {
   testWidgets('the focus brings a tab into view', (WidgetTester tester) async {
     final Desk desk = Desk(tester);
     await desk.openRecipe(_recipe(<String, dynamic>{'box': <String, dynamic>{}}), size: const Size(320, 900));
-    await desk.press('Parts');
-    Focus.of(tester.element(desk.text('Parts').last)).requestFocus();
+    await desk.press('Part');
+    Focus.of(tester.element(desk.text('Part').first)).requestFocus();
     await desk.settle();
-    for (final String name in <String>['Materials', 'Params', 'Themes', 'Variants', 'Placement']) {
+    for (final String name in <String>['Materials', 'Params', 'Themes', 'Variants']) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await desk.settle();
       final Finder tab = desk.text(name).last;
@@ -261,7 +267,7 @@ void main() {
     }), size: const Size(375, 5200));
     await desk.press('Open Rooms');
     await desk.press('Open Rooms 1');
-    for (final String section in <String>['Materials', 'Params', 'Themes', 'Variants', 'Parts']) {
+    for (final String section in <String>['Materials', 'Params', 'Themes', 'Variants', 'Part']) {
       await desk.press(section);
       expect(tester.takeException(), isNull, reason: section);
     }

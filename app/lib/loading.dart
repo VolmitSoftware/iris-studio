@@ -102,8 +102,7 @@ extension _Loading on _Studio {
     setState(() {
       if (!images) return;
       thumbnails.clear();
-      packPictures.useNewBlocks();
-      viewPictures.useNewBlocks();
+      pictures.useNewBlocks();
       wizardUI.visual = null;
     });
   }

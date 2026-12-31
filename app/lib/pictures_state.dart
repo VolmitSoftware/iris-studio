@@ -1,7 +1,6 @@
 part of 'studio.dart';
 
-/// What the pictures of files remember. The editors in Pack and the views each have their
-/// own, so neither moves the other.
+/// What the pictures of the open project remember.
 class _Pictures {
   _PaletteState palettes = _PaletteState();
   final _ObjectState objects = _ObjectState();
@@ -25,6 +24,17 @@ class _Pictures {
   /// The objects of the area on the map take the place of the legend while [areaOpen].
   _AreaState? area;
   bool areaOpen = false;
+
+  /// What was chosen for the file [from] stays when it is called [to].
+  void rename(String from, String to) {
+    if (designer.resource == from) designer.resource = to;
+    if (noise.file == from) noise.file = to;
+    if (images.file == from) images.file = to;
+    if (caves.file == from) caves.file = to;
+    if (structures.file == from) structures.file = to;
+    if (water.file == from) water.file = to;
+    if (designs?.path == from) designs!.path = to;
+  }
 
   void close() {
     designer.fields.clear();
@@ -55,10 +65,8 @@ class _Pictures {
   }
 }
 
-/// The state of the side on screen, under the names that the pictures use.
+/// The state of the pictures, under the names that they use.
 extension _PicturesOf on _Studio {
-  _Pictures get pictures => side == Side.views ? viewPictures : packPictures;
-
   _PaletteState get paletteUI => pictures.palettes;
   _ObjectState get objectUI => pictures.objects;
   _DesignerState get designer => pictures.designer;

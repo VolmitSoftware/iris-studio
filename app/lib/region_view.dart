@@ -76,13 +76,10 @@ extension _Regions on _Studio {
     final int x = grid.at(input.x * 16), z = grid.at(input.z * 16);
     final area = caves ? session.cavities : session.area;
     final name = caves ? _caveWindow : _worldWindow;
-    final extraRows = width < 420
-        ? 2
-        : width < 820
-        ? 1
-        : 0;
+    final bool small = width < 420;
+    final int extraRows = width < 820 ? 1 : 0;
     final String? error = session.error;
-    final double room = height - 138 - extraRows * 36 - (caves ? 26 : 0);
+    final double room = height - 113 - extraRows * 36 - (caves ? 26 : 0);
     final double trouble = error == null || area == null ? 0 : problemHeight(error, session.problem, room) + 8;
     final viewportHeight = math.max(100.0, room - trouble);
     void move(int rx, int rz) => setState(() {
@@ -97,8 +94,8 @@ extension _Regions on _Studio {
       void Function(int) write, {
       bool world = false,
     }) => Container(
-      width: world ? 184 : 120,
-      padding: const EdgeInsets.only(right: 8),
+      width: small ? (world ? 146 : 100) : world ? 184 : 120,
+      padding: EdgeInsets.only(right: small ? 0 : 8),
       child: inspectorField(
         name,
         value,
@@ -112,10 +109,11 @@ extension _Regions on _Studio {
     return inset(
       stack([
         bar([
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: label('Region', bold: true),
-          ),
+          if (!small)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: label('Region', bold: true),
+            ),
           coordinate('Region X', x, (v) => move(v, z)),
           coordinate('Region Z', z, (v) => move(x, v)),
           coordinate(
@@ -176,56 +174,21 @@ extension _Regions on _Studio {
             live: session,
             atlas: widget.atlas,
             height: viewportHeight,
-            caption: '',
+            caption: '${grid.name(x, z)}   ·   512 × 512 blocks   ·   ${session.status}',
             example: false,
             pick: pickSpot,
-            save: saveAs('r.${area.regionX}.${area.regionZ}${caves ? "-caves" : ""}'),
+            save: saveAs(regionFile(input, caves: caves)),
           )
         else if (error == null)
           _RegionLoader(session.status, viewportHeight + 40),
         if (caves && area != null) _cavityLegend(area),
-        Tooltip(
-          message: session.status,
-          child: label(
-            '${grid.name(x, z)}   ·   512 × 512 blocks${area == null ? "" : "   ·   ${session.status}"}',
-            size: 12,
-            muted: true,
-          ),
-        ),
       ], gap: 8),
     );
   }
 
-  void generateArea() {
-    final int x = regionGrid.start(cx), z = regionGrid.start(cz), worldSeed = seed;
-    final Pack source = pack;
-    void receive(RegionStep step) {
-      generatedArea = (step, worldSeed);
-      regionMode = true;
-    }
-
-    generateView<RegionStep>((Report report) async {
-      report('Loading terrain');
-      final int id = _requestId;
-      final PreviewLink? link = previewLink;
-      final RegionIntake chunks = RegionIntake.open(x, z, null);
-      try {
-        return await joinRegion(
-          chunks,
-          (RegionTake take) => link == null
-              ? host.generateRegion(source, worldSeed, x, z, take)
-              : link.liveRegion(source, worldSeed, x, z, take),
-          active: () => mounted && _requestId == id && history?.current == source,
-          show: (RegionStep step) {
-            report(step.progress, (step.land + step.complete) / (2 * RegionStream.chunks));
-            setState(() => receive(step));
-          },
-        );
-      } finally {
-        chunks.close();
-      }
-    }, receive);
-  }
+  /// The name of a download from the region of [input].
+  String regionFile(RegionInput input, {bool caves = false}) =>
+      '${input.pack.key}-${input.seed}-${squareOf(input)}${caves ? '-caves' : ''}';
 
   Widget regionalView(
     RegionVolume area,
@@ -349,9 +312,6 @@ class _TerrainView extends StatefulWidget {
   /// Blocks that Studio made up without Iris. A [live] region knows this itself.
   final bool sketch;
 
-  /// Set in a panel that opens to save a picture.
-  final void Function()? close;
-
   /// Gets the block under a click.
   final void Function(int x, int z)? pick;
   final _Aiming? aim;
@@ -379,7 +339,6 @@ class _TerrainView extends StatefulWidget {
     required this.example,
     required this.save,
     this.sketch = false,
-    this.close,
     this.pick,
     this.aim,
     this.plain,
@@ -1524,6 +1483,7 @@ class _TerrainState extends State<_TerrainView> {
               child: label(widget.caption, bold: true, size: 12),
             ),
           ),
+        if (detached) _Part(_parts, () => _levelInput(paint)),
         tool(
           'Fit view',
           () {
@@ -1552,11 +1512,10 @@ class _TerrainState extends State<_TerrainView> {
         if (!detached)
           Expanded(
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
               spacing: 6,
               children: [
-                if (!caves)
-                  _Part(_parts, () => label('$axis $level', mono: true, size: 11)),
+                Expanded(child: _Part(_parts, () => _caption())),
+                _Part(_parts, () => example ? label('$axis $level', mono: true, size: 11) : _levelInput(paint)),
                 if (!section && clipped)
                   Flexible(
                     child: _Part(_parts, () => label(
@@ -1588,34 +1547,46 @@ class _TerrainState extends State<_TerrainView> {
     return stack([
       canvas,
       SizedBox(height: 32, child: controls),
-      if (widget.close case final void Function() close)
-        bar([
-          action('Save region PNG', widget.live?.ready == false ? null : saveVisible, primary: true),
-          action('Cancel', close),
-        ]),
-      if (!example && widget.live == null)
-        SizedBox(width: 174, child: _Part(_parts, _levelInput)),
-      if (widget.caption.isNotEmpty)
-        _Part(_parts, () => hint(
-          '${widget.caption}${widget.initial != null && level == widget.initial ? "   /   Roof cut away" : ""}',
-        )),
     ], gap: 8);
   }
 
-  Widget _levelInput() {
+  Widget _caption() {
+    final String text = <String>[
+      if (widget.caption.isNotEmpty) widget.caption,
+      if (widget.initial != null && level == widget.initial) 'Roof cut away',
+    ].join('   /   ');
+    return Tooltip(message: text, child: label(text, size: 12, muted: true));
+  }
+
+  /// The level of the handle that was used last, which can be typed.
+  Widget _levelInput(StudioColors paint) {
     final int? typed = int.tryParse(input ?? '');
-    return TextInput(
-      label: 'Slice at $axis',
-      value: input ?? '$level',
-      error: input != null && (typed == null || typed < floor || typed > top)
-          ? 'Enter $floor to $top'
-          : null,
-      onChanged: (String text) {
-        final int? n = int.tryParse(text);
-        setState(() => input = text);
-        if (n != null && n >= floor && n <= top) scrub(n.toDouble(), typed: true);
-      },
-    );
+    final bool outside = input != null && (typed == null || typed < floor || typed > top);
+    return Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: <Widget>[
+      label(axis, mono: true, size: 11, color: outside ? paint.problem : null),
+      SizedBox(
+        width: 62,
+        child: Tooltip(
+          message: '$axis $floor to $top',
+          child: _FieldFrame(TextInput(
+            name: 'Slice at $axis',
+            placeholder: '$level',
+            value: input ?? '$level',
+            size: ComponentSize.sm,
+            fullWidth: true,
+            borderless: true,
+            onChanged: (String text) {
+              final int? next = int.tryParse(text);
+              setState(() => input = text);
+              if (next != null && next >= floor && next <= top) scrub(next.toDouble(), typed: true);
+            },
+            onBlur: () {
+              if (mounted) setState(() => input = null);
+            },
+          )),
+        ),
+      ),
+    ]);
   }
 
   static const directions = ['X', 'Y', 'Z'];

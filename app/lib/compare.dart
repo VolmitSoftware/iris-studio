@@ -50,7 +50,7 @@ extension _Compare on _Studio {
     final source = pack;
     bool current() =>
         mounted &&
-        tab == 'Tool' &&
+        tab == 'Resources' &&
         comparison == c &&
         c.on &&
         c.requested == pair &&
@@ -77,13 +77,35 @@ extension _Compare on _Studio {
     });
   }
 
-  Widget compareSwitch() => tool(
-    'Compare',
-    () => setState(() => comparison
-      ..on = !comparison.on
-      ..requested = null),
-    active: comparison.on,
-  );
+  List<String> get _comparable => <String>[...?index.byType['objects'], ...?index.byType['procedural']];
+
+  /// Whether a second model stands beside the open one. Another file ends that.
+  bool get comparing {
+    if (comparison.left != path) comparison.on = false;
+    return comparison.on;
+  }
+
+  /// The model beside the open one is the last that was compared, or another variant, or another object.
+  void _startComparing() {
+    final _Comparison c = comparison
+      ..on = true
+      ..requested = null
+      ..left = path;
+    c.index[0] = modelIndex;
+    if (!_comparable.contains(c.right)) {
+      c.right = models.length > 1 ? path : _comparable.firstWhere((String file) => file != path, orElse: () => path);
+      c.index[1] = 0;
+    }
+    if (c.right == path && c.index[1] == modelIndex) c.index[1] = modelIndex == 0 ? 1 : 0;
+  }
+
+  void _stopComparing() {
+    comparison.on = false;
+    if (fileType == 'procedural') showVariant(path, comparison.index.first);
+  }
+
+  Widget compareSwitch() =>
+      tool('Compare', () => setState(comparing ? _stopComparing : _startComparing), active: comparing);
 
   Widget objectCompare(double w, double space) {
     final double h = space - _editorRow;
@@ -92,19 +114,8 @@ extension _Compare on _Studio {
       c.invalidate();
       c.source = pack;
     }
-    final List<String> candidates = <String>[...?index.byType['objects'], ...?index.byType['procedural']];
-    if (c.left != path) {
-      c.left = path;
-      c.index[0] = 0;
-    }
-    if (!candidates.contains(c.right)) {
-      c.right = candidates.firstWhere(
-        (f) => Schemas.forPath(f) != fileType,
-        orElse: () =>
-            candidates.firstWhere((f) => f != path, orElse: () => path),
-      );
-      c.index[1] = c.left == c.right ? 1 : 0;
-    }
+    final List<String> candidates = _comparable;
+    if (!candidates.contains(c.right)) c.right = path;
     loadComparison(c);
     final matched = <String, List<int>>{};
     final available = math.max(2.0, w - 6);
@@ -127,14 +138,20 @@ extension _Compare on _Studio {
     final height = math.max(1.0, top - 72);
     final double trouble = viewError.isEmpty ? 0 : problemHeight(viewError, viewProblem, rows - top) + 16;
 
+    /// Opens the left model, and the comparison goes on there.
+    void open(String file, int variant) {
+      c
+        ..left = file
+        ..index[0] = variant;
+      openResource(file, section: 'Design');
+    }
+
     void swap() {
-      final first = c.index.first;
-      c.index[0] = c.index[1];
-      c.index[1] = first;
-      final right = c.right;
-      c.right = c.left;
-      c.left = right;
-      showFile(right);
+      final (String file, int variant) = (c.right, c.index[1]);
+      c
+        ..right = c.left
+        ..index[1] = c.index[0];
+      open(file, variant);
     }
 
     Widget side(int i, String file, double width) {
@@ -152,7 +169,7 @@ extension _Compare on _Studio {
                 () => selectAsset('$name model', candidates, file, (f) {
                   if (file == f) return;
                   if (i == 0) {
-                    showFile(f);
+                    open(f, 0);
                   } else {
                     if (generating) cancelGeneration();
                     setState(() {
@@ -167,13 +184,10 @@ extension _Compare on _Studio {
                 trailing: ArcaneIcon.chevronDown(size: IconSize.xs),
               ),
             ),
-            tool(
-              'Open $name model',
-              () => openResource(file, section: 'Design'),
-              icon: ArcaneIcon.externalLink,
-            ),
             if (i == 0)
-              tool('Swap sides', swap, icon: ArcaneIcon.arrowLeftRight),
+              tool('Swap sides', swap, icon: ArcaneIcon.arrowLeftRight)
+            else if (file != path)
+              tool('Open Right model', () => openObject(file, isProc ? c.index[1] : null), icon: ArcaneIcon.externalLink),
           ],
         ),
       );

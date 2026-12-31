@@ -1,4 +1,5 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:flutter/rendering.dart' show RenderObject, RenderSemanticsAnnotations;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -30,9 +31,9 @@ class _NativeChoicesState extends State<_NativeChoices> {
   static _NativeChoicesState? _open;
   final FocusScopeNode _scope = FocusScopeNode(debugLabel: 'Choices');
   // A picker that opens from a choice hands the focus back to the first control.
-  final FocusNode? _opener = _open?._scope.hasFocus == true
+  final (FocusNode?, String?) _opener = _open?._scope.hasFocus == true
       ? _open!._opener
-      : FocusManager.instance.primaryFocus;
+      : (FocusManager.instance.primaryFocus, _nameOf(FocusManager.instance.primaryFocus));
   late final ScrollController _rows = ScrollController(
     initialScrollOffset: widget.box.center,
   );
@@ -40,6 +41,34 @@ class _NativeChoicesState extends State<_NativeChoices> {
 
   ChoiceBox get _box => widget.box;
   ChoiceCursor get _cursor => widget.box.cursor;
+
+  /// The name of a control for a screen reader.
+  static String? _nameOf(FocusNode? node) {
+    RenderObject? box = (node?.context as Element?)?.renderObject;
+    for (; box != null; box = box.parent) {
+      if (box is RenderSemanticsAnnotations && box.properties.label != null) return box.properties.label;
+    }
+    return null;
+  }
+
+  static FocusNode? _named(String name) => FocusManager.instance.rootScope.descendants
+      .where((FocusNode node) => node.canRequestFocus && _nameOf(node) == name)
+      .lastOrNull;
+
+  /// A dialog that the picker replaced is built again, so its control is found by name.
+  void _giveBack() {
+    final (FocusNode? opener, String? name) = _opener;
+    if (opener?.context?.mounted == true) {
+      opener!.requestFocus();
+      return;
+    }
+    if (name == null) return;
+    final bool Function() returns = _box.returns;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!returns()) return;
+      (_named(name) ?? _named(name.replaceFirst('Add ', 'Edit ')))?.requestFocus();
+    });
+  }
 
   @override
   void initState() {
@@ -57,8 +86,8 @@ class _NativeChoicesState extends State<_NativeChoices> {
     if (_scope.hasFocus) {
       if (!_box.returns()) {
         _scope.unfocus();
-      } else if (_opener?.context?.mounted == true) {
-        _opener!.requestFocus();
+      } else {
+        _giveBack();
       }
     }
     super.deactivate();

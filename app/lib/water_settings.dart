@@ -11,7 +11,7 @@ extension _WaterSettings on _Studio {
       f.number('density', IrisHydrology.density, title: 'Water density'),
       group('Wet and dry zones', flush: true),
       c.toggle('enabled', IrisHydrologyClimate.enabled, 'Climate zones'),
-      c.style('style', IrisHydrologyClimate.style, title: 'Climate'),
+      c.style('style', IrisHydrologyClimate.style, title: 'Climate style'),
       c.number('dryness', IrisHydrologyClimate.dryness),
       c.number('transition', IrisHydrologyClimate.transition),
       c.number('dryRainfall', IrisHydrologyClimate.dryRainfall),

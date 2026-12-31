@@ -1,12 +1,25 @@
 part of 'studio.dart';
 
 extension _PlacementEditor on _Studio {
-  /// The recipes and models that [owner] places, with what matters in a [cave].
+  /// The procedural and saved objects that [owner] places, with what matters in a [cave].
   List<Widget> placementRows(_Fields owner, {bool cave = false}) => <Widget>[
-    ...entryRows(owner.child('proceduralObjects'), 'recipes', 'Recipe',
-        (_Fields own, Json row, int i) => _placement(own, row, 'Recipe', i, cave)),
+    ...entryRows(owner.child('proceduralObjects'), 'recipes', 'Procedural object',
+        (_Fields own, Json row, int i) => _placement(own, row, 'Procedural object', i, cave)),
     ...entryRows(owner, 'objects', 'Object', (_Fields own, Json row, int i) => _placement(own, row, 'Object', i, cave)),
   ];
+
+  /// Places one more object and opens its settings.
+  void addPlacement(_Fields owner) {
+    final Object? rows = owner.get('objects');
+    openEntry = _openKey(owner.child('objects').child(rows is List ? rows.length : 0));
+    owner.addReference(
+      'objects',
+      'objects',
+      title: 'Object',
+      unique: false,
+      wrap: (String key) => newPlacement(<String>[key]),
+    );
+  }
 
   Widget _placement(_Fields own, Json row, String noun, int i, bool cave) {
     final Object? place = row['place'];

@@ -32,21 +32,21 @@ enum PopulationPreset {
     this.end,
     this.amount,
   );
+
+  static PopulationPreset? titled(String title) =>
+      values.where((PopulationPreset preset) => preset.title == title).firstOrNull;
 }
 
+/// A new spawn group with the creature in it, and with what that drops and the marker it stands on where they are wanted.
 class Population {
-  String key = '',
-      owner,
-      entity = '',
-      item = '',
-      name = '',
-      group = '',
-      surface = '';
+  String key = '', entity = '', item = '', name = '', group = '', surface = '';
+
+  /// The dimension, region or biome that gets the group. Nothing uses the group when it is empty.
+  String owner;
   bool replaceDrops = false, initial = false, marker = false;
   int start = 0, end = 0, amount = 1;
-  Population(this.owner) {
-    preset(PopulationPreset.pasture);
-  }
+  Population(this.owner);
+
   void preset(PopulationPreset p) {
     entity = 'minecraft:${p.mob}';
     group = p.group;
@@ -94,39 +94,8 @@ class Population {
       },
   };
 
-  String? error(Pack pack) {
-    if (!key.split('/').every(identifier.hasMatch)) return 'Choose a name.';
-    if (marker && ['cave_floor', 'cave_ceiling'].contains(key)) {
-      return 'Cave markers have this name. Choose a different one.';
-    }
-    for (final file in documents.keys) {
-      if (pack.files.containsKey(file)) {
-        return '$file already exists.';
-      }
-    }
-    if (!marker &&
-        (!pack.files.containsKey(owner) ||
-            ![
-              'dimensions',
-              'regions',
-              'biomes',
-            ].contains(owner.split('/').first))) {
-      return 'Select a dimension, region or biome.';
-    }
-    if (entity.isEmpty || replaceDrops && item.isEmpty || amount < 1) {
-      return 'Choose an entity, group size and drop item.';
-    }
-    return null;
-  }
-
-  Pack build(Pack pack) {
-    final problem = error(pack);
-    if (problem != null) throw FormatException(problem);
-    final Pack result = pack.edit({
-      for (final e in documents.entries) e.key: encodeDocument(e.value),
-    });
-    return marker ? result : result.attach(owner, 'spawners/$key.json');
-  }
+  /// [pack], which has the group already, with the group in its [owner]. A marker is used by objects instead.
+  Pack place(Pack pack) => marker || owner.isEmpty ? pack : pack.attach(owner, 'spawners/$key.json');
 }
 
 bool activeHour(num start, num end, num hour) {

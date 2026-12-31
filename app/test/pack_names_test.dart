@@ -129,8 +129,8 @@ void main() {
       'objects/things/cart.iob': PackKind.objects,
       'objects/things/wall.iob': PackKind.parts,
       'procedural/hill/ash.json': PackKind.trees,
-      'procedural/well.json': PackKind.recipes,
-      'procedural/gate.json': PackKind.recipes,
+      'procedural/well.json': PackKind.objects,
+      'procedural/gate.json': PackKind.objects,
       'structures/x.json': PackKind.castles,
       'structures/y.json': PackKind.dungeons,
       'structures/z.json': PackKind.towns,
@@ -162,7 +162,7 @@ void main() {
     );
     final PackPaths paths = PackPaths(<String>['biomes/hot/Beach.json', 'biomes/beach-2.json', 'objects/trees/oak.iob']);
     expect(freeFile(paths, 'biomes', 'Beach'), 'biomes/beach-3.json');
-    expect(freeFile(paths, 'objects', 'Oak', tree: true), 'objects/trees/oak-2.iob');
+    expect(freeFile(paths, 'objects', 'Oak', folder: 'trees'), 'objects/trees/oak-2.iob');
     expect(freeFile(paths, 'biomes', 'Лес'), 'biomes/biome.json');
     expect(freeFile(paths, 'snippet/block-data', 'Moss'), 'snippet/block-data/moss.json');
   });

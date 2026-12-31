@@ -103,10 +103,11 @@ const Slot<Widget> settingsSlot = Slot<Widget>('iris.studio.settings');
 Widget settingsArea(Widget child) =>
     PlatformSlot(settingsSlot, child, fallback: child);
 
-/// The control that a panel starts with. It has the keyboard, so Enter presses it.
-const Slot<Widget> startSlot = Slot<Widget>('iris.studio.start');
-Widget startControl(Widget child) =>
-    PlatformSlot(startSlot, child, fallback: child);
+/// The control that a panel starts with. It has the keyboard, so Enter presses it. A field has its text selected.
+/// One that does not take the keyboard stays the same control later on.
+const Slot<({Widget child, bool takes})> startSlot = Slot<({Widget child, bool takes})>('iris.studio.start');
+Widget startControl(Widget child, {bool takes = true}) =>
+    PlatformSlot(startSlot, (child: child, takes: takes), fallback: child);
 
 /// The dark over the screen that closes what lies on it. It takes no color from the pointer.
 const Slot<void Function()> shadeSlot = Slot<void Function()>('iris.studio.shade');

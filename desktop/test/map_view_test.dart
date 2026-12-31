@@ -117,6 +117,14 @@ Future<void> _wait(WidgetTester tester, bool Function() done) async {
   expect(done(), isTrue);
 }
 
+/// Opens the settings of the dimension, which have a small picture beside them.
+Future<void> _settings(WidgetTester tester, _Host host) async {
+  host.onKey!('E', true, false);
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.tap(_labelled('Settings').first);
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
 void main() {
   testWidgets('moving over a map rebuilds only its position', (tester) async {
     final _Host host = await _open(tester);
@@ -224,7 +232,7 @@ void main() {
     final _Host host = await _open(tester);
     final Finder field = _labelled('Biomes map field');
     await _wait(tester, () => field.evaluate().isNotEmpty);
-    host.onKey!('E', true, false);
+    await _settings(tester, host);
     final Finder preview = find.byWidgetPredicate(
       (Widget w) => w is Semantics && '${w.properties.label}'.startsWith('Preview of dimensions/'),
     );
@@ -248,8 +256,7 @@ void main() {
     expect(field, findsOneWidget);
     expect(host.sketches.maps, maps);
 
-    host.onKey!('E', true, false);
-    await tester.pump(const Duration(milliseconds: 400));
+    await _settings(tester, host);
     expect(input('Renamed'), findsOneWidget);
     await type('0.68', '0.4');
     expect(host.sketches.maps, greaterThan(maps));
@@ -259,8 +266,7 @@ void main() {
 
   testWidgets('a 3D preview comes back with its last frame', (tester) async {
     final _Host host = await _open(tester);
-    host.onKey!('E', true, false);
-    await tester.pump(const Duration(milliseconds: 400));
+    await _settings(tester, host);
     await tester.tap(_labelled('Preview 3D terrain'));
     final Finder terrain = find.byType(NativeTerrain);
     bool full() {
@@ -276,9 +282,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(terrain, findsNothing);
-    host.onKey!('E', true, false);
-    await tester.pump();
-    await tester.tap(_labelled('Preview 3D terrain'));
+    await _settings(tester, host);
+    if (terrain.evaluate().isEmpty) await tester.tap(_labelled('Preview 3D terrain'));
     await tester.pump();
     expect(tester.widget<NativeTerrain>(terrain).data.source, same(frame));
     expect(host.sketches.regions, regions);
@@ -286,29 +291,25 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('region assignments are drawn after the page, not in it', (tester) async {
+  testWidgets('the regions beside the geography are drawn after the page, not in it', (tester) async {
     final _Host host = await _open(tester);
-    host.onKey!('E', true, false);
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(_labelled('Design'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await _wait(tester, () => _labelled('Biomes map field').evaluate().isNotEmpty);
     final int before = host.sketches.maps;
-    await tester.tap(_labelled('Geography').first);
+    host.onKey!('E', true, false);
     await tester.pump();
-    final Finder sketch = _labelled('Region assignments field');
+    final Finder sketch = _labelled('Preview of dimensions/test.json field');
     expect(sketch, findsNothing);
-    expect(_text('Sampling…'), findsOneWidget);
+    expect(_text('Sampling region map…'), findsWidgets);
     await _wait(tester, () => sketch.evaluate().isNotEmpty);
     expect(host.sketches.maps, before + 1);
-    expect(_text('Sampling…'), findsNothing);
+    expect(_text('Sampling region map…'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('a cave design keeps its picture through edits it does not read', (tester) async {
     final _Host host = await _open(tester);
-    host.onKey!('E', true, false);
-    await tester.pump(const Duration(milliseconds: 400));
+    await _settings(tester, host);
     await tester.enterText(
       find.byWidgetPredicate((Widget w) => w is EditableText && w.controller.text == 'Test').first,
       'Renamed',
@@ -317,7 +318,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     host.onKey!('C', false, false);
     await tester.pump();
-    await tester.tap(_labelled('Halls'));
+    await tester.tap(_labelled('Open Halls').first);
     await tester.pump();
     final Finder terrain = find.byType(NativeTerrain);
     bool full() {

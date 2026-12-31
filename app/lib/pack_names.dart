@@ -19,7 +19,8 @@ class PackNames {
   final Map<PackKind, List<String>> _sorted = <PackKind, List<String>>{};
   final Map<String, PackKind> _kinds = <String, PackKind>{};
 
-  /// The files of each kind that has any, by path. Parts of other files are not among them.
+  /// The files of each kind that has any, by path. Parts of other files are not among them,
+  /// apart from the buildings of a structure, which have a list of their own.
   final Map<PackKind, List<String>> files = <PackKind, List<String>>{};
   final Map<PackKind, Map<String, List<String>>> _groups = <PackKind, Map<String, List<String>>>{};
   late final Map<String, String> _owners = _ownersIn(_index);
@@ -33,7 +34,7 @@ class PackNames {
     }
     for (final String path in _index.visibleFiles) {
       final PackKind kind = _kinds[path] = _kindOf(path, parts, grown);
-      if (!_owners.containsKey(path)) (files[kind] ??= <String>[]).add(path);
+      if (kind == PackKind.parts || !_owners.containsKey(path)) (files[kind] ??= <String>[]).add(path);
       ((_groups[kind] ??= <String, List<String>>{})[titleOf(path).toLowerCase()] ??= <String>[]).add(path);
     }
   }
@@ -70,7 +71,10 @@ class PackNames {
     return owners;
   }
 
-  /// The file on the lists that [path] is a part of, or [path] itself.
+  /// The row of the lists that shows [path].
+  String rowOf(String path) => _kinds[path] == PackKind.parts ? path : entryOf(path);
+
+  /// The file that [path] is a part of, or [path] itself.
   String entryOf(String path) {
     final String? owner = _owners[path];
     return owner == null ? path : entryOf(owner);
@@ -95,8 +99,8 @@ class PackNames {
     if (tree) return PackKind.trees;
     if (parts.contains(path)) return PackKind.parts;
     if (path.contains('/trees/')) return PackKind.trees;
-    if (type == 'procedural') return PackKind.recipes;
-    return _naturalObject(_index.pack.files[path]!) ? PackKind.plants : PackKind.objects;
+    if (path.contains('/plants/')) return PackKind.plants;
+    return type == 'objects' && _naturalObject(_index.pack.files[path]!) ? PackKind.plants : PackKind.objects;
   }
 
   // What takes long about the names of a big pack, done in turns before the first use.
@@ -104,7 +108,7 @@ class PackNames {
     final Map<String, String> titles = <String, String>{};
     for (final String path in paths.visible) {
       titles[path] = keyTitle(path);
-      if (path.endsWith('.iob') && !path.contains('/trees/')) _naturalObject(pack.files[path]!);
+      if (path.endsWith('.iob') && !path.contains('/trees/') && !path.contains('/plants/')) _naturalObject(pack.files[path]!);
       if (turn.elapsedMilliseconds < 8) continue;
       await nextTurn();
       turn.reset();

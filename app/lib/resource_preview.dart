@@ -1,6 +1,7 @@
 part of 'studio.dart';
 
 extension _PreviewPane on _Studio {
+  /// The picture of the open file. The [small] one beside its settings leads to the one in Design.
   Widget resourcePreview(double height, {bool small = false}) =>
       part((
         pack, path, seed, height, small, previewDetached, grid, widget.atlas, widget.schemas,
@@ -21,7 +22,7 @@ class _ResourcePreview extends StatefulWidget {
   final int seed;
   final double height;
   final bool small;
-  final bool detached, embedded;
+  final bool detached;
   final String? previewRegion;
   const _ResourcePreview(
     this.app,
@@ -31,7 +32,6 @@ class _ResourcePreview extends StatefulWidget {
     this.height,
     this.small, {
     this.detached = false,
-    this.embedded = false,
     this.previewRegion,
     super.key,
   });
@@ -51,7 +51,10 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
   int turn = 0, fit = 0, variation = 0;
   _FieldArea? area;
 
-  /// Samples a noise that needs a world.
+  /// Whether the file is a cave without a room or a tunnel yet.
+  bool emptyCave = false;
+
+  /// Samples a noise that needs Iris.
   LiveNoise? noise;
   NoiseInputs? inputs;
   int generation = 0;
@@ -99,7 +102,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
       if (inputs?.matches(widget.source, path) != true) {
         inputs = NoiseInputs(widget.app.inspector.index(widget.source), path);
       }
-      if (!inputs!.needsWorld) {
+      if (!inputs!.needsIris) {
         noise?.dispose();
         noise = null;
       } else if (noise == null) {
@@ -123,6 +126,11 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
           throw const FormatException(
             'Resource removed. Undo the deletion to restore this preview.',
           );
+        }
+        emptyCave = Schemas.forPath(path) == 'caves' && isEmptyCave(designOf(widget.source, path));
+        if (emptyCave) {
+          setState(() => image = problem = null);
+          return;
         }
         if (noise?.pending == true) return;
         if (noise != null) app.heard('Preview $path', widget.source, noise!.error);
@@ -190,12 +198,6 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
               ),
             ),
             if (!small) ...[
-              if (widget.embedded && app.history?.current == widget.source)
-                tool(
-                  'Save as template',
-                  () => app.saveTemplate(widget.path),
-                  icon: ArcaneIcon.save,
-                ),
               if (current?.alternate case final mode?)
                 tool(mode, () {
                   alternate = !alternate;
@@ -206,30 +208,31 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                   variation++;
                   queue();
                 }, icon: ArcaneIcon.repeat),
-              tool(
-                'Fit preview',
-                () {
-                  app.resourceCameras.remove(widget.path);
-                  setState(() => fit++);
-                  if (area != null) {
-                    area = null;
-                    queue();
-                  }
-                },
-                icon: ArcaneIcon.maximize,
-                tip:
-                    'Fit preview · Scroll to zoom · Left drag or arrows to pan${current?.object != null || current?.volume != null ? " · Right drag to rotate" : ""}',
-              ),
+              if (current?.table == null)
+                tool(
+                  'Fit preview',
+                  () {
+                    app.resourceCameras.remove(widget.path);
+                    setState(() => fit++);
+                    if (area != null) {
+                      area = null;
+                      queue();
+                    }
+                  },
+                  icon: ArcaneIcon.maximize,
+                  tip:
+                      'Fit preview · Scroll to zoom · Left drag or arrows to pan${current?.object != null || current?.volume != null ? " · Right drag to rotate" : ""}',
+                ),
               if (current != null && current.object == null && current.volume == null)
                 tool(
-                  'Save preview PNG',
+                  'Download',
                   () => app.run(() => app.host.save('${loadKey(widget.path).split("/").last}-preview.png', current.image.png())),
                   icon: ArcaneIcon.download,
                 ),
             ] else ...[
               tool(
                 'Expand preview',
-                () => app.setState(() => app.pane = 'Preview'),
+                () => app.setState(() => app.pane = 'Design'),
                 icon: ArcaneIcon.maximize2,
               ),
             ],
@@ -238,9 +241,7 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
                 'Dock Preview',
                 () => app.dock(widget.path),
                 icon: ArcaneIcon.panelRight,
-              )
-            else if (!widget.embedded && !app.previewDetached)
-              app.detachTool('Preview'),
+              ),
           ],
         ),
       ),
@@ -251,6 +252,8 @@ class _ResourcePreviewState extends State<_ResourcePreview> {
         decoration: BoxDecoration(color: paint.editor, borderRadius: Radius.xs),
         child: noise?.error != null && problem != null && !small
             ? Center(child: inset(app.problemLine(problem!, null, room: height - 16)))
+            : emptyCave
+            ? app.emptyCave(widget.path, height)
             : current == null
             ? _RegionLoader(
                 problem ?? 'Rendering…',

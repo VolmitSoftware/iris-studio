@@ -404,7 +404,6 @@ abstract class StudioHost implements RegionWorker {
 
   /// Whether the up and down keys of a text field move through a list.
   bool Function()? fieldSteps;
-  void focusProjectSearch() {}
   void Function()? onAppearance;
 
   /// A local browser preview may resume the last saved workspace after a rebuild.
@@ -512,9 +511,6 @@ abstract class StudioHost implements RegionWorker {
       throw UnsupportedError('No bundled regions');
   Future<RegionVolume> sampleVolume(String name) async => RegionVolume.read(await sampleRegion(name));
 
-  /// As [liveRegion], for a view that does not follow the draft.
-  Future<void> generateRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
-      throw UnsupportedError('Requires desktop');
   @override
   bool get hasEngine => false;
   @override

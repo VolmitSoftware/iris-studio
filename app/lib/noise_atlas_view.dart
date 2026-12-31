@@ -4,10 +4,13 @@ class _AtlasState {
   static const int _pictureBytes = 32 << 20;
   String term = '';
 
-  /// Null shows every family.
-  String? family;
+  /// A family of the wall, or null for every picture.
+  String? family = NoiseWall.styles;
 
-  /// The style of Iris shown large. A file of the pack is the path of the view instead.
+  /// The place in the tree of what the wall shows.
+  String get place => family == PackKind.terrain.title || family == PackKind.noise.title ? family! : stylesView;
+
+  /// The style of Iris shown large. A file of the pack opens its own page instead.
   String style = '';
 
   /// An index of [wallSizes]. Null until the wall knows how much room it has.
@@ -64,7 +67,7 @@ class _AtlasState {
     if (picture?.key == _open) return false;
     _open = picture?.key;
     sought = picture != null;
-    trial = picture == null || picture.file != null ? null : StyleTrial(picture.key);
+    trial = picture == null ? null : StyleTrial(picture.key);
     return true;
   }
 
@@ -77,14 +80,7 @@ class _AtlasState {
   /// Loads [shown] for the settings that [picture] has now. Its colors are those of the wall.
   void load(_NoiseState shown, WallPicture picture, ResourceIndex index, PackInspector inspector) {
     shown.palette = palette;
-    final StyleTrial? tried = trial;
-    if (tried == null) {
-      shown
-        ..trial = null
-        ..seed = seed
-        ..load(picture.file!, index);
-      return;
-    }
+    final StyleTrial tried = trial!;
     final Pack pack = tried.pack(index.pack.key);
     final ResourceIndex alone = switch (_alone) {
       final ResourceIndex known? when identical(known.pack, pack) => known,
@@ -165,25 +161,48 @@ class _WallCard extends StatelessWidget {
 
 extension _NoiseAtlasView on _Studio {
   /// The thin bars of a browser are up to 12 pixels wide.
-  static const double _families = 200, _pad = 8, _scrollbar = 12;
+  static const double _pad = 8, _scrollbar = 12;
 
-  _AtlasState get atlasUI => viewPictures.atlas ??= _AtlasState();
+  _AtlasState get atlasUI => pictures.atlas ??= _AtlasState();
 
-  /// The key of the large picture.
-  String get _shownNoise => path.isEmpty ? atlasUI.style : path;
+  /// Every noise of [kind] at once, or the styles that Iris has.
+  void showNoise(PackKind? kind) {
+    leaveScreen();
+    setState(() {
+      tab = 'Noise';
+      final String wanted = kind?.title ?? stylesView;
+      if (atlasUI.place != wanted) {
+        atlasUI
+          ..style = ''
+          ..search('', kind?.title ?? NoiseWall.styles);
+      }
+      mobileMenu = false;
+      message = viewError = '';
+    });
+  }
 
-  void choosePicture(WallPicture picture) => setState(() {
+  /// Whether a style of Iris is large beside the wall.
+  bool get noiseOpen => tab == 'Noise' && atlasUI.style.isNotEmpty;
+
+  void closeNoise() => setState(() {
     if (generating) cancelGeneration();
-    viewError = '';
-    path = picture.file ?? '';
-    atlasUI.style = picture.file == null ? picture.key : '';
+    atlasUI.style = '';
   });
+
+  void choosePicture(WallPicture picture) {
+    if (picture.file case final String file?) return openResource(file, section: 'Design');
+    setState(() {
+      if (generating) cancelGeneration();
+      viewError = '';
+      atlasUI.style = picture.key;
+    });
+  }
 
   Widget noiseAtlasView(double w, double h) {
     final _AtlasState atlas = atlasUI;
     final NoiseWall wall = atlas.wall(widget.schemas.values.noiseStyles, index.names);
     final List<WallPicture> found = atlas.costs.order(atlas.found(wall), pack);
-    final WallPicture? shown = wall[_shownNoise];
+    final WallPicture? shown = wall[atlas.style];
     final _NoiseState ui = noiseStateOf(shown?.key ?? '');
     // A window goes on showing the place it was opened at.
     if (atlas.follow(shown) && !noiseWindows.containsValue(ui)) {
@@ -205,80 +224,23 @@ extension _NoiseAtlasView on _Studio {
       ]);
     }
 
-    if (w < 860) {
-      return split(w, h, before: (double w, double h) => stack(<Widget>[
-        Container(
-          height: _editorHeader,
-          color: paint.panel,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          child: Row(spacing: 6, children: <Widget>[
-            Expanded(child: _atlasSearch()),
-            action(atlas.family ?? 'All families', () => _chooseFamily(wall)),
-          ]),
-        ),
-        rule(),
-        _wallPane(w, h - _editorRow, wall, found),
-      ], gap: 0));
-    }
-    final double side = paneWidth('Noise families', _families, 160, w - 650);
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-      Container(
-        width: side - 6,
-        height: h,
-        color: paint.panel,
-        child: stack(<Widget>[
-          Container(
-            height: _editorHeader,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: _atlasSearch(),
-          ),
-          rule(),
-          _familyList(wall, h - _editorRow),
-        ], gap: 0),
-      ),
-      paneDivider('Noise families', side, h, 160, w - 650, left: true),
-      Expanded(child: split(w - side, h, before: (double w, double h) => _wallPane(w, h, wall, found))),
-    ]);
+    return split(w, h, before: (double w, double h) => _wallPane(w, h, wall, found));
   }
 
   Widget _atlasSearch() => searchBox(
-    'Search noise',
+    'Filter noise',
     atlasUI.term,
     (String term) => setState(() => atlasUI.search(term, atlasUI.family)),
   );
 
   void _showFamily(String? family) => setState(() => atlasUI.search(atlasUI.term, family));
 
-  Widget _familyList(NoiseWall wall, double h) => part((wall, atlasUI.family, h), () => scroll(
-    inset(
-      stack(<Widget>[
-        rowItem(
-          'All',
-          () => _showFamily(null),
-          active: atlasUI.family == null,
-          trailing: label('${wall.pictures.length}', size: 11, muted: true),
-        ),
-        for (final MapEntry<String, int> family in wall.families.entries)
-          rowItem(
-            family.key,
-            () => _showFamily(family.key),
-            active: atlasUI.family == family.key,
-            trailing: label('${family.value}', size: 11, muted: true),
-          ),
-      ], gap: 0),
-      x: 6,
-      y: 4,
-    ),
-    h,
-    id: 'noise-families',
-    name: 'Noise families',
-  ));
-
   void _chooseFamily(NoiseWall wall) => pickChoice(
     'Noise families',
     atlasUI.family ?? '',
     Choices.of(<Choice>[
-      Choice('', '${wall.pictures.length}', null, 'All families'),
+      Choice('', '${wall.pictures.length}', null, 'All noise'),
+      Choice(NoiseWall.styles, '${wall.pictures.where((WallPicture each) => each.file == null).length}'),
       for (final MapEntry<String, int> family in wall.families.entries) Choice(family.key, '${family.value}'),
     ]),
     (String family) => _showFamily(family.isEmpty ? null : family),
@@ -287,7 +249,8 @@ extension _NoiseAtlasView on _Studio {
   Widget _wallPane(double w, double h, NoiseWall wall, List<WallPicture> found) {
     final _AtlasState atlas = atlasUI;
     final bool wide = w >= 640;
-    final double body = math.max(1, h - _editorRow * (wide ? 1 : 2));
+    final double body = math.max(1, h - _editorRow * (wide ? 2 : 3));
+    final bool files = found.any((WallPicture each) => each.file != null);
     Widget tools(List<Widget> tools) => Container(
       height: _editorHeader,
       color: paint.editor,
@@ -297,6 +260,16 @@ extension _NoiseAtlasView on _Studio {
     final int size = atlas.size ??= w < 500 ? 1 : 2;
     void resize(int next) => setState(() => atlas.size = next);
     return stack(<Widget>[
+      tools(<Widget>[
+        Expanded(child: _atlasSearch()),
+        action(atlas.family ?? 'All noise', () => _chooseFamily(wall)),
+        if (files)
+          SizedBox(
+            width: 130,
+            child: inspectorField('Seed', atlas.seed, (dynamic next) => setState(() => atlas.seed = (next as num).toInt()), live: true, width: 40),
+          ),
+      ]),
+      rule(),
       tools(<Widget>[
         ...atlasColours(),
         divider(),
@@ -332,7 +305,7 @@ extension _NoiseAtlasView on _Studio {
   Widget _wallRows(double w, double h, List<WallPicture> found, double size) {
     final _AtlasState atlas = atlasUI;
     final WallGrid grid = WallGrid(w - _pad - _scrollbar, size, relief: atlas.relief, below: atlas.costs.shown ? 36 : WallGrid.caption);
-    final int chosen = found.indexWhere((WallPicture picture) => picture.key == _shownNoise);
+    final int chosen = found.indexWhere((WallPicture picture) => picture.key == atlas.style);
     if (atlas.grid case final WallGrid before? when before.columns != grid.columns || before.row != grid.row) {
       final bool visible = chosen >= 0 && before.reveal(chosen, atlas.top, h) == atlas.top;
       atlas.top = grid.follow(before, atlas.top, visible ? chosen : before.first(atlas.top));

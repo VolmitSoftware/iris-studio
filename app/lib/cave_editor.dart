@@ -35,6 +35,13 @@ class _CaveState {
   CaveHome? _place;
   Pack? _dressedIn;
   CaveVolume? get volume => together && combined != null ? combined : design;
+
+  /// Whether the open cave is a shape. Only shapes have a seed offset in Iris.
+  bool _shaped = false;
+
+  /// The seed and the offset of the sample. Noise shows another example with another seed.
+  (int seed, int offset) sampleOf(int seed) => _shaped ? (seed, offset) : (seed + offset, 0);
+
   void prepare(_Studio app, Pack pack, String path, Json doc, int seed) {
     if (file != path) {
       file = path;
@@ -49,7 +56,16 @@ class _CaveState {
       channel = 'Blocks';
       if (axis == CavePlane.cutaway) slice = CaveVolume.n - 1;
     }
+    if (isEmptyCave(doc)) {
+      design = combined = null;
+      scene = null;
+      revision = null;
+      app.heard('Cave $path', pack);
+      return;
+    }
+    _shaped = Schemas.forPath(path) == 'caves' && !doc.containsKey('noise');
     if (_found != null && _found != (seed, offset)) placed = false;
+    final (int world, int shift) = sampleOf(seed);
     Object spotNow() => (path, placed ? (x, y, z) : null, seed, offset);
     final Object spot = spotNow(), key = (pack, spot);
     if (revision != key) {
@@ -57,8 +73,8 @@ class _CaveState {
       // A volume from a world goes with every edit, one alone only with its inputs.
       final bool current = spot == _spot && design?.ground != null && (_inputs?.matches(pack) ?? false);
       if (!current || _shape.busy) {
-        final CavePosition at = placed ? CavePosition(path, x: x, y: y, z: z, offset: offset) : CavePosition.open(path, offset: offset);
-        _shape.ask(() => app.sketches.cave(pack, seed, at, doc), (CaveVolume cube) {
+        final CavePosition at = placed ? CavePosition(path, x: x, y: y, z: z, offset: shift) : CavePosition.open(path, offset: shift);
+        _shape.ask(() => app.sketches.cave(pack, world, at, doc), (CaveVolume cube) {
           if (!app.mounted || file != path || sampled == revision || at.open && placed) return;
           app.setState(() {
             design = cube;
@@ -95,7 +111,7 @@ class _CaveState {
     final volume = this.volume;
     if (volume == null) return;
     if (channel == 'Density' && volume.density == null) channel = 'Geometry';
-    if (channel == 'Blocks') _dress(app, pack, seed, volume, together ? null : app.caveHome(this), doc);
+    if (channel == 'Blocks') _dress(app, pack, world, volume, together ? null : app.caveHome(this), doc);
     final CaveScene? dressed = scene;
     final visual = (
       volume,
@@ -179,48 +195,38 @@ class _CaveState {
 const Json _smoothNoise = <String, dynamic>{'style': 'SIMPLEX'};
 
 extension _CaveEditor on _Studio {
-  void createCave() {
-    Json? pillars(String name) => caveTemplates[name]!['cavern']?['pillars'];
-    pickChoice(
-      'Cave templates',
-      '',
-      Choices.of(<Choice>[
-        for (final MapEntry<String, Json> e in caveTemplates.entries)
-          Choice(e.key, <String>[
-            for (final String part in const <String>['cavern', 'tunnel', 'noise'])
-              if (e.value.containsKey(part)) words(part),
-            for (final Json form in pillars(e.key)?['forms'] ?? const <Json>[]) words('${form['shape']}'.toLowerCase()),
-          ].join(' · ')),
-      ]),
-      (String s) => newResource(type: 'caves', initial: caveTemplates[s]),
-      art: (Choice choice) {
-        final Json? standing = pillars(choice.key);
-        return SizedBox(
-          width: 57,
-          height: 57,
-          child: standing == null
-              ? Center(child: art('caves', size: 28))
-              : picture(pillarPicture(standing['forms'][0], standing['thickness'], size: 57), width: 57, height: 57, alt: ''),
-        );
-      },
-      artHeight: 64,
+  static Json? _pillarsOf(String template) => caveTemplates[template]?['cavern']?['pillars'];
+
+  /// The [starts] of a new cave with what each one has.
+  Choices caveStarts(Iterable<String> starts) => Choices.of(<Choice>[
+    for (final String name in starts)
+      Choice(name, <String>[
+        for (final String part in const <String>['cavern', 'tunnel', 'noise'])
+          if (caveTemplates[name]?.containsKey(part) ?? false) words(part),
+        for (final Json form in _pillarsOf(name)?['forms'] ?? const <Json>[]) words('${form['shape']}'.toLowerCase()),
+      ].join(' · ')),
+  ]);
+
+  Widget caveStartArt(Choice start) {
+    final Json? standing = _pillarsOf(start.key);
+    return SizedBox(
+      width: 57,
+      height: 57,
+      child: standing == null
+          ? Center(child: art('caves', size: 28))
+          : picture(pillarPicture(standing['forms'][0], standing['thickness'], size: 57), width: 57, height: 57, alt: ''),
     );
   }
 
   void sampleCave({bool combined = false}) {
     final ui = caveUI, source = pack, key = ui.revision;
-    final point = CavePosition(
-      combined ? null : path,
-      x: ui.x,
-      y: ui.y,
-      z: ui.z,
-      offset: combined ? 0 : ui.offset,
-    );
+    final (int world, int offset) = combined ? (seed, 0) : ui.sampleOf(seed);
+    final point = CavePosition(combined ? null : path, x: ui.x, y: ui.y, z: ui.z, offset: offset);
     generateView<CaveVolume>(
       (report) => renderTool(
-        CaveTool(seed, point),
+        CaveTool(world, point),
         report,
-        () => host.cave(source, seed, point, report: report),
+        () => host.cave(source, world, point, report: report),
       ),
       (cube) {
         if (key != ui.revision) return;
@@ -231,51 +237,6 @@ extension _CaveEditor on _Studio {
           ui.sampled = key;
         }
         ui.together = combined;
-      },
-    );
-  }
-
-  void useCave() {
-    final cave = path;
-    selectAsset(
-      'Place ${nameOf(cave).title}',
-      [
-        for (final type in caveHosts)
-          ...?index.byType[type],
-      ],
-      '',
-      (file) {
-        var mode = pack.read(file)['caveMode'] ?? IrisDimension.caveMode;
-        panel(
-          'Cave assignment',
-          (w, h) => scroll(
-            stack([
-              heading(nameOf(file).full),
-              bar([
-                for (final value in IrisEnums.Mode)
-                  tool(
-                    value,
-                    () => setState(() => mode = value),
-                    active: mode == value,
-                  ),
-              ]),
-              if (mode == 'DISABLE')
-                hint('This mode clears inherited shapes and skips this list.'),
-              bar([
-                action('Assign cave', () {
-                  closePanel();
-                  try {
-                    final next = pack.placeCave(cave, file, mode: mode);
-                    change(() => history!.edit(next));
-                  } catch (e) {
-                    setState(() => message = problemText(e));
-                  }
-                }, primary: true),
-              ]),
-            ]),
-            h,
-          ),
-        );
       },
     );
   }
@@ -352,7 +313,7 @@ extension _CaveEditor on _Studio {
     final profile = fileType == 'snippet/cave-profile' || doc['noise'] != null;
     final field = fileType == 'snippet/cave-field-module';
     final tabs = field
-        ? ['Module']
+        ? ['Module', 'Position']
         : profile
         ? ['Profile', 'Modules', 'Position']
         : ['Shape', 'Limits', 'Fluids', 'Position'];
@@ -414,10 +375,10 @@ extension _CaveEditor on _Studio {
             padding: 7,
           ),
       ], gap: 2),
-      if (field)
-        module(cave)
-      else if (ui.tab == 'Position')
+      if (ui.tab == 'Position')
         cavePosition()
+      else if (field)
+        module(cave)
       else if (profile && cave.object is String)
         rowItem('Open profile', () => openResource('${cave.object}.json'))
       else if (ui.tab == 'Profile') ...[
@@ -533,7 +494,6 @@ extension _CaveEditor on _Studio {
               ..remove('lavaLevel'),
           ),
         ),
-        hint('Lava below its cutoff takes priority over pockets.'),
       ] else ...[
         section(root, 'cavern', <String, dynamic>{}),
         if (room.object is Json) ...[
@@ -603,10 +563,7 @@ extension _CaveEditor on _Studio {
     return splitView(
       w,
       h,
-      caveScene(h, tools: <Widget>[
-        action('Cave templates', createCave),
-        if (fileType == 'caves') action('Assign cave', useCave),
-      ]),
+      caveScene(h),
       caveControls(doc),
       width: 344,
       id: 'caves-$path',

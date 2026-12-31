@@ -173,6 +173,36 @@ void main() {
     expect(<String>[for (final Control control in found) control.name], <String>['Shown']);
   });
 
+  test('a function inside another one that hands its words to a helper counts as that helper', () {
+    final List<Control> found = scanControls(<String, String>{
+      'a.dart': '''
+        void f() {
+          Widget toggle(String title, bool on) => _switch(label: title, value: on);
+          Widget number(String key, {String? title}) => own.number(key, 0, title: title);
+          stack([toggle('At night', night), number('minArea', title: 'Smallest')]);
+        }
+      ''',
+    });
+    expect(<String>{for (final Control control in found) '${control.kind} ${control.name}'}, <String>{'switch At night', 'setting Smallest'});
+  });
+
+  test('the words of tabs and menus are found, also in a list that another function gets', () {
+    final List<Control> found = scanControls(<String, String>{
+      'a.dart': '''
+        Widget tabRow(List<String> names) => bar([for (final String name in names) tool(name, go, tab: true)]);
+        void f() {
+          final List<String> tabs = ['Map', if (named) 'Legend', ...['Bindings']];
+          stack([tabRow(['Footprint', 'Side']), for (final String tab in tabs) tool(tab, go),
+            _MenuTool('Sort', icon, items: [MenuItemRadio(label: 'By name'), MenuItemAction(label: 'More types')])]);
+        }
+      ''',
+    });
+    expect(
+      <String>{for (final Control control in found) control.name},
+      <String>{'Map', 'Legend', 'Bindings', 'Footprint', 'Side', 'Sort', 'By name', 'More types'},
+    );
+  });
+
   test('a control without a meaning and a meaning without a control are both reported', () {
     const Control known = (kind: 'button', name: 'Undo', file: 'a.dart', line: 1), other = (kind: 'button', name: 'Redo', file: 'a.dart', line: 2);
     final Json meanings = <String, dynamic>{

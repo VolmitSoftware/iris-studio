@@ -4,6 +4,12 @@ class _ObjectTrial extends StatefulWidget {
   final _Studio app;
   final String owner, object;
   final Model? model;
+
+  /// The variant that is shown. Null where the object has only one.
+  final int? variant;
+
+  /// Whether only [variant] is placed at first.
+  final bool single;
   final double width, height;
   const _ObjectTrial(
     this.app,
@@ -12,6 +18,8 @@ class _ObjectTrial extends StatefulWidget {
     this.model,
     this.width,
     this.height, {
+    this.variant,
+    this.single = false,
     super.key,
   });
   @override
@@ -27,6 +35,8 @@ class _ObjectTrialState extends State<_ObjectTrial> {
       mode = IrisObjectPlacement.mode,
       mirror = IrisObjectPlacement.mirror;
   String tab = 'Placed';
+  late bool single = widget.single;
+  String get object => single ? '${widget.object}#${widget.variant}' : widget.object;
   late String anchor = app.index.caveBiomes.contains(widget.owner) ? 'In caves' : 'Ground';
   String stands = IrisObjectPlacement.caveAnchorMode, lowest = '${IrisHeadroom.min}', highest = '${IrisHeadroom.max}';
   bool get caves => anchor == 'In caves' || mode == 'CEILING_HANG';
@@ -120,7 +130,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
       trial = ObjectPlacement(
         source,
         widget.owner,
-        widget.object,
+        object,
         chance: double.tryParse(chance) ?? double.nan,
         density: distance > 0 ? 1 : int.tryParse(density) ?? 0,
         separation: distance,
@@ -248,6 +258,8 @@ class _ObjectTrialState extends State<_ObjectTrial> {
     ]);
     return inset(
       stack([
+        if (widget.variant case final int variant)
+          ...values('Variants', single ? '#$variant' : 'All', <String>['All', '#$variant'], (String next) => single = next != 'All'),
         app.group('Distribution'),
         field(
           'Chance per chunk',
@@ -456,7 +468,7 @@ class _ObjectTrialState extends State<_ObjectTrial> {
       children: [
         Expanded(
           child: label(
-            '${widget.object}   →   ${widget.owner}',
+            '$object   →   ${widget.owner}',
             mono: true,
             size: 12,
           ),

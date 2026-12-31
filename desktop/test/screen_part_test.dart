@@ -68,7 +68,7 @@ Set<Element> inside(Finder row) =>
 
 extension on WidgetTester {
   /// A new project with the settings of its dimension open.
-  Future<_Host> openSettings() async {
+  Future<void> openSettings() async {
     final _Host host = await openProject((await runAsync(RepositoryAssets.open))!, (Creation(Foundation.overworld)
           ..key = 'test'
           ..name = 'Test')
@@ -77,12 +77,11 @@ extension on WidgetTester {
     await settle();
     await tap(text('Settings').last);
     await settle();
-    return host;
   }
 
   Future<_Host> openProject(StudioAssets assets, Pack pack) async {
     view.devicePixelRatio = 1;
-    view.physicalSize = const Size(1550, 1100);
+    view.physicalSize = const Size(1550, 1600);
     addTearDown(view.resetDevicePixelRatio);
     addTearDown(view.resetPhysicalSize);
     final _Host host = _Host();
@@ -136,28 +135,26 @@ void main() {
     expect(text('Meadow'), findsWidgets);
     expect(edit.intersection(inside(text('name'))), isNotEmpty);
     expect(edit.intersection(inside(text('regions'))), isEmpty);
-    expect(edit.intersection(inside(text('Views'))), isEmpty);
+    expect(edit.intersection(inside(text('Image maps'))), isEmpty);
 
     // A change of the theme reaches every part.
     await tester.tap(find.bySemanticsLabel('Theme'));
     await tester.settle();
     final Set<Element> theme = await tester.built(() => tester.tap(text('Light')));
     expect(theme.intersection(inside(text('regions'))), isNotEmpty);
-    expect(theme.intersection(inside(text('Views'))), isNotEmpty);
+    expect(theme.intersection(inside(text('Image maps'))), isNotEmpty);
     await tester.close();
   });
 
   testWidgets('typing in a panel leaves the screen behind it alone', (WidgetTester tester) async {
-    final _Host host = await tester.openSettings();
+    await tester.openSettings();
     final Set<Element> behind = below(tester.binding.rootElement!);
-    host.onKey!('K', true, false);
+    await tester.tap(find.bySemanticsLabel('New biome'));
     await tester.settle();
-    final Finder search = find.descendant(
-      of: find.bySemanticsLabel(RegExp('^Search pack, settings and actions')),
-      matching: find.byType(EditableText),
-    );
-    final Set<Element> typed = await tester.built(() => tester.enterText(search.first, 'regions'));
-    expect(find.bySemanticsLabel(RegExp('^Open Regions in ')), findsWidgets);
+    final Finder name = find.descendant(of: find.bySemanticsLabel('Name'), matching: find.byType(EditableText));
+    final Set<Element> typed = await tester.built(() => tester.enterText(name.first, 'Moor'));
+    expect(text('Moor'), findsWidgets);
+    expect(typed, isNotEmpty);
     expect(typed.intersection(behind), isEmpty);
     await tester.close();
   });
@@ -179,13 +176,13 @@ void main() {
       await tester.settle();
     }
 
-    await press('Pack');
     await press('Objects');
     await press('Open Block');
-    await press('Delete resource');
+    await press('More');
+    await press('Delete');
     await press('Delete');
     await press('History');
-    await press('Review Revision 1');
+    await press('Compare Revision 1');
     final Finder picture = find.byWidgetPredicate((Widget w) => w is _Shown && w.picture.label == 'objects/block.iob');
     final Raster plain = tester.widget<_Shown>(picture).picture.image;
     assets.useMedia(await files.media());

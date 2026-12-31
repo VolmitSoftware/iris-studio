@@ -6,11 +6,10 @@ extension _ExpressionEditor on _Studio {
     final ui = noiseUI;
     return stack([
       group('Preview'),
-      inspectorField(
-        'Preview seed',
-        ui.seed,
-        (v) => setState(() => ui.seed = v),
-      ),
+      Row(spacing: 4, children: <Widget>[
+        Expanded(child: inspectorField('Preview seed', ui.seed, (v) => setState(() => ui.seed = v))),
+        tool('Next sample', () => setState(() => ui.seed++), icon: ArcaneIcon.repeat),
+      ]),
       inspectorField(
         'Center X',
         ui.x,
@@ -79,7 +78,7 @@ extension _ExpressionEditor on _Studio {
             ),
           ]),
         ]);
-      });
+      }, fits: true);
     }
 
     void remove(String field, int i) => mutate((d) {

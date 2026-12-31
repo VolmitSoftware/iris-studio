@@ -287,7 +287,7 @@ class LocalPreview implements PreviewShare {
           return;
         }
         if (grid != null) {
-          final result = await _engine.map(_pack, seed, grid);
+          final result = await _engine.map(_pack, seed, grid, progressive: true);
           if (!_closed) await send(200, PreviewMap.encode(result, seed));
           return;
         }

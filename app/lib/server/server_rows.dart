@@ -1,10 +1,17 @@
 part of '../studio.dart';
 
 extension _ServerRows on _Studio {
-  /// The paired servers with their packs, and the way to another one.
-  List<Widget> serverRows() => <Widget>[
+  /// The paired servers with their packs, and the way to another one. The page of the server
+  /// that is [shown] is on screen.
+  List<Widget> serverRows({String? shown}) => <Widget>[
     for (final ServerProfile server in servers.hub.servers) ...<Widget>[
-      _serverRow(server),
+      rowItem(
+        server.name,
+        () => showServer(server.id),
+        leading: ArcaneIcon.server(size: IconSize.sm),
+        trailing: label(servers.hub.state(server.id).word, size: 11, muted: true),
+        active: server.id == shown,
+      ),
       for (final ServerPack pack in servers.hub.packs(server.id))
         _packRow(server, pack.pack, indent: 14),
     ],
@@ -14,25 +21,6 @@ extension _ServerRows on _Studio {
       leading: ArcaneIcon.plus(size: IconSize.sm),
     ),
   ];
-
-  Widget _serverRow(ServerProfile server) {
-    final ServerState state = servers.hub.state(server.id);
-    void page() => showServer(server.id);
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: rowItem(
-            server.name,
-            state == ServerState.ended ? () => pairAgain(server.id) : page,
-            leading: ArcaneIcon.server(size: IconSize.sm),
-            trailing: label(state.word, size: 11, muted: true),
-            active: servers.page == server.id,
-          ),
-        ),
-        tool('Connection of ${server.name}', page, icon: ArcaneIcon.ellipsis),
-      ],
-    );
-  }
 
   Widget _packRow(ServerProfile server, String pack, {double indent = 0}) {
     final ServerFollow? follow = servers.follow;
@@ -64,14 +52,13 @@ extension _ServerRows on _Studio {
         : '';
   }
 
-  /// Everything about one server.
-  Widget serverPage(String id) {
+  /// Everything about one server, with its [packs] where [serverRows] is not on screen.
+  Widget serverPage(String id, {bool packs = false}) {
     final ServerHub hub = servers.hub;
     final ServerProfile server = hub.server(id)!;
     final ServerState state = hub.state(id);
     final ConnectionStatus status = hub.status(id);
     final ServerToken? token = hub.token(id);
-    final List<ServerPack> packs = hub.packs(id);
     return Container(
       constraints: const BoxConstraints(maxWidth: 620),
       child: stack(<Widget>[
@@ -94,11 +81,8 @@ extension _ServerRows on _Studio {
           bar(<Widget>[
             action('Pair again', () => pairAgain(id), primary: true),
           ]),
-        if (packs.isNotEmpty)
-          stack(<Widget>[
-            group('Packs', flush: true),
-            for (final ServerPack pack in packs) _packRow(server, pack.pack),
-          ], gap: 0),
+        if (packs && hub.packs(id).isNotEmpty)
+          stack(<Widget>[for (final ServerPack pack in hub.packs(id)) _packRow(server, pack.pack)], gap: 2),
         rule(),
         stack(<Widget>[
           if (server.scopes.isNotEmpty)

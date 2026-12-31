@@ -24,7 +24,7 @@ void main() {
     }, others: <String, Object>{
       'objects/barrel.iob': encodeFixedObject(1, 1, 1, <Voxel>[(x: 0, y: 0, z: 0, block: 'minecraft:barrel')]),
     });
-    if (!desk.has('Save as template')) await desk.press('Manage resource');
+    if (!desk.has('Save as template')) await desk.press('More');
     await desk.press('Save as template');
     await desk.press('Save template');
     for (int i = 0; i < 200 && desk.host.saved['templates'] == null; i++) {

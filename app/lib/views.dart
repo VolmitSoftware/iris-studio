@@ -1,97 +1,18 @@
 part of 'studio.dart';
 
 extension _Views on _Studio {
-  void switchSide(Side next) {
-    if (next == side) return;
-    final bool menu = narrow && mobileMenu;
-    switch (next) {
-      case Side.views:
-        showView(view);
-      case Side.pack:
-        leaveScreen();
-        setState(() {
-          tab = packTab;
-          viewError = message = '';
-        });
-        rememberEditor();
-      case Side.iris:
-        showIris(irisPage);
-    }
-    if (menu) setState(() => mobileMenu = true);
-  }
-
   /// Every way out of a picture or an editor. Nothing goes on drawing for a hidden view.
   void leaveScreen() {
     rememberEditor();
-    if (side == Side.pack) packTab = tab;
     if (!generating) return;
     comparison.requested = null;
     setState(cancelGeneration);
   }
 
-  Widget sidebar(double w, double h) {
-    Widget mode(Side which) {
-      final bool selected = side == which;
-      return Expanded(
-        child: _Press(
-          which.title,
-          () => switchSide(which),
-          height: _editorHeader,
-          fill: true,
-          tab: true,
-          active: selected,
-          padding: 0,
-          child: Center(child: label(which.title, bold: selected, muted: !selected)),
-        ),
-      );
-    }
-
-    final double body = h - _editorRow;
-    return stack(<Widget>[
-      part(side, () => Container(
-        color: paint.editor,
-        child: Row(children: <Widget>[
-          for (final Side which in Side.values) ...<Widget>[
-            if (which.index > 0) Container(width: 1, height: _editorHeader, color: paint.border),
-            mode(which),
-          ],
-        ]),
-      )),
-      rule(),
-      switch (side) {
-        Side.views => viewSide(body),
-        Side.pack => packSide(w, body),
-        Side.iris => irisSide(body),
-      },
-    ], gap: 0);
-  }
-
-  Widget viewSide(double h) => part((view, h), () => scroll(
-    inset(
-      stack(<Widget>[
-        for (final (int i, StudioView item) in studioViews.indexed) ...<Widget>[
-          if (i == 0 || studioViews[i - 1].group != item.group) group(item.group),
-          rowItem(
-            item.name,
-            () => showView(item.name),
-            leading: art(item.icon),
-            trailing: keycap(item.key),
-            active: item.name == view,
-          ),
-        ],
-      ], gap: 0),
-      x: 6,
-      y: 4,
-    ),
-    h,
-    id: 'views',
-    name: 'Studio views',
-  ));
-
+  /// The map, or the region in 3D.
   void showView(String name) {
-    final StudioView next = viewNamed(name)!;
     // The view is on screen and its picture on the way.
-    if (generating && side == Side.views && view == name) {
+    if (generating && tab == 'Maps' && view == name) {
       setState(() => mobileMenu = false);
       return;
     }
@@ -101,73 +22,76 @@ extension _Views on _Studio {
       final bool other = view != name;
       view = name;
       if (other) _followLayer();
-      tab = next.types.isEmpty ? 'Maps' : 'Tool';
+      tab = 'Maps';
       viewError = message = hover = '';
-      if (next.types.isNotEmpty && !next.shows(path)) path = _firstThing(next) ?? '';
     });
     if (onMap) _refreshMap();
   }
 
-  /// Shows [file] on screen where that is possible, else in the view of its type.
-  void showFile(String file) {
-    if (!pack.files.containsKey(file)) return;
-    final StudioView shown = viewNamed(view)!;
-    final bool here = shown.types.isEmpty ? picked == file : shown.shows(file);
-    final StudioView? next = here ? shown : viewOf(file);
-    if (next == null) return;
+  /// The region in 3D with all of it, or with only its [caves].
+  void showRegion({required bool caves}) {
+    if (inRegion && regionCaves == caves) return;
     leaveScreen();
-    if (next.types.isEmpty) {
-      if (!here) {
-        spot = null;
-        if (file.startsWith('regions/')) {
-          layer = 'REGION';
-          regionPreview = loadKey(file);
-          highlighted = null;
-        }
-      }
-      showView(next.name);
-      setState(() => picked = file);
-      return;
-    }
     setState(() {
-      view = next.name;
-      tab = 'Tool';
-      if (next.name == cavesView) regionCaves = false;
-      if (path != file) pictures.clearModels();
-      path = file;
-      mobileMenu = false;
+      regionCaves = caves;
+      view = regionView;
+      tab = 'Maps';
+      _followLayer();
       viewError = message = '';
     });
-    closePanel();
   }
 
-  /// Everything that opens by its name from outside: a view, a layer of the map or a page of Iris.
+  /// Everything that opens by its name from outside: a place of the tree or a layer of the map.
   List<String> get places => <String>[
-    for (final StudioView view in studioViews) view.name,
+    for (final TreePlace place in treePlaces)
+      if (_isOffered(place)) place.name,
+    _caveWindow,
     for (final MapLayer layer in studioLayers) layerTitle(layer),
-    for (final IrisPage page in irisPages) page.name,
   ];
 
   bool showPlace(String name) {
-    if (viewNamed(name) != null) {
-      showView(name);
+    if (treePlaces.where((TreePlace place) => place.name == name && _isOffered(place)).firstOrNull case final TreePlace place?) {
+      if (_shownPlace != name) openPlace(place);
+    } else if (name == _caveWindow) {
+      goTo(name);
     } else if (studioLayers.where((MapLayer layer) => layerTitle(layer) == name).firstOrNull case final MapLayer layer?) {
       showLayer(layer.id);
-    } else if (irisPages.any((IrisPage page) => page.name == name)) {
-      showIris(name);
     } else {
       return false;
     }
     return true;
   }
 
-  Widget viewContent(double w, double h) {
-    if (view == mapView) return worldMap(w, h);
-    if (view == regionView) return worldRegion(w, h);
-    if (view == noiseView) return noiseDesk(w, h);
-    if (view == objectsView) return objectWall(w, h);
-    return thingView(w, h);
-  }
+  /// The same place and look on every page with a picture: what it shows on the left, then
+  /// what belongs to its window.
+  Widget viewHeader(List<Widget> left, {String? window, Widget? close}) => Container(
+    height: _editorHeader,
+    color: paint.editor,
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Row(spacing: 6, children: <Widget>[
+      ...left,
+      if (window != null)
+        if (windows.containsKey(window))
+          tool('Dock', () => dock(window), icon: ArcaneIcon.panelRight)
+        else if (!narrow)
+          detachTool(_windowTitle(window), region: window),
+      ?close,
+    ]),
+  );
+
+  /// The header of a page that is about one place of the tree, by the name it has there.
+  Widget placeHeader(String name, {List<Widget> tools = const <Widget>[]}) => viewHeader(<Widget>[
+    art(placeNamed(name)!.icon),
+    Expanded(child: label(name, bold: true)),
+    ...tools,
+  ]);
+
+  /// A page of the tree that is no more than its content, below its header.
+  Widget placePage(String name, Widget content, double h, {List<Widget> tools = const <Widget>[]}) => stack(<Widget>[
+    placeHeader(name, tools: tools),
+    rule(),
+    scroll(inset(content, x: 16, y: 14), h - _editorRow, id: name, name: name),
+  ], gap: 0);
 
   void cancelGeneration() {
     _requestId++;
@@ -182,6 +106,7 @@ extension _Views on _Studio {
     fraction = null;
     activity = '';
   }
+
   Future<void> generateView<T>(
     Future<T> Function(Report) task,
     void Function(T) receive,
@@ -190,10 +115,8 @@ extension _Views on _Studio {
     final id = ++_requestId;
     final source = pack;
     final String asked = switch (tab) {
-      'Maps' => view,
-      'Tool' => '$view $path',
       'Resources' => path,
-      _ => tab,
+      _ => _shownPlace,
     };
     bool valid() => mounted && _requestId == id && history?.current == source;
     void report(String text, [double? value]) {

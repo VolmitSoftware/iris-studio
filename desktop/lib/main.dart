@@ -135,8 +135,11 @@ Future<void> main() async {
     if (KeyArea.kept(context, key, command)) return false;
     final bool steps = (key == 'ARROWUP' || key == 'ARROWDOWN') &&
         (host.fieldSteps?.call() ?? false);
+    // The search opens from every field. On a Mac, Control + K deletes text there.
+    final bool finds = key == 'K' && (Platform.isMacOS ? keyboard.isMetaPressed : command);
     if (key != 'ESCAPE' &&
         !steps &&
+        !finds &&
         (context?.widget is EditableText ||
             context?.findAncestorWidgetOfExactType<EditableText>() != null)) {
       return false;
@@ -274,10 +277,6 @@ class Desktop extends StudioHost with WidgetsBindingObserver {
   bool get canDetachRegion => Platform.isMacOS;
   @override
   Future<RegionVolume> sampleVolume(String name) => DesktopAssets.read('regions/$name', RegionVolume.read);
-
-  @override
-  Future<void> generateRegion(Pack pack, int seed, int x, int z, RegionTake take) =>
-      engine.liveRegion(pack, seed, x, z, take);
 
   final _launch = PairingLaunch();
   @override
@@ -673,7 +672,7 @@ class _CheckedDesktop extends Desktop {
       throw StateError('Expected a wet starting region');
     }
     await walk.look('rivers');
-    walk.key(viewNamed(regionView)!.key);
+    walk.key(placeNamed(regionView)!.key);
     await regionReady.future.timeout(const Duration(minutes: 5));
     await walk.look('world');
     walk.key(water);

@@ -4,85 +4,25 @@ part of 'studio.dart';
 extension _GeographyDesign on _Studio {
   Widget geographyDesign(double w, double h) {
     final Json doc = pack.read(path);
-    final f = _Fields(this, doc);
-    final dimension = fileType == 'dimensions', biome = fileType == 'biomes';
+    final _Fields f = _Fields(this, doc);
+    final bool dimension = fileType == 'dimensions', biome = fileType == 'biomes';
     final bool elsewhere = fileType == 'regions' && doc.containsKey('land');
-    geography.update(this, path);
-    final WorldMap? map = geography.map;
-    final wide = w >= 680;
-    final height = wide ? math.max(150.0,h - (dimension ? 98 : 140)) : math.max(150.0,h*.5);
-    final title = dimension
-        ? 'Region assignments'
-        : 'Biome assignments';
     return splitView(
       w,
       h,
-      biome ? _ResourcePreview(this, pack, path, seed,
-          h, false, embedded: true,
-          key: ValueKey(path)) : inset(
-        stack([
-          Row(children:[
-            Expanded(child:label(nameOf(path).title,bold:true)),
-            if (dimension)
-              tool('Create region', () => createRegion(path))
-            else if (!biome && !elsewhere)
-              tool('Create biome', () => planBiome(path)),
-            tool('Fit map',()=>setState((){
-              geography.fit++;
-              geography.area=(x:0,z:0,span:3072.0);
-            }),icon:ArcaneIcon.maximize),
-            tool('Save as template', () => saveTemplate(path),icon:ArcaneIcon.save),
-          ]),
-          rule(),
-          if (!dimension && !biome)
-            bar([
-              for (final (key, title) in [
-                ('BIOME_LAND', 'Land'),
-                ('BIOME_SEA', 'Sea'),
-                ('CAVE_LAND', 'Cave'),
-              ])
-                tool(
-                  title,
-                  () => setState(() => geography.layer = key),
-                  active: geography.layer == key,
-                ),
-          ]),
-          if (geography.error.isNotEmpty) problemLine(geography.error, geography.problem),
-          if (map != null)
-            LayoutBuilder(builder:(_,bounds)=>_FieldView(map.image,title,bounds.maxWidth,height,
-              (x:map.request.x,z:map.request.z,span:map.request.scale*map.request.size),
-              (area)=>setState(()=>geography.area=area),
-              key:ValueKey((path,geography.fit)),overscan:1.28))
-          else if (geography.error.isEmpty)
-            _RegionLoader('Sampling…',height),
-          hint(
-            [title,?map?.progress,'Seed $seed'].join('   ·   '),
-          ),
-        ],gap:7),
-      ),
-      stack([
+      // Where the settings come below it, the picture leaves room to scroll to them.
+      _ResourcePreview(this, pack, path, seed, w < 622 ? math.min(h, w + 64) : h, false, key: ValueKey<String>(path)),
+      stack(<Widget>[
         f.text('name'),
-          if (map != null)
-            bar([
-              for (final Share share in map.shares.take(12))
-                if (pack.files.containsKey(share.subject.path))
-                  _Press(
-                    'Locate ${share.subject.path}',
-                    () => geographyFile(share.subject.path),
-                    child: _shareLabel(share),
-                  )
-                else
-                  _shareLabel(share),
-            ]),
-          if (biome) vegetationEditor(f),
-          rule(),
-        if (dimension) ...[
+        if (!biome) _ShareRows(geographyOf(pack, path), _shares, key: ValueKey<String>('shares/$path')),
+        if (biome) vegetationEditor(f) else if (!dimension) objectsEditor(f, 'Objects'),
+        rule(),
+        if (dimension) ...<Widget>[
           assignmentList(f, 'regions', 'Regions'),
           group('World settings'),
           buildLimits(f),
           f.options('environment', IrisDimension.environment),
           f.toggle('decorate', IrisDimension.decorate),
-          f.toggle('carvingEnabled', IrisDimension.carvingEnabled),
           group('Geography'),
           f.number('landChance', IrisDimension.landChance),
           f.number('continentZoom', IrisDimension.continentZoom),
@@ -92,19 +32,24 @@ extension _GeographyDesign on _Studio {
           f.number('seaZoom', IrisDimension.seaZoom),
           f.style('regionStyle', IrisDimension.regionStyle),
           f.style('continentalStyle', IrisDimension.continentalStyle),
-          f.style('caveBiomeStyle', IrisDimension.caveBiomeStyle, title: 'Cave biomes'),
-        ] else ...[
+          f.style('caveBiomeStyle', IrisDimension.caveBiomeStyle),
+          caveEditor(f),
+          spawnList(f),
+          f.toggle('carvingEnabled', IrisDimension.carvingEnabled),
+        ] else ...<Widget>[
           f.number('rarity', biome ? IrisBiome.rarity : IrisRegion.rarity),
-          if (!biome) ...[
+          if (!biome) ...<Widget>[
             loadPart(_LaterPart.land, 28, () => land_desk.drawRegionLand(this)),
-            if (!elsewhere) ...[
-              for (final (key, title) in [
+            if (!elsewhere) ...<Widget>[
+              for (final (String key, String title) in const <(String, String)>[
                 ('landBiomes', 'Land biomes'),
                 ('seaBiomes', 'Sea biomes'),
                 ('shoreBiomes', 'Shore biomes'),
                 ('caveBiomes', 'Cave biomes'),
               ])
                 assignmentList(f, key, title),
+              caveEditor(f),
+              spawnList(f),
               group('Biome scale'),
               f.number('landBiomeZoom', IrisRegion.landBiomeZoom),
               f.number('seaBiomeZoom', IrisRegion.seaBiomeZoom),
@@ -112,7 +57,7 @@ extension _GeographyDesign on _Studio {
               f.number('caveBiomeZoom', IrisRegion.caveBiomeZoom),
               f.number('shoreMinimumWidth', IrisRegion.shoreMinimumWidth, title: 'Shore width'),
             ],
-          ] else ...[
+          ] else ...<Widget>[
             f.options('derivative', IrisBiome.derivative, title: 'Biome'),
             f.options(
               'vanillaDerivative',
@@ -120,22 +65,42 @@ extension _GeographyDesign on _Studio {
               title: 'Vanilla biome',
             ),
             terrainEditor(f),
-            f.references('caves', 'caves', single: 'cave'),
+            caveEditor(f),
+            spawnList(f),
             assignmentList(f, 'children', index.caveBiomes.contains(path) ? 'Rooms' : 'Children'),
-            if (f.get('children') case <dynamic>[_, ...]) ...[
+            if (f.get('children') case <dynamic>[_, ...]) ...<Widget>[
               f.number('childShrinkFactor', IrisBiome.childShrinkFactor, title: 'Shrink'),
-              f.style('childStyle', IrisBiome.childStyle, title: 'Child'),
+              f.style('childStyle', IrisBiome.childStyle),
             ],
           ],
           if (!elsewhere) climateEditor(f),
         ],
-        rule(),
-        assistant(fileType),
       ], gap: 7),
-      width: (w*.32).clamp(350.0,470.0),
+      width: (w * .32).clamp(350.0, 470.0),
       id: 'geography-$path',
     );
   }
+
+  /// The regions or biomes on the map. Those that are files of the pack open.
+  Widget _shares(List<Share> shares) => bar(<Widget>[
+    for (final Share share in shares.take(12))
+      if (pack.files.containsKey(share.subject.path))
+        _Press(
+          'Locate ${share.subject.path}',
+          () => geographyFile(share.subject.path),
+          child: _shareLabel(share),
+        )
+      else
+        _shareLabel(share),
+  ]);
+
+  /// The caves of a place, and what they do to those of the place around it.
+  Widget caveEditor(_Fields f) => stack(<Widget>[
+    f.references('caves', 'caves', single: 'cave'),
+    f.options('caveMode', IrisDimension.caveMode),
+  ], gap: 4);
+
+  Widget spawnList(_Fields f) => f.references('entitySpawners', 'spawners', title: 'Spawns', single: 'spawn group');
 
   Widget _shareLabel(Share share) => Row(
     mainAxisSize: MainAxisSize.min,
@@ -266,54 +231,56 @@ extension _GeographyDesign on _Studio {
   }
 
   Widget terrainEditor(_Fields f) {
-    final rows = f.get('generators');
-    return stack([
+    final Object? rows = f.get('generators');
+    final int sea = WorldHeight.read(pack.read(geographyDimension(pack, path)), pack).sea;
+    Widget heights(Json entry) {
+      final num low = numberOr(entry['min'], IrisBiomeGeneratorLink.min), high = numberOr(entry['max'], IrisBiomeGeneratorLink.max);
+      return hint(low > high ? 'Minimum exceeds maximum.' : 'Y ${plain(sea + low)} to ${plain(sea + high)} at sea level $sea');
+    }
+
+    return stack(<Widget>[
       group('Terrain offsets'),
       if (rows is List)
-        for (final (i, entry) in rows.indexed)
-          if (entry is Json) ...[
-            f
-                .child('generators')
-                .child(i, prefix: 'Terrain ${i + 1}')
-                .reference('generator', 'generators', optional: false),
-            for (final (String key, num fallback) in const [
+        for (final (int i, Object? entry) in rows.indexed)
+          if (entry is Json) ...<Widget>[
+            f.child('generators').child(i, prefix: 'Terrain ${i + 1}').reference('generator', 'generators', title: 'Terrain shape', optional: false),
+            for (final (String key, num fallback) in const <(String, num)>[
               ('min', IrisBiomeGeneratorLink.min),
               ('max', IrisBiomeGeneratorLink.max),
             ])
-              f
-                  .child('generators')
-                  .child(i, prefix: 'Terrain ${i + 1}')
-                  .number(key, fallback),
-            if (pack.files.containsKey('generators/${entry["generator"]}.json'))
-              bar([
-                action(
-                  'Edit noise ${i + 1}',
-                  () => openResource('generators/${entry["generator"]}.json', section: 'Design'),
-                ),
-              ]),
+              f.child('generators').child(i, prefix: 'Terrain ${i + 1}').number(key, fallback),
+            heights(entry),
           ] else
             rowItem('$entry', () => f.open('generators')),
-      bar([
+      bar(<Widget>[
         action(
-          'Add generator',
+          'Add terrain shape',
           () => f.addReference(
             'generators',
             'generators',
             unique: false,
-            wrap: (key) => {'generator': key, 'min': 2, 'max': 8},
+            wrap: (String key) => <String, dynamic>{'generator': key, 'min': 2, 'max': 8},
           ),
         ),
       ]),
     ], gap: 4);
   }
 
+  /// What a place puts on its land. The plus chooses one of the objects or makes the first one.
+  Widget objectsEditor(_Fields f, String title, {bool cave = false}) => stack(<Widget>[
+    Row(children: <Widget>[
+      Expanded(child: group(title)),
+      tool('Add object', () => addPlacement(f), icon: ArcaneIcon.plus),
+    ]),
+    ...placementRows(f, cave: cave),
+  ], gap: 5);
+
   Widget vegetationEditor(_Fields f) {
     final rows = f.get('decorators');
     final links = index.uses[path] ?? [];
     final bool cave = index.caveBiomes.contains(path);
     return stack([
-      group('Vegetation and objects'),
-      ...placementRows(f, cave: cave),
+      objectsEditor(f, 'Vegetation and objects', cave: cave),
       for (final file
           in links
               .where((Link link) => !link.trail.contains('place'))

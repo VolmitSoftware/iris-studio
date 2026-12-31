@@ -6,7 +6,7 @@ import 'package:iris_studio/layout_objects.dart';
 import 'package:iris_studio/object_doors.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart' show Model, Voxel;
-import 'package:iris_studio/recipes.dart' show layoutSketches;
+import 'package:iris_studio/recipes.dart' show layoutSketches, recipeTemplate, recipeTemplates;
 import 'package:iris_studio/structure_replay.dart';
 import 'package:test/test.dart';
 
@@ -66,6 +66,14 @@ void main() {
   test('only doors of one kind and size join', () {
     expect(keys(sketch(<String, dynamic>{'start': <Json>[_place('hall')], 'pieces': <Json>[_place('gate'), _place('closed')]})), <String>['hall']);
     expect(keys(sketch(<String, dynamic>{'start': <Json>[_place('closed')], 'pieces': <Json>[_place('hall')]})), <String>['closed']);
+  });
+
+  test('a procedural object cannot stand in an assembly, so it is only shown', () {
+    final Pack own = pack.write('procedural/barn.json', recipeTemplate(recipeTemplates.first));
+    final StructureReplay replay = LayoutObjects(own).sketch(<String, dynamic>{
+      'assembly': <String, dynamic>{'start': <Json>[_place('procedural/barn')], 'pieces': <Json>[_place('hall')]},
+    }, 1);
+    expect(keys(replay), <String>['procedural/barn', 'hall']);
   });
 
   test('a door on another floor leads there', () {

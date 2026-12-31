@@ -32,7 +32,7 @@ void main() {
         ])
           typeNoun(folder),
       ],
-      <String>['biome', 'creature', 'image map', 'loot table', 'recipe', 'shared biome palette', 'shared cave field module'],
+      <String>['biome', 'creature', 'image map', 'loot table', 'procedural object', 'shared biome palette', 'shared cave field module'],
     );
   });
 
@@ -114,7 +114,7 @@ void main() {
     final Json node = schemas.at('biomes', null, <String>['biomeStyle']);
     final List<String> labels = <String>[for (final Setting form in schemas.forms(node)) form.label];
     expect(labels.toSet(), hasLength(labels.length));
-    expect(labels.where((String label) => label.startsWith('Snippet')), hasLength(1));
+    expect(labels.where((String label) => label.startsWith('Shared setting')), hasLength(1));
   });
 
   test('a list starts with every entry that Iris gives it', () {

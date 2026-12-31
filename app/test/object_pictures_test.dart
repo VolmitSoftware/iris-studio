@@ -6,6 +6,7 @@ import 'package:iris_studio/iris_noise.dart';
 import 'package:iris_studio/object_pictures.dart';
 import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pack.dart';
+import 'package:iris_studio/pack_kinds.dart';
 import 'package:iris_studio/pixels.dart';
 import 'package:iris_studio/preview.dart' show Voxel;
 import 'package:iris_studio/recipes.dart';
@@ -37,7 +38,8 @@ class _Counted extends LocalSketches {
 
 void main() {
   final Atlas atlas = Atlas(const <String, Uint8List>{}, const <String, Uint8List>{}, sourceLabel: '');
-  final WallObject file = WallObject('objects/a.iob', null, 'A'), variant = WallObject('procedural/t.json', 1, 'T');
+  final WallObject file = WallObject(PackKind.objects, 'objects/a.iob', null, 'A');
+  final WallObject variant = WallObject(PackKind.objects, 'procedural/t.json', 1, 'T');
   final Pack pack = Pack('trial', <String, Uint8List>{'objects/a.iob': _object('minecraft:stone')})
       .write('procedural/t.json', recipeTemplate(recipeTemplates.first));
 
@@ -73,7 +75,7 @@ void main() {
     final _Counted sketches = _Counted();
     final Uint8List one = await sketches.variant(pack, 'procedural/t.json', 0).result;
     final ObjectPictures pictures = ObjectPictures(variantBytes: one.length * 5 ~/ 2);
-    WallObject at(int i) => WallObject('procedural/t.json', i, 'T');
+    WallObject at(int i) => WallObject(PackKind.objects, 'procedural/t.json', i, 'T');
     for (final int i in <int>[0, 1, 0, 2, 3]) {
       await pictures.load(sketches, pack, at(i)).result;
     }

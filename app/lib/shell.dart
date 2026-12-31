@@ -172,7 +172,7 @@ extension _Shell on _Studio {
     drawer = '';
     dialog = null;
     dialogName = '';
-    dismiss = moveSearch = null;
+    dismiss = null;
     message = '';
   });
 
@@ -211,19 +211,18 @@ extension _Shell on _Studio {
 
   Widget overlay(double w, double h) {
     final small = drawer == 'Theme';
-    final wideDialog = drawer.isEmpty &&
-        (dialogName == 'Object placement' || dialogName == 'Create biome' || dialogName == 'Fix leaves');
+    // New biome fits its fields where no picture is beside them.
+    final wideDialog = drawer.isEmpty && !dialogFits &&
+        (dialogName == 'Object placement' || dialogName == 'New biome' || dialogName == 'Fix leaves');
     final width = math.min(
       w - 18,
       small
           ? 240.0
           : wideDialog ? 1040.0
-          : dialogName == 'Agent access (MCP)' ? 530.0
           : drawer == 'Shortcuts'
           ? 500.0
           : 680.0,
     );
-    final searching = drawer.isEmpty && dialogName == 'Search everywhere';
     final draftPanel =
         drawer.isEmpty &&
         (dialogName == 'Unsaved draft' || dialogName == 'Saving draft');
@@ -234,9 +233,7 @@ extension _Shell on _Studio {
           : small
           ? 148.0
           : wideDialog ? 720.0
-          : dialogName == 'Agent access (MCP)' ? 390.0
           : dialogName == 'Block textures unavailable' ? 210.0
-          : searching ? 626.0
           : math.min(dialogHeight ?? 664.0, 664.0),
     );
     // As high as what it shows, and in a place that does not depend on that.
@@ -246,8 +243,6 @@ extension _Shell on _Studio {
         ? 38
         : fits
         ? h * .2
-        : searching
-        ? math.min(h * .12, (h - height) / 2)
         : (h - height) / 2;
     final double available = (fits ? h - top - 24 : height) - 54 - (message.isEmpty ? 0 : 46);
     return Positioned(
@@ -331,13 +326,11 @@ extension _Shell on _Studio {
       ]), x: 8, y: 0),
     );
     return stack(<Widget>[
-      group('Views'),
-      for (final StudioView item in studioViews) row(item.name, art(item.icon), item.key, () => showView(item.name)),
+      group('Pages'),
+      for (final TreePlace place in treePlaces)
+        if (place.key.isNotEmpty) row(place.name, art(place.icon), place.key, () => showPlace(place.name)),
       group('Map layers'),
       for (final MapLayer item in studioLayers) row(item.name, art(item.icon), item.key, () => showLayer(item.id)),
-      group('Iris'),
-      for (final IrisPage page in irisPages)
-        if (page.key.isNotEmpty) row(page.name, art(page.icon), page.key, () => showIris(page.name)),
       group('Map'),
       use('Refresh', 'R'),
       use('Grid', 'G'),
@@ -350,16 +343,14 @@ extension _Shell on _Studio {
       use('Copy', 'Ctrl or Command D'),
       use('Delete', 'Delete'),
       group('Studio'),
-      use('Edit in Pack', 'E'),
-      use('Show in Views', 'V'),
       use('Back and forward', 'Mouse buttons 4 and 5'),
-      use('Search everywhere', 'Ctrl or Command K'),
+      use('Search', 'Ctrl or Command K'),
       use('Search settings', 'Ctrl or Command F'),
-      use('Delete resource', 'Delete'),
+      use('Delete what is selected or open', 'Delete'),
       use('Undo', 'Ctrl or Command Z'),
       use('Redo', 'Ctrl or Command Shift Z'),
-      use('World settings', 'Ctrl or Command E'),
-      use('Export dimension', 'Ctrl or Command S'),
+      use('Dimension', 'Ctrl or Command E'),
+      use(exportPage, 'Ctrl or Command S'),
       use('Close', 'Escape'),
     ], gap: 0);
   }
@@ -372,17 +363,15 @@ extension _Shell on _Studio {
         : !project
         ? 'Iris Studio'
         : pack.key;
-    final bool map = project && onMap;
     return part((
       w,
       host.titleInset,
       name,
-      project ? (tab, issues, history!.canUndo, history!.canRedo) : null,
-      map ? (layer, grid, shading, borders, water) : null,
-    ), () => _toolbar(w, project, name, map));
+      project ? (issues, history!.canUndo, history!.canRedo) : null,
+    ), () => _toolbar(w, project, name));
   }
 
-  Widget _toolbar(double w, bool project, String name, bool map) {
+  Widget _toolbar(double w, bool project, String name) {
     return Container(
       color: paint.panel,
       padding: EdgeInsets.only(left:host.titleInset+8,right:8,top:4,bottom:5),
@@ -418,31 +407,9 @@ extension _Shell on _Studio {
                 ],
               ),
             ),
-          if (map && w >= 940) ...[
-            Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-              tool('Refresh', () => renderMap(force:true), icon: ArcaneIcon.refreshCw, tip: 'Refresh map (R)'),
-              tool('Reset zoom', resetMap, icon: ArcaneIcon.focus, tip: 'Reset zoom and center at 0, 0'),
-              divider(),
-              ...mapOverlays(),
-            ]),
-          ],
-          if(project) ...[
-            divider(),
-            tool('Overview',()=>navigate('Overview'),icon:ArcaneIcon.layoutDashboard,active:tab=='Overview'),
-            tool('History',()=>navigate('History'),icon:ArcaneIcon.history,active:tab=='History'),
-            if (host.folders != null)
-              tool('Linked folder', () => navigate('Linked folder'), icon: ArcaneIcon.folderSync, active: tab == 'Linked folder'),
-          ],
           const Spacer(),
           if (project) ...[
             issueIndicator(),
-            if (w >= 360)
-              tool(
-                'Search everywhere',
-                searchProject,
-                icon: ArcaneIcon.search,
-                tip: 'Search everywhere (Ctrl or Command K)',
-              ),
             if (w >= 760) divider(),
             tool(
               'Undo',
@@ -480,7 +447,6 @@ extension _Shell on _Studio {
               draftFailure != null,
               dirty,
               switch (folderLink) { final _FolderLink link? => folderState(link), null => null },
-              switch (host.agent) { final port? => (port.active, port.status), null => null },
               serverLine,
             )
           : null,
@@ -540,11 +506,11 @@ extension _Shell on _Studio {
           if (generating)
             tool('Cancel', () => setState(cancelGeneration), height: 22),
         ] else if (project) ...[
-          if (official != null && w > (newerCommit == null ? 900 : 640)) commitControl(footer: true),
+          if (newerCommit != null && tab != overviewPage && w > 640) tool(_commitName, () => navigate(overviewPage), height: 22, active: true),
           if (draftFailure != null)
             tool('Unsaved', () => recoverDraft(leaving: false), height: 22),
           if (folderLink case final _FolderLink link? when folderState(link).$2)
-            tool(folderState(link).$1, () => navigate('Linked folder'), height: 22),
+            tool(folderState(link).$1, () => navigate(linkedPage), height: 22),
           if (serverLine case final (String, String) line?) serverButton(line),
         ] else if (w > 540)
           label(
@@ -553,12 +519,7 @@ extension _Shell on _Studio {
             size: 11,
           ),
         if(project)...[
-          if (host.agent case final port?)
-            tool('Agent access (MCP)', () => agentPanel(port),
-                icon: ArcaneIcon.bot, active: port.active, height: 22,
-                tip: 'Agent access (MCP) · ${port.status}'),
           if(w<460) tool('Theme',()=>navigate('Theme'),height:22,icon:ArcaneIcon.sunMoon),
-          tool('Export dimension',()=>navigate('Export dimension'),height:22,icon:ArcaneIcon.download),
           tool('Shortcuts',()=>navigate('Shortcuts'),height:22,icon:ArcaneIcon.keyboard,tip:'Keyboard shortcuts (/)'),
         ],
       ],
@@ -566,13 +527,15 @@ extension _Shell on _Studio {
   );
 
   void revision(int delta) {
-    packPictures.designs?.commit();
+    pictures.designs?.commit();
+    final Pack before = pack;
     change(() {
       if (delta < 0) {
         history!.undo();
       } else {
         history!.redo();
       }
+      followRename(before);
       crumbs.clear();
       expandedSettings.remove(path);
       selectedKey = '';
@@ -584,26 +547,6 @@ extension _Shell on _Studio {
 
   void navigate(String name) {
     rememberEditor();
-    if (name == 'Search everywhere') {
-      searchProject();
-      return;
-    }
-    if (name == 'Views') {
-      showView(view);
-      return;
-    }
-    if (name == 'Resources') {
-      returnToEditor(file ?? pack.dimension);
-      return;
-    }
-    if (name == 'New resource') {
-      newResource();
-      return;
-    }
-    if (name == 'New noise design') {
-      newResource(kind: PackKind.noise);
-      return;
-    }
     if (name == 'Theme' || name == 'Shortcuts') {
       setState(() => drawer = name);
       return;
@@ -612,12 +555,12 @@ extension _Shell on _Studio {
       returnToProjects();
       return;
     }
-    if (name == 'Linked folder') findEditors();
+    if (name == linkedPage) findEditors();
     leaveScreen();
     setState(() {
       mobileMenu = false;
       message = '';
-      tab = name == 'Export dimension' ? 'Export' : name;
+      tab = name;
     });
   }
 
@@ -633,21 +576,23 @@ extension _Shell on _Studio {
         setState(() => choose = null);
       } else if (mobileMenu) {
         setState(() => mobileMenu = false);
-      } else if (packPictures.designs?.leave() ?? false) {
+      } else if (tree.typing && tree.searches) {
+        setState(() => tree.search(''));
+      } else if (pictures.designs?.leave() ?? false) {
         return true;
       } else if (doorUI.aims) {
         setState(doorUI.stop);
+      } else if (filter.isNotEmpty && tab == 'Resources' && pane == 'Settings') {
+        setState(() => filter = '');
       } else if (crumbs.isNotEmpty && tab == 'Resources') {
         up();
       } else if (noiseOpen) {
         closeNoise();
       } else if (wallShown && wallUI.selecting) {
         setState(wallUI.stopSelecting);
-      } else if (objectOpen) {
-        closeObject();
       } else if (highlighted != null && onMap && !generating) {
         highlight(null);
-      } else if (spot != null && side == Side.views) {
+      } else if (spot != null && tab == 'Maps') {
         clearSpot();
       } else if (generating) {
         setState(cancelGeneration);
@@ -656,14 +601,6 @@ extension _Shell on _Studio {
       }
       return true;
     }
-    if (dialogName == 'Search everywhere' &&
-        dialog != null &&
-        moveSearch != null) {
-      if (key == 'ARROWUP' || key == 'ARROWDOWN') {
-        moveSearch!(key == 'ARROWUP' ? -1 : 1);
-        return true;
-      }
-    }
     if (history == null ||
         draft != null ||
         choose != null ||
@@ -671,10 +608,14 @@ extension _Shell on _Studio {
         dialog != null) {
       return false;
     }
-    if (packPictures.designs?.takeKey(key, command, shift) ?? false) return true;
+    if (tree.typing && tree.searches && (key == 'ARROWUP' || key == 'ARROWDOWN')) {
+      _moveChoice(key == 'ARROWUP' ? -1 : 1);
+      return true;
+    }
+    if (pictures.designs?.takeKey(key, command, shift) ?? false) return true;
     if (command) {
       if (key == 'K') {
-        searchProject();
+        searchTree();
         return true;
       }
       if (key == 'Z') {
@@ -686,7 +627,7 @@ extension _Shell on _Studio {
         return true;
       }
       if (key == 'F' && tab == 'Resources' && path.endsWith('.json')) {
-        searchNested();
+        findSetting();
         return true;
       }
       if (key == 'E') {
@@ -694,7 +635,7 @@ extension _Shell on _Studio {
         return true;
       }
       if (key == 'S') {
-        navigate('Export dimension');
+        navigate(exportPage);
         return true;
       }
       return false;
@@ -704,17 +645,12 @@ extension _Shell on _Studio {
       navigate('Shortcuts');
       return true;
     }
-    if (crossOver(key)) return true;
-    if (studioViews.where((StudioView view) => view.key == key).firstOrNull case final StudioView chosen?) {
-      showView(chosen.name);
-      return true;
-    }
     if (studioLayers.where((MapLayer layer) => layer.key == key).firstOrNull case final MapLayer chosen?) {
       showLayer(chosen.id);
       return true;
     }
-    if (irisPages.where((IrisPage page) => page.key == key).firstOrNull case final IrisPage chosen?) {
-      showIris(chosen.name);
+    if (treePlaces.where((TreePlace place) => place.key == key).firstOrNull case final TreePlace place?) {
+      showPlace(place.name);
       return true;
     }
     if (onMap) {

@@ -29,7 +29,7 @@ extension _ProblemLine on _Studio {
       variant: AlertStyle.accent,
       title: issues.any((IssueGroup issue) => issue.files.isNotEmpty) ? 'Iris cannot use this pack' : failed,
       icon: ArcaneIcon.octagonAlert(),
-      action: this.issues.errors == 0 ? null : action('Project issues', reviewIssues),
+      action: this.issues.errors == 0 ? null : action('Project issues', showIssues),
       child: child,
     );
   }

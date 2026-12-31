@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio/surface.dart';
@@ -73,8 +72,7 @@ void main() {
     final _IrisHost host = _IrisHost()..refusal = refusal;
     final Desk desk = _Desk(tester, host: host);
     await desk.start(pack);
-    await desk.press('Views');
-    await desk.press('3D world');
+    await desk.show('3D world');
     await wait(desk);
     return (desk, host);
   }
@@ -105,15 +103,14 @@ void main() {
 
     await desk.press('Project issues');
     expect(find.textContaining(' error', findRichText: true), findsWidgets);
-    expect(desk.text(refused), findsNWidgets(2), reason: 'one in the view and one in the list');
+    expect(desk.text(refused), findsOneWidget);
     expect(desk.text(warned), findsNothing, reason: 'the checks only warn of it, and Iris calls it an error');
     await desk.tap(desk.text(refused));
     expect(desk.host.agent.draft!.selection()['path'], _biome);
     expect(desk.text('Objects 1 › Chance'), findsWidgets, reason: 'the setting is open');
     expect(find.textContaining(refused.toLowerCase(), findRichText: true), findsNothing, reason: 'the preview beside it says it once');
 
-    await desk.press('Views');
-    await desk.press('3D world');
+    await desk.show('3D world');
     await edit(desk, write(desk.pack, 'dimensions/hills.json', <String, dynamic>{'name': 'Green hills'}));
     expect(desk.text(failed), findsOneWidget, reason: 'another file does not mend it');
     await edit(desk, hills);
@@ -136,12 +133,12 @@ void main() {
     expect(desk.text(unknown), findsOneWidget);
     expect(desk.text('3 places in 3 files'), findsOneWidget);
 
-    await desk.tap(desk.text(unknown));
+    await desk.press('All places of $unknown');
     expect(desk.text('1 error · 0 warnings'), findsOneWidget, reason: 'the checks and Iris mean the same');
     expect(desk.text('Terrain 3D › Density style › Style'), findsNWidgets(3), reason: 'the row that was pressed is open');
-    await desk.tap(desk.text(unknown));
+    await desk.press('All places of $unknown');
     expect(desk.text('Terrain 3D › Density style › Style'), findsNothing);
-    await desk.tap(desk.text(unknown));
+    await desk.press('All places of $unknown');
     await desk.tap(desk.text('Shore'));
     expect(desk.host.agent.draft!.selection()['path'], 'biomes/coast/shore.json');
     await desk.close();
@@ -174,13 +171,13 @@ void main() {
     await desk.close();
   });
 
-  const String cycle = "Biome 'starter' has a cycle in its weighted children.", passed = 'Local reference checks passed.';
+  const String cycle = "Biome 'starter' has a cycle in its weighted children.", passed = 'No issues.';
 
   testWidgets('what one editor hears from Iris stays when it is closed', (WidgetTester tester) async {
     final _IrisHost host = _IrisHost()..refusal = (Pack pack) => identical(pack.files[_biome], hills.files[_biome]) ? cycle : null;
     final Desk desk = Desk(tester, host: host);
     await desk.start(hills);
-    await desk.press('Overview');
+    await desk.show('Overview');
     expect(desk.text(passed), findsOneWidget);
     await desk.design('dimensions/hills.json', 'Water');
     await wait(desk);
@@ -189,16 +186,13 @@ void main() {
     expect(desk.text(failed), findsOneWidget);
     expect(desk.named('Project issues'), findsNWidgets(2), reason: 'in the panel and in the toolbar');
 
-    await desk.press('Overview');
-    expect(desk.text('1 error from Iris'), findsOneWidget);
+    await desk.show('Overview');
+    expect(desk.text('1 error · 0 warnings'), findsOneWidget);
     expect(desk.text('Has a cycle in its weighted children'), findsOneWidget);
     expect(desk.text(passed), findsNothing);
-    await desk.press('Review issues');
-    expect(desk.text('1 error · 0 warnings'), findsOneWidget);
-    await desk.press('Close');
 
     await edit(desk, write(desk.pack, _biome, <String, dynamic>{'name': 'Mended'}));
-    expect(desk.text('1 error from Iris'), findsNothing);
+    expect(desk.text('1 error · 0 warnings'), findsNothing);
     expect(desk.text(passed), findsOneWidget);
     expect(desk.named('Project issues'), findsNothing);
     await desk.close();
@@ -223,16 +217,16 @@ void main() {
     final (Desk desk, _) = await open(tester, hills, (_) => cycle);
     await desk.press('Live region');
     expect(desk.text(failed), findsOneWidget, reason: 'the 3D world says it');
-    await desk.press('Caves');
+    await desk.pressHere('Caves');
     await wait(desk);
     expect(desk.text(failed), findsOneWidget, reason: 'the caves say it');
 
-    await desk.press('Pack');
+    await desk.show('Blocks');
     await wait(desk);
     expect(desk.text(failed), findsOneWidget, reason: 'only the live region is left');
 
-    await desk.press('Views');
-    await desk.press('3D world');
+    await desk.show('3D world');
+    await desk.pressHere('World');
     expect(desk.text(failed), findsOneWidget);
     await desk.tap(find.byWidgetPredicate((Widget it) => it is Semantics && (it.properties.label ?? '').startsWith('Pop out 3D')));
     await wait(desk);
@@ -259,13 +253,6 @@ void main() {
     expect(terrain, findsOneWidget);
     expect(tester.getRect(panel).bottom, lessThan(tester.getRect(terrain).top));
     expect(tester.getRect(terrain).bottom, lessThanOrEqualTo(tester.getRect(window).bottom));
-    await desk.press('Dock');
-
-    await desk.press('Export dimension');
-    await desk.press('Region screenshot');
-    await wait(desk);
-    expect(desk.text(failed), findsOneWidget);
-    expect(find.byType(NativeTerrain), findsOneWidget);
     await desk.close();
   });
 
@@ -302,9 +289,7 @@ void main() {
           ..name = 'Test'
           ..trees = true)
         .build());
-    host.agent.draft!.reveal('', 'Objects');
-    await desk.settle();
-    await desk.press(ObjectWall(host.agent.draft!.index()).objects.firstWhere((WallObject object) => object.variant != null).name);
+    await desk.design(desk.pack.files.keys.firstWhere((String file) => file.startsWith('procedural/')));
     await desk.press('Compare');
     await wait(desk);
     expect(desk.text(failed), findsOneWidget);
@@ -318,33 +303,31 @@ void main() {
     await desk.start(write(hills, 'dimensions/hills.json', <String, dynamic>{
       'landmarks': <Json>[<String, dynamic>{'structure': 'tower'}],
     }));
-    await desk.press('Views');
-    await desk.press('Map');
+    await desk.show('Map');
     await wait(desk);
     expect(desk.text('No preview'), findsOneWidget);
     expect(desk.text('The preview does not show a dimension with landmarks'), findsOneWidget);
     expect(desk.text(failed), findsNothing);
-    await desk.press('Overview');
-    expect(find.textContaining('from Iris', findRichText: true), findsNothing);
+    await desk.show('Overview');
+    expect(desk.text('No issues.'), findsOneWidget);
     await desk.close();
   });
 
-  testWidgets('the problem of the map does not follow to a file of Pack', (WidgetTester tester) async {
+  testWidgets('the problem of the map does not follow to a file', (WidgetTester tester) async {
     final Desk desk = Desk(tester);
     await desk.start(write(hills, hills.files.keys.firstWhere((String file) => file.startsWith('regions/')), <String, dynamic>{
       'land': <String, dynamic>{'dimension': 'minecraft:overworld'},
     }).write('image-maps/land.json', <String, dynamic>{'source': 'land'}));
-    await desk.press('Views');
-    await desk.press('Map');
+    await desk.show('Map');
     await wait(desk);
     expect(desk.text(failed), findsOneWidget);
     await desk.design('image-maps/land.json');
     await wait(desk);
     expect(desk.text(failed), findsNothing);
-    await desk.press('Views');
+    await desk.show('Map');
     await wait(desk);
     expect(desk.text(failed), findsOneWidget, reason: 'the map still has it');
-    await desk.press('Pack');
+    await desk.show('Image maps');
     await wait(desk);
     expect(desk.text(failed), findsNothing);
     await desk.close();

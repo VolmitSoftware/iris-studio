@@ -48,7 +48,7 @@ void main() {
       paths.any(
         (e) =>
             e.label ==
-            'parts › #1 › children › #1 › branches › part › stem › length',
+            'parts › Item 1 › children › Item 1 › branches › part › stem › length',
       ),
       isTrue,
     );
@@ -117,14 +117,14 @@ void main() {
     List<String> found(String query) => <String>[
       for (final SettingPath path in SettingPath.search(paths, query, setOnly: true)) path.label,
     ];
-    expect(found('Fluid-Height'), <String>['custom list › #2 › fluid_height']);
+    expect(found('Fluid-Height'), <String>['custom list › Item 2 › fluid_height']);
     expect(found('fluid'), <String>[
-      'custom list › #2 › fluid_height', 'name', 'custom list › #1', //
+      'custom list › Item 2 › fluid_height', 'name', 'custom list › Item 1', //
     ]);
-    expect(found('customlist#2'), <String>['custom list › #2 › fluid_height']);
+    expect(found('customlist#2'), <String>['custom list › Item 2 › fluid_height']);
     expect(found('human readable'), <String>['name']);
     // A list item is found by its index, as in a pointer.
-    expect(found('0'), <String>['custom list › #1']);
+    expect(found('0'), <String>['custom list › Item 1']);
   });
   test('a finite path catalog covers every registered root and can instantiate every missing branch', () {
     for (final type in [...schemas.types, ...schemas.snippets.keys]) {

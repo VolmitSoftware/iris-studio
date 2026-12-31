@@ -60,7 +60,7 @@ extension _ObjectExport on _Studio {
       }
     }
 
-    panel(_exportTitle, (double w, double h) => stack(<Widget>[
+    panel(_exportTitle, (double w, double h) => form(h, <Widget>[
       Row(spacing: 4, children: <Widget>[
         Expanded(child: label('Format')),
         for (final (BlockFormat each, String name) in const <(BlockFormat, String)>[
@@ -78,17 +78,16 @@ extension _ObjectExport on _Studio {
         _notes('Not exported', <(String, String)>[
           for (final MapEntry<String, String> each in failed.entries) (each.key, readable(each.value)),
         ]),
-      bar(<Widget>[
-        action(
-          objects.length == 1 ? 'Save file' : 'Save ZIP with ${objects.length} objects',
-          job != null ? null : () => unawaited(save()),
-          primary: true,
-        ),
-        action('Cancel', () {
-          if (job == null) return closePanel();
-          setPanel(stop);
-        }, quiet: true),
-      ]),
+    ], <Widget>[
+      action(
+        objects.length == 1 ? 'Save file' : 'Save ZIP with ${objects.length} objects',
+        job != null ? null : () => unawaited(save()),
+        primary: true,
+      ),
+      action('Cancel', () {
+        if (job == null) return closePanel();
+        setPanel(stop);
+      }, quiet: true),
     ], gap: 10), fits: true);
     dismiss = () {
       stop();

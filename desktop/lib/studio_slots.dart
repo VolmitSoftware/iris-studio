@@ -22,7 +22,7 @@ SlotRegistry<Widget> studioSlots() => nativeSlots()
   ..registerLayout(choiceSlot, nativeChoices)
   ..registerLayout(settingsSlot, (settings, render) =>
       KeyArea(KeyArea.plain, render(settings)))
-  ..registerLayout(startSlot, (control, render) => StartFocus(render(control)))
+  ..registerLayout(startSlot, (start, render) => StartFocus(render(start.child), takes: start.takes))
   ..register(shadeSlot, NativeShade.new)
   ..registerLayout(partSlot, NativePart.new)
   ..registerLayout(noiseSheetSlot, (sheet, render) => nativeNoiseSheet(sheet, render(sheet.child)))

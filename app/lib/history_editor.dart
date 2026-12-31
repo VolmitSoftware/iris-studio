@@ -5,41 +5,36 @@ extension _HistoryEditor on _Studio {
     var name = journal.named[version] ?? '';
     panel(
       'Name version',
-      (w, h) => scroll(
-        stack([
-          TextInput(
-            label: 'Version name',
-            value: name,
-            placeholder: 'Before changing the coast',
-            onChanged: (v) => setState(() => name = v),
+      (w, h) => stack([
+        TextInput(
+          label: 'Version name',
+          value: name,
+          placeholder: 'Before changing the coast',
+          onChanged: (v) => setState(() => name = v),
+        ),
+        bar([
+          action(
+            'Save version',
+            name.trim().isEmpty
+                ? null
+                : () {
+                    journal.named[version] = name.trim();
+                    closePanel();
+                    persist();
+                  },
+            primary: true,
           ),
-          hint(
-            'Named versions remain available if you undo an edit and start a different revision.',
-          ),
-          bar([
-            action(
-              'Save version',
-              name.trim().isEmpty
-                  ? null
-                  : () {
-                      journal.named[version] = name.trim();
-                      closePanel();
-                      persist();
-                    },
-              primary: true,
-            ),
-            if (journal.named.containsKey(version) &&
-                history!.versions.contains(version))
-              action('Remove name', () {
-                journal.named.remove(version);
-                closePanel();
-                persist();
-              }),
-            action('Cancel', closePanel),
-          ]),
+          if (journal.named.containsKey(version) &&
+              history!.versions.contains(version))
+            action('Remove name', () {
+              journal.named.remove(version);
+              closePanel();
+              persist();
+            }),
+          action('Cancel', closePanel),
         ]),
-        h,
-      ),
+      ]),
+      fits: true,
     );
   }
 
@@ -162,96 +157,86 @@ extension _HistoryEditor on _Studio {
           .where((s) => '$s ${called(s)}'.toLowerCase().contains(query.trim().toLowerCase()))
           .toList();
       final from = before.files[selected], to = version.files[selected];
-      return scroll(
-        stack([
-          hint(
-            same
-                ? 'Previous revision → current revision'
-                : 'Current revision → $title',
+      return form(h, <Widget>[
+        hint(
+          same
+              ? 'Previous revision → current revision'
+              : 'Current revision → $title',
+        ),
+        if (before.key != version.key)
+          label('Dimension   ${before.key} → ${version.key}', wrap: true),
+        if (paths.isEmpty) hint('No file differences.'),
+        if (paths.length > 6)
+          searchBox(
+            'Find change',
+            query,
+            (v) => setState(() => query = v),
           ),
-          if (before.key != version.key)
-            label('Dimension   ${before.key} → ${version.key}', wrap: true),
-          if (paths.isEmpty) hint('No file differences.'),
-          if (paths.length > 6)
-            searchBox(
-              'Find change',
-              query,
-              (v) => setState(() => query = v),
-            ),
-          if (matching.isNotEmpty)
-            ListView.builder(
-              key: ValueKey('changed-$query'),
-              itemCount: matching.length,
-              itemExtent: 30,
-              height: math.min(155.0, 30.0 * matching.length),
-              itemBuilder: (_, n) {
-                final file = matching[n];
-                return rowItem(
-                  'Compare ${called(file)}',
-                  () => setState(() {
-                    selected = file;
-                    shown = 60;
-                  }),
-                  text: nameOf(file).full,
-                  leading: fileIcon(file),
-                  active: selected == file,
-                  trailing: hint(
-                    !before.files.containsKey(file)
-                        ? 'Added'
-                        : !version.files.containsKey(file)
-                        ? 'Removed'
-                        : 'Changed',
-                  ),
-                );
-              },
-            ),
-          if (selected.isNotEmpty) ...[
-            rule(),
-            ...comparisonDetails(
-              selected,
-              from,
-              to,
-              shown,
-              () => setState(() => shown += 60),
-            ),
-          ],
+        if (matching.isNotEmpty)
+          ListView.builder(
+            key: ValueKey('changed-$query'),
+            itemCount: matching.length,
+            itemExtent: 30,
+            height: math.min(155.0, 30.0 * matching.length),
+            itemBuilder: (_, n) {
+              final file = matching[n];
+              return rowItem(
+                'Compare ${called(file)}',
+                () => setState(() {
+                  selected = file;
+                  shown = 60;
+                }),
+                text: nameOf(file).full,
+                leading: fileIcon(file),
+                active: selected == file,
+                trailing: hint(
+                  !before.files.containsKey(file)
+                      ? 'Added'
+                      : !version.files.containsKey(file)
+                      ? 'Removed'
+                      : 'Changed',
+                ),
+              );
+            },
+          ),
+        if (selected.isNotEmpty) ...[
           rule(),
-          bar([
-            if (!same && paths.isNotEmpty)
-              action(
-                'Restore version',
-                () => restoreRevision(version.edit(const {}), journal.baseOf(version), journal.commitOf(version)),
-                primary: true,
-              ),
-            if (!same &&
-                selected.isNotEmpty &&
-                to != null &&
-                version.key == latest.key)
-              action(
-                'Restore ${nameOf(selected).title}',
-                () => restoreRevision(latest.write(selected, to)),
-              ),
-            action('Open as copy', () {
-              closePanel();
-              setState(() => load(version));
-            }),
-            action(
-              'Save version ZIP',
-              () => run(() async {
-                await saveArchive('${version.key}-version.zip', version);
-              }),
-            ),
-            action('Close', closePanel),
-          ]),
-          if (!same)
-            hint(
-              'Restore adds a revision. Undo returns to this draft. Restoring a single file leaves its dependencies unchanged.',
-            ),
-        ]),
-        h,
-        id: 'compare-$title',
-      );
-    });
+          ...comparisonDetails(
+            selected,
+            from,
+            to,
+            shown,
+            () => setState(() => shown += 60),
+          ),
+        ],
+      ], <Widget>[
+        if (!same && paths.isNotEmpty)
+          action(
+            'Restore version',
+            () => restoreRevision(version.edit(const {}), journal.baseOf(version), journal.commitOf(version)),
+            primary: true,
+          ),
+        if (!same &&
+            selected.isNotEmpty &&
+            to != null &&
+            version.key == latest.key)
+          action(
+            'Restore ${nameOf(selected).title}',
+            () => restoreRevision(latest.write(selected, to)),
+          ),
+        action('Open as copy', () {
+          closePanel();
+          setState(() => load(version));
+        }),
+        action(
+          'Save version ZIP',
+          () => run(() async {
+            await saveArchive('${version.key}-version.zip', version);
+          }),
+        ),
+        action('Close', closePanel),
+      ]);
+    }, fits: true);
   }
 
   Widget revisionImage(String file, Uint8List bytes) => file.endsWith('.iob')
@@ -298,83 +283,53 @@ extension _HistoryEditor on _Studio {
             () => nameRevision(version),
             icon: ArcaneIcon.pencil,
           ),
-          tool(
-            'Review $title',
-            () => versionDetails(version, title),
-            icon: ArcaneIcon.gitCompare,
-          ),
         ],
       );
     }
 
-    return scroll(
-      inset(
-        stack([
-          heading('Project history'),
-          if (historyWarning.isNotEmpty) hint(historyWarning),
-          hint(
-            'Choose a revision to compare it with your draft. Version history stays on this device and is excluded from the pack.',
-          ),
-          bar([
-            action('Name version', () => nameRevision(pack), primary: true),
-            if (session.canUndo)
-              action('Previous revision', () => revision(-1)),
-            if (session.canRedo) action('Next revision', () => revision(1)),
-          ]),
-          if (saved.isNotEmpty) ...[
-            group('Named versions'),
-            ListView.builder(
-              itemCount: saved.length,
-              itemExtent: 56,
-              height: math.min(math.max(112.0, h * .25), saved.length * 56.0),
-              itemBuilder: (_, i) {
-                final mark = saved[i];
-                return row(
-                  mark.key,
-                  mark.value,
-                  journal.timestamp(mark.key),
-                  current: mark.key == pack,
-                );
-              },
-            ),
-          ],
-          rule(),
-          group('Revisions'),
-          ListView.builder(
-            key: ValueKey('revisions-${all.length}'),
-            itemCount: all.length,
-            itemExtent: 56,
-            height: math.min(
-              math.max(
-                168.0,
-                h -
-                    205 -
-                    math.min(math.max(112.0, h * .25), saved.length * 56.0),
-              ),
-              all.length * 56.0,
-            ),
-            itemBuilder: (_, n) {
-              final i = all.length - 1 - n;
-              final v = all[i];
-              return row(
-                v,
-                'Revision ${session.dropped + i + 1}${journal.named.containsKey(v) ? "   ·   ${journal.named[v]}" : ""}',
-                '${journal.timestamp(v)}    ${i > 0
-                    ? revisionCaption(all[i - 1], v)
-                    : session.dropped > 0
-                    ? ""
-                    : journal.commitOf(v)?.title ?? "Opened project"}',
-                current: i == session.index,
-              );
-            },
-          ),
-        ], gap: 4),
-        x: 16,
-        y: 12,
+    final double body = math.max(1, h - _editorRow);
+    final double named = saved.isEmpty ? 0 : math.min(math.max(112.0, body * .3), saved.length * 56.0);
+    return placePage(historyPage, stack(<Widget>[
+      if (historyWarning.isNotEmpty) hint(historyWarning),
+      if (saved.isNotEmpty) ...[
+        group('Named versions'),
+        ListView.builder(
+          itemCount: saved.length,
+          itemExtent: 56,
+          height: named,
+          itemBuilder: (_, i) {
+            final mark = saved[i];
+            return row(
+              mark.key,
+              mark.value,
+              journal.timestamp(mark.key),
+              current: mark.key == pack,
+            );
+          },
+        ),
+      ],
+      group('Revisions'),
+      ListView.builder(
+        key: ValueKey('revisions-${all.length}'),
+        itemCount: all.length,
+        itemExtent: 56,
+        height: math.min(math.max(168.0, body - 56 - (saved.isEmpty ? 0 : named + 44)), all.length * 56.0),
+        itemBuilder: (_, n) {
+          final i = all.length - 1 - n;
+          final v = all[i];
+          return row(
+            v,
+            'Revision ${session.dropped + i + 1}${journal.named.containsKey(v) ? "   ·   ${journal.named[v]}" : ""}',
+            '${journal.timestamp(v)}    ${i > 0
+                ? revisionCaption(all[i - 1], v)
+                : session.dropped > 0
+                ? ""
+                : journal.commitOf(v)?.title ?? "Opened project"}',
+            current: i == session.index,
+          );
+        },
       ),
-      h,
-      id: 'history',
-    );
+    ], gap: 4), h);
   }
 
   String revisionCaption(Pack a, Pack b) {

@@ -66,7 +66,7 @@ class _Start extends Desk {
   final _GitHub github;
   _Start(super.tester, this.github) : super(host: github);
 
-  Future<void> show({Size size = const Size(1500, 1000)}) async {
+  Future<void> begin({Size size = const Size(1500, 1000)}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -93,17 +93,18 @@ class _Start extends Desk {
     }
   }
 
-  Future<void> allowEdits() async {
-    await press('Agent access (MCP)');
-    await press('Edit draft');
-    await press('Close');
-  }
-
   Future<void> edit(Pack Function(Pack) change) async {
     final Pack before = pack;
     final Future<String?> done = host.agent.draft!.edit!(before, change(before));
     await rest();
     expect(await done, isNull);
+  }
+
+  /// Waits for the project, and shows the page with its [commit].
+  Future<void> overview(String commit) async {
+    await until(() => has('Map'));
+    await place('Overview');
+    expect(has(commit), isTrue);
   }
 
   /// Leaves the project and opens it again.
@@ -119,16 +120,17 @@ class _Start extends Desk {
 void main() {
   testWidgets('an official pack opens from GitHub and keeps its commit', (WidgetTester tester) async {
     final _Start app = _Start(tester, _GitHub());
-    await app.show();
+    await app.begin();
     expect(<String>['Official packs', 'Overworld', 'Underworld', 'End'].every(app.has), isTrue);
     expect(app.github.requests, isEmpty);
     await app.press('Open Overworld from GitHub');
-    await app.until(() => app.has('Overworld 7a4c9b4'));
+    await app.overview('Overworld 7a4c9b4');
     expect(app.github.requests.single.path, '/IrisDimensions/overworld/zip/refs/heads/master');
-    await app.allowEdits();
+    await app.access();
     expect(app.pack.files.keys, unorderedEquals(app.github.files.keys));
-    await app.press('History');
-    expect(app.has('Overworld 7a4c9b4'), isTrue);
+    await app.place('History');
+    expect(find.textContaining('Overworld 7a4c9b4', findRichText: true), findsOneWidget);
+    await app.place('Overview');
 
     await app.again();
     expect(app.text('Overworld 7a4c9b4'), findsOneWidget);
@@ -145,14 +147,14 @@ void main() {
 
   testWidgets('a newer commit is one step for a project without own changes', (WidgetTester tester) async {
     final _Start app = _Start(tester, _GitHub());
-    await app.show();
+    await app.begin();
     await app.press('Open Overworld from GitHub');
-    await app.until(() => app.has('Overworld 7a4c9b4'));
+    await app.overview('Overworld 7a4c9b4');
     await app.again();
     app.github.push(<String, Uint8List>{_new: _named('New')});
     await app.press('overworld');
     await app.until(() => app.has('Update Overworld to c8aa75e'));
-    await app.allowEdits();
+    await app.access();
     expect(app.pack.files.containsKey(_new), isFalse);
     await app.press('Update Overworld to c8aa75e');
     await app.until(() => app.has('Overworld c8aa75e'));
@@ -171,10 +173,10 @@ void main() {
 
   testWidgets('own changes are asked for and kept, or not', (WidgetTester tester) async {
     final _Start app = _Start(tester, _GitHub());
-    await app.show();
+    await app.begin();
     await app.press('Open Overworld from GitHub');
-    await app.until(() => app.has('Overworld 7a4c9b4'));
-    await app.allowEdits();
+    await app.overview('Overworld 7a4c9b4');
+    await app.access();
     await app.edit((Pack pack) => pack.write(_biome, _named('Mine')).write('biomes/mine.json', _named('Mine too')));
     app.github.push(<String, Uint8List>{_new: _named('New'), _biome: _named('Theirs')});
     await app.press('Overworld 7a4c9b4');
@@ -208,13 +210,13 @@ void main() {
 
   testWidgets('no network leaves the start page and an open project as they are', (WidgetTester tester) async {
     final _Start app = _Start(tester, _GitHub()..online = false);
-    await app.show();
+    await app.begin();
     await app.press('Open Underworld from GitHub');
     await app.rest();
     expect((app.has('Could not reach GitHub.'), app.has('Official packs')), (true, true));
     app.github.online = true;
     await app.press('Open Overworld from GitHub');
-    await app.until(() => app.has('Overworld 7a4c9b4'));
+    await app.overview('Overworld 7a4c9b4');
     await app.again();
     app.github.online = false;
     await app.press('overworld');
@@ -229,7 +231,7 @@ void main() {
 
   testWidgets('a page that may not read the archive takes the downloaded ZIP', (WidgetTester tester) async {
     final _Start app = _Start(tester, _GitHub(readsArchives: false));
-    await app.show();
+    await app.begin();
     await app.press('Open Overworld from GitHub');
     expect(app.has('Download ZIP'), isTrue);
     expect(app.github.requests, isEmpty);
@@ -240,7 +242,7 @@ void main() {
     expect(app.has('This is not the ZIP of Overworld from GitHub.'), isTrue);
     app.github.files = unzip(first).map((String file, Uint8List bytes) => MapEntry<String, Uint8List>(file.substring(17), bytes));
     await tester.tap(app.named('Open ZIP').last);
-    await app.until(() => app.has('Overworld 7a4c9b4'));
+    await app.overview('Overworld 7a4c9b4');
     expect(app.has('Download ZIP'), isFalse);
 
     app.github.push(<String, Uint8List>{_new: _named('New')});
@@ -259,7 +261,7 @@ void main() {
     await app.press('Update Overworld to c8aa75e');
     await tester.tap(app.named('Open ZIP').last);
     await app.until(() => app.has('Overworld c8aa75e'));
-    await app.allowEdits();
+    await app.access();
     expect(app.biome(_new), 'New');
 
     // GitHub got one more commit between the question and the download.
@@ -284,7 +286,7 @@ void main() {
       ..chosen = newer;
     await app.press('Open Overworld from GitHub');
     await tester.tap(app.named('Open ZIP').last);
-    await app.until(() => app.has('Overworld c8aa75e'));
+    await app.overview('Overworld c8aa75e');
     await app.rest();
     expect(app.has('Update Overworld to 1111111'), isFalse);
     app.github.online = true;
@@ -300,9 +302,9 @@ void main() {
         .build();
     final FakeFolders links = FakeFolders(frost.files);
     final _Start app = _Start(tester, _GitHub(folders: links));
-    await app.show();
+    await app.begin();
     await app.press('Open folder');
-    await app.until(() => app.has('Linked folder'));
+    await app.until(() => app.has('Map'));
     await app.until(() => links.notes.isNotEmpty);
     await app.again();
     await app.until(() => app.has('packs/frost'));

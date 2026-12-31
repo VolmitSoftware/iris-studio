@@ -235,7 +235,8 @@ class _DraftFieldState extends State<_DraftField> {
         final frame = await followWater(
           sample: sample,
           active: active,
-          progressive: worker != null,
+          progressive: worker != null || link != null,
+          pause: worker != null ? Duration.zero : linkPause,
           partial: (frame) => setState(() => display(frame)),
         );
         if (!active()) return;

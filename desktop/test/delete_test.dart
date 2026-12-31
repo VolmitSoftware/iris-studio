@@ -39,7 +39,6 @@ Pack _pack() => (Creation(Foundation.blank)
     });
 
 extension on Desk {
-  void show(String file, [String place = 'Design']) => host.agent.draft!.reveal(file, place);
   Future<bool> key(String name) async {
     final bool taken = host.onKey!(name, false, false);
     await settle();
@@ -68,6 +67,12 @@ extension on Desk {
   Future<int> edge(String name) async =>
       (await colors(Rect.fromCenter(center: tester.getRect(named(name).first).centerLeft + const Offset(3, 0), width: 1, height: 1))).single;
 
+  /// Chooses Delete from the menu of the open page.
+  Future<void> delete() async {
+    await press('More');
+    await press('Delete');
+  }
+
   Set<String> get files => pack.files.keys.toSet();
   bool get asks => has('Cancel');
 }
@@ -76,15 +81,14 @@ void main() {
   Future<Desk> open(WidgetTester tester, String file, {Size size = const Size(1500, 1000)}) async {
     final Desk desk = Desk(tester, engine: false);
     await desk.start(_pack(), size: size);
-    desk.show(file);
-    await desk.settle();
+    await desk.design(file);
     return desk;
   }
 
-  testWidgets('the button of an object asks once and takes its doors along', (WidgetTester tester) async {
+  testWidgets('the menu of an object asks once and takes its doors along', (WidgetTester tester) async {
     final Desk desk = await open(tester, _grey);
     final Set<String> before = desk.files;
-    await desk.press('Delete resource');
+    await desk.delete();
     expect(desk.has('Delete 2 files'), isTrue);
     expect((desk.has(_grey), desk.has(_doors)), (true, true));
     expect((desk.has('This will leave 1 broken reference.'), desk.has('Used by')), (true, true));
@@ -136,15 +140,34 @@ void main() {
 
   testWidgets('the project itself stays', (WidgetTester tester) async {
     final Desk desk = await open(tester, 'dimensions/test.json');
-    expect(desk.has('Delete resource'), isFalse);
-    expect(await desk.key('DELETE'), isFalse);
+    await desk.delete();
     expect(desk.asks, isFalse);
-    // Views show the pack and never change it.
-    desk.show('', 'Objects');
-    await desk.settle();
-    await desk.press('Grey');
+    await desk.key('ESCAPE');
+    // A page of its own has nothing to delete, even with an object behind it.
+    for (final (String file, String page) in const <(String, String)>[
+      ('dimensions/test.json', ''), (_grey, 'Map'), (_grey, 'Objects'), (_grey, 'Biomes'),
+    ]) {
+      await desk.design(file);
+      if (page.isNotEmpty) await desk.show(page);
+      expect(await desk.key('DELETE'), isFalse, reason: '$file $page');
+      expect(desk.asks, isFalse, reason: '$file $page');
+    }
+    await desk.close();
+  });
+
+  testWidgets('the parts of an object stay while another page is on screen', (WidgetTester tester) async {
+    final Desk desk = await open(tester, 'procedural/tent.json');
+    final Uint8List tent = desk.pack.files['procedural/tent.json']!;
+    await desk.press('Select parts.0');
+    await desk.show('Map');
     expect(await desk.key('DELETE'), isFalse);
-    expect(desk.asks, isFalse);
+    expect(desk.pack.files['procedural/tent.json'], tent);
+    await desk.show('Objects');
+    await desk.press('Select');
+    await desk.press('Select Grey');
+    await desk.press('Delete');
+    expect(desk.has('Delete 2 files'), isTrue);
+    expect(desk.pack.files['procedural/tent.json'], tent);
     await desk.close();
   });
 
@@ -161,13 +184,15 @@ void main() {
 
   testWidgets('a card of the grid has a menu, and a selection goes at once', (WidgetTester tester) async {
     final Desk desk = await open(tester, _grey);
-    await desk.press('Object grid');
+    await desk.show('Objects');
     await desk.menu('Red');
     await desk.press('Delete');
     expect(desk.has('Delete object'), isTrue);
     await desk.press('Cancel');
     await desk.press('Select');
     await desk.press('Select Grey');
+    // A selection can have objects of several lists.
+    await desk.show('Trees');
     await desk.press('Select Tent #1');
     expect(await desk.key('DELETE'), isTrue);
     expect(desk.has('Delete 3 files'), isTrue);
@@ -175,7 +200,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await desk.settle();
     expect(desk.files.where((String file) => file.startsWith(RegExp('objects/|doors/|procedural/'))), <String>[_red]);
-    expect(desk.has('Select'), isTrue);
+    expect(desk.has('Done'), isFalse);
     await desk.close();
   });
 
@@ -184,7 +209,7 @@ void main() {
     expect(desk.has('Open Grey'), isTrue);
     expect(desk.has('Open Doors Grey'), isFalse);
     // They can go alone. Their object is open then.
-    await desk.press('Delete resource');
+    await desk.delete();
     expect(desk.has('Delete doors'), isTrue);
     await desk.press('Delete');
     expect(desk.files, isNot(contains(_doors)));
@@ -192,22 +217,21 @@ void main() {
     await desk.close();
   });
 
-  testWidgets('a view marks the image map that an open image belongs to', (WidgetTester tester) async {
+  testWidgets('the tree marks the image map that an open image belongs to', (WidgetTester tester) async {
     final Uint8List png = Pixels(1, 1).png();
     final Desk desk = Desk(tester, engine: false);
     await desk.start(_pack()
         .edit(<String, Uint8List?>{'images/hills.png': png})
         .write('image-maps/land.json', <String, String>{'source': 'hills'})
         .write('image-maps/other.json', <String, String>{'source': 'none'}));
-    desk.show('images/hills.png', 'Settings');
-    await desk.settle();
-    await desk.press('Show in Views');
+    desk.host.agent.draft!.reveal('images/hills.png', 'Settings');
     await desk.settle();
     expect(desk.has('Hills'), isTrue);
-    final int marked = await desk.edge('Land');
-    expect(marked, isNot(await desk.edge('Other')));
-    await desk.press('Other');
-    expect(await desk.edge('Other'), marked);
+    expect(desk.has('Open Hills'), isFalse);
+    final int marked = await desk.edge('Open Land');
+    expect(marked, isNot(await desk.edge('Open Other')));
+    await desk.press('Open Other');
+    expect(await desk.edge('Open Other'), marked);
     await desk.close();
   });
 }

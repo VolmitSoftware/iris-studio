@@ -2,7 +2,7 @@ part of 'studio.dart';
 
 Widget drawSpeed(State<Studio> studio, double w, double h) => _SpeedPanel(studio as _Studio, w, h);
 
-/// The speed test of the open project. It goes on while its panel is closed.
+/// The speed test of the open project. It goes on while another page is open.
 class _SpeedState {
   final _Studio app;
   final String project;
@@ -23,7 +23,7 @@ class _SpeedState {
   SpeedRun? _shown, _other;
   bool alone = false;
 
-  /// Draws the open panel again.
+  /// Draws the open page again.
   void Function()? changed;
 
   String get _file => 'speed-$project';
@@ -169,7 +169,6 @@ class _SpeedPanelState extends State<_SpeedPanel> {
       ]),
       (String key) {
         take(all[key]);
-        app.showSpeed();
       },
     );
   }
@@ -195,10 +194,7 @@ class _SpeedPanelState extends State<_SpeedPanel> {
               'Dimension',
               speed.dimension,
               Choices.of(<Choice>[for (final String key in dimensions) Choice(key, '', 'dimensions/$key.json', _dimension(key))]),
-              (String key) {
-                speed.choose(key);
-                app.showSpeed();
-              },
+              speed.choose,
             )),
         ],
       ]),
@@ -307,10 +303,7 @@ class _SpeedPanelState extends State<_SpeedPanel> {
     return _Press(
       name,
       app.pack.files.containsKey(file)
-          ? () {
-              app.closePanel();
-              app.openResource(file);
-            }
+          ? () => app.openResource(file)
           : null,
       fill: true,
       height: _thingRow,

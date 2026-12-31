@@ -217,7 +217,7 @@ extension _Palettes on _Studio {
           label(nameOf(_fileOf(raw)).full, wrap: true),
           bar([
             action(
-              'Open snippet',
+              'Open shared setting',
               layer == null
                   ? null
                   : () => openResource(_fileOf(raw), section: 'Design'),
@@ -234,6 +234,7 @@ extension _Palettes on _Studio {
                 }),
               ),
           ]),
+          if (layer != null) ..._linkedLayer(layer, thickness: thickness),
         ] else if (layer != null) ...[
           if (thickness) ...[
             inspectorField(
@@ -332,7 +333,7 @@ extension _Palettes on _Studio {
                                 bold: true,
                               ),
                               label(
-                                '${(weights[i] * 100 / total).toStringAsFixed(1)}%${entry["data"] is Map ? " · ${stateSuffix(inlineStates(blockWithState(entry)))}" : ""}',
+                                '${_share(weights[i], total)}${entry["data"] is Map ? " · ${stateSuffix(inlineStates(blockWithState(entry)))}" : ""}',
                                 size: 11,
                                 muted: true,
                               ),
@@ -341,6 +342,11 @@ extension _Palettes on _Studio {
                         ],
                       ),
                     ),
+                  ),
+                  tool(
+                    'Inspect block ${i + 1}',
+                    () => inspectBlock(blockWithState(entry)),
+                    icon: ArcaneIcon.search,
                   ),
                   tool(
                     'Block ${i + 1} settings',
@@ -369,21 +375,13 @@ extension _Palettes on _Studio {
                 title: 'Weight',
               ),
             ] else
-              rowItem('$entry', () => jump([...trail, 'palette'])),
+              rowItem(
+                '$entry',
+                () => jump([...trail, 'palette']),
+                trailing: label(_share(weights[i], total), size: 11, muted: true),
+              ),
             rule(),
           ],
-          bar([
-            action(
-              'Add material',
-              () => pickMaterialBlock(
-                null,
-                (block) => editLayer(
-                  (target) => (target.putIfAbsent('palette', () => []) as List)
-                      .add(block),
-                ),
-              ),
-            ),
-          ]),
         ],
       ],
     ], gap: 7);
@@ -391,7 +389,7 @@ extension _Palettes on _Studio {
       w,
       h,
       paletteScene(h, shown, tools: <Widget>[
-        if (multiple || raw == null) action('Add layer', addLayer),
+        if (multiple && raw != null) action('Add layer', addLayer),
         if (multiple) action('Material templates', () => paletteTemplate(channel)),
       ]),
       inspector,

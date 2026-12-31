@@ -25,6 +25,21 @@ class _ImageState {
   int? chosen;
   String channel = 'SURFACE_BLOCK';
   bool chunks = false, regions = false, border = true;
+
+  /// Whether a height map is shown as land, and by how many quarters that is [turn]ed.
+  bool relief = false;
+  int turn = 0;
+  Object? _shaded;
+  Pixels? _land;
+  Pixels? get land {
+    final ImagePreview? world = preview;
+    if (!relief || world == null || !world.field.heights) return null;
+    if (_shaded != (world, turn)) {
+      _shaded = (world, turn);
+      _land = world.heights(384).image(relief: true, turn: turn);
+    }
+    return _land;
+  }
   double zoom = 1, x = 0, z = 0;
   void reset() {
     zoom = 1;
@@ -108,89 +123,12 @@ extension _ImageEditor on _Studio {
   void imageFromNoise() {
     final source = noiseUI.grid!;
     final bytes = grayscaleMap(source);
-    createImageMap(
-      PngSource(bytes),
-      null,
+    newImageMap(
+      source: PngSource(bytes),
       span: noiseUI.span,
       centerX: noiseUI.x,
       centerZ: noiseUI.z,
     );
-  }
-
-  void createImageMap(
-    PngSource source,
-    String? raw, {
-    double? span,
-    int centerX = 0,
-    int centerZ = 0,
-  }) {
-    var name = raw == null ? '' : nameOf(raw).title;
-    var type = source.types.first;
-    final base = WorldHeight.read(pack.read(pack.dimension), pack);
-    panel('Create image map', (w, h) {
-      final bool valid = name.trim().isNotEmpty;
-      return scroll(
-        stack([
-          TextInput(
-            label: 'Name',
-            value: name,
-            autofocus: true,
-            onChanged: (s) => setState(() => name = s),
-          ),
-          group('Interpretation'),
-          bar([
-            for (final s in source.types)
-              tool(s, () => setState(() => type = s), active: type == s),
-          ]),
-          hint(
-            '${source.width} × ${source.height} · ${source.depth}-bit ${source.layout}',
-          ),
-          bar([
-            action(
-              'Create map',
-              !valid
-                  ? null
-                  : () {
-                      final String key = freeKey(
-                        'image-maps',
-                        name,
-                        (String key) => raw == null && pack.files.containsKey('images/$key.png'),
-                      );
-                      final String image = raw ?? 'images/$key.png', dest = 'image-maps/$key.json';
-                      final doc = <String, dynamic>{
-                        'source': loadKey(image),
-                        'type': type,
-                        'outOfBounds': 'CLAMP',
-                        'sourceOrigin': {
-                          'x': source.width ~/ 2,
-                          'z': source.height ~/ 2,
-                        },
-                        'origin': {'x': centerX, 'z': centerZ},
-                        if (span != null) 'blocksPerPixel': span / source.width,
-                        'sampling': type == 'COLOR_MAP' || type == 'BINARY_MASK'
-                            ? 'NEAREST'
-                            : 'BILINEAR',
-                        if (type.endsWith('_HEIGHT')) ...{
-                          'minimumHeight': base.floor,
-                          'maximumHeight': base.ceiling - 1,
-                        },
-                        if (type == 'COLOR_MAP') 'colors': <String, dynamic>{},
-                      };
-                      closePanel();
-                      final data = raw == null
-                          ? pack.write(image, source.bytes)
-                          : pack;
-                      change(() => history!.edit(data.write(dest, doc)));
-                      openResource(dest, section: 'Design');
-                    },
-              primary: true,
-            ),
-            tool('Cancel', closePanel),
-          ]),
-        ]),
-        h,
-      );
-    });
   }
 
   void replaceImage(String image) => run(() async {
@@ -199,28 +137,26 @@ extension _ImageEditor on _Studio {
     final src = PngSource(bytes);
     panel(
       'Replace image',
-      (w, h) => scroll(
-        stack([
-          heading(nameOf(image).title),
-          picture(
-            PngImage(bytes),
-            alt: 'Replacement pixels',
-            height: math.min(310.0, h * .55),
-            fillWidth: true,
-          ),
-          hint(
-            '${src.width} × ${src.height}   ${src.depth}-bit ${src.layout}   ·   ${counted(index.usedBy[image]?.length ?? 0, 'linked map')}',
-          ),
-          bar([
-            action('Replace in draft', () {
-              closePanel();
-              change(() => history!.edit(pack.write(image, bytes)));
-            }, primary: true),
-            tool('Cancel', closePanel),
-          ]),
+      (w, h) => stack([
+        heading(nameOf(image).title),
+        picture(
+          PngImage(bytes),
+          alt: 'Replacement pixels',
+          height: math.min(310.0, h * .55),
+          fillWidth: true,
+        ),
+        hint(
+          '${src.width} × ${src.height}   ${src.depth}-bit ${src.layout}   ·   ${counted(index.usedBy[image]?.length ?? 0, 'linked map')}',
+        ),
+        bar([
+          action('Replace in draft', () {
+            closePanel();
+            change(() => history!.edit(pack.write(image, bytes)));
+          }, primary: true),
+          tool('Cancel', closePanel),
         ]),
-        h,
-      ),
+      ]),
+      fits: true,
     );
   });
 
@@ -382,6 +318,26 @@ extension _ImageEditor on _Studio {
     }
   }
 
+  /// The region or biome of a [target]. A block has no file.
+  String? _targetFile(String target) =>
+      imageUI.channel == 'SURFACE_BLOCK' ? null : '${imageUI.channel == 'REGION' ? 'regions' : 'biomes'}/$target.json';
+
+  String _targetName(String target) => switch (_targetFile(target)) {
+    null => blockName(target),
+    final String file => nameOf(file).full,
+  };
+
+  /// Opens what a color of the legend stands for.
+  Widget openTarget(String target) {
+    final String? file = _targetFile(target);
+    if (file == null) return tool('Inspect ${blockName(target)}', () => inspectBlock(target), icon: ArcaneIcon.search);
+    return tool(
+      'Open ${called(file)}',
+      pack.files.containsKey(file) ? () => openResource(file) : null,
+      icon: ArcaneIcon.externalLink,
+    );
+  }
+
   Widget legendSettings() {
     final ui = imageUI, src = ui.source!, model = ui.field!;
     final colors = <int>{
@@ -436,7 +392,10 @@ extension _ImageEditor on _Studio {
                           size: 12,
                         ),
                         label(
-                          model.match(rgb) ?? 'Choose target',
+                          switch (model.match(rgb)) {
+                            null => 'Choose target',
+                            final String target => _targetName(target),
+                          },
                           size: 12,
                           color: paint.link,
                         ),
@@ -449,6 +408,7 @@ extension _ImageEditor on _Studio {
                 ),
               ),
             ),
+            if (model.match(rgb) case final String target?) openTarget(target),
             if (model.legend.containsKey(rgb))
               tool(
                 'Remove ${rgbKey(rgb)}',
@@ -478,44 +438,41 @@ extension _ImageEditor on _Studio {
       final occupied =
           !repeatedApplications.contains(app) &&
           model.items.any((e) => e['application'] == app);
-      return scroll(
-        stack([
-          heading(nameOf(ui.dimension).title),
-          TextInput(
-            label: 'Name',
-            value: name,
-            onChanged: (v) => setState(() => name = v),
-          ),
-          bar([
-            for (final item in applications)
-              tool(item, () => setState(() => app = item), active: app == item),
-          ]),
-          if (duplicate)
-            hint('${nameOf(ui.dimension).title} has a binding with this name.'),
-          if (occupied) hint('This dimension already has a $app binding.'),
-          bar([
-            action(
-              'Add binding',
-              name.trim().isEmpty || occupied || duplicate
-                  ? null
-                  : () {
-                      closePanel();
-                      mutate((d) {
-                        MapBindings(d).add(name, loadKey(path), app);
-                        ui.binding = name;
-                        if (colorApplications.contains(app)) {
-                          ui.channel = app;
-                        }
-                      }, resource: ui.dimension);
-                    },
-              primary: true,
-            ),
-            tool('Cancel', closePanel),
-          ]),
+      return stack([
+        heading(nameOf(ui.dimension).title),
+        TextInput(
+          label: 'Name',
+          value: name,
+          onChanged: (v) => setState(() => name = v),
+        ),
+        bar([
+          for (final item in applications)
+            tool(item, () => setState(() => app = item), active: app == item),
         ]),
-        h,
-      );
-    });
+        if (duplicate)
+          hint('${nameOf(ui.dimension).title} has a binding with this name.'),
+        if (occupied) hint('This dimension already has a $app binding.'),
+        bar([
+          action(
+            'Add binding',
+            name.trim().isEmpty || occupied || duplicate
+                ? null
+                : () {
+                    closePanel();
+                    mutate((d) {
+                      MapBindings(d).add(name, loadKey(path), app);
+                      ui.binding = name;
+                      if (colorApplications.contains(app)) {
+                        ui.channel = app;
+                      }
+                    }, resource: ui.dimension);
+                  },
+            primary: true,
+          ),
+          tool('Cancel', closePanel),
+        ]),
+      ]);
+    }, fits: true);
   }
 
   Widget bindingControls(Json doc, MapBindings model, Json? current) {
@@ -687,10 +644,9 @@ extension _ImageEditor on _Studio {
       h,
       doc,
       tools: <Widget>[
-        tool(importName('images'), () => newResource(type: 'images')),
         if (pack.files.containsKey(raw)) tool('Replace image', () => replaceImage(raw)),
-        if (source != null)
-          action('Create image map', () => createImageMap(source, raw), primary: doc == null),
+        if (source != null && doc == null)
+          action('Create image map', () => newImageMap(source: source, raw: raw), primary: true),
       ],
       choose: (int? color) {
         ui.chosen = color;

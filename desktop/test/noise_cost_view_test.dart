@@ -43,7 +43,9 @@ void main() {
     final _Host host = _Host();
     final EditingDesk desk = EditingDesk(tester, engine: false, host: host);
     await desk.openAll(editingPack(), size: size);
-    await desk.show('Noise atlas');
+    await desk.show('Noise styles');
+    await desk.pressHere('All styles');
+    await desk.press('All noise');
     return (desk, host.costs);
   }
 
@@ -101,7 +103,7 @@ void main() {
     await desk.tap(desk.text('1 terrain shape').first);
     expect(desk.has('Terrain cost by biome'), isFalse);
     expect(desk.has('Close Biome Meadow'), isTrue);
-    expect(desk.has('Generators 1'), isTrue);
+    expect(desk.has('Terrain shapes 1'), isTrue);
     await desk.close();
   });
 

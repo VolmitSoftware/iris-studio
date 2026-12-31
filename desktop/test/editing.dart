@@ -44,12 +44,6 @@ class EditingDesk extends Desk {
     return open(first.key, first.value, others: <String, Object>{...files}..remove(first.key), size: size);
   }
 
-  /// Opens a view or a page of the Iris side by its name.
-  Future<void> show(String view) async {
-    host.agent.draft!.reveal('', view);
-    await settle();
-  }
-
   /// The names of everything on screen that can be used, and of what is switched off.
   Set<String> get controls {
     final Set<String> found = <String>{};
@@ -305,10 +299,10 @@ const List<Editing> editings = <Editing>[
   ]),
   (name: 'Noise cave', part: '', file: 'caves/web.json', steps: <String>['Modules', 'Position', 'Profile']),
   (name: 'Cave profile', part: '', file: 'snippet/cave-profile/wide.json', steps: <String>['Modules', 'Position', 'Profile']),
-  (name: 'Cave module', part: '', file: 'snippet/cave-field-module/worm.json', steps: <String>[]),
+  (name: 'Cave module', part: '', file: 'snippet/cave-field-module/worm.json', steps: <String>['Position', 'Next sample', 'Module']),
   (name: 'Object', part: '', file: 'objects/box.iob', steps: <String>['Highlight minecraft:stone']),
-  (name: 'Recipe', part: '', file: 'procedural/oak.json', steps: <String>[
-    'Materials', 'Params', 'Themes', 'Variants', 'Placement', 'Parts', 'Subtree', 'Whole model', 'Variant 2', 'Next variants', 'Generate variants',
+  (name: 'Procedural object', part: '', file: 'procedural/oak.json', steps: <String>[
+    'Materials', 'Params', 'Themes', 'Variants', 'Place', 'Part', 'Graph', 'Subtree', 'Parts', 'Whole model', 'Variant 2', 'Next variants', 'Generate variants',
   ]),
   (name: 'Drawing', part: '', file: 'snippet/procedural-drawing/hut.json', steps: <String>[
     'Add layer', 'Layer below', 'Layer above', 'Duplicate layer', 'Remove layer', 'Add symbol', 'Change character', 'Pick symbol', 'Erase',
@@ -319,10 +313,12 @@ const List<Editing> editings = <Editing>[
   (name: 'Town', part: '', file: 'structures/village.json', steps: <String>['Placement', 'Structure']),
   (name: 'Color map', part: '', file: 'image-maps/colors.json', steps: <String>['Position', 'Legend', 'Bindings', 'Map']),
   (name: 'Mask', part: '', file: 'image-maps/mask.json', steps: <String>['Bindings']),
-  (name: 'Height map', part: '', file: 'image-maps/hills.json', steps: <String>[]),
+  (name: 'Height map', part: '', file: 'image-maps/hills.json', steps: <String>['3D', '2D']),
   (name: 'Image', part: '', file: 'images/paint.png', steps: <String>[]),
-  (name: 'Geography of a dimension', part: 'Geography', file: _dimension, steps: <String>[]),
-  (name: 'Geography of a region', part: 'Geography', file: _region, steps: <String>['Sea', 'Cave', 'Land']),
+  (name: 'Geography of a dimension', part: 'Geography', file: _dimension, steps: <String>['Preview Biome map', 'Preview Region map']),
+  (name: 'Geography of a region', part: 'Geography', file: _region, steps: <String>[
+    'Preview Sea biome map', 'Preview Cave biome map', 'Preview Land biome map', 'Preview Biome map',
+  ]),
   (name: 'Geography of a biome', part: 'Geography', file: _biome, steps: <String>[]),
   (name: 'Geography of a cave biome', part: 'Geography', file: _grotto, steps: <String>[]),
 ];

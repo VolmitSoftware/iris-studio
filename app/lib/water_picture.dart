@@ -3,6 +3,9 @@ part of 'studio.dart';
 class _WaterState {
   String tab = 'Climate', file = '', view = 'Channel';
   int tier = 1, revision = 0;
+
+  /// The settings of the dimension that were open last. A biome or region has fewer.
+  String _worldTab = 'Climate';
   final via = <String, String>{};
   Object? key, modelKey;
   Model? model;
@@ -41,6 +44,11 @@ class _WaterState {
 
   void prepare(_Studio app, String target) {
     if (file != target) {
+      if (file.startsWith('dimensions/')) {
+        _worldTab = tab;
+      } else if (file.isNotEmpty && target.startsWith('dimensions/')) {
+        tab = _worldTab;
+      }
       file = target;
       roomBiome = null;
       final bool cave = app.index.caveBiomes.contains(file);
@@ -203,14 +211,17 @@ extension _WaterPicture on _Studio {
 
   String waterWindow(String file) => 'Water/$file';
 
-  /// Opens the water of [file] at the place that the map shows.
+  /// Opens the water of [file], with the rivers that the map shows.
   void editWaterAt(String file) {
     final bool onMap = tab == 'Maps';
     openResource(file, section: 'Design', part: 'Water');
     if (!onMap) return;
     final _WaterState ui = openWater();
     if (ui.file == file || !waterWindows.containsValue(ui)) {
-      ui.area = (x: mapX, z: mapZ, span: mapScale * 512);
+      ui
+        ..area = (x: mapX, z: mapZ, span: mapScale * 512)
+        ..measuredRegion = null
+        ..view = 'Map';
     }
   }
 

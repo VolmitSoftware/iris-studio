@@ -20,7 +20,9 @@ Widget nameLine(String text, {bool bold = false, bool muted = false, double size
 extension _PackLabels on _Studio {
   /// The kind and the name of [file]. A file that the pack does not have gets the name its
   /// key says.
-  PackName nameOf(String file) => _modName(file) ?? (history == null ? absentName(file) : index.names.of(file));
+  PackName nameOf(String file) => file == _waterTab
+      ? PackName(file, PackKind.water, PackKind.water.title)
+      : _modName(file) ?? (history == null ? absentName(file) : index.names.of(file));
 
   /// The name in one line, with a muted suffix.
   Widget nameLabel(String file, {bool bold = false, bool muted = false, double size = 13, Color? color}) {
@@ -65,7 +67,10 @@ extension _PackLabels on _Studio {
   String sharedName(Object? link) => nameOf('$link.json').full;
 
   /// What [file] is and how it is called, for lists of several kinds.
-  String called(String file) => '${nameOf(file).what} ${nameOf(file).full}';
+  String called(String file) {
+    final PackName name = nameOf(file);
+    return name.what == name.full ? name.full : '${name.what} ${name.full}';
+  }
 
   /// What [pack] has, by kind and with the names in their order.
   List<(PackKind, List<String>)> contents(Pack pack) {

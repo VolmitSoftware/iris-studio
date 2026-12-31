@@ -93,10 +93,11 @@ Future<void> main() async {
         layoutTemplate(name, 'made/${name.split(' ').first.toLowerCase()}', assemblies).forEach((String path, Object file) => pack = pack.write(path, file));
       }
       for (final PopulationPreset preset in PopulationPreset.values) {
-        pack = (Population('biomes/starter.json')
-              ..key = 'animals/${preset.name}'
-              ..preset(preset))
-            .build(pack);
+        final Population plan = Population('biomes/starter.json')
+          ..key = 'animals/${preset.name}'
+          ..preset(preset);
+        plan.documents.forEach((String path, Json file) => pack = pack.write(path, file));
+        pack = plan.place(pack);
       }
       for (final (int i, String preset) in BiomePlan.presets.keys.indexed) {
         pack = (BiomePlan('regions/starter.json')

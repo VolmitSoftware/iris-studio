@@ -83,9 +83,17 @@ void main() {
       expect(wall.find('no such noise'), isEmpty);
     });
 
-    test('a family that is gone shows everything', () {
+    test('the styles of every family stand without the files of the pack', () {
+      final NoiseWall wall = wallOf(example());
+      expect(wall.find('', family: NoiseWall.styles).map((WallPicture p) => p.key), styles.map((NoiseStyle s) => s.id).toSet());
+      expect(wall.find('fractal', family: NoiseWall.styles).map((WallPicture p) => p.file).nonNulls, isEmpty);
+    });
+
+    test('a list without files has no pictures', () {
       final NoiseWall wall = wallOf(Pack('empty', const <String, Uint8List>{}));
-      expect(wall.find('', family: 'Terrain shapes'), wall.pictures);
+      expect(wall.find('', family: PackKind.terrain.title), isEmpty);
+      expect(wall.find('', family: PackKind.noise.title), isEmpty);
+      expect(wall.find(''), wall.pictures);
     });
 
     test('a search shows exact names first and finds words of the description', () {
@@ -291,7 +299,7 @@ void main() {
     test('is found by its own file alone, so Iris can sample it without the pack', () {
       final Pack alone = StyleTrial('SIMPLEX').pack('field');
       final NoiseInputs inputs = NoiseInputs(ResourceIndex(alone, inspector), StyleTrial.path);
-      expect(inputs.needsWorld, isFalse);
+      expect(inputs.needsIris, isFalse);
       expect(inputs.matches(alone, StyleTrial.path), isTrue);
     });
   });

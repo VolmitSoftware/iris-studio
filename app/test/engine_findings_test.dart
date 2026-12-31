@@ -105,7 +105,7 @@ void main() {
       'snippet/layout-piece/tent.json', <Object>['weight'], 'must be between 1 and 1000');
     expectIssue(
       'snippet/layout-piece/tent.json \u2014 invalid object procedural/tent (unknown or malformed recipe)',
-      'procedural/tent.json', <Object>[], 'is not a recipe that Iris can read');
+      'procedural/tent.json', <Object>[], 'is not a procedural object that Iris can read');
   });
   test('a message without a setting keeps its words', () {
     expectIssue(

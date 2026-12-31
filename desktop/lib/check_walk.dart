@@ -9,7 +9,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/pack_kinds.dart';
 import 'package:iris_studio/view_list.dart';
 
 /// Writes files as one archive to stdout. A check in the sandbox can write nowhere else that its
@@ -217,10 +216,13 @@ class CheckWalk {
 
   bool _beside(Element element) => _place(element).right < 300;
 
-  /// Presses what is called [name], where a dialog is on top of what it covers. Only the sidebar
-  /// counts with [beside], because the picture can use the same words.
+  /// Presses what is called [name], where a dialog is on top of what it covers. The sidebar and the
+  /// page can use the same words: only the sidebar counts with [beside], and the page comes first without.
   Future<void> press(String name, {bool beside = false}) async {
-    List<Element> find() => named(name).where((Element element) => !beside || _beside(element)).toList();
+    List<Element> find() {
+      final List<Element> all = named(name), side = all.where(_beside).toList();
+      return beside || side.length == all.length ? side : all.where((Element element) => !_beside(element)).toList();
+    }
     final List<Element> found = find();
     if (found.isEmpty) throw StateError('nothing is called "$name"');
     Element? target = found.where(_reachable).lastOrNull;
@@ -273,13 +275,16 @@ class CheckWalk {
     await wait();
   }
 
-  /// Fills the field called [name].
-  Future<void> type(String name, String text) async {
+  /// Fills the field called [name], the one of the sidebar with [beside].
+  Future<void> type(String name, String text, {bool beside = false}) async {
     final List<Element> fields = _elements((Widget widget) => widget is EditableText);
-    final List<Rect> captions = named(name).map(_place).toList();
+    final List<Element> captions = named(name);
     final Element? field = fields.where((Element field) {
+      if (beside && !_beside(field)) return false;
+      bool inside = false;
+      field.visitAncestorElements((Element above) => !(inside = captions.contains(above)));
       final Offset middle = _place(field).center;
-      return captions.any((Rect caption) => caption.inflate(4).contains(middle) || caption.contains(_place(field).centerLeft));
+      return inside || captions.map(_place).any((Rect caption) => caption.inflate(4).contains(middle) || caption.contains(_place(field).centerLeft));
     }).lastOrNull;
     if (field == null) throw StateError('no field is called "$name"');
     final EditableTextState state = (field as StatefulElement).state as EditableTextState;
@@ -303,38 +308,49 @@ class CheckWalk {
 
   static String file(String name) => name.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '-');
 
-  /// Every view, every layer of the map, every page of Iris and every kind of the Pack side.
+  /// Opens the row of the sidebar called [row] with a search for [name]. False when there is none.
+  Future<bool> open(String name, [String? row]) async {
+    const String field = 'Search';
+    await type(field, name, beside: true);
+    final bool there = named(row ?? name).any(_beside);
+    if (there) await press(row ?? name, beside: true);
+    await type(field, '', beside: true);
+    return there;
+  }
+
+  /// Every place of the sidebar, the first thing of every list and every layer of the map.
   Future<void> everything(String folder) async {
     int count = 0;
-    Future<void> visit(String name, Future<void> Function() open) {
-      final String picture = '$folder/${'${++count}'.padLeft(2, '0')}-${file(name)}';
+    Future<void> visit(String name, Future<bool> Function() open) {
+      final String picture = '$folder/${'${count + 1}'.padLeft(2, '0')}-${file(name)}';
       return part(picture, () async {
-        await open();
+        if (!await open()) return;
+        count++;
         await look(picture);
       });
     }
 
-    for (final StudioView view in studioViews) {
-      await visit('view ${view.name}', () async => key(view.key));
-    }
-    for (final MapLayer layer in studioLayers) {
-      await visit(layerTitle(layer), () async => key(layer.key));
-    }
-    for (final IrisPage page in irisPages) {
-      await visit('iris ${page.name}', () async {
-        await press(Side.iris.title, beside: true);
-        await press(page.name, beside: true);
+    final Set<String> lists = <String>{for (final TreePlace place in treePlaces) 'Open ${place.name}'};
+    for (final TreePlace place in treePlaces) {
+      await visit(place.name, () => open(place.name));
+      if (place.kind == null || !named('Open ${place.name}').any(_beside)) continue;
+      await visit('${place.name} first', () async {
+        await press('Open ${place.name}', beside: true);
+        // The list opens below its row, which can be the last one in sight.
+        await wheel(Offset(100, stage.value.height / 2), 90);
+        final Element? first = _elements((Widget widget) {
+          final String label = widget is Semantics ? widget.properties.label ?? '' : '';
+          return label.startsWith('Open ') && !lists.contains(label);
+        }).where((Element element) => _beside(element) && _reachable(element)).firstOrNull;
+        if (first == null) return false;
+        await tap(_place(first).center);
+        return true;
       });
     }
-    await press(Side.pack.title, beside: true);
-    for (final PackKind kind in PackKind.values) {
-      if (named('Back to Pack').isNotEmpty) await press('Back to Pack');
-      if (named(kind.title).where(_beside).isEmpty) continue;
-      await visit('pack ${kind.title}', () async {
-        await press(kind.title, beside: true);
-        final Element? first = _elements((Widget widget) => widget is Semantics && (widget.properties.label ?? '').startsWith('Open '))
-            .where(_beside).firstOrNull;
-        if (first != null) await tap(_place(first).center);
+    for (final MapLayer layer in studioLayers) {
+      await visit(layerTitle(layer), () async {
+        key(layer.key);
+        return true;
       });
     }
   }

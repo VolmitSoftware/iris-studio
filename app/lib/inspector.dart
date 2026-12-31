@@ -5,7 +5,7 @@ part of 'studio.dart';
 extension _Inspector on _Studio {
   void mutate(void Function(Json document) apply, {String? resource}) {
     // A field that loses the keyboard can write after another side was opened.
-    final String target = resource ?? packFile;
+    final String target = resource ?? path;
     if (history == null || !pack.files.containsKey(target)) return;
     try {
       final doc = pack.read(target);

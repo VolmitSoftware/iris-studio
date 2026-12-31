@@ -127,20 +127,20 @@ extension _PairPage on _Studio {
     final String name = payload == null
         ? 'a server'
         : payload.serverName ?? payload.label ?? 'a server';
-    panel('Pair $name', (double w, double _) => _pairing(pairing), fits: true);
+    panel('Pair $name', (double w, double h) => _pairing(pairing, h), fits: true);
     pairing.view = dialog;
   }
 
   bool _pairs(_Pairing pairing) =>
       mounted && dialog != null && identical(dialog, pairing.view);
 
-  Widget _pairing(_Pairing pairing) {
+  Widget _pairing(_Pairing pairing, double height) {
     final PairingPayload? payload = pairing.needsLink ? null : pairing.payload;
     final void Function()? pair = pairing.busy || pairing.wait != null
         ? null
         : () => unawaited(_pair(pairing));
     return inset(
-      stack(<Widget>[
+      form(height - 12, <Widget>[
         if (pairing.problem case final PairProblem problem)
           stack(<Widget>[
             label(problem.title, bold: true, wrap: true),
@@ -163,24 +163,23 @@ extension _PairPage on _Studio {
           ),
         ] else
           ..._pairingFacts(pairing, payload, pair),
-        bar(<Widget>[
-          if (payload != null) ...<Widget>[
-            startControl(
-              action(pairing.busy ? 'Pairing' : 'Pair', pair, primary: true),
+      ], <Widget>[
+        if (payload != null) ...<Widget>[
+          startControl(
+            action(pairing.busy ? 'Pairing' : 'Pair', pair, primary: true),
+          ),
+          if (host.openDesktop case final void Function(String link) open?)
+            action(
+              'Open Studio desktop',
+              pairing.busy
+                  ? null
+                  : () {
+                      open(pairing.link);
+                      closePanel();
+                    },
             ),
-            if (host.openDesktop case final void Function(String link) open?)
-              action(
-                'Open Studio desktop',
-                pairing.busy
-                    ? null
-                    : () {
-                        open(pairing.link);
-                        closePanel();
-                      },
-              ),
-          ],
-          action('Cancel', closePanel, quiet: true),
-        ]),
+        ],
+        action('Cancel', closePanel, quiet: true),
       ]),
       x: 0,
       y: 6,

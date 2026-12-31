@@ -3,7 +3,7 @@ part of 'studio.dart';
 const double _mapMargin = 1.35;
 const String _areaPanel = 'Objects in view';
 
-/// The room that the layers take beside each other, with the way into Pack.
+/// The room that the layers take beside each other, with the tools at the end of their line.
 const double _layerTabs = 980;
 
 /// The maps of this revision, each with what it was drawn from.
@@ -214,7 +214,8 @@ extension _WorldMaps on _Studio {
           if (active()) part(frame);
         }),
         active: active,
-        progressive: _nativeMap,
+        progressive: canRenderMaps,
+        pause: _nativeMap ? Duration.zero : linkPause,
         partial: part,
       );
     }, (WorldMap map) {
@@ -231,9 +232,9 @@ extension _WorldMaps on _Studio {
     shading: r.shading, borders: r.borders, water: r.water,
   );
 
-  List<Widget> mapOverlays({bool immediate = true}) {
+  List<Widget> mapOverlays() {
     Widget toggle(String key, String name, IconData icon, bool active, String tip) =>
-        tool(name, () => toggleOverlay(key, immediate: immediate),
+        tool(name, () => toggleOverlay(key),
           icon: icon, active: active, tip: '$name ($key) · $tip');
     return <Widget>[
       toggle('G', 'Grid', ArcaneIcon.hash, grid, 'Block coordinates at this scale'),
@@ -244,14 +245,14 @@ extension _WorldMaps on _Studio {
     ];
   }
 
-  void toggleOverlay(String key, {bool immediate = true}) {
+  void toggleOverlay(String key) {
     setState(() {
       if (key == 'G') grid = !grid;
       if (key == 'S') shading = !shading;
       if (key == 'B') borders = !borders;
       if (key == 'W') water = !water;
     });
-    if (immediate && key != 'G') renderMap();
+    if (key != 'G') renderMap();
   }
 
   void centerRivers() {
@@ -282,7 +283,7 @@ extension _WorldMaps on _Studio {
       ..remove('Region Z');
     explorer?.terrainSlice = null;
     closePanel();
-    showView(regionView);
+    showRegion(caves: false);
   }
 
   void resetMap() {
@@ -303,42 +304,31 @@ extension _WorldMaps on _Studio {
   void mapPosition() {
     numbers.clear();
     invalid.clear();
-    panel(
-      'Map position',
-      (double w, double h) => scroll(
-        stack(<Widget>[
-          bar(<Widget>[
-            number('World seed', seed, (num v) => seed = v.toInt()),
-            number('Block X', mapX, (num v) => mapX = v.toInt(), min: -30000000, max: 30000000),
-            number('Block Z', mapZ, (num v) => mapZ = v.toInt(), min: -30000000, max: 30000000),
-            number('Blocks per pixel', _shownScale, (num v) => mapScale = v.toDouble(),
-                decimal: true, min: .25, max: _maxMapScale),
-          ]),
-          bar(<Widget>[
-            if (canRenderMaps && pickView)
-              for (final String choice in <String>['PICKS', 'NOISE', 'BOTH'])
-                tool(words(choice.toLowerCase()), () => setState(() => display = choice), active: choice == display),
-            ...mapOverlays(immediate: false),
-          ]),
-          bar(<Widget>[
-            action('Go to position', invalid.isEmpty ? () {
-              closePanel();
-              renderMap();
-            } : null, primary: true),
-            action('Reset zoom', () {
-              closePanel();
-              resetMap();
-            }),
-            if (world?.complete == true && !generating)
-              action('Save map', () => run(() async {
-                await host.save('${pack.key}-${mapLayer.name}.png', mapPixels(world!).png());
-              })),
-          ]),
+    int world = seed, x = mapX, z = mapZ;
+    double scale = _shownScale;
+    panel('Map position', (double w, double h) {
+      final double field = w < 500 ? (w - 6) / 2 : (w - 18) / 4;
+      return stack(<Widget>[
+        bar(<Widget>[
+          number('World seed', world, (num v) => world = v.toInt(), width: field),
+          number('Block X', x, (num v) => x = v.toInt(), min: -30000000, max: 30000000, width: field),
+          number('Block Z', z, (num v) => z = v.toInt(), min: -30000000, max: 30000000, width: field),
+          number('Blocks per pixel', scale, (num v) => scale = v.toDouble(),
+              decimal: true, min: .25, max: _maxMapScale, width: field),
         ]),
-        h,
-      ),
-      height: 262,
-    );
+        bar(<Widget>[
+          action('Go to position', invalid.isEmpty ? () {
+            seed = world;
+            mapX = x;
+            mapZ = z;
+            // The other layers keep a zoom that Rivers cannot show.
+            if (scale != _shownScale) mapScale = scale;
+            closePanel();
+            renderMap();
+          } : null, primary: true),
+        ]),
+      ]);
+    }, fits: true);
   }
 
   void chooseLayer() => panel('Map layer', (double w, double h) => scroll(
@@ -376,7 +366,7 @@ extension _WorldMaps on _Studio {
         ]);
 
   Widget worldMap(double w, double h) => stack(<Widget>[
-    worldHeader(w, _layers(w), room: w < _layerTabs ? null : (w - _layerTabs + 130).clamp(130, 240)),
+    worldHeader(w, _layers(w), tools: mapOverlays()),
     rule(),
     _worldMap(w, math.max(1, h - _editorRow)),
   ], gap: 0);
@@ -402,10 +392,7 @@ extension _WorldMaps on _Studio {
             child: _field(map, mapWidth, mapHeight, totalWidth),
           ),
         if (map == null && generating && rivers)
-          Positioned(left: 0, top: 0, width: w, height: h, child: Center(child: stack(<Widget>[
-            _RegionLoader(activity, 100),
-            Center(child: tool('Cancel', () => setState(cancelGeneration))),
-          ])))
+          Positioned(left: 0, top: 0, width: w, height: h, child: Center(child: _RegionLoader(activity, 100)))
         else if (map == null || viewError.isNotEmpty)
           Positioned(left: 12, right: 12 + inspector, top: 0, bottom: 0, child: Center(child: _mapState(w, h))),
         if (map != null) ...<Widget>[
@@ -485,31 +472,23 @@ extension _WorldMaps on _Studio {
   /// Why there is no map, and the way to one.
   Widget _mapState(double w, double h) => Container(
     constraints: BoxConstraints(maxWidth: math.min(w - 40, 510)),
-    child: island(
-      inset(
-        stack(<Widget>[
-          Row(spacing: 8, children: <Widget>[art(mapLayer.icon, size: 24), heading(mapLayer.name)]),
-          if (generating) ...<Widget>[
-            hint('$activity  ·  ${watch.elapsed.inSeconds}s'),
-            bar(<Widget>[action('Cancel', () => setState(cancelGeneration))]),
-          ] else ...<Widget>[
+    child: generating
+        ? island(inset(hint('$activity  ·  ${watch.elapsed.inSeconds}s'), x: 8, y: 4))
+        : stack(<Widget>[
             if (viewError.isNotEmpty)
-              problemLine(viewError, viewProblem, room: h - 140),
-            bar(<Widget>[action('Refresh', renderMap, primary: true)]),
-          ],
-        ]),
-        x: 8,
-        y: 8,
-      ),
-      border: true,
-    ),
+              Container(
+                decoration: BoxDecoration(color: paint.editor, borderRadius: Radius.md),
+                child: problemLine(viewError, viewProblem, room: h - 90),
+              ),
+            if (world == null) bar(<Widget>[action('Refresh', renderMap, primary: true)]),
+          ]),
   );
 
   /// Whether the objects of the area are beside the map.
-  bool get areaOpen => viewPictures.areaOpen;
+  bool get areaOpen => pictures.areaOpen;
 
   void showArea(bool open) {
-    setState(() => viewPictures.areaOpen = open);
+    setState(() => pictures.areaOpen = open);
     // The map gets another width. Iris would count its picks again for that.
     if (world?.picks.isEmpty == true) renderMap();
   }
@@ -521,9 +500,9 @@ extension _WorldMaps on _Studio {
     children: <Widget>[
       tool('Zoom in', () => zoom(.5), icon: ArcaneIcon.plus),
       tool('Zoom out', () => zoom(2), icon: ArcaneIcon.minus),
+      tool('Reset zoom', resetMap, icon: ArcaneIcon.focus, tip: 'Reset zoom and center at 0, 0'),
       tool('Position', mapPosition, icon: ArcaneIcon.crosshair, tip: 'Map position and seed'),
-      if (width > 350)
-        tool('Legend', () {
+      tool('Legend', () {
           if (narrow || totalWidth < 610) {
             panel('Map legend', (double w, double h) => mapSide(map, w, h));
           } else if (areaOpen) {
@@ -533,17 +512,19 @@ extension _WorldMaps on _Studio {
             setState(() => legend = !legend);
           }
         }, active: inspector > 0 && !areaOpen, icon: ArcaneIcon.panelRight),
-      if (width > 350)
-        tool(_areaPanel, () {
+      tool(_areaPanel, () {
           if (narrow || totalWidth < 610) {
             panel(_areaPanel, (double w, double h) => world == null ? const SizedBox.shrink() : areaSide(world!, w, h));
           } else {
             showArea(!areaOpen);
           }
         }, active: inspector > 0 && areaOpen, icon: ArcaneIcon.treePine),
-      if (winWidth < 940 && width > 450)
-        tool('Refresh', () => renderMap(force: true), icon: ArcaneIcon.refreshCw),
-      if (!rivers && host.hasEngine && width > 390)
+      tool('Refresh', () => renderMap(force: true), icon: ArcaneIcon.refreshCw, tip: 'Refresh map (R)'),
+      if (world?.complete == true && !generating)
+        tool('Download', () => run(() async {
+          await host.save('${pack.key}-${mapLayer.name}.png', mapPixels(world!).png());
+        }), icon: ArcaneIcon.download, tip: 'Download map'),
+      if (!rivers && host.hasEngine)
         tool('Exact map', () {
           useBundledMaps = !useBundledMaps;
           renderMap();

@@ -18,7 +18,10 @@ const Set<String> namedFolders = <String>{
 class UnusedFiles {
   final List<String> paths;
   final int bytes;
-  const UnusedFiles(this.paths, this.bytes);
+
+  /// The pictures that no image map reads. An export keeps them.
+  final List<String> pictures;
+  const UnusedFiles(this.paths, this.bytes, this.pictures);
 
   Pack without(Pack pack) {
     if (paths.isEmpty) return pack;
@@ -31,15 +34,19 @@ class UnusedFiles {
 }
 
 final Expando<Future<UnusedFiles>> _found = Expando<Future<UnusedFiles>>();
+final Expando<UnusedFiles> _known = Expando<UnusedFiles>();
+
+/// What [unusedFiles] found, or null while it still looks.
+UnusedFiles? knownUnusedFiles(ResourceIndex index) => _known[index];
 
 /// What the pack of [index] can do without, found in turns short enough for the UI.
-Future<UnusedFiles> unusedFiles(ResourceIndex index) => _found[index] ??= _find(index);
+Future<UnusedFiles> unusedFiles(ResourceIndex index) => _found[index] ??= _find(index).then((UnusedFiles found) => _known[index] = found);
 
 Future<UnusedFiles> _find(ResourceIndex index) async {
   final Map<String, Uint8List> files = index.pack.files;
   final Set<String> left = <String>{
     for (final String path in index.files)
-      if (isResource(path) && namedFolders.contains(Schemas.forPath(path))) path,
+      if (isResource(path) && (namedFolders.contains(Schemas.forPath(path)) || _isPicture(path))) path,
   };
   // Iris looks for the doors of an object by its key.
   final List<String> doors = <String>[
@@ -70,13 +77,16 @@ Future<UnusedFiles> _find(ResourceIndex index) async {
     await nextTurn();
     turn.reset();
   }
+  final List<String> pictures = left.where(_isPicture).toList()..sort();
   final List<String> paths = <String>[
-    ...left,
+    ...left.difference(pictures.toSet()),
     for (final String path in doors)
       if (partnerOf(path) case final String object when left.contains(object) || !files.containsKey(object)) path,
   ]..sort();
-  return UnusedFiles(paths, paths.fold(0, (int sum, String path) => sum + files[path]!.length));
+  return UnusedFiles(paths, paths.fold(0, (int sum, String path) => sum + files[path]!.length), pictures);
 }
+
+bool _isPicture(String path) => path.startsWith('images/');
 
 /// Finds files by any text that Iris would take for them, in a setting or not.
 class _Names {

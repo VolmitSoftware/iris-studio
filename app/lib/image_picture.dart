@@ -2,67 +2,6 @@ part of 'studio.dart';
 
 /// An image or an image map with its place in the world. Changes come in from the editor.
 extension _ImagePicture on _Studio {
-  Widget imagePicture(double w, double h) {
-    final Json? doc = path.endsWith('.png') ? null : pack.read(path);
-    final (MapBindings bindings, Json? current) = openImage(doc);
-    final Widget scene = imageScene(h, doc);
-    if (doc == null) return scroll(scene, h, id: 'png-$path');
-    return splitView(w, h, scene, imageFacts(bindings, current), width: 302, id: 'image-$path');
-  }
-
-  /// The colors of the open map and what they stand for, and the places that use it.
-  Widget imageFacts(MapBindings bindings, Json? current) {
-    final _ImageState ui = imageUI;
-    final ImageField? field = ui.field;
-    final PngSource? source = ui.source;
-    final List<Json> uses = <Json>[
-      for (final Json entry in bindings.items) if (entry['map'] == loadKey(path)) entry,
-    ];
-    String? drawing(String target) =>
-        ui.channel == 'SURFACE_BLOCK' ? null : '${ui.channel == 'REGION' ? 'regions' : 'biomes'}/$target.json';
-    return stack(<Widget>[
-      if (field != null && source != null && field.categorical) ...<Widget>[
-        group(counted(field.legend.length, 'legend entry', 'legend entries')),
-        for (final MapEntry<int, String> entry in field.legend.entries.take(64))
-          rowItem(
-            rgbKey(entry.key),
-            switch (drawing(entry.value)) {
-              null => () => inspectBlock(entry.value),
-              final String file => pack.files.containsKey(file) ? () => follow(file) : null,
-            },
-            text: switch (drawing(entry.value)) {
-              null => blockName(entry.value),
-              final String file => nameOf(file).title,
-            },
-            leading: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 6,
-              children: <Widget>[
-                swatch(entry.key, 22),
-                if (ui.channel == 'SURFACE_BLOCK') blockIcon(entry.value, 26),
-              ],
-            ),
-            height: 36,
-            trailing: label('${source.colours[entry.key] ?? 0} px', size: 11, muted: true),
-          ),
-        if (field.legend.length > 64) hint('First 64 colors'),
-      ],
-      group('Used in ${nameOf(ui.dimension).title}'),
-      if (uses.isEmpty) hint('Not used'),
-      for (final Json use in uses)
-        rowItem(
-          'Binding ${use['key']}',
-          () => setState(() => ui.binding = '${use['key']}'),
-          text: '${use['key']}',
-          active: use == current,
-          trailing: label('${use['application'] ?? IrisImageMapBinding.application}', muted: true, size: 11),
-        ),
-      if (current?['masks'] case final List<dynamic> masks)
-        for (final Object? mask in masks)
-          if (mask is Json) hint('Mask   ${nameOf('image-maps/${mask['map']}.json').title}'),
-    ], gap: 6);
-  }
-
   String rawImage(Json? doc) => doc == null ? path : 'images/${doc['source']}.png';
 
   /// Samples the open image in the dimension chosen for it, with the binding that uses it.
@@ -167,6 +106,15 @@ extension _ImagePicture on _Studio {
         return hint('Choose a compatible type.');
       }
       final side = math.min(width, math.min(440.0, h * .57));
+      if (ui.land case final Pixels land?) {
+        return TerrainFrame.still(
+          land,
+          side,
+          'Height field',
+          path,
+          rotate: (int by) => setState(() => ui.turn = (ui.turn + by) % 4),
+        ).widget();
+      }
       return Center(
         child: Surface(
           world.pixels,
@@ -212,7 +160,7 @@ extension _ImagePicture on _Studio {
               () => run(() async {
                 await host.save(
                   '${loadKey(path).split("/").last}-world.png',
-                  world.pixels.png(),
+                  (ui.land ?? world.pixels).png(),
                 );
               }),
               icon: ArcaneIcon.download,
@@ -248,6 +196,10 @@ extension _ImagePicture on _Studio {
           ),
           if (world != null)
             bar([
+              if (world.field.heights)
+                for (final bool relief in const <bool>[false, true])
+                  tool(relief ? '3D' : '2D', () => setState(() => ui.relief = relief), active: ui.relief == relief),
+              if (ui.land == null) ...<Widget>[
               tool(
                 'Chunks',
                 () => setState(() => ui.chunks = !ui.chunks),
@@ -263,6 +215,7 @@ extension _ImagePicture on _Studio {
                 () => setState(() => ui.border = !ui.border),
                 active: ui.border,
               ),
+              ],
               tool('Reset view', () => setState(ui.reset)),
             ]),
           if (ui.sampleGrid case final grid?) ...[
@@ -308,7 +261,7 @@ extension _ImagePicture on _Studio {
             for (final String map in <String>{
               for (final Link link in index.usedBy[raw] ?? const <Link>[]) link.from,
             })
-              rowItem(nameOf(map).title, () => follow(map), leading: fileIcon(map), tip: map),
+              rowItem(nameOf(map).title, () => openResource(map), leading: fileIcon(map), tip: map),
         ],
       ], gap: 8),
     );

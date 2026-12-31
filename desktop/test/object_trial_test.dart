@@ -62,8 +62,7 @@ void main() {
       final (Desk desk, _Host host) = await _open(tester);
       Future<void> tap(String name) => desk.press(name);
 
-      await tap('Placement');
-      await tap('Place object');
+      await tap('Place');
       await tap('Starter');
       final placed = host.workers.last;
       expect(placed.regions, 1);
@@ -92,14 +91,15 @@ void main() {
 
   testWidgets('settings with a few values are picked without leaving the placement', (WidgetTester tester) async {
     final (Desk desk, _Host host) = await _open(tester);
-    for (final String name in <String>['Placement', 'Place object', 'Starter']) {
+    for (final String name in <String>['Place', 'Starter']) {
       await desk.press(name);
     }
     final _Terrain placed = host.workers.last;
-    for (final String name in <String>['RANDOM', 'In caves', 'CEILING', 'STILT']) {
+    for (final String name in <String>['#0', 'RANDOM', 'In caves', 'CEILING', 'STILT']) {
       await desk.press(name);
     }
     expect((placed.pack.read('regions/starter.json')['objects'] as List<dynamic>).single, allOf(
+      containsPair('place', <Matcher>[endsWith('#0')]),
       containsPair('mirror', 'RANDOM'),
       containsPair('caveAnchorMode', 'CEILING'),
       containsPair('mode', 'STILT'),

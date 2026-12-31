@@ -1,7 +1,7 @@
 import 'dart:collection';
 
 import 'atlas.dart';
-import 'pack_kinds.dart' show words;
+import 'pack_kinds.dart' show settingWords;
 import 'schema.dart';
 import 'setting_options.dart';
 import 'site_ground.dart' show hasNoEffect;
@@ -11,7 +11,7 @@ String settingTitle(Iterable<Object?> steps) {
   final List<String> parts = <String>[];
   for (final Object? step in steps) {
     if (step is! int) {
-      parts.add(words('$step'));
+      parts.add(settingWords('$step'));
     } else if (parts.isEmpty) {
       parts.add('Item ${step + 1}');
     } else {
@@ -90,8 +90,14 @@ class SettingPath {
       : '';
 
   String get key => '${steps.last}';
-  String get label => trailLabel(steps);
+
+  /// The keys as the rows show them.
+  String get label => steps.map((dynamic step) => step is int ? 'Item ${step + 1}' : '$step').join(' › ');
   bool get buildsParents => firstMissing < steps.length - 1;
+
+  /// Whether it is somewhere inside the setting at [trail].
+  bool isIn(List<dynamic> trail) =>
+      steps.length > trail.length && Iterable<int>.generate(trail.length).every((int i) => steps[i] == trail[i]);
   static final RegExp _between = RegExp(r'[\s._/\-›]+');
   static String _flat(String query) =>
       query.toLowerCase().replaceAll(_between, '');

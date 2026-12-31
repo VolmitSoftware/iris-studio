@@ -274,7 +274,7 @@ class McpWorkspace {
       case 'iris_viewport':
         final current = views();
         if (current.isEmpty) {
-          throw const FormatException('Open a preview first.');
+          throw const FormatException('Open a page with a picture first.');
         }
         final view = current[integer('index', 0, 0, current.length - 1)];
         return picture(await view.png(), {'view': view.name});
@@ -419,7 +419,7 @@ class McpWorkspace {
             span: field.span,
             size: 480,
           );
-          final NoiseGrid grid = NoiseInputs(index, path).needsWorld
+          final NoiseGrid grid = NoiseInputs(index, path).needsIris
               ? NoiseGrid(await engine.noise(pack, seed, request), request.size)
               : await draft.sketches.noise(pack, seed, request).result;
           if (grid.invalid == grid.data.length) {

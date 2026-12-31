@@ -76,9 +76,8 @@ void main() {
     final Desk desk = Desk(tester, host: host);
     await desk.start(_pack());
     await desk.design('biomes/meadow.json');
-    await desk.press('Back to Pack');
-    await desk.press('Mods and datapacks');
-    await desk.press('Add mod or datapack');
+    await desk.show('Mods and datapacks');
+    await desk.pressHere('Add mod or datapack');
     await desk.settle();
     tester.view.physicalSize = size;
     await desk.settle();
@@ -102,12 +101,12 @@ void main() {
   testWidgets('a jar gets a page with what it has', (WidgetTester tester) async {
     final Desk desk = await added(tester);
     for (final String section in <String>['Ores', 'Trees', 'Biomes', 'Structures', 'Blocks', 'Items']) {
-      expect(desk.named(section), findsOneWidget, reason: section);
+      expect(desk.here(section), isTrue, reason: section);
     }
-    expect(desk.named('Plants'), findsNothing);
+    expect(desk.here('Plants'), isFalse);
     expect(desk.has('1.0  ·  Mod'), isTrue);
     expect(desk.has('Open Tin and more'), isTrue);
-    await desk.press('Blocks');
+    await desk.pressHere('Blocks');
     expect(desk.has('Tin Ore'), isTrue);
     await tester.enterText(find.byType(EditableText).first, 'log');
     await desk.settle();
@@ -128,17 +127,17 @@ void main() {
 
   testWidgets('a tree is built while the person goes on', (WidgetTester tester) async {
     final Desk desk = await added(tester);
-    await desk.press('Trees');
+    await desk.pressHere('Trees');
     await plantOak(desk);
     expect(desk.has('Building'), isTrue);
-    await desk.press('Structures');
+    await desk.pressHere('Structures');
     await desk.press('Hut: Off');
     final Pack edited = desk.pack;
     host.builds.single.complete(oak(notes: const <String>['No beehives', 'Four variants']));
     await desk.settle();
     expect(desk.pack.files['objects/tin/oak_1.iob'], <int>[1]);
     expect(desk.pack.files[desk.pack.dimension], isNot(_pack().files['dimensions/test.json']));
-    await desk.press('Trees');
+    await desk.pressHere('Trees');
     expect(desk.has('Building'), isFalse);
     expect(desk.has('No beehives  ·  Four variants'), isTrue);
     await desk.press('About Oak');
@@ -155,7 +154,7 @@ void main() {
 
   testWidgets('a build that was taken back, or whose mod is gone, changes nothing', (WidgetTester tester) async {
     final Desk desk = await added(tester);
-    await desk.press('Trees');
+    await desk.pressHere('Trees');
     await plantOak(desk);
     await desk.press('Oak: Mod');
     final Pack before = desk.pack;
@@ -177,7 +176,7 @@ void main() {
 
   testWidgets('a refused build says why', (WidgetTester tester) async {
     final Desk desk = await added(tester);
-    await desk.press('Trees');
+    await desk.pressHere('Trees');
     await plantOak(desk);
     host.builds.single.complete(const ModBuild(refusal: 'Its trunk is drawn by code'));
     await desk.settle();
@@ -188,7 +187,7 @@ void main() {
 
   testWidgets('a biome goes into a region and opens its file', (WidgetTester tester) async {
     final Desk desk = await added(tester);
-    await desk.press('Biomes');
+    await desk.pressHere('Biomes');
     await desk.press('Add Tin Hills to region');
     await desk.press('Add to 1 region');
     expect(desk.has('Building'), isTrue);
@@ -216,7 +215,7 @@ void main() {
 
   testWidgets('chosen blocks are mixed into a palette and items go into loot', (WidgetTester tester) async {
     final Desk desk = await added(tester);
-    await desk.press('Blocks');
+    await desk.pressHere('Blocks');
     await desk.press('Select');
     await desk.press('Select Tin Ore');
     await desk.press('Select Tin Block');
@@ -231,7 +230,7 @@ void main() {
     expect(holds('tin:tin_ore') && holds('tin:tin_block'), isTrue);
     expect(desk.has('Select'), isTrue);
 
-    await desk.press('Items');
+    await desk.pressHere('Items');
     await desk.press('Add Tin Spoon to loot');
     await desk.press('Add to 1 table');
     expect(String.fromCharCodes(desk.pack.files['loot/chest.json']!), contains('tin:spoon'));
@@ -260,7 +259,7 @@ void main() {
   testWidgets('the page fits on a phone', (WidgetTester tester) async {
     final Desk desk = await added(tester, size: const Size(375, 760));
     for (final String section in <String>['Trees', 'Biomes', 'Blocks']) {
-      await desk.press(section);
+      await desk.pressHere(section);
       expect(tester.takeException(), isNull, reason: section);
     }
     await desk.press('Mix in Tin Ore');

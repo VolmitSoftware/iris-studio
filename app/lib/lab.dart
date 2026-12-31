@@ -301,38 +301,32 @@ extension _Lab on _Studio {
     );
   }
 
-  void placeObject({bool single = false}) {
-    final selected = path;
-    final key =
-        referenceKey('objects', selected) + (single ? '#$modelIndex' : '');
-    final choices = [...?index.byType['biomes'], ...?index.byType['regions']];
-    selectAsset('Place ${nameOf(selected).title}${single ? ' #$modelIndex' : ''}', choices, '', (owner) {
-      final model = models.isEmpty ? null : models[modelIndex];
-      panel('Object placement', (w, h) => _ObjectTrial(
-        this, owner, key, model, w, h, key: ValueKey((owner, key)),
-      ));
-    });
+  /// Adds the object [file] to a biome or a region, where it can be tried first. With
+  /// [single] set, only its [variant] is placed there.
+  void placeObject(String file, Model? model, {int? variant, bool single = false}) {
+    final String key = referenceKey('objects', file);
+    selectAsset(
+      'Place ${nameOf(file).title}',
+      <String>[...?index.byType['biomes'], ...?index.byType['regions']],
+      '',
+      (String owner) => panel(
+        'Object placement',
+        (double w, double h) => _ObjectTrial(
+          this, owner, key, model, w, h,
+          variant: variant, single: single, key: ValueKey<(String, String)>((owner, key)), //
+        ),
+      ),
+    );
   }
 
-  Widget objectPlacements() {
-    final links = index.usedBy[path] ?? [];
-    return stack([
-      bar([
-        action('Place object', () => placeObject(), primary: true),
-        if (fileType == 'procedural' && models.isNotEmpty)
-          action('Place #$modelIndex', () => placeObject(single: true)),
-      ]),
-      if (links.isNotEmpty) ...[
-        group('Used by ${links.length}'),
-        for (final Link link in links.take(8)) linkRow(link),
-        if (links.length > 8)
-          tool(
-            'All references',
-            () => openResource(path, section: 'Uses'),
-          ),
-      ],
-    ], gap: 3);
-  }
+  /// What can be done with the object under the picture of it.
+  List<Widget> objectTools() => <Widget>[
+    compareSwitch(),
+    action(
+      'Place',
+      () => placeObject(path, models.elementAtOrNull(modelIndex), variant: models.length > 1 ? modelIndex : null),
+    ),
+  ];
 
   Widget materialCounts(Model model) {
     final blocks = model.materials.entries.toList()
@@ -365,15 +359,7 @@ extension _Lab on _Studio {
         hint('Showing 40 of ${matches.length}'),
       if (objectUI.material.isNotEmpty) ...[
         label(objectUI.material, mono: true, wrap: true, size: 11),
-        bar([
-          tool('Inspect block', () => inspectBlock(objectUI.material)),
-          tool(
-            'Clear highlight',
-            () => setState(() {
-              objectUI.material = '';
-            }),
-          ),
-        ]),
+        bar(<Widget>[tool('Inspect block', () => inspectBlock(objectUI.material))]),
       ],
     ], gap: 2);
   }
@@ -385,6 +371,7 @@ extension _Lab on _Studio {
   }
 
   Widget objectDesign(double w, double h) {
+    if (comparing) return objectCompare(w, h);
     final String? problem = readObject();
     if (problem != null) {
       return inset(stack(<Widget>[
@@ -393,19 +380,19 @@ extension _Lab on _Studio {
         bar(<Widget>[action('Replace object', replaceObject)]),
       ]));
     }
+    final List<Widget> doors = doorTools(path);
     return splitView(
       w,
       h,
-      objectScene(h, tools: doorTools(path)),
+      objectScene(h, tools: <Widget>[if (!doorUI.aims) ...objectTools(), ...doors]),
       stack(<Widget>[
+        if (previewDetached) bar(objectTools()),
         ...objectFacts(),
         bar(<Widget>[
-          tool('Import objects', importObjects),
           tool('Replace object', replaceObject),
           if (models.first.materials.keys.any(isLeaf)) tool('Fix leaves', () => showLeaves(<String>[path])),
         ]),
-        doorList(path, edits: true),
-        objectPlacements(),
+        doorList(path),
         rule(),
         materialCounts(models.first),
       ], gap: 7),

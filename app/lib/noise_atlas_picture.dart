@@ -32,12 +32,13 @@ extension _NoiseAtlasPicture on _Studio {
   }
 
   Widget _pictureHeader(List<WallPicture> found, WallPicture picture, {required bool alone}) {
-    final int at = found.indexOf(picture);
-    void step(int next) => choosePicture(found[next]);
+    // A file of the pack on the wall has a page of its own.
+    final List<WallPicture> styles = <WallPicture>[for (final WallPicture each in found) if (each.file == null) each];
+    final int at = styles.indexOf(picture);
+    void step(int next) => choosePicture(styles[next]);
     return viewHeader(
       <Widget>[
         if (alone) tool('Back', closeNoise, icon: ArcaneIcon.arrowLeft),
-        if (picture.file case final String file?) fileIcon(file),
         Expanded(
           child: Tooltip(
             message: <String>[picture.name, picture.family, if (picture.detail.isNotEmpty) picture.detail].join(' · '),
@@ -45,19 +46,15 @@ extension _NoiseAtlasPicture on _Studio {
           ),
         ),
         tool('Previous noise', at > 0 ? () => step(at - 1) : null, icon: ArcaneIcon.chevronLeft),
-        tool('Next noise', at >= 0 && at + 1 < found.length ? () => step(at + 1) : null, icon: ArcaneIcon.chevronRight),
+        tool('Next noise', at >= 0 && at + 1 < styles.length ? () => step(at + 1) : null, icon: ArcaneIcon.chevronRight),
         if (atlasUI.trial case final StyleTrial trial?)
           action('New terrain shape', () => _newFromStyle(PackKind.terrain, trial.style, trial.generator)),
       ],
-      window: picture.file,
       close: alone ? null : tool('Close', closeNoise, icon: ArcaneIcon.x),
     );
   }
 
-  /// A view never changes the pack, so the new file is made in Pack.
   void _newFromStyle(PackKind kind, String style, Json document) {
-    switchSide(Side.pack);
-    openKind(kind);
     newResource(kind: kind, initial: document, name: words(style.toLowerCase()));
   }
 

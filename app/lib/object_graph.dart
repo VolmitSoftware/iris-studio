@@ -361,7 +361,7 @@ class ObjectGraph {
       if (!recipe.removable(part)) return 'Keep the required part connected.';
       if (to != assembly) {
         final RecipePart host = recipe.byKey(to);
-        if (host.file != null) return 'A snippet keeps its own children.';
+        if (host.file != null) return 'A shared setting keeps its own children.';
         if (part.contains(host)) return 'A branch cannot grow from itself.';
       }
       return null;

@@ -76,7 +76,7 @@ class WorldHeight {
     }
     String? rangeError;
     if (configured && range == null) {
-      rangeError = 'dimensionHeight needs a range or a readable range snippet.';
+      rangeError = 'dimensionHeight needs a range or a readable shared range.';
     }
     num? number(dynamic value) {
       final n = value is num ? value : num.tryParse('$value');

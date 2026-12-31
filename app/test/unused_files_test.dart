@@ -74,6 +74,17 @@ void main() {
     expect(await unused(used), <String>['blocks/mud.json', 'expressions/slope.json']);
   });
 
+  test('finds pictures that no image map names, and keeps them in an export', () async {
+    final Pack source = pack
+        .write('image-maps/coast.json', <String, dynamic>{'source': 'maps/coast'})
+        .write('images/maps/coast.png', Uint8List(1))
+        .write('images/maps/old.png', Uint8List(1));
+    final UnusedFiles found = await unusedFiles(inspector.index(source));
+    expect(found.pictures, <String>['images/maps/old.png']);
+    expect(found.paths, isEmpty);
+    expect(found.without(source).files, contains('images/maps/old.png'));
+  });
+
   test('counts from every dimension', () async {
     final Pack source = pack
         .write('dimensions/marsh.json', <String, dynamic>{...pack.read(pack.dimension), 'regions': <String>['marsh']})

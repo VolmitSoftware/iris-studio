@@ -11,11 +11,12 @@ import 'pack.dart';
 import 'pack_kinds.dart';
 import 'resources.dart';
 
-/// An object file, or one variant of a recipe.
+/// An object file, or one variant of a procedural object.
 class WallObject extends Choice {
+  final PackKind kind;
   final String path;
   final int? variant;
-  WallObject(this.path, this.variant, String title)
+  WallObject(this.kind, this.path, this.variant, String title)
     : super(variant == null ? path : '$path#$variant', '', path, variant == null ? title : '$title #$variant');
 
   String get folder => path.substring(0, path.lastIndexOf('/'));
@@ -29,13 +30,22 @@ class WallFolder {
   WallFolder(this.path, this.title, this.depth);
 }
 
-/// Every object of a pack: the files, then the variants of the recipes, by folder and name.
+/// Every object of a pack: the files, then the variants of the procedural ones, by folder and name.
 class ObjectWall {
   static const List<String> types = <String>['objects', 'procedural'];
   final List<WallObject> objects = <WallObject>[];
 
-  /// By path, each one before the folders in it.
-  final Map<String, WallFolder> folders = <String, WallFolder>{};
+  /// The folders with objects of a kind by path, each one before the folders in it.
+  final Map<PackKind, Map<String, WallFolder>> _folders = <PackKind, Map<String, WallFolder>>{};
+  final Map<PackKind, int> _counts = <PackKind, int>{};
+  Map<String, WallFolder> foldersOf(PackKind kind) => _folders[kind] ?? const <String, WallFolder>{};
+  /// Every folder that an imported object can go to.
+  Set<String> get importFolders => <String>{
+    for (final Map<String, WallFolder> each in _folders.values)
+      for (final String folder in each.keys)
+        if (folder.startsWith('objects/')) folder,
+  };
+  int countOf(PackKind kind) => _counts[kind] ?? 0;
 
   /// How many files the objects come from.
   int files = 0;
@@ -52,23 +62,26 @@ class ObjectWall {
         (found[path.substring(0, path.lastIndexOf('/'))] ??= <String>[]).add(path);
       }
       for (final MapEntry<String, List<String>> folder in found.entries) {
-        final int from = objects.length;
         for (final String path in folder.value) {
           final String title = index.names.titleOf(path);
+          final PackKind kind = index.names.kindOf(path);
+          final int from = objects.length;
           if (type == 'objects') {
-            objects.add(WallObject(path, null, title));
-            continue;
+            objects.add(WallObject(kind, path, null, title));
+          } else {
+            for (int i = 0; i < index.variantsOf(path); i++) {
+              objects.add(WallObject(kind, path, i, title));
+            }
           }
-          for (int i = 0; i < index.variantsOf(path); i++) {
-            objects.add(WallObject(path, i, title));
-          }
+          _count(kind, folder.key, objects.length - from);
         }
-        _count(folder.key, objects.length - from);
       }
     }
   }
 
-  void _count(String folder, int more) {
+  void _count(PackKind kind, String folder, int more) {
+    _counts[kind] = countOf(kind) + more;
+    final Map<String, WallFolder> folders = _folders[kind] ??= SplayTreeMap<String, WallFolder>();
     final List<String> parts = folder.split('/');
     for (int depth = 0; depth < parts.length; depth++) {
       final String path = parts.take(depth + 1).join('/');
@@ -80,10 +93,11 @@ class ObjectWall {
 
   WallObject? operator [](String key) => _all.find(key) as WallObject?;
 
-  /// The objects in [folder], or in all of them, that match [term], the best match first.
-  List<WallObject> find(String term, {String? folder}) => <WallObject>[
+  /// The objects of [kind] in [folder], or in all of them, that match [term], the best match first.
+  List<WallObject> find(String term, {PackKind? kind, String? folder}) => <WallObject>[
     for (final Choice choice in _all.match(term))
-      if (choice case final WallObject found when folder == null || found.path.startsWith('$folder/')) found,
+      if (choice case final WallObject found when (kind == null || found.kind == kind) && (folder == null || found.path.startsWith('$folder/')))
+        found,
   ];
 
   /// The files that [keys] come from, in the order of the wall.
@@ -92,7 +106,7 @@ class ObjectWall {
       if (keys.contains(object.key)) object.path,
   }.toList();
 
-  /// How a placement refers to [keys]. A recipe with all of its variants is one reference.
+  /// How a placement refers to [keys]. A procedural object with all of its variants is one reference.
   List<String> placementKeys(Set<String> keys) {
     final Map<String, List<int>> variants = <String, List<int>>{};
     final Map<String, int> all = <String, int>{};

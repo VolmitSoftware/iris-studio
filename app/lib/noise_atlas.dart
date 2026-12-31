@@ -53,10 +53,15 @@ class NoiseWall {
 
   WallPicture? operator [](String key) => _all.find(key) as WallPicture?;
 
-  /// The pictures of [family] that match [term], the best match first.
+  /// What stands for the styles of Iris of every family.
+  static const String styles = 'All styles';
+
+  /// The pictures of [family] that match [term], the best match first. Null is every picture.
   List<WallPicture> find(String term, {String? family}) => <WallPicture>[
     for (final Choice picture in _all.match(term))
-      if (picture case final WallPicture found when found.family == family || !families.containsKey(family)) found,
+      if (picture case final WallPicture found
+          when family == null || found.family == family || family == styles && found.file == null)
+        found,
   ];
 }
 

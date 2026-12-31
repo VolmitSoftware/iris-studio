@@ -6,28 +6,13 @@ List<dynamic> _blocksOf(Json? layer) => layer?['palette'] is List ? layer!['pale
 
 /// The materials of a file as a cross-section. Changes come in from the editor.
 extension _PalettePicture on _Studio {
-  Widget palettePicture(double w, double h) {
-    final _Materials shown = openMaterials(pack.read(path));
-    return splitView(
-      w,
-      h,
-      paletteScene(h, shown),
-      materialFacts(shown),
-      width: 302,
-      id: 'palette-$path-${shown.channel}-${shown.layer}',
-      keepScene: true,
-    );
-  }
-
-  /// What the chosen layer is made of.
-  Widget materialFacts(_Materials shown) {
-    final Json? layer = shown.layers.isEmpty ? null : resolveMaterial(pack, shown.layers[shown.layer]);
+  /// What a linked [layer] is made of. Its own page changes it.
+  List<Widget> _linkedLayer(Json layer, {required bool thickness}) {
     final List<Json> blocks = <Json>[
       for (final Object? entry in _blocksOf(layer))
         if (resolveMaterial(pack, entry) case final Json block) block,
     ];
     final int total = blocks.fold<int>(0, (int sum, Json block) => sum + weightOf(block));
-    final Json usual = shown.thickness ? IrisBiomePaletteLayer.style : IrisMaterialPalette.style;
     Widget fact(String name, String value) => Row(
       spacing: 6,
       children: <Widget>[
@@ -35,26 +20,24 @@ extension _PalettePicture on _Studio {
         Expanded(child: label(value, size: 12)),
       ],
     );
-    return stack(<Widget>[
-      heading(shown.multiple ? 'Layer ${shown.layer + 1}' : shown.channels[shown.channel]!),
-      if (layer != null) ...<Widget>[
-        if (shown.thickness)
-          fact('Thickness', _thickness(layer)),
-        fact('Zoom', '${layer['zoom'] ?? plain(shown.thickness ? IrisBiomePaletteLayer.zoom : IrisMaterialPalette.zoom)}'),
-        fact('Noise', summary(layer['style'] ?? usual)),
-        rule(),
-        for (final Json block in blocks)
-          rowItem(
-            blockWithState(block),
-            () => inspectBlock(blockWithState(block)),
-            text: blockName(blockWithState(block)),
-            leading: blockIcon(blockWithState(block), 30),
-            height: 36,
-            trailing: label('${(weightOf(block) * 100 / math.max(1, total)).toStringAsFixed(1)}%', size: 11, muted: true),
-          ),
-      ],
-    ], gap: 7);
+    return <Widget>[
+      if (thickness) fact('Thickness', _thickness(layer)),
+      fact('Zoom', '${layer['zoom'] ?? plain(thickness ? IrisBiomePaletteLayer.zoom : IrisMaterialPalette.zoom)}'),
+      fact('Noise', summary(layer['style'] ?? (thickness ? IrisBiomePaletteLayer.style : IrisMaterialPalette.style))),
+      rule(),
+      for (final Json block in blocks)
+        rowItem(
+          'Inspect ${blockName(blockWithState(block))}',
+          () => inspectBlock(blockWithState(block)),
+          text: blockName(blockWithState(block)),
+          leading: blockIcon(blockWithState(block), 30),
+          height: 36,
+          trailing: label(_share(weightOf(block), total), size: 11, muted: true),
+        ),
+    ];
   }
+
+  String _share(int weight, int total) => '${(weight * 100 / math.max(1, total)).toStringAsFixed(1)}%';
 
   String _thickness(Json layer) {
     final Object low = layer['minHeight'] ?? IrisBiomePaletteLayer.minHeight;

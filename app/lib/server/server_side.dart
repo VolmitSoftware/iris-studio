@@ -85,7 +85,7 @@ class _Servers {
   void keep() {
     final bool all =
         app.history == null ||
-        app.side == Side.iris && app.irisPage == connectionPage;
+        app.tab == 'Iris' && app.irisPage == connectionPage;
     final Set<String> wanted = <String>{
       if (all)
         for (final ServerProfile server in hub.servers) server.id,
@@ -337,7 +337,7 @@ class _ServerSide implements DraftSide {
   Future<bool> take(Map<String, Uint8List?> files) async {
     if (!_open) return false;
     final Pack before = app.pack;
-    app.packPictures.designs?.commit();
+    app.pictures.designs?.commit();
     if (app.pack != before) return false;
     final Pack next = before.edit(files);
     if (files.length > _Folder._readAtOnce) {

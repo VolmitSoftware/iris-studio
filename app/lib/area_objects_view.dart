@@ -101,7 +101,7 @@ class _AreaState {
 extension _AreaObjectsView on _Studio {
   static const double _picture = 36, _scrollbar = 12;
 
-  _AreaState get areaUI => viewPictures.area ??= _AreaState();
+  _AreaState get areaUI => pictures.area ??= _AreaState();
 
   Widget _areaList(WorldMap map, double w, double h) {
     final _AreaState area = areaUI;
@@ -122,7 +122,6 @@ extension _AreaObjectsView on _Studio {
               tool('Cancel', () => setState(() => area.saving = false))
             else
               tool('Save list', rows.isEmpty ? null : () => unawaited(_saveArea(area))),
-            if (areaOpen) tool('Hide objects', () => showArea(false), icon: ArcaneIcon.x),
           ]),
         ),
         Container(
@@ -180,7 +179,7 @@ extension _AreaObjectsView on _Studio {
     );
   }
 
-  static const double _sizeWidth = 74, _chanceWidth = 54, _densityWidth = 56, _shareWidth = 46, _edit = 30;
+  static const double _sizeWidth = 74, _chanceWidth = 56, _densityWidth = 56, _shareWidth = 46, _edit = 30;
 
   Widget _areaRows(_AreaState area, List<AreaObject> rows, double w, double h) {
     final Pack source = pack;
@@ -249,8 +248,7 @@ extension _AreaObjectsView on _Studio {
   void _openAreaObject(AreaObject row) {
     if (picked == row.file) picked = '';
     if (dialog != null) closePanel();
-    showFile(row.file);
-    if (row.variant case final int variant) setState(() => showVariant(row.file, variant));
+    openObject(row.file, row.variant);
   }
 
   /// Reads the area again once the map shows another one.
@@ -329,7 +327,7 @@ extension _AreaObjectsView on _Studio {
 
   /// Whether somebody looks at the list or waits for its file.
   bool _isWanted(_AreaState area) =>
-      mounted && history != null && identical(viewPictures.area, area) && (area.saving || onMap && (areaOpen || dialogName == _areaPanel));
+      mounted && history != null && identical(pictures.area, area) && (area.saving || onMap && (areaOpen || dialogName == _areaPanel));
 
   void _growSizes(_AreaState area) {
     if (area._growth != null || area.next(pack) == null) return;
@@ -349,7 +347,7 @@ extension _AreaObjectsView on _Studio {
       if (row == null) break;
       (int, int, int)? size;
       try {
-        size = objectSize(await wallUI.pictures.load(sketches, source, WallObject(row.file, row.variant ?? 0, '')).result);
+        size = objectSize(await wallUI.pictures.load(sketches, source, WallObject(nameOf(row.file).kind, row.file, row.variant ?? 0, '')).result);
       } on SketchCancelled {
         return;
       } on Object {

@@ -144,7 +144,7 @@ class Schemas {
   static Setting _finish(Json form) {
     final Setting setting = Setting(form);
     form['x-label'] ??= setting.snippet
-        ? 'Snippet'
+        ? 'Shared setting'
         : setting.resource != null
         ? 'Reference'
         : (form['properties'] as Json?)?.containsKey('weight') ?? false

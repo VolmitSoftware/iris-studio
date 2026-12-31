@@ -22,13 +22,7 @@ void main() {
           .build();
   test('a new region starts with an assigned land biome, including weighted entries', () {
     expect(pack.firstLandBiome(pack.dimension), 'starter');
-    final next = pack.addRegion(
-      pack.dimension,
-      'ash',
-      'Ash',
-      'Volcanic',
-      'starter',
-    );
+    final next = pack.addRegion('ash', 'Ash', dimension: pack.dimension, climate: 'Volcanic', biome: 'starter');
     final weighted = next
         .write(pack.dimension, {
           'regions': [
@@ -42,13 +36,7 @@ void main() {
         });
     expect(weighted.firstLandBiome(pack.dimension), 'starter');
     expect(
-      () => next.addRegion(
-        pack.dimension,
-        'ash',
-        'Duplicate',
-        'Volcanic',
-        'starter',
-      ),
+      () => next.addRegion('ash', 'Duplicate', dimension: pack.dimension),
       throwsFormatException,
     );
   });

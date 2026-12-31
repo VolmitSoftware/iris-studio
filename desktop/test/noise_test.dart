@@ -97,7 +97,10 @@ void main() {
       }
 
       await key('N');
+      await tester.tap(text('Terrain shapes').last);
+      await settle();
       expect(host.jobs, isEmpty);
+      // A palette has the name of the terrain shape.
       await tester.tap(text('Terrain').last);
       await settle();
       expect(host.jobs, hasLength(1));
@@ -106,22 +109,17 @@ void main() {
       await answer(.625);
       expect(text('Mean 0.6250'), findsOneWidget);
 
-      await key('E');
-      expect(host.jobs, hasLength(2));
-      expect(text('Sampling…'), findsOneWidget);
-      await answer(.875);
-      expect(text('Mean 0.8750'), findsOneWidget);
       await tester.tap(text('Output'));
       await settle();
-      expect(host.jobs, hasLength(2));
+      expect(host.jobs, hasLength(1));
       int cancelled = host.cancellations;
       await tester.tap(text('Dunes'));
       await settle();
-      expect(host.jobs, hasLength(2));
+      expect(host.jobs, hasLength(1));
       expect(host.cancellations, greaterThan(cancelled));
       host.onKey!('Z', true, false);
       await settle();
-      expect(host.jobs, hasLength(3));
+      expect(host.jobs, hasLength(2));
       cancelled = host.cancellations;
       await key('O');
       expect(host.cancellations, cancelled + 1);
@@ -148,20 +146,23 @@ void main() {
     final EditingDesk desk = EditingDesk(tester, engine: false);
     await desk.openAll(editingPack(), size: const Size(390, 844));
     void fits(String what) => expect(tester.takeException(), isNull, reason: what);
-    for (final String file in <String>['generators/terrain.json', 'expressions/swell.json']) {
-      await desk.design(file);
-      fits('$file in Pack');
-      await desk.pressHere('Show in Views');
-      expect(desk.has('Edit in Pack'), isTrue);
-      fits('$file in Views');
-      await desk.pressHere('Back');
-      expect(desk.has('All families'), isTrue);
-      fits('the wall');
+    for (final (String place, String name) in const <(String, String)>[('Terrain shapes', 'Terrain'), ('Noise designs', 'Swell')]) {
+      await desk.show(place);
+      fits(place);
+      await desk.press(name);
+      expect(desk.has('Design'), isTrue, reason: name);
+      fits(name);
+      desk.host.onKey!('MOUSEBACK', false, false);
+      await desk.settle();
+      expect(desk.has('Design'), isFalse, reason: name);
+      expect(desk.has('Filter noise'), isTrue);
     }
-    await desk.pressHere('Swell');
+    await desk.show('Noise styles');
+    fits('Noise styles');
+    await desk.fill('Filter noise', 'simplex');
+    await desk.pressHere('SIMPLEX');
     await desk.pressHere('Next noise');
     expect(desk.has('New terrain shape'), isTrue);
-    expect(desk.has('Edit in Pack'), isFalse);
     fits('a style');
     await desk.press('New terrain shape');
     expect(desk.has('Create'), isTrue);

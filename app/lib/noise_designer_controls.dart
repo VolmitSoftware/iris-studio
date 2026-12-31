@@ -91,7 +91,6 @@ extension _NoiseDesignControls on _Studio {
   Widget _resultControls(double w) {
     final _DesignState ui = designUI;
     final _NoiseState shown = ui.shown;
-    final List<Link> users = index.usedBy[path] ?? const <Link>[];
     Widget number(String name, num value, void Function(num) write, {num? min, num? max, bool decimal = false}) => inspectorField(
       name,
       value,
@@ -114,17 +113,15 @@ extension _NoiseDesignControls on _Studio {
       if (ui.design.nodes.isNotEmpty) ...<Widget>[
         rule(),
         heading('Preview'),
-        number('Seed', shown.seed, (num next) => shown.seed = next.toInt()),
+        Row(spacing: 4, children: <Widget>[
+          Expanded(child: number('Seed', shown.seed, (num next) => shown.seed = next.toInt())),
+          tool('Next sample', () => ui.view?.setState(() => shown.seed++), icon: ArcaneIcon.repeat),
+        ]),
         number('Span', shown.span, (num next) => shown.span = next.toDouble(), min: 4, max: 65536, decimal: true),
         number('Center X', shown.x, (num next) => shown.x = next.toInt(), min: -30000000, max: 30000000),
         number('Center Z', shown.z, (num next) => shown.z = next.toInt(), min: -30000000, max: 30000000),
         if (shown.relief)
           number('3D height', shown.elevation, (num next) => shown.elevation = next.toDouble(), min: .01, max: 1.08, decimal: true),
-      ],
-      if (users.isNotEmpty) ...<Widget>[
-        rule(),
-        heading('Used by ${users.length}'),
-        for (final Link link in users.take(12)) linkRow(link),
       ],
     ], gap: 6);
   }

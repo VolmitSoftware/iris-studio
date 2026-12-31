@@ -96,7 +96,7 @@ extension _Official on _Studio {
       message = 'The project is at ${commit.title} already.';
       return;
     }
-    packPictures.designs?.commit();
+    pictures.designs?.commit();
     final History steps = history!;
     await inspector.prepare(incoming);
     if (!mounted || history != steps || official == null) return;
@@ -138,11 +138,15 @@ extension _Official on _Studio {
   ]);
 
   /// The commit of the project, or the newer one that it can take.
-  Widget commitControl({bool footer = false}) {
-    final PackCommit? newer = newerCommit;
-    final String name = newer == null ? official!.title : 'Update ${newer.pack.title} to ${newer.short}';
-    return footer
-        ? tool(name, updateOfficial, height: 22, active: newer != null)
-        : action(name, busy ? null : updateOfficial, primary: newer != null);
-  }
+  Widget commitControl() => tool(
+    _commitName,
+    busy ? null : updateOfficial,
+    active: newerCommit != null,
+    tip: newerCommit == null ? 'Look for a newer commit' : _commitName,
+  );
+
+  String get _commitName => switch (newerCommit) {
+    null => official!.title,
+    final PackCommit newer => 'Update ${newer.pack.title} to ${newer.short}',
+  };
 }

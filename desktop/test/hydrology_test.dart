@@ -89,7 +89,9 @@ void main() {
       await desk.start(pack, size: const Size(1290, 805));
       Future<void> tap(String name) => desk.press(name);
       await desk.design('regions/starter.json', 'Geography');
-      await tap('Create biome');
+      await tap('New biome');
+      await tap('Start with');
+      await tap('Forest');
       final built = host.regions.length;
       expect(built, greaterThanOrEqualTo(1));
       await tap('Water policy');
@@ -105,11 +107,13 @@ void main() {
         2.5,
       );
       await tap('Cancel');
-      await tap('Create biome');
+      await tap('New biome');
+      await tap('Start with');
+      await tap('Forest');
       expect(host.terrainSource!.read(sample.dimension)['hydrology'], isNull);
       expect(pack.files, hasLength(4));
       tester.view.physicalSize = const Size(728, 620);
-      await tester.pump();
+      await desk.settle();
       await tap('Water policy');
       await tap('Headwaters');
       await tap('Cancel');
@@ -258,15 +262,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 30));
       }
 
-      await view('4');
       host.requests.clear();
-      await desk.press('Reset zoom');
+      await view('4');
       final first = host.requests.single;
       expect(first.seed, 1337);
       final r = first.grid;
       expect(
         (r.layer, r.size, r.x, r.z, r.scale),
-        ('RIVER', 512, 256, 256, 1.0),
+        ('RIVER', 512, 0, 0, 4.0),
       );
       final image = (await tester.runAsync(() => mapOf(pack, first.seed, r)))!;
       final labels = ByteData(2 * r.size * r.size)..setInt16(0, 1);

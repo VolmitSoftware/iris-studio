@@ -188,7 +188,9 @@ extension _Templates on _Studio {
     });
   }
 
-  void templateLibrary({String? type, _LinkTemplate? linked}) => run(() async {
+  /// The templates of [type]. What is made of one goes to [folder] below its type, or where
+  /// the template has it.
+  void templateLibrary({String? type, String? folder, _LinkTemplate? linked}) => run(() async {
     unawaited(assets.media());
     await Future.wait(<Future<void>>[assets.landscapes(), assets.shapes(), assets.editor()]);
     final library = await templateList();
@@ -202,55 +204,53 @@ extension _Templates on _Studio {
       bool remove = false;
       panel(
         'Organize $name',
-        (w, h) => scroll(
-          stack([
-            TextInput(
-              label: 'Collection',
-              value: group,
-              onChanged: (s) => setState(() => group = s),
+        (w, h) => stack([
+          TextInput(
+            label: 'Collection',
+            value: group,
+            onChanged: (s) => setState(() => group = s),
+          ),
+          if (remove)
+            hint(
+              'Remove the saved template from this device? Drafts keep their own files.',
             ),
-            if (remove)
-              hint(
-                'Remove the saved template from this device? Drafts keep their own files.',
-              ),
-            bar([
-              if (!remove)
-                action(
-                  'Save collection',
-                  busy
-                      ? null
-                      : () => run(() async {
-                          final next = {
-                            ...library,
-                            id: {...meta, 'collection': group.trim()},
-                          };
-                          await host.write('templates', jsonEncode(next));
-                          library.addAll(next);
-                          show();
-                        }),
-                  primary: true,
-                ),
+          bar([
+            if (!remove)
               action(
-                remove ? 'Confirm removal' : 'Remove template',
+                'Save collection',
                 busy
                     ? null
                     : () => run(() async {
-                        if (!remove) {
-                          remove = true;
-                          return;
-                        }
-                        final next = {...library}..remove(id);
+                        final next = {
+                          ...library,
+                          id: {...meta, 'collection': group.trim()},
+                        };
                         await host.write('templates', jsonEncode(next));
-                        library.remove(id);
-                        await host.write(id, '');
+                        library.addAll(next);
                         show();
                       }),
+                primary: true,
               ),
-              action('Back', show),
-            ]),
+            action(
+              remove ? 'Confirm removal' : 'Remove template',
+              busy
+                  ? null
+                  : () => run(() async {
+                      if (!remove) {
+                        remove = true;
+                        return;
+                      }
+                      final next = {...library}..remove(id);
+                      await host.write('templates', jsonEncode(next));
+                      library.remove(id);
+                      await host.write(id, '');
+                      show();
+                    }),
+            ),
+            action('Back', show),
           ]),
-          h,
-        ),
+        ]),
+        fits: true,
       );
     }
 
@@ -271,6 +271,7 @@ extension _Templates on _Studio {
           item,
           show,
           type: type,
+          folder: folder,
           linked: linked,
           organize: () => organizeTemplate(id, show),
         );
@@ -301,7 +302,7 @@ extension _Templates on _Studio {
                   (type == null || editions.where(_fits).any((String source) => widget.catalog!.types(source).contains(type))))
                 action(
                   'Browse Iris templates',
-                  () => builtIns(show, type: type, linked: linked),
+                  () => builtIns(show, type: type, folder: folder, linked: linked),
                 ),
               action(
                 'Import template ZIP',
@@ -332,11 +333,10 @@ extension _Templates on _Studio {
               term,
               (s) => setPanel(() => term = s),
             ),
-            if (type != null) hint('Showing $type templates.'),
             if (list.isEmpty)
               hint(
                 library.isEmpty
-                    ? 'Use Manage resource or Export dimension to save your first template.'
+                    ? 'Save as template is in the menu of every file.'
                     : 'No templates match this selection.',
               ),
             if (list.isNotEmpty)
@@ -425,7 +425,7 @@ extension _Templates on _Studio {
   /// Whether the templates of [edition] fit. What the End has only grows in the End.
   bool _fits(String edition) => edition != 'end' || history != null && regionGrid.centered;
 
-  void builtIns(void Function() back, {String? type, _LinkTemplate? linked}) {
+  void builtIns(void Function() back, {String? type, String? folder, _LinkTemplate? linked}) {
     String source = type == 'spawners' || type == 'entities'
         ? 'underworld'
         : _fits('end') ? 'end' : editions.first;
@@ -556,6 +556,7 @@ extension _Templates on _Studio {
                             item,
                             show,
                             type: type,
+                            folder: folder,
                             linked: linked,
                             preview: preview,
                             initialRole:
@@ -606,6 +607,7 @@ extension _Templates on _Studio {
     StudioTemplate item,
     void Function() back, {
     String? type,
+    String? folder,
     _LinkTemplate? linked,
     void Function()? organize,
     Raster? preview,
@@ -644,7 +646,7 @@ extension _Templates on _Studio {
       Map<String, String> paths = {};
       if (usable) {
         try {
-          paths = item.destinations(target, name);
+          paths = item.destinations(target, name, folder: folder);
           for (final field in parameters) {
             field.parse(inputs[field.id]!);
           }
@@ -735,7 +737,7 @@ extension _Templates on _Studio {
                     ? null
                     : () {
                         try {
-                          final copy = item.instantiate(target, name, inputs);
+                          final copy = item.instantiate(target, name, inputs, folder: folder);
                           final file = paths[item.root]!;
                           final next = owner == skip
                               ? copy

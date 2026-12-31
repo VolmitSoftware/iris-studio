@@ -38,8 +38,9 @@ extension _Wizard on _Studio {
     bool decimal = false,
     num? min,
     num? max,
+    double width = 174,
   }) => SizedBox(
-    width: 174,
+    width: width,
     child: TextInput(
       key: ValueKey(label),
       label: label,
@@ -184,11 +185,6 @@ extension _Wizard on _Studio {
                 primary: d.base == t,
               ),
           ]),
-          hint('Starting settings stay editable at every step.'),
-          action(
-            'Use an existing ZIP',
-            () => openProject(false),
-          ),
         ],
         2 => [
           hint(
@@ -234,7 +230,7 @@ extension _Wizard on _Studio {
                 min: 0,
                 max: 1,
               ),
-            number('Generator seed', d.seed, (v) => d.seed = v.toInt()),
+            number('Terrain seed', d.seed, (v) => d.seed = v.toInt()),
             number('World seed', seed, (v) => seed = v.toInt()),
           ]),
           if (d.end || d.base == Foundation.skylands) ...[
@@ -480,7 +476,7 @@ extension _Wizard on _Studio {
               onChanged: (v) => setState(() => d.decorateHabitats = v),
             ),
             hint(
-              'Keep the original ground cover, procedural recipes and fixed models in selected regions.',
+              'Keep the original ground cover, procedural and saved objects in selected regions.',
             ),
             group('Starter and custom biomes'),
           ],

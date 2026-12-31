@@ -167,13 +167,20 @@ void main() {
     final copy = recipe.nodes.firstWhere((p) => p.isCopy);
     expect(() => recipe.remove(copy), throwsStateError);
     expect(() => recipe.move(root, copy), throwsStateError);
-    expect(() => recipe.remove(root), throwsStateError);
     final leaf = recipe.nodes.last;
     leaf.data['futureSetting'] = {'test': 13};
     final destination = recipe.move(leaf, copy);
     final fresh = Recipe(recipe.doc);
     expect(fresh.byKey(destination).data['futureSetting'], {'test': 13});
     expect(fresh.issues, isEmpty);
+  });
+  test('the last part can go and leaves an empty object', () {
+    final Recipe recipe = from('Branching oak');
+    recipe.remove(recipe.nodes.first);
+    final Recipe empty = Recipe(recipe.doc);
+    expect(empty.nodes, isEmpty);
+    expect(empty.doc['parts'], isEmpty);
+    expect(empty.issues, <String>['Add at least one root part.']);
   });
   test('role rename and graft preserve independent materials', () {
     final recipe = from('Branching oak');

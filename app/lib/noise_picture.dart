@@ -189,13 +189,13 @@ extension _NoisePicture on _Studio {
 
   String layerName(Object? layer) => layer is Json ? noiseName(layer['style']) : sharedName(layer);
 
-  /// What Iris cannot sample, and the way to a world where only that is missing.
+  /// What Iris cannot sample.
   List<Widget> noiseTrouble(_NoiseState ui) => <Widget>[
     if (viewError.isNotEmpty) inset(problemLine(viewError, viewProblem)),
     if (ui.error.isNotEmpty) inset(problemLine(ui.error, ui.problem)),
   ];
 
-  Widget? sampleWithIris(_NoiseState ui) => ui.needsWorld && !host.hasEngine && canSampleTools
+  Widget? sampleWithIris(_NoiseState ui) => ui.needsIris && !host.hasEngine && canSampleTools
       ? action('Sample with Iris', generating ? null : () => sampleNoise(ui), primary: true)
       : null;
 

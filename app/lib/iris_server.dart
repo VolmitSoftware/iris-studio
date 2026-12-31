@@ -26,13 +26,12 @@ const _OtherSide _folderSide = (
 extension _Server on _Studio {
   Widget serverChanges() {
     final ServerFollow? follow = servers.follow;
-    if (follow == null) return _noServer(changesPage);
+    if (follow == null) return notConnected('server');
     final String name = servers.nameOf(follow.id);
     final ServerPlan plan = follow.plan;
     final ServerState state = servers.hub.server(follow.id) == null ? ServerState.ended : servers.hub.state(follow.id);
     final String? gone = follow.gone?.text ?? (plan.paused ? '${follow.draft.pack} is not on $name.' : null);
     return stack(<Widget>[
-      heading(changesPage),
       label('$name   ·   ${follow.draft.pack}', wrap: true),
       if (state != ServerState.online)
         bar(<Widget>[label(state.word), action('Connection', () => showIris(connectionPage))])
@@ -304,7 +303,6 @@ class _ServerMonitorState extends State<_ServerMonitor> {
     final ServerPack? pack = hub.packs(id).where((ServerPack each) => each.pack == follow.draft.pack).firstOrNull;
     final ServerMonitor? monitor = hub.monitor(id);
     return stack(<Widget>[
-      heading(monitorPage),
       label(<String>[app.servers.nameOf(id), if (follow.iris case final String version) 'Iris $version'].join('   ·   '), wrap: true),
       if (state != ServerState.online)
         bar(<Widget>[label(state.word), action('Connection', () => app.showIris(connectionPage))])

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
+import 'package:iris_studio/pack.dart';
 
 import 'package:iris_studio/resources.dart';
 import 'package:iris_studio/schema.dart';
@@ -86,6 +87,20 @@ void main() {
     expect(item.destinations(source, '../path')['biomes/starter.json'], 'biomes/path.json');
     expect(item.instantiate(source, 'Old Glade', {}).read('biomes/old-glade.json')['name'], 'Old Glade');
   });
+  test('a tree goes to the folder that is asked for, and stays a tree without one', () {
+    final Pack grown = source.write('procedural/trees/pine.json', const <String, dynamic>{'parts': <dynamic>[]});
+    final StudioTemplate item = StudioTemplate.capture(inspector.index(grown), 'procedural/trees/pine.json', 'Pine', schemas);
+    for (final (String? folder, String file) in const <(String?, String)>[
+      (null, 'procedural/trees/fir.json'),
+      ('trees', 'procedural/trees/fir.json'),
+      ('plants', 'procedural/plants/fir.json'),
+      ('', 'procedural/fir.json'),
+    ]) {
+      expect(item.destinations(source, 'Fir', folder: folder)[item.root], file);
+      expect(item.instantiate(source, 'Fir', const <String, String>{}, folder: folder).files.keys, contains(file));
+    }
+  });
+
   test('spawner templates include entities and their loot tables', () {
     final item = capture('spawners/night.json');
     expect(

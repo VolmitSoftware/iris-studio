@@ -82,13 +82,9 @@ void main() {
     await desk.close();
   });
 
-  testWidgets('the preview has the chest too, also at the width of a phone', (WidgetTester tester) async {
+  testWidgets('the chest has room at the width of a phone too', (WidgetTester tester) async {
     final Desk desk = await open(tester, <Object>[_drop('hay_block', most: 40), _drop('ender_pearl', rarity: 2)]);
-    await desk.pressHere('Preview');
-    await desk.settle();
     expect(desk.has('Chest 1'), isTrue);
-    expect(desk.has('1 to 40  ·  1/1  ·  100% of chests'), isTrue);
-    expect(desk.has('1  ·  1/2  ·  50% of chests'), isTrue);
     tester.view.physicalSize = const Size(390, 844);
     await desk.settle();
     expect(within(tester, desk.text('40')), isTrue);

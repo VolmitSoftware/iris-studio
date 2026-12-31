@@ -2,13 +2,9 @@ part of 'studio.dart';
 
 /// A cave, a noise profile or one of its fields, cut open. Changes come in from the editor.
 extension _CavePicture on _Studio {
-  Widget cavePicture(double w, double h) =>
-      splitView(w, h, caveScene(h), cavePosition(), width: 302, id: 'caves-$path');
-
   /// Where the sample is taken.
   Widget cavePosition() {
     final _CaveState ui = caveUI;
-    final bool shape = fileType == 'caves' && pack.read(path)['noise'] == null;
     return stack(<Widget>[
       group('Sample center'),
       for (final key in ['X', 'Y', 'Z'])
@@ -26,12 +22,10 @@ extension _CavePicture on _Studio {
           min: -30000000,
           max: 30000000,
         ),
-      if (shape)
-        inspectorField(
-          'Seed offset',
-          ui.offset,
-          (v) => setState(() => ui.offset = v),
-        ),
+      Row(spacing: 4, children: <Widget>[
+        Expanded(child: inspectorField('Seed offset', ui.offset, (v) => setState(() => ui.offset = v))),
+        tool('Next sample', () => setState(() => ui.offset++), icon: ArcaneIcon.repeat),
+      ]),
       bar([
         tool(
           'Map center',
@@ -82,13 +76,27 @@ extension _CavePicture on _Studio {
     );
   }
 
-  Widget caveScene(double h, {List<Widget> tools = const <Widget>[]}) {
+  /// The picture of an empty cave, and the two ways to begin.
+  Widget emptyCave(String file, double h) => SizedBox(
+    height: h,
+    child: Center(
+      child: bar(<Widget>[
+        for (final String part in const <String>['cavern', 'tunnel'])
+          action('Add $part', () => _Fields(this, pack.read(file), file: file).set(part, <String, dynamic>{})),
+      ]),
+    ),
+  );
+
+  Widget caveScene(double h) {
     final _CaveState ui = caveUI;
     final bool named = fileType == 'caves';
-    ui.prepare(this, pack, path, designOf(pack, path), seed);
+    final Json design = designOf(pack, path);
+    ui.prepare(this, pack, path, design, seed);
+    final double room = math.max(206.0, h * .54);
+    if (isEmptyCave(design)) return emptyCave(path, room);
     final CaveVolume? cube = ui.volume;
     if (cube == null) {
-      return ui.problem.isEmpty ? _RegionLoader('Sampling…', math.max(206.0, h * .54)) : inset(problemLine(ui.problem, ui.found));
+      return ui.problem.isEmpty ? _RegionLoader('Sampling…', room) : inset(problemLine(ui.problem, ui.found));
     }
     final axis = ui.axis;
     final slice = ui.slice;
@@ -111,7 +119,6 @@ extension _CavePicture on _Studio {
               generating ? null : () => sampleCave(combined: true),
             ),
           ],
-          ...tools,
           if (axis != CavePlane.cutaway)
             tool(
               'Save cave image',
@@ -164,7 +171,7 @@ extension _CavePicture on _Studio {
         if (ui.channel == 'Blocks' && !ui.together) caveHomeRow(ui),
         LayoutBuilder(
           builder: (_, bounds) {
-            final side = math.min(bounds.maxWidth, math.max(206.0, h * .54));
+            final side = math.min(bounds.maxWidth, room);
             if (ui.channel == 'Blocks' && ui.scene == null) return _RegionLoader('Sampling…', side);
             if (axis == CavePlane.cutaway) {
               return _TerrainView(
@@ -244,7 +251,7 @@ extension _CavePicture on _Studio {
               if (key.isNotEmpty)
                 rowItem(
                   nameOf('biomes/$key.json').title,
-                  () => follow('biomes/$key.json'),
+                  () => openResource('biomes/$key.json'),
                   leading: swatch(cube.biomeColors[i]),
                 ),
             if (cube.biomes.where((s) => s.isNotEmpty).isEmpty)

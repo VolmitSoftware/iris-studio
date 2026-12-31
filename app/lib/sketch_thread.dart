@@ -89,6 +89,9 @@ class SketchThread {
   // Undo and comparisons return to recent revisions and their terrain tiles.
   static const int _revisions = 4;
   static const int _startBeats = 2, _quietBeats = 6;
+
+  /// How often a job gets another thread.
+  static const int _restarts = 2;
   final OpenPort _open;
   final void Function()? onRefused;
   final Duration idle, beat;
@@ -207,11 +210,13 @@ class SketchThread {
   // this timer down together with the thread.
   void _listen() {
     _quiet++;
+    // A busy computer is slow and not broken, so every new thread may be silent for longer than the last.
+    final int patience = 1 + (_jobs.values.firstOrNull?.crashes ?? 0);
     if (!_ready) {
-      if (_quiet >= _startBeats) _broken();
+      if (_quiet >= _startBeats * patience) _broken();
       return;
     }
-    if (_quiet > _quietBeats) return _broken();
+    if (_quiet > _quietBeats * patience) return _broken();
     if (_quiet == 1) _port!.post('ping', 0, const Parcel(<String, dynamic>{}));
   }
 
@@ -223,7 +228,7 @@ class SketchThread {
       job.sent = false;
     }
     final MapEntry<int, _Job<Object?>>? first = _jobs.entries.firstOrNull;
-    final bool guilty = first != null && ++first.value.crashes > 1;
+    final bool guilty = first != null && ++first.value.crashes > _restarts;
     if (guilty) _jobs.remove(first.key);
     if (_jobs.isNotEmpty) _start();
     if (guilty) first.value.fail(const SketchStopped());

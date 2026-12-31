@@ -26,7 +26,7 @@ extension _RecipePicking on _Studio {
         ..picked = hit
         ..stage = ''
         ..digit = -1
-        ..section = 'Parts';
+        ..section = 'Part';
       if (part != null) {
         ui.node = part.key;
         for (var ancestor = part.parent; ancestor != null; ancestor = ancestor.parent) {

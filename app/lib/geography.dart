@@ -135,7 +135,15 @@ const Map<String, Json> caveGrowth = <String, Json>{
   },
 };
 
+/// A new biome. It starts with one of the [presets], which can be changed, or with the ground
+/// of one of the [styles], which no region has to have.
 class BiomePlan {
+  static final Map<String, Foundation> styles = <String, Foundation>{
+    for (final Foundation style in Foundation.values) style.title: style,
+  };
+  String start = presets.keys.first;
+  bool get planned => presets.containsKey(start);
+
   String id = '',
       name = '',
       terrain = 'Rolling hills',
@@ -156,6 +164,7 @@ class BiomePlan {
   // Use an explicit, comparable generator range. Composite biome stacks
   // and linked entries need the actual region preview to judge their height.
   ({String biome, int low, int high, int shift})? neighbor(Pack source) {
+    if (region.isEmpty) return null;
     final entries = source.read(region)['landBiomes'];
     if (entries is! List) return null;
     for (final entry in entries) {
@@ -189,10 +198,12 @@ class BiomePlan {
     if (waterPlant != 'Inherit')
       'decorators': [if (waterPlant != 'None') waterPlants[waterPlant]!],
   };
+  /// Empty for a biome that no region has.
   String region;
   BiomePlan(this.region);
 
   void preset(String title) {
+    start = title;
     final (shape, material, weather, biome, tree, plants) = presets[title]!;
     terrain = shape;
     heightShift = 0;
@@ -268,8 +279,8 @@ class BiomePlan {
   List<String> get files => [
     biomePath,
     generatorPath,
-    if (vegetation != 'None') treePath,
-    if (cave != 'None') cavePath,
+    if (planned && vegetation != 'None') treePath,
+    if (planned && cave != 'None') cavePath,
   ];
   String? error(Pack source) {
     if (!identifier.hasMatch(id)) {
@@ -278,17 +289,20 @@ class BiomePlan {
     if (name.trim().length < 2) {
       return 'Choose a biome name with at least two characters.';
     }
-    if (!source.files.containsKey(region) || !region.startsWith('regions/')) {
-      return 'Choose a region for this biome.';
-    }
-    if (hasLand(source, region)) return 'Choose a region with biomes.';
-    final land = source.read(region)['landBiomes'];
-    if (land != null && land is! List) {
-      return 'Fix the land biome list in $region before adding a biome.';
+    if (planned || region.isNotEmpty) {
+      if (!source.files.containsKey(region) || !region.startsWith('regions/')) {
+        return 'Choose a region for this biome.';
+      }
+      if (hasLand(source, region)) return 'Choose a region with biomes.';
+      final land = source.read(region)['landBiomes'];
+      if (land != null && land is! List) {
+        return 'Fix the land biome list in $region before adding a biome.';
+      }
     }
     for (final key in files) {
       if (source.files.containsKey(key)) return '$key already exists.';
     }
+    if (!planned) return null;
     final root = source.read(geographyDimension(source, region));
     if (enableHydrology &&
         root.containsKey('hydrology') &&
@@ -310,7 +324,8 @@ class BiomePlan {
   Pack build(Pack source) {
     final issue = error(source);
     if (issue != null) throw FormatException(issue);
-    var next = source.insertBiome(region, id, Foundation.overworld);
+    var next = source.insertBiome(region.isEmpty ? null : region, id, styles[start] ?? Foundation.overworld);
+    if (!planned) return next.write(biomePath, <String, dynamic>{...next.read(biomePath), 'name': name.trim()});
     final Json biome = next.read(biomePath);
     // The biomes of an island share its shape and have no generator of their own.
     final bool shaped = next.files.containsKey(generatorPath);
@@ -380,27 +395,23 @@ extension Geography on Pack {
     return null;
   }
 
-  Pack addRegion(
-    String dimension,
-    String id,
-    String name,
-    String climate,
-    String biome,
-  ) {
+  /// This pack with a region that [dimension] has, if one is given.
+  Pack addRegion(String id, String name, {String? dimension, String? climate, String? biome}) {
     final dest = 'regions/$id.json';
     if (!identifier.hasMatch(id) ||
         name.trim().length < 2 ||
         files.containsKey(dest)) {
       throw const FormatException('Enter a region name and an unused key.');
     }
-    if (!files.containsKey('biomes/$biome.json')) {
+    if (biome != null && !files.containsKey('biomes/$biome.json')) {
       throw const FormatException('Choose an existing biome.');
     }
-    return write(dest, {
+    final Pack made = write(dest, <String, dynamic>{
       'name': name.trim(),
-      'landBiomes': [biome],
-      'hydrologyPolicy': climatePolicy(climate),
-    }).attach(dimension, dest);
+      'landBiomes': <String>[?biome],
+      if (climate != null) 'hydrologyPolicy': climatePolicy(climate),
+    });
+    return dimension == null ? made : made.attach(dimension, dest);
   }
 }
 

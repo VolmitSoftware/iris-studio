@@ -56,7 +56,7 @@ Widget action(
   void Function()? onTap, {
   bool primary = false,
   bool quiet = false,
-}) => _Press(name, onTap, primary: primary, outlined: !quiet && !primary);
+}) => _Press(name, onTap, primary: primary, outlined: !quiet && (!primary || onTap == null));
 
 class _Press extends StatelessWidget {
   final String name;
@@ -64,8 +64,14 @@ class _Press extends StatelessWidget {
   final Widget? child;
   final bool primary, outlined, fill, active, tab;
   final bool flat;
+
+  /// The color of the row that a flat one fills.
+  final Color? back;
   final double height, padding, size;
   final String? tip;
+
+  /// The least height that a click on a control needs. A lower one is drawn in the middle of it.
+  static const double _target = 28;
   const _Press(
     this.name,
     this.onTap, {
@@ -76,6 +82,7 @@ class _Press extends StatelessWidget {
     this.fill = false,
     this.tab = false,
     this.flat = false,
+    this.back,
     this.height = 28,
     this.padding = 9,
     this.size = 13,
@@ -105,7 +112,9 @@ class _Press extends StatelessWidget {
               ? colors.panel
               : active && !tab
               ? (fill ? colors.selected : colors.toggle)
-              : hover && !flat
+              : flat
+              ? back
+              : hover
               ? colors.hover
               : null,
           border: outlined ? Border.all(color: colors.border) : null,
@@ -124,6 +133,15 @@ class _Press extends StatelessWidget {
           ],
         ),
       );
+      if (height < _target && enabled) {
+        return Row(
+          mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+          children: <Widget>[
+            const SizedBox(width: 0, height: _target),
+            if (fill) Expanded(child: box) else box,
+          ],
+        );
+      }
       if (!tab || !active) return box;
       return Stack(
         children: [
@@ -155,6 +173,80 @@ class _Press extends StatelessWidget {
     if (tip != null) control = Tooltip(message: tip!, child: control);
     return control;
   }
+}
+
+/// A button that opens a menu.
+class _MenuTool extends StatefulWidget {
+  final String name;
+  final IconData icon;
+  final List<ArcaneMenuItem> items;
+  final double height, padding;
+  final bool active;
+  const _MenuTool(this.name, this.icon, {required this.items, this.height = 28, this.padding = 6, this.active = false});
+
+  @override
+  State<_MenuTool> createState() => _MenuToolState();
+}
+
+class _MenuToolState extends State<_MenuTool> {
+  bool _hover = false, _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final StudioColors colors = StudioColors(context.isDark);
+    return OnHover(
+      action: (bool hover) {
+        if (mounted && hover != _hover) setState(() => _hover = hover);
+      },
+      child: Tooltip(
+        message: widget.name,
+        child: ArcaneDropdownMenu(
+          triggerLabel: widget.name,
+          alignment: DropdownAlignment.right,
+          onOpenChange: (bool open) {
+            if (mounted) setState(() => _open = open);
+          },
+          trigger: Container(
+            height: widget.height,
+            padding: EdgeInsets.symmetric(horizontal: widget.padding),
+            decoration: BoxDecoration(
+              color: _open || widget.active ? colors.toggle : _hover ? colors.hover : null,
+              borderRadius: Radius.xs,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                SizedBox(width: 0, height: widget.height),
+                widget.icon(size: IconSize.sm),
+              ],
+            ),
+          ),
+          items: widget.items,
+        ),
+      ),
+    );
+  }
+}
+
+/// A row that is drawn anew when the pointer comes and goes.
+class _HoverRow extends StatefulWidget {
+  final Widget Function(bool hover) row;
+  const _HoverRow(this.row, {super.key});
+
+  @override
+  State<_HoverRow> createState() => _HoverRowState();
+}
+
+class _HoverRowState extends State<_HoverRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) => OnHover(
+    action: (bool hover) {
+      if (mounted && hover != _hover) setState(() => _hover = hover);
+    },
+    child: widget.row(_hover),
+  );
 }
 
 Widget tool(
@@ -207,6 +299,12 @@ Widget scroll(
   child: child,
 );
 
+/// The [fields] of a dialog over its [buttons]. In a low window the fields scroll, and the buttons stay in sight.
+Widget form(double height, List<Widget> fields, List<Widget> buttons, {double gap = 12}) => stack(<Widget>[
+  ArcaneScrollArea(maxHeight: math.max(1, height - gap - _Press._target), child: stack(fields, gap: gap)),
+  bar(buttons),
+], gap: gap);
+
 // Give single-line editors the same inset surface in the inspector and
 // tool windows. Arcane retains text selection and keyboard navigation.
 class _FieldFrame extends StatelessWidget {
@@ -236,6 +334,7 @@ Widget searchBox(
   void Function(String) change, {
   bool autofocus = false,
   void Function(String)? onSubmitted,
+  void Function(bool focused)? onFocus,
 }) => _FieldFrame(
   SizedBox(
     height: 20,
@@ -256,6 +355,8 @@ Widget searchBox(
             borderless: true,
             onChanged: change,
             onSubmitted: onSubmitted,
+            onFocus: onFocus == null ? null : () => onFocus(true),
+            onBlur: onFocus == null ? null : () => onFocus(false),
           ),
         ),
         if (text.isNotEmpty)
@@ -316,9 +417,9 @@ String summary(dynamic value, {String? Function(List<Object> at, String text)? n
     }
     if (value.isEmpty) return 'Defaults';
     if (value.length <= 3 && value.values.every((Object? each) => each is num)) {
-      return value.entries.map((MapEntry<dynamic, dynamic> each) => '${words('${each.key}')} ${each.value}').join('  ·  ');
+      return value.entries.map((MapEntry<dynamic, dynamic> each) => '${settingWords('${each.key}')} ${each.value}').join('  ·  ');
     }
-    return value.keys.take(3).map((dynamic key) => '$key'.contains(':') ? '$key'.replaceFirst('minecraft:', '') : words('$key')).join(', ');
+    return value.keys.take(3).map((dynamic key) => '$key'.contains(':') ? '$key'.replaceFirst('minecraft:', '') : settingWords('$key')).join(', ');
   }
   return value is String ? named?.call(at, value) ?? value : '$value';
 }
@@ -346,24 +447,39 @@ Map<String, String> stateDifferences(Iterable<String> blocks) {
 
 final _icons = <String, PngImage>{};
 
-/// Icons without a drawing, and whether they are green as what grows is.
-const Map<String, (ArcaneGlyph Function({IconSize size}), bool)> _glyphs = <String, (ArcaneGlyph Function({IconSize size}), bool)>{
-  'biomes': (ArcaneIcon.trees, true),
-  'tree': (ArcaneIcon.treePine, true),
-  'plant': (ArcaneIcon.sprout, true),
-  'castle': (ArcaneIcon.castle, false),
-  'dungeon': (ArcaneIcon.doorOpen, false),
-  'town': (ArcaneIcon.house, false),
-  'structure': (ArcaneIcon.building2, false),
-  'part': (ArcaneIcon.puzzle, false),
-  'door': (ArcaneIcon.doorClosed, false),
-  'creature': (ArcaneIcon.pawPrint, false),
-  'spawn': (ArcaneIcon.egg, false),
-  'loot': (ArcaneIcon.archive, false),
-  'marker': (ArcaneIcon.mapPin, false),
-  'shared': (ArcaneIcon.slidersHorizontal, false),
-  'block': (ArcaneIcon.box, false),
-  'mod': (ArcaneIcon.plug, false),
+/// Icons without a drawing.
+const Map<String, ArcaneGlyph Function({IconSize size})> _glyphs = <String, ArcaneGlyph Function({IconSize size})>{
+  'map': ArcaneIcon.map,
+  'region-3d': ArcaneIcon.mountain,
+  'biomes': ArcaneIcon.trees,
+  'land-biomes': ArcaneIcon.landPlot,
+  'noise': ArcaneIcon.squareFunction,
+  'tree': ArcaneIcon.treePine,
+  'plant': ArcaneIcon.sprout,
+  'castle': ArcaneIcon.castle,
+  'dungeon': ArcaneIcon.doorOpen,
+  'objects': ArcaneIcon.boxes,
+  'town': ArcaneIcon.house,
+  'structure': ArcaneIcon.building2,
+  'part': ArcaneIcon.puzzle,
+  'door': ArcaneIcon.doorClosed,
+  'creature': ArcaneIcon.pawPrint,
+  'spawn': ArcaneIcon.egg,
+  'loot': ArcaneIcon.archive,
+  'marker': ArcaneIcon.mapPin,
+  'shared': ArcaneIcon.slidersHorizontal,
+  'block': ArcaneIcon.box,
+  'mod': ArcaneIcon.plug,
+  'checks': ArcaneIcon.listChecks,
+  'speed': ArcaneIcon.gauge,
+  'connection': ArcaneIcon.link,
+  'changes': ArcaneIcon.gitCompare,
+  'monitor': ArcaneIcon.activity,
+  'agent': ArcaneIcon.bot,
+  'overview': ArcaneIcon.layoutDashboard,
+  'history': ArcaneIcon.history,
+  'folder': ArcaneIcon.folderSync,
+  'export': ArcaneIcon.download,
 };
 
 extension _Chrome on _Studio {
@@ -388,12 +504,8 @@ extension _Chrome on _Studio {
   ], gap: 0);
   StudioColors get paint => StudioColors(dark);
   Widget art(String name, {double size = 16}) {
-    if (_glyphs[name] case (final ArcaneGlyph Function({IconSize size}) glyph, final bool green)) {
-      return Icon.catalogue(
-        glyph,
-        size: size <= 16 ? IconSize.sm : IconSize.md,
-        tint: green ? Color(dark ? 0xff82bd83 : 0xff306f40) : null,
-      );
+    if (_glyphs[name] case final ArcaneGlyph Function({IconSize size}) glyph) {
+      return glyph(size: size <= 16 ? IconSize.sm : IconSize.md);
     }
     final id = '$name${dark ? "_dark" : ""}';
     final data = studioIcons[id];

@@ -21,8 +21,8 @@ class _NoiseState {
   Json? trial;
   bool holds(Pack pack) => trial != null || inputs?.matches(pack, file) == true;
 
-  /// Whether only a world has the values. It reads the file, so it knows neither a trial nor a single layer.
-  bool get needsWorld => inputs?.needsWorld == true && trial == null && !solo;
+  /// Whether only Iris has the values. It reads the file, so it knows neither a trial nor a single layer.
+  bool get needsIris => inputs?.needsIris == true && trial == null && !solo;
   Object? _extent, _statsKey;
 
   /// The size sampled for the current settings. Until then [grid] and [shown]
@@ -227,7 +227,7 @@ class _NoiseCanvasState extends State<_NoiseCanvas> {
   void follow() {
     final app = widget.app, ui = widget.ui;
     if (ui.detail == 0) _job?.cancel();
-    if (ui.needsWorld && app.host.hasEngine) {
+    if (ui.needsIris && app.host.hasEngine) {
       if (live == null) {
         if (app.host.createNoiseWorker() case final NoiseWorker worker?) live = LiveNoise(worker, refresh);
       }
@@ -243,7 +243,7 @@ class _NoiseCanvasState extends State<_NoiseCanvas> {
 
   void refresh() {
     final app = widget.app, ui = widget.ui;
-    if (!mounted || !app.mounted || app.history == null || !ui.holds(app.pack) || !ui.needsWorld || ui.key != ui.cacheKey) {
+    if (!mounted || !app.mounted || app.history == null || !ui.holds(app.pack) || !ui.needsIris || ui.key != ui.cacheKey) {
       return;
     }
     _set(() {

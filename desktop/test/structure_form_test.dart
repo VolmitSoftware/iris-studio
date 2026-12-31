@@ -90,7 +90,7 @@ void main() {
     await desk.type('Rings', '2');
     await desk.press('Value of Radius');
     await desk.press('Apply Radius');
-    await desk.press('Open Objects');
+    await desk.pressHere('Open Objects');
     await desk.press('Open Objects 1');
     await desk.type('Weight', '5');
     await desk.type('Decay', '0.25');
@@ -164,15 +164,18 @@ void main() {
         ],
       };
       await desk.openStructure(<String, dynamic>{'layout': layout});
-      expect(desk.text('Footprint'), engine ? findsOneWidget : findsNothing);
+      expect(desk.text('Footprint'), findsOneWidget);
       // One object is there at once, so there is nothing to step through.
       expect(desk.text('1 / 1'), findsNothing);
-      expect(desk.named('Open step resource'), engine ? findsOneWidget : findsNothing);
-      expect(desk.text('Sketch · 2 objects'), engine ? findsNothing : findsOneWidget);
+      expect(desk.named('Open step resource'), findsOneWidget);
+      expect(desk.text('Sketch · 1 object'), engine ? findsNothing : findsOneWidget);
       expect(desk.text('Decay'), findsWidgets);
       expect(desk.text('Assemble'), engine ? findsOneWidget : findsNothing);
-      expect(desk.text('Assembly seed'), engine ? findsWidgets : findsNothing);
-      expect(desk.named('Next seed'), engine ? findsWidgets : findsNothing);
+      expect(desk.text('Assembly seed'), findsWidgets);
+      expect(desk.named('Next seed'), findsWidgets);
+      await desk.press('Next seed');
+      expect(desk.text('1338'), findsWidgets);
+      expect(desk.text('Footprint'), findsOneWidget);
       if (!engine) {
         expect(desk.text('Barn'), findsOneWidget);
         expect(desk.text('Missing'), findsOneWidget);
@@ -180,7 +183,7 @@ void main() {
       } else {
         await desk.press('Open step resource');
       }
-      expect(desk.text('Hierarchy'), findsOneWidget);
+      expect(desk.text('Graph'), findsOneWidget);
       await desk.close();
     }
   });

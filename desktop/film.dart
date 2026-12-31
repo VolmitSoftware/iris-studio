@@ -2,6 +2,7 @@
 // tool/docs/apps.cjs runs it, and tool/docs/scenes/70-server.cjs plays the pictures.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
@@ -88,10 +89,31 @@ class _Film {
   final Directory folder;
   _Film(this.tester, this.host, this.view, String scene) : folder = Directory('${_out.path}/$scene');
 
-  Finder named(String name) => find.byWidgetPredicate((Widget w) => w is Semantics && w.properties.label == name);
-  Finder control(String name) => named(name).evaluate().isNotEmpty ? named(name) : find.text(name, findRichText: true);
-  Finder field(String value) => find.byWidgetPredicate((Widget w) => w is EditableText && w.controller.text == value);
-  Finder get fields => find.byType(EditableText);
+  static bool _named(Widget w, String name) => w is Semantics && w.properties.label == name;
+  static bool _says(Widget w, String text) => w is RichText && w.text.toPlainText() == text;
+
+  /// Whether something belongs to the tree. The page beside it can have controls of the same names.
+  static bool _inTree(Element e) {
+    bool found = false;
+    e.visitAncestorElements((Element above) {
+      final Widget w = above.widget;
+      found = '${w.runtimeType}' == '_PinnedList' || _named(w, 'Search');
+      return !found;
+    });
+    return found;
+  }
+
+  Finder _part(bool Function(Widget w) fits, {bool tree = false}) =>
+      find.byElementPredicate((Element e) => fits(e.widget) && _inTree(e) == tree);
+
+  Finder named(String name) => _part((Widget w) => _named(w, name));
+
+  /// A row of the tree. Only the rows in sight are there.
+  Finder row(String name) => _part((Widget w) => _named(w, name), tree: true);
+  Finder control(String name) => <Finder>[named(name), _part((Widget w) => _says(w, name)), row(name)]
+      .firstWhere((Finder f) => f.evaluate().isNotEmpty, orElse: () => named(name));
+  Finder field(String value) => _part((Widget w) => w is EditableText && w.controller.text == value);
+  Finder get fields => _part((Widget w) => w is EditableText);
 
   List<String> words() => <String>[
     for (final Element e in find.byType(RichText).evaluate()) (e.widget as RichText).text.toPlainText(),
@@ -112,8 +134,15 @@ class _Film {
   }
 
   Future<void> drawn() async {
-    await until(() => !shows('Drawing '), 'the sketch');
-    await wait(.6);
+    for (int i = 0; i < 12; i++) {
+      await until(() => !shows('Drawing '), 'the sketch');
+      await wait(.6);
+      if (!shows('Preview failed')) return;
+      // The sketch gives up while this computer has too much to do.
+      await wait(8);
+      await tap(named('Refresh'));
+    }
+    throw StateError('The sketch failed. This computer has too much to do');
   }
 
   /// Waits for the finished map of Iris.
@@ -161,6 +190,44 @@ class _Film {
     await wait(.4);
   }
 
+  /// Types into the search of the tree.
+  Future<void> seek(String text) async {
+    await tester.enterText(_part((Widget w) => w is EditableText, tree: true).first, text);
+    if (text.isEmpty) FocusManager.instance.primaryFocus?.unfocus();
+    await wait(.4);
+  }
+
+  /// Opens a page or a thing of the tree through its search.
+  Future<void> go(String name) async {
+    await seek(name);
+    await tap(row(name).evaluate().isEmpty ? row('Open $name') : row(name));
+    await seek('');
+  }
+
+  ScrollPosition get tree =>
+      ((_part((Widget w) => w is Scrollable, tree: true).evaluate().last as StatefulElement).state as ScrollableState).position;
+
+  /// Scrolls the tree from its top until a row is in sight.
+  Future<void> sight(String name) async {
+    tree.jumpTo(0);
+    await wait(.2);
+    bool shown() => row(name).evaluate().isNotEmpty && tester.getCenter(row(name).last).dy < _stage.height - 90;
+    while (!shown() && tree.pixels < tree.maxScrollExtent) {
+      tree.jumpTo(math.min(tree.maxScrollExtent, tree.pixels + 60));
+      await wait(.1);
+    }
+  }
+
+  /// Scrolls the tree down to a row and keeps the pictures on the way.
+  Future<void> reach(String film, String name) async {
+    final double from = tree.pixels;
+    await sight(name);
+    final double to = tree.pixels;
+    tree.jumpTo(from);
+    await wait(.1);
+    await _steps(film, 10, (double part) async => tree.jumpTo(from + (to - from) * Curves.easeInOut.transform(part)));
+  }
+
   Future<void> type(Finder field, String value) async {
     await tap(field);
     await tester.enterText(field.last, value);
@@ -184,14 +251,14 @@ class _Film {
       list.add(<Object?>[kind, name, r.left.round(), r.top.round(), r.width.round(), r.height.round()]);
     }
 
-    for (final Element e in find.byType(RichText).evaluate()) {
+    for (final Element e in _part((Widget w) => w is RichText).evaluate()) {
       add('text', (e.widget as RichText).text.toPlainText(), e);
     }
-    for (final Element e in fields.evaluate()) {
+    for (final Element e in find.byType(EditableText).evaluate()) {
       add('field', (e.widget as EditableText).controller.text, e);
     }
     for (final Element e in find.byType(Semantics).evaluate()) {
-      add('control', (e.widget as Semantics).properties.label, e);
+      add(_inTree(e) ? 'row' : 'control', (e.widget as Semantics).properties.label, e);
     }
     return list;
   }
@@ -238,16 +305,12 @@ class _Film {
     _note('$name.film', <String, Object?>{'frames': frames, 'places': places(), 'seconds': watch.elapsedMilliseconds / 1000});
   }
 
-  /// Makes a structure from a template of New and keeps a picture of every step.
+  /// Makes a structure from a template with the plus of its list and keeps a picture of every step.
   Future<void> make(String kind, String template, String name) async {
-    await tap('Pack');
     await drawn();
-    await until(() => !shows('Sampling'), 'the map beside the settings');
-    await shot('pack');
-    await tap('New');
+    await shot('map');
+    await tap(row('New $kind'));
     await shot('new');
-    await tap(kind);
-    await shot('kind');
     await tester.enterText(fields.last, name);
     await wait(.4);
     await shot('name');
@@ -262,8 +325,8 @@ class _Film {
     await shot('made');
   }
 
-  /// Puts another recipe into the first entry of a list of the open structure.
-  Future<void> pickPlace(String name, String list, String recipe) async {
+  /// Puts another procedural object into the first entry of a list of the open structure.
+  Future<void> pickPlace(String name, String list, String object) async {
     await slide('$name-to', 'Open $list');
     await tap('Open $list');
     await shot('$name-list');
@@ -273,10 +336,10 @@ class _Film {
     await shot('$name-place');
     await tap('Choose $list 1 place 1');
     await shot('$name-choose');
-    await tester.enterText(fields.last, recipe);
+    await tester.enterText(fields.last, object);
     await wait(.5);
     await shot('$name-found');
-    await tap(recipe);
+    await tap(object);
     await planned();
     await shot('$name-set');
     await tap('Close $list');
@@ -442,7 +505,7 @@ _Play _create(String template, String name) => (_Film f) async {
   await f.wait(.5);
   await f.tap('Create project');
   await f.wait(3);
-  await f.tap(f.named('Export dimension'));
+  await f.go('Export');
   await f.wait(1);
   await f.tap('Save ZIP');
   await f.wait(2);
@@ -460,14 +523,14 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     // Iris plans the water for the layer Rivers. Biomes shows it from then on.
     await f.tap('Rivers');
     await f.mapped();
-    await f.tap('Biomes');
+    await f.tap(f.named('Biomes'));
     await f.mapped();
     await f.shot('iris');
   }),
   'land': (_amber, (_Film f) async {
     await f.drawn();
     await f.shot('map');
-    await f.key('5');
+    await f.tap(f.row('3D world'));
     await f.shot('begin');
     await f.run('load', () => f.shows(_made));
     await f.wait(1.5);
@@ -482,9 +545,9 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.tap(f.named('Live region'));
     await f.wait(2.5);
     await f.shot('dock');
-    await f.tap('Edit in Pack');
+    await f.tap(f.row('Dimension'));
     await f.wait(1);
-    await f.shot('pack');
+    await f.shot('dimension');
     await f.tap('Settings');
     await f.wait(1);
     await f.shot('settings');
@@ -497,9 +560,8 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
   'pregen': (_amber, (_Film f) async {
     await f.drawn();
     await f.shot('map');
-    await f.tap('Iris');
-    await f.shot('list');
-    await f.tap('Pregeneration');
+    await f.reach('tree', 'Iris checks');
+    await f.tap(f.row('Iris checks'));
     await f.shot('empty');
     await f.type(f.fields.last, '2');
     await f.drawn();
@@ -518,13 +580,12 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
   'checks': (_pine, (_Film f) async {
     await f.drawn();
     await f.shot('map');
-    await f.tap('Iris');
-    await f.shot('list');
-    await f.tap('Iris checks');
+    await f.reach('tree', 'Iris checks');
+    await f.tap(f.row('Iris checks'));
     await f.shot('empty');
-    await f.type(f.field('0').first, '28');
+    await f.type(f.field('0').at(0), '28');
     await f.shot('x');
-    await f.type(f.field('0'), '31');
+    await f.type(f.field('0').at(0), '31');
     await f.shot('z');
     await f.tap('Generate chunk');
     await f.shot('begin');
@@ -538,25 +599,16 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.type(f.fields.last, '20');
     await f.wait(1);
     await f.shot('slice');
-    await f.scroll('Generate chunk', alignment: .4);
-    await f.shot('again');
-    await f.tap('Generate region 32 × 32');
-    await f.shot('regionbegin');
-    await f.run('region', () => f.shows('Generate region'));
-    await f.wait(1.5);
-    await f.shot('region');
-    await f.turn(const Offset(780, 380));
   }),
   'plan': (_amber, (_Film f) async {
     for (final (String kind, String template, String name) in const <(String, String, String)>[
-      ('Dungeon', 'Crypt', 'Old crypt'),
-      ('Town', 'Hamlet', 'Old hamlet'),
-      ('Structure', 'Sunken vaults', 'Old vaults'),
+      ('dungeon', 'Crypt', 'Old crypt'),
+      ('town', 'Hamlet', 'Old hamlet'),
+      ('structure', 'Sunken vaults', 'Old vaults'),
     ]) {
-      await f.tap('Pack');
-      if (f.named('Back to Pack').evaluate().isNotEmpty) await f.tap('Back to Pack');
-      await f.tap('New');
-      await f.tap(kind);
+      await f.key('M');
+      await f.sight('New $kind');
+      await f.tap(f.row('New $kind'));
       // Enter would create it before the template is chosen.
       await f.tester.enterText(f.fields.last, name);
       await f.wait(.4);
@@ -565,17 +617,13 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
       await f.tap('Create');
       await f.planned();
     }
-    await f.key('J');
-    // Few others are in the list then, whatever else the pack has.
-    await f.type(f.fields.first, 'old');
-    await f.planned();
     await f.key('M');
+    f.tree.jumpTo(0);
     await f.drawn();
     await f.shot('map');
-    await f.tap('Structures');
-    await f.planned();
-    await f.shot('open');
-    await f.tap('Old hamlet');
+    await f.seek('old');
+    await f.shot('search');
+    await f.tap(f.row('Open Old hamlet'));
     await f.planned();
     await f.shot('model');
     await f.tap('Footprint');
@@ -596,14 +644,15 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.tap('Textured model');
     await f.wait(1.5);
     await f.shot('blocks');
-    await f.turn(const Offset(908, 380));
-    await f.tap('Old crypt');
+    await f.turn(const Offset(480, 400));
+    await f.tap(f.row('Open Old crypt'));
     await f.planned();
     await f.shot('crypt');
     await f.tap('Outside');
     await f.wait(1.5);
     await f.shot('outside');
-    await f.tap('Old vaults');
+    await f.reach('down', 'Open Old vaults');
+    await f.tap(f.row('Open Old vaults'));
     await f.planned();
     // Only a plan with several heights has a side view.
     for (int i = 0; i < 9 && f.control('Side').evaluate().isEmpty; i++) {
@@ -614,9 +663,9 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.tap('Side');
     await f.shot('side');
   }),
-  // Towns out of the recipes of tool/docs/wild.cjs. The scene wild/project saves the pack.
+  // Towns out of the objects of tool/docs/wild.cjs. The scene wild/project saves the pack.
   'toadstool-town': (_wild, (_Film f) async {
-    await f.make('Town', 'Hamlet', 'Toadstool town');
+    await f.make('town', 'Hamlet', 'Toadstool town');
     await f.pickPlace('house', 'Buildings', 'Toadstool house');
     await f.reset('own', 'Themes');
     await f.pickPlace('tree', 'Center', 'Corkscrew tree');
@@ -626,7 +675,7 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.turn(const Offset(560, 330), down: 0);
   }),
   'pagoda-city': (_wild, (_Film f) async {
-    await f.make('Town', 'Hamlet', 'Pagoda city');
+    await f.make('town', 'Hamlet', 'Pagoda city');
     await f.enter('radius', 'Radius in chunks', '10');
     await f.reset('own', 'Themes');
     await f.pickPlace('house', 'Buildings', 'Pagoda');
@@ -648,7 +697,7 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     await f.turn(const Offset(560, 330), down: 0);
   }),
   'witch-fort': (_wild, (_Film f) async {
-    await f.make('Castle', 'Border fort', 'Witch fort');
+    await f.make('castle', 'Border fort', 'Witch fort');
     await f.enter('radius', 'Radius in chunks', '8');
     await f.reset('own', 'Themes');
     await f.pickPlace('tower', 'Main', 'Witch tower');
@@ -686,10 +735,10 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
   // Tests the pack twice, the second time with more trees in a biome that the test meets often.
   'speed': (_amber, (_Film f) async {
     await f.drawn();
-    await f.tap('Pack');
-    await f.shot('pack');
-    await f.tap(f.named('Speed test'));
-    await f.until(() => f.shows('No results yet.'), 'the panel');
+    await f.shot('map');
+    await f.reach('tree', 'Speed test');
+    await f.tap(f.row('Speed test'));
+    await f.until(() => f.shows('No results yet.'), 'the page');
     await f.wait(.4);
     await f.shot('open');
     await f.tap('Start');
@@ -705,17 +754,16 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
     // Results are named by their minute, so the second one waits for the next.
     final int minute = DateTime.now().minute;
     await f.shot('result');
-    await f.tap('Biomes');
+    await f.tap(f.named('Biomes'));
     await f.wait(2);
     await f.shot('biomes');
-    await f.tap(f.named('Close'));
-    await f.tap('Biomes');
-    await f.tap('Tundra Autumn');
-    await f.tap('Design');
-    await f.tap(f.named('Settings of recipe 1'));
+    await f.tap(f.named('Tundra Autumn'));
+    await f.wait(1);
+    await f.shot('biome');
+    await f.tap('Settings of procedural object 1');
     await f.type(f.field('1').first, '32');
-    await f.tap(f.named('Back to Pack'));
-    await f.tap(f.named('Speed test'));
+    await f.shot('more');
+    await f.go('Speed test');
     await f.until(() => DateTime.now().minute != minute, 'the next minute');
     await f.tap('Start');
     await f.measured();
@@ -724,7 +772,8 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
   'agent': (_amber, (_Film f) async {
     await f.drawn();
     await f.shot('map');
-    await f.tap(f.named('Agent access (MCP)'));
+    await f.reach('tree', 'Agent access (MCP)');
+    await f.tap(f.row('Agent access (MCP)'));
     await f.shot('off');
     await f.tap('Read only');
     await f.shot('read');
@@ -736,7 +785,8 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
   'export': (_amber, (_Film f) async {
     await f.drawn();
     await f.shot('map');
-    await f.tap(f.named('Export dimension'));
+    await f.reach('tree', 'Export');
+    await f.tap(f.row('Export'));
     await f.wait(3);
     await f.shot('open');
     await f.tap('Validate with Iris');
@@ -765,7 +815,8 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
       _linked.createSync(recursive: true);
       await f.drawn();
       await f.shot('map');
-      await f.tap(f.named('Linked folder'));
+      await f.reach('tree', 'Linked folder');
+      await f.tap(f.row('Linked folder'));
       await f.shot('none');
       await f.tap('Choose folder');
       await f.until(() => f.shows('Saved'), 'the folder');
@@ -799,8 +850,7 @@ final Map<String, (String, _Play)> _scenes = <String, (String, _Play)>{
   }),
   // Lends its engine to a browser. The files are the way to the scene in that browser.
   'share': (_amber, (_Film f) async {
-    await f.tap('Iris');
-    await f.tap('Connection');
+    await f.go('Connection');
     await f.tap('Share preview');
     await f.wait(1);
     final RegExp code = RegExp(r'IRP1\.\S+');

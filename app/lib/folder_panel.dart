@@ -176,7 +176,7 @@ extension _Folder on _Studio {
         if (_midway) {
           followFolder();
         } else {
-          packPictures.designs?.commit();
+          pictures.designs?.commit();
           await _takeIn(link, sync.plan(journal, pack).incoming);
           if (!open()) return;
         }
@@ -339,25 +339,15 @@ extension _Folder on _Studio {
   Widget folderPage(double w, double h) {
     final FolderLinks folders = host.folders!;
     final _FolderLink? link = folderLink;
-    return scroll(
-      inset(
-        stack(<Widget>[
-          heading('Linked folder'),
-          if (link == null)
-            bar(<Widget>[
-              action('Choose folder', busy ? null : () => _chooseFolder(folders), primary: true),
-              ..._openIn(folders, busy),
-            ])
-          else
-            ..._linkedFolder(link, folders),
-        ]),
-        x: 16,
-        y: 14,
-      ),
-      h,
-      id: 'folder',
-      name: 'Linked folder',
-    );
+    return placePage(linkedPage, stack(<Widget>[
+      if (link == null)
+        bar(<Widget>[
+          action('Choose folder', busy ? null : () => _chooseFolder(folders), primary: true),
+          ..._openIn(folders, busy),
+        ])
+      else
+        ..._linkedFolder(link, folders),
+    ]), h);
   }
 
   List<Widget> _openIn(FolderLinks folders, bool off) => <Widget>[

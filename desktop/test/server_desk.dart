@@ -123,9 +123,4 @@ class ServerDesk extends Desk {
   static Uint8List renamed(Uint8List bytes, String name) => utf8.encode(
     jsonEncode(<String, dynamic>{...jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>, 'name': name}),
   );
-
-  Future<void> page(String name) async {
-    await press('Iris');
-    await press(name);
-  }
 }

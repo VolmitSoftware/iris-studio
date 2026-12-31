@@ -16,6 +16,12 @@ Map<String, File> _files(Directory folder, String ending) => <String, File>{
       if (file.path.endsWith(ending)) file.path.substring(folder.path.length + 1).replaceAll(r'\', '/'): file,
 };
 
+/// [name] in the title, in a heading or in bold.
+RegExp _named(String name) {
+  final String text = RegExp.escape(name);
+  return RegExp('^(?:title: "?|#+ ).*(?<!\\w)$text(?!\\w)|\\*\\*$text\\*\\*', multiLine: true);
+}
+
 String _lines(Iterable<String> lines) => '\n${lines.join('\n')}\n';
 
 /// Holds Studio against its documentation, which is a repository of its own.
@@ -35,18 +41,18 @@ void main() {
       expect(stale.keys, isEmpty, reason: 'These pages are not current. Run this in the project folder:\n$_generate');
     });
 
-    test('explains every view', () {
-      final Json views = (ReferenceData.read('..').settings['pages'] as Json)['']['views'] as Json;
-      final Set<String> shown = studioViews();
+    test('explains every place of the tree', () {
+      final Json places = (ReferenceData.read('..').settings['pages'] as Json)['']['views'] as Json;
+      final Map<String, String> shown = studioPlaces();
       expect(shown, isNotEmpty);
       final List<String> problems = <String>[
-        for (final String view in shown)
-          if (views[view] case final String page) ...<String>[
-            if (pages['iris/studio/$page.md']?.contains(RegExp('^(?:title: "?|#+ ).*\\b$view\\b|\\*\\*$view\\*\\*', multiLine: true)) != true) 'iris/studio/$page.md does not name the view "$view". Explain it there.',
+        for (final MapEntry<String, String>(key: String place, value: String name) in shown.entries)
+          if (places[place] case final String page) ...<String>[
+            if (pages['iris/studio/$page.md']?.contains(_named(name)) != true) 'iris/studio/$page.md does not name "$name". Explain it there.',
           ] else
-            'The view "$view" has no page. Write one and name it under "views" in tool/docs/reference.json.',
-        for (final String view in views.keys)
-          if (!shown.contains(view)) 'tool/docs/reference.json names the view "$view", which Studio does not have. Remove it there and on its page.',
+            'The place "$place" has no page. Write one and name it under "views" in tool/docs/reference.json.',
+        for (final String place in places.keys)
+          if (!shown.containsKey(place)) 'tool/docs/reference.json names the place "$place", which Studio does not have. Remove it there and on its page.',
       ];
       expect(problems, isEmpty, reason: _lines(problems));
     });

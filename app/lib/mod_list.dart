@@ -5,50 +5,30 @@ extension _ModList on _Studio {
 
   Widget _modList(double w, double h) {
     _meetServer();
-    return stack(<Widget>[
-      _packHeader(<Widget>[
-        tool('Back to Pack', () => setState(() => packUI.open(null)), icon: ArcaneIcon.arrowLeft, padding: 5),
-        Expanded(child: label(PackKind.mods.title, bold: true)),
-        if (host.chooseDatapackFolder case final Future<NamedFile?> Function() choose?)
-          tool('Add datapack folder', () => _pickFolderOf(choose), icon: ArcaneIcon.folderOpen, padding: 5),
-        tool('Add mod or datapack', pickMods, icon: ArcaneIcon.plus, padding: 5),
-      ]),
-      _packHeader(<Widget>[_packSearch('Search mods and datapacks')]),
-      rule(),
-      _modEntries(w, h - _filterRow * 2 - 1),
-    ], gap: 0);
-  }
-
-  Widget _modEntries(double w, double h) {
-    final String query = packUI.query.trim().toLowerCase();
-    bool wanted(String name, Iterable<String> ids) => query.isEmpty || '$name ${ids.join(' ')}'.toLowerCase().contains(query);
-    final List<ProjectMod> shown = mods.all
-        .where((ProjectMod mod) => wanted(mod.name, mod.contents.map((ModContent each) => each.id)))
-        .toList();
-    final List<(ServerMod, ProjectMod?)> offered = _offered.where(((ServerMod, ProjectMod?) each) => wanted(each.$1.name, each.$1.namespaces)).toList();
+    final List<(ServerMod, ProjectMod?)> offered = _offered;
     final bool connected = mods.problem.isNotEmpty || offered.isNotEmpty || servers.follow != null && mods.server == null;
     final List<Widget Function()> rows = <Widget Function()>[
       for (final String name in mods.reading) () => _modLine(name, 'Reading'),
-      for (final ProjectMod mod in shown) () => _modEntry(mod),
+      for (final ProjectMod mod in mods.all) () => _modEntry(mod),
       if (connected) () => _serverTitle(offered.map(((ServerMod, ProjectMod?) each) => each.$1).toList()),
       for (final (ServerMod mod, ProjectMod? old) in offered) () => _serverEntry(mod, old),
     ];
-    if (rows.isEmpty) {
-      return inset(query.isNotEmpty
-          ? hint('No matches.')
-          : mods.opening
-          ? hint('Loading')
-          : bar(<Widget>[action('Add mod or datapack', busy ? null : pickMods)]));
-    }
-    return ListView.builder(
-      key: ValueKey<int>(packUI._mounts),
-      height: math.max(1, h),
-      itemExtent: _entryRow,
-      itemCount: rows.length,
-      scrollTop: packUI._tops[PackKind.mods] ?? 0,
-      onScroll: (double top) => packUI._tops[PackKind.mods] = top,
-      itemBuilder: (_, int i) => rows[i](),
-    );
+    return stack(<Widget>[
+      viewHeader(<Widget>[
+        art(PackKind.mods.icon),
+        Expanded(child: label(PackKind.mods.title, bold: true)),
+      ]),
+      rule(),
+      if (rows.isEmpty)
+        inset(mods.opening ? hint('Loading') : bar(<Widget>[action('Add mod or datapack', busy ? null : pickMods)]))
+      else
+        ListView.builder(
+          height: math.max(1, h - _editorRow),
+          itemExtent: _entryRow,
+          itemCount: rows.length,
+          itemBuilder: (_, int i) => rows[i](),
+        ),
+    ], gap: 0);
   }
 
   /// Where a mod comes from, in the words of the list.
@@ -71,36 +51,20 @@ extension _ModList on _Studio {
   );
 
   Widget _modEntry(ProjectMod mod) {
-    final String file = '$_modTab${mod.key}';
-    final bool open = tab == 'Resources' && path == file;
-    return inset(
-      _modMenu(mod, _Press(
-        'Open ${mod.name}',
-        () => open ? setState(() => mobileMenu = false) : returnToEditor(file),
-        fill: true,
-        height: _entryRow - 2,
-        padding: 6,
-        active: open,
-        child: Row(spacing: 9, children: <Widget>[
-          SizedBox(width: _entryPicture, height: _entryPicture, child: Center(child: art('mod'))),
-          Expanded(child: stack(<Widget>[nameLine(mod.name), label(_below(mod), size: 11, muted: true)], gap: 1)),
-        ]),
-      )),
-      x: 6,
-      y: 1,
+    final Widget row = _Press(
+      'Open ${mod.name}',
+      () => returnToEditor('$_modTab${mod.key}'),
+      fill: true,
+      height: _entryRow - 2,
+      padding: 6,
+      child: Row(spacing: 9, children: <Widget>[
+        SizedBox(width: _entryPicture, height: _entryPicture, child: Center(child: art('mod'))),
+        Expanded(child: stack(<Widget>[nameLine(mod.name), label(_below(mod), size: 11, muted: true)], gap: 1)),
+      ]),
     );
+    final List<ArcaneMenuItem> menu = modMenu(mod.key);
+    return inset(menu.isEmpty ? row : ArcaneContextMenu(trigger: row, items: menu), x: 6, y: 1);
   }
-
-  Widget _modMenu(ProjectMod mod, Widget trigger) => mod.stored == null
-      ? trigger
-      : ArcaneContextMenu(
-          trigger: trigger,
-          items: <ArcaneMenuItem>[
-            MenuItemAction(label: 'Update from a file', onSelect: () => _updateMod(mod)),
-            const MenuItemSeparator(),
-            MenuItemAction(label: 'Remove', destructive: true, onSelect: () => _removeMod(mod)),
-          ],
-        );
 
   Widget _serverTitle(List<ServerMod> offered) => Container(
     height: _entryRow,
@@ -177,11 +141,6 @@ extension _ModList on _Studio {
       if (here()) setState(() => mods.problem = problemText(error));
     }
   }
-
-  void _pickFolderOf(Future<NamedFile?> Function() choose) => run(() async {
-    final NamedFile? folder = await choose();
-    if (mounted && folder != null) unawaited(_addMods(<NamedFile>[folder]));
-  });
 
   Future<void> _addMods(List<NamedFile> files) async {
     final List<NamedFile> found = files.where((NamedFile file) => _Mods.isModFile(file.name)).toList();

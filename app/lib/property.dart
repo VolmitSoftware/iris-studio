@@ -288,7 +288,7 @@ extension _Properties on _Studio {
 
   void chooseProperty(_Cursor c, dynamic key, Setting schema) {
     final Object? existing = c.get(key);
-    final String caption = key is int ? 'Item ${key + 1}' : words('$key');
+    final String caption = key is int ? 'Item ${key + 1}' : settingWords('$key');
     final String text = existing is String ? existing : '';
     void take(Object? next) {
       if (next != existing) c.put(key, next);
@@ -519,11 +519,14 @@ extension _Properties on _Studio {
     final q = filter.toLowerCase();
     bool matches(dynamic key) =>
         q.isEmpty ||
-        '$key ${words('$key')} ${summary(c.get(key))} ${describe(path, [...c.trail, key], c.get(key))} ${c.selected(key).doc}'
+        '$key ${settingWords('$key')} ${summary(c.get(key))} ${describe(path, [...c.trail, key], c.get(key))} ${c.selected(key).doc}'
             .toLowerCase()
             .contains(q);
     final visible = keys.where(matches).toList();
-    final possible = absent.where(matches).toList();
+    final List<String> possible = q.isEmpty || allKeys ? absent.where(matches).toList() : const <String>[];
+    final List<SettingPath> deep = q.trim().isEmpty
+        ? const <SettingPath>[]
+        : settingSearch.find(widget.schemas, fileType, doc, crumbs, filter.trim(), setOnly: !allKeys);
     final selected =
         [
           ...visible,
@@ -536,6 +539,7 @@ extension _Properties on _Studio {
         ? paneWidth('Inspector', (width * .29).clamp(260.0, 342.0),250,maxSide) : 0.0;
     settingsSide = side > 0;
     final w = width - side;
+    settingsWide = w > 430;
     if (c.value is! List && c.value is! Map) {
       return scalarRoot(w, h, doc);
     }
@@ -628,40 +632,43 @@ extension _Properties on _Studio {
         Expanded(
           child: label(place, bold: true),
         ),
-        tool(
-          'Search nested',
-          searchNested,
-          icon: tall ? ArcaneIcon.search : null,
-        ),
         if (tall)
           tool(add, allowed ? insert : null, icon: ArcaneIcon.plus)
         else
           action(add, allowed ? insert : null, primary: true),
       ],
     );
+    final bool focuses = settingSearch.focuses;
+    settingSearch.focuses = false;
     Widget controls() => Row(
       spacing: 6,
       children: [
         Expanded(
-          child: searchBox(
-            'Find a setting',
-            filter,
-            (s) => setState(() {
-              filter = s;
-              branchOffset = 0;
-              revealBranch = s.isEmpty;
-            }),
+          child: Container(
+            key: ValueKey<int>(settingSearch.asked),
+            child: startControl(
+              searchBox(
+                'Find a setting',
+                filter,
+                (s) => setState(() {
+                  filter = s;
+                  branchOffset = 0;
+                  revealBranch = s.isEmpty;
+                }),
+              ),
+              takes: focuses,
+            ),
           ),
         ),
-        if (counted != null) ...[
+        if (counted != null || q.isNotEmpty) ...[
           tool(
-            'All ${counted.set + counted.unset}',
+            counted == null ? 'All' : 'All ${counted.set + counted.unset}',
             () => setState(() => allKeys = revealBranch = true),
             active: allKeys,
             padding: 6,
           ),
           tool(
-            'Set ${counted.set}',
+            counted == null ? 'Set' : 'Set ${counted.set}',
             () => setState(() {
               allKeys = false;
               revealBranch = true;
@@ -679,7 +686,7 @@ extension _Properties on _Studio {
     );
     final _RowShape shape = (
       tall: tall,
-      wide: w > 430,
+      wide: settingsWide,
       title: (w * .35).clamp(170.0, 310.0),
       number: math.min(150.0, w * .26),
     );
@@ -707,30 +714,31 @@ extension _Properties on _Studio {
         Expanded(
           child: stack([
             part((
-              settingPointer(crumbs), path, filter, allKeys, list, allowed, keys.length, counted, w > 400, tall,
+              settingPointer(crumbs), path, filter, allKeys, list, allowed, keys.length, counted, w > 400, tall, settingSearch.asked,
             ), () => filterHeader(crumbBar(), controls())),
-            if (rows.isEmpty)
+            if (rows.isEmpty && deep.isEmpty)
               inset(
-                stack([
-                  hint(
-                    q.isEmpty
-                        ? 'No entries. Use $add to begin.'
-                        : 'No matching settings at this level.',
-                  ),
-                  if (q.isNotEmpty)
-                    bar([action('Search inside this branch', searchNested)]),
-                ]),
+                hint(q.isEmpty ? 'No entries. Use $add to begin.' : 'No matching settings.'),
                 y: 18,
               )
             else
               ListView.builder(
                 key: ValueKey('$path-$q-$allKeys'),
-                itemCount: rows.length,
+                itemCount: rows.length + (deep.isEmpty ? 0 : deep.length + 1),
                 scrollTop: branchOffset,
                 onScroll: (double top) => branchOffset = top,
                 itemExtent: extent,
                 height: area,
                 itemBuilder: (_, i) {
+                  if (i == rows.length) {
+                    return Container(
+                      height: extent,
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.only(left: 10),
+                      child: label('Other levels   ·   ${deep.length}', size: 12, muted: true),
+                    );
+                  }
+                  if (i > rows.length) return foundRow(deep[i - rows.length - 1], doc, tall: tall);
                   final SettingRow row = rows[i];
                   final dynamic key = row.key;
                   if (key == null) {
@@ -1226,7 +1234,7 @@ extension _Properties on _Studio {
         ),
       bar([
         if (snippet != null && value is Json)
-          action('Extract snippet', () {
+          action('Make shared setting', () {
             newResource(
               type: snippet.resource!,
               initial: value,
@@ -1262,7 +1270,7 @@ extension _Properties on _Studio {
               (s) => c.put(key, s),
             );
           }),
-        if (!settingsSide && has && key is int) ...[
+        if (!settingsWide && has && key is int) ...[
           if (key > 0)
             tool('Move up', () {
               closePanel();
@@ -1289,30 +1297,28 @@ extension _Properties on _Studio {
     var text = original;
     panel(
       'Edit text',
-      (w, h) => scroll(
-        stack([
-          TextArea(
-            label: '$key',
-            rows: 9,
-            value: text,
-            autofocus: true,
-            onChanged: (s) => text = s,
-          ),
-          bar([
-            action('Set text', () {
-              try {
-                final value = Schemas.parse(text, 'string', c.selected(key));
-                closePanel();
-                c.put(key, value);
-              } on FormatException catch (e) {
-                setState(() => message = e.message);
-              }
-            }, primary: true),
-            action('Cancel', closePanel, quiet: true),
-          ]),
+      (w, h) => stack([
+        TextArea(
+          label: '$key',
+          rows: 9,
+          value: text,
+          autofocus: true,
+          onChanged: (s) => text = s,
+        ),
+        bar([
+          action('Set text', () {
+            try {
+              final value = Schemas.parse(text, 'string', c.selected(key));
+              closePanel();
+              c.put(key, value);
+            } on FormatException catch (e) {
+              setState(() => message = e.message);
+            }
+          }, primary: true),
+          action('Cancel', closePanel, quiet: true),
         ]),
-        h,
-      ),
+      ]),
+      fits: true,
     );
   }
 

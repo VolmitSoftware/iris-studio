@@ -48,42 +48,9 @@ extension _VariantTools on _Studio {
     final values = ui.values[modelIndex];
     final available = !ui.exact && values != null && values.isNotEmpty;
     final saved = parents.saved.containsKey(key);
-    final total = models.length;
-    final first = (modelIndex ~/ 12) * 12;
-    final last = math.min(total, first + 12);
-    final group = models;
-    void select(int i) => setState(() {
-      variation(recipe, group, i);
-      modelIndex = i;
-      ui.offset = (i ~/ 4) * 4;
-    });
-
-    Widget thumb(int i) {
-      final id = (group, i);
-      return _thumbnail(
-        'Inspect variant $i',
-        '#$i',
-        _Drawn(
-          (id, widget.atlas),
-          ui.icons[id],
-          () => ui.icons[id] = variation(recipe, group, i).render(widget.atlas, pixels: 144),
-          alt: 'Variant $i',
-          height: 72,
-          keep: true,
-        ),
-        () => select(i),
-        active: i == modelIndex,
-      );
-    }
-
     return stack([
-      if (recipe.issues.isEmpty && total > 0) ...[
+      if (recipe.issues.isEmpty && models.isNotEmpty) ...[
         bar([
-          tool(
-            ui.showGallery ? 'Hide gallery' : 'Variant gallery',
-            () => setState(() => ui.showGallery = !ui.showGallery),
-            active: ui.showGallery,
-          ),
           if (recipe.params.where(parents.eligible).length >= 2)
             tool(
               saved ? 'Unfavorite' : 'Favorite',
@@ -101,21 +68,6 @@ extension _VariantTools on _Studio {
         ]),
         if (parents.saved.isNotEmpty)
           hint('Favorite sketches · ${parents.saved.keys.map((k) => "seed ${k.$1} #${k.$2}").join(" and ")}'),
-        if (ui.showGallery) ...[
-          for (int row = first; row < last; row += 3)
-            Row(
-              spacing: 3,
-              children: [
-                for (int i = row; i < row + 3; i++)
-                  if (i < last) thumb(i) else const Expanded(child: SizedBox.shrink()),
-              ],
-            ),
-          if (total > 12)
-            bar([
-              tool('Previous page', first > 0 ? () => select(first - 1) : null),
-              tool('Next page', last < total ? () => select(last) : null),
-            ]),
-        ],
       ],
       bar([
         if (ui.run == null)

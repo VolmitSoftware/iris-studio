@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:iris_studio/atlas.dart' show Json;
 import 'package:iris_studio/bundle_io.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
@@ -58,7 +59,7 @@ void main() {
         .write('$style.json', {'imageMap': 'field'})
         .write('image-maps/field.json', {'source': 'input'});
     final missing = NoiseInputs(inspector.index(source), path);
-    expect(missing.needsWorld, isTrue, reason: 'image maps come from the engine');
+    expect(missing.needsIris, isTrue, reason: 'image maps come from the engine');
     final expr = source.write('expressions/ridge.json', {'expression': 'x'});
     expect(missing.matches(expr, path), isFalse);
     final draft = expr.write('images/input.png', Uint8List(5));
@@ -97,20 +98,20 @@ void main() {
     live.dispose();
   });
 
-  test('a formula needs a world for a value or a stream of the engine', () {
+  test('Iris is asked for an image, but not where a value or a stream of the engine is missing', () {
     final PackInspector inspector = PackInspector(Schemas(repositoryBundle('..', 'iris/editor')));
     const String height = 'expressions/height.json';
     NoiseInputs inputs(Map<String, dynamic> row) =>
         NoiseInputs(inspector.index(pack.write(height, <String, dynamic>{'expression': 'sin(x)', ...row})), height);
-    expect(inputs(const <String, dynamic>{}).needsWorld, isFalse);
+    const Json image = <String, dynamic>{'name': 'a', 'styleValue': <String, dynamic>{'imageMap': 'field'}};
+    expect(inputs(const <String, dynamic>{}).needsIris, isFalse);
+    expect(inputs(const <String, dynamic>{'variables': <Json>[image]}).needsIris, isTrue);
     for (final Map<String, dynamic> row in <Map<String, dynamic>>[
-      <String, dynamic>{'variables': <Object>[<String, dynamic>{'engineValue': 'HEIGHT'}]},
-      <String, dynamic>{'functions': <Object>[<String, dynamic>{'engineStreamValue': 'HEIGHT'}]},
+      <String, dynamic>{'variables': <Json>[image, <String, dynamic>{'engineValue': 'HEIGHT'}]},
+      <String, dynamic>{'variables': <Json>[image], 'functions': <Json>[<String, dynamic>{'engineStreamValue': 'HEIGHT'}]},
       <String, dynamic>{'variables': 'invalid'},
     ]) {
-      final NoiseInputs found = inputs(row);
-      expect(found.needsWorld, isTrue, reason: '$row');
-      expect(found.matches(pack.write(path, <String, dynamic>{}), height), isFalse, reason: '$row');
+      expect(inputs(row).needsIris, isFalse, reason: '$row');
     }
   });
 

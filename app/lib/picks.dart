@@ -276,7 +276,6 @@ extension _Picks on _Studio {
     ],gap:3),y:6);
     final summarySpace=math.min(headerHeight,math.max(0.0,height-110));
     if (rivers) {
-      final (rx, rz) = map.regionAt(measured?.box, regionGrid);
       final byBlock = showSurfaceMaterials(map, riverMaterialOverride);
       final fractions = {
         for (final row in shares) row.subject.path: row.fraction,
@@ -288,16 +287,7 @@ extension _Picks on _Studio {
           inset(
             stack([
               if(header) summary(),
-              Row(
-                children: [
-                  Expanded(child: group('Water features')),
-                  tool(
-                    'Hide legend',
-                    () => setState(() => legend = false),
-                    icon: ArcaneIcon.x,
-                  ),
-                ],
-              ),
+              group('Water features'),
               hint('Seed $worldSeed   ·   ${_percent(shares.fold<double>(0, (total, row) => total + row.fraction))} ${map.complete ? "coverage" : "so far"}'),
               if (generating) hint(activity),
               for (final subject in map.subjects.values)
@@ -325,12 +315,6 @@ extension _Picks on _Studio {
                 hint('Partial coverage. Refresh to continue planning.'),
               if (map.request.scale > 16)
                 hint('Zoom to 16 blocks per pixel or closer to see water.'),
-              rule(),
-              bar([
-                tool('View in 3D', () => inspectRiverRegion(map, measured?.box),
-                    icon: ArcaneIcon.box,
-                    tip: 'Open ${regionGrid.name(rx, rz)} at the selection or map center'),
-              ]),
             ], gap: 4),
           ),
           height,
@@ -353,8 +337,6 @@ extension _Picks on _Studio {
         Row(
           children: [
             Expanded(child: group('${shares.length} in ${selection ? "selection" : "view"}')),
-            if (highlighted != null)
-              tool('Clear highlight', () => highlight(null)),
             if (layer == 'REGION')
               tool(
                 regionPreview == null ? 'Whole dimension' : nameOf('regions/$regionPreview.json').title,
@@ -362,11 +344,6 @@ extension _Picks on _Studio {
                 active: regionPreview != null,
                 tip: 'Preview a region',
               ),
-            tool(
-              'Hide legend',
-              () => setState(() => legend = false),
-              icon: ArcaneIcon.x,
-            ),
           ],
         ),
         if (shares.isEmpty)

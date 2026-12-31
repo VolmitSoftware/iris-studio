@@ -2,10 +2,14 @@ part of 'studio.dart';
 
 /// What a structure looks like. Changes come in from the editors.
 extension _StructurePicture on _Studio {
-  _PlanKey get _planKey => (pack, path, seed, structureUI.layoutSeed, structureUI.decay);
+  _PlanKey get _planKey => (pack, path, seed, structureUI.layoutSeed, structureUI.decay, canSampleTools);
 
   /// Whether the open structure shows blocks that can move to a window of their own.
-  bool get structureTextured => structureUI.textured && canSampleTools && index.layouts.contains(path);
+  bool get structureTextured =>
+      structureUI.textured && index.layouts.contains(path) && (canSampleTools || structureUI.file == path && structureUI.replay != null);
+
+  /// Whether [layout] can be shown. Without Iris only the objects that it names can.
+  bool _plans(LayoutObjects objects, Json layout) => canSampleTools || objects.shown(layout).isNotEmpty;
 
   void planStructure() {
     final _StructureState ui = structureUI;
@@ -16,13 +20,15 @@ extension _StructurePicture on _Studio {
     final int value = ui.layoutSeed;
     final AssemblyTool request = AssemblyTool(seed, resource, value, decay: ui.decay);
     generateView<StructureReplay>(
-      (report) async => StructureReplay.read(
-        await renderTool(
-          request,
-          report,
-          () => host.assemble(source, request.seed, resource, value, decay: request.decay, report: report),
-        ),
-      ),
+      (Report report) async => canSampleTools
+          ? StructureReplay.read(
+              await renderTool(
+                request,
+                report,
+                () => host.assemble(source, request.seed, resource, value, decay: request.decay, report: report),
+              ),
+            )
+          : await _sketchStructure(key),
       (StructureReplay plan) {
         if (_planKey != key) return;
         ui.revision = key;
@@ -31,11 +37,30 @@ extension _StructurePicture on _Studio {
     );
   }
 
+  /// The objects of the open layout without Iris, drawn one after another so the page stays at work.
+  Future<StructureReplay> _sketchStructure(_PlanKey key) async {
+    final (Pack source, String file, _, int layoutSeed, double? decay, _) = key;
+    final LayoutObjects objects = structureUI.objects!;
+    final Json layout = source.read(file)['layout'] as Json;
+    final Model? Function(String object) draw = objects.drawer(layout, layoutSeed, decay: decay);
+    for (final String object in objects.shown(layout)) {
+      await nextTurn();
+      if (!mounted || _planKey != key) throw const PreviewCancelled();
+      draw(object);
+    }
+    try {
+      return objects.sketch(layout, layoutSeed, decay: decay);
+    } catch (error) {
+      // Only what Iris says counts as an issue of the pack.
+      return StructureReplay(const <StructureStep>[], 'Could not sketch this structure. ${problemText(error)}');
+    }
+  }
+
   Widget partLink(String file, {String? title, Widget? trailing}) {
     final bool exists = pack.files.containsKey(file);
     return rowItem(
       title ?? 'Open ${nameOf(file).full}',
-      exists ? () => follow(file) : null,
+      exists ? () => openResource(file) : null,
       text: '${exists ? '' : 'Missing  '}${nameOf(file).full}',
       leading: fileIcon(file),
       trailing: trailing,
@@ -68,33 +93,13 @@ extension _StructurePicture on _Studio {
     icon: ArcaneIcon.download,
   );
 
-  /// A structure as Iris plans it, or how often it appears.
-  Widget structurePicture(double w, double h) {
-    final Json doc = pack.read(path);
-    final _StructureState ui = structureUI..prepare(pack, path);
-    return autoPlan(
-      doc,
-      scroll(
-        stack(<Widget>[
-          inset(
-            tabRow(const <String>['Structure', 'Placement'], ui.tab, (String name) => ui.tab = name),
-            x: 10,
-            y: 4,
-          ),
-          ui.tab == 'Placement' ? structurePlacements(h - 40) : structureScene(h - 40, doc),
-        ], gap: 0),
-        h,
-        id: 'structure-$path',
-      ),
-    );
-  }
-
   Widget structurePlacements(double h) =>
       inset(placementField(pack, structureUI.placement, loadKey(path), math.max(200, h - 211)));
 
-  /// Has Iris plan the open layout again once [child] shows another one.
+  /// Plans the open layout again once [child] shows another one.
   Widget autoPlan(Json doc, Widget child) {
-    if (doc['layout'] is! Json || !canSampleTools) return child;
+    final Object? layout = doc['layout'];
+    if (layout is! Json || !_plans(structureUI.objects!, layout)) return child;
     final _PlanKey key = _planKey;
     return _AutoPlan(
       key,
@@ -113,7 +118,7 @@ extension _StructurePicture on _Studio {
     final _PlanKey key = _planKey;
     // The last plan stays in sight until the next one arrives.
     final bool fresh = ui.revision == key && ui.replay != null;
-    final bool planning = canSampleTools && !fresh && (generating || ui.asked != key);
+    final bool planning = !fresh && _plans(objects, layout) && (generating || ui.asked != key);
     if (!fresh && !planning) ui.accept(null);
     final StructureReplay? plan = ui.replay;
     final List<StructureStep> steps = plan?.steps ?? const <StructureStep>[];
@@ -134,14 +139,15 @@ extension _StructurePicture on _Studio {
     if (ui.textured && plan != null && active != null) {
       final String target = path;
       final int step = ui.step, layoutSeed = ui.layoutSeed;
+      final double? decay = ui.decay;
       final bool finalStep = step == last;
       monitor.bind(pack, seed, 'Assembled structure', ui.volume!, (Pack source, _) async {
         final Object? edited = source.read(target)['layout'];
         if (edited is! Json) throw const FormatException('No layout');
-        final StructureReplay next = LayoutObjects(source).sketch(edited, layoutSeed);
+        final StructureReplay next = LayoutObjects(source).sketch(edited, layoutSeed, decay: decay);
         final int end = next.steps.length - 1;
         return next.model(finalStep ? end : math.min(step, end));
-      }, kind: 'layout', sketch: false, initial: level == null ? ui.roof ?? plan.extent.max.y : plan.cut(level));
+      }, kind: 'layout', sketch: !canSampleTools, initial: level == null ? ui.roof ?? plan.extent.max.y : plan.cut(level));
     }
     void seek(int n) => setState(() => ui.show(n.clamp(0, last)));
 
@@ -149,37 +155,37 @@ extension _StructurePicture on _Studio {
     return inset(
       stack(<Widget>[
         previewToolbar(<Widget>[
-          if (canSampleTools) ...<Widget>[
-            action('Assemble', generating ? null : planStructure, primary: true),
-            Container(
-              width: 195,
-              padding: const EdgeInsets.only(left: 9),
-              child: inspectorField(
-                'Assembly seed',
-                ui.layoutSeed,
-                (dynamic value) => setState(() => ui.layoutSeed = value as int),
-                width: 96,
-              ),
+          if (canSampleTools) action('Assemble', generating ? null : planStructure, primary: true),
+          Container(
+            width: 195,
+            padding: const EdgeInsets.only(left: 9),
+            child: inspectorField(
+              'Assembly seed',
+              ui.layoutSeed,
+              (dynamic value) => setState(() => ui.layoutSeed = value as int),
+              width: 96,
             ),
-            tool(
-              'Next seed',
-              () => setState(() => ui.layoutSeed++),
-              icon: ArcaneIcon.plus,
-            ),
-          ],
+          ),
+          tool(
+            'Next seed',
+            () => setState(() => ui.layoutSeed++),
+            icon: ArcaneIcon.plus,
+          ),
           if (active != null && !ui.textured) saveFootprint(ui.image!),
         ]),
         if (viewError.isNotEmpty) problemLine(viewError, viewProblem),
         if (plan == null)
           if (planning)
             _RegionLoader(generating ? activity : 'Preparing preview', room)
+          else if (!canSampleTools)
+            ...layoutParts(objects, layout)
           else
-            ...layoutSketch(objects, layout)
+            const SizedBox.shrink()
         else ...<Widget>[
           if (planning)
             hint(generating ? activity : 'Preparing preview')
           else
-            label('Iris   ·   ${plan.outcome}', bold: true, wrap: true),
+            label(canSampleTools ? 'Iris   ·   ${plan.outcome}' : plan.outcome, bold: true, wrap: true),
           layoutDecay(layout),
           if (active != null) ...<Widget>[
             bar(<Widget>[
@@ -253,6 +259,7 @@ extension _StructurePicture on _Studio {
             if (last > 0) label(active.bounds.caption, mono: true, size: 12, wrap: true),
           ],
           ?refusedList(plan),
+          if (!canSampleTools) ...layoutParts(objects, layout),
         ],
       ], gap: 6),
     );
@@ -264,43 +271,37 @@ extension _StructurePicture on _Studio {
     (double? next) => structureUI.decay = next,
   );
 
-  List<Widget> layoutSketch(LayoutObjects objects, Json layout) {
+  /// The objects that [layout] names and what it builds itself. Iris shows them in their places.
+  List<Widget> layoutParts(LayoutObjects objects, Json layout) {
     final _StructureState ui = structureUI;
     final List<String> keys = objects.keys(layout);
     final Widget? built = layoutPictures(layout);
-    if (keys.isEmpty) {
-      return <Widget>[
-        ?built,
-        if (built == null && !canSampleTools) SizedBox(height: 218, child: Center(child: hint('Needs Iris'))),
-      ];
-    }
-    final double? decay = ui.decay ?? objects.decayOf(layout);
+    if (keys.isEmpty) return <Widget>[built ?? SizedBox(height: 218, child: Center(child: hint('Needs Iris')))];
+    final double? decay = ui.decay;
     final int layoutSeed = ui.layoutSeed;
-    final Json? theme = objects.themeOf(layout, layoutSeed);
     Widget object(String key) {
-      final String? file = targetPath('objects', key);
-      final bool exists = file != null && pack.files.containsKey(file);
+      final String file = targetPath('objects', key) ?? 'objects/$key.iob';
+      final bool exists = pack.files.containsKey(file);
       return _thumbnail(
-        'Open ${nameOf(file ?? 'objects/$key.iob').full}',
-        nameOf(file ?? 'objects/$key.iob').title,
+        'Open ${nameOf(file).full}',
+        nameOf(file).title,
         exists
             ? _Drawn(
                 (key, path, pack, widget.atlas, layoutSeed, decay),
                 null,
-                () => objects.model(key, layoutSeed, theme: theme, decay: decay).render(widget.atlas, pixels: 144),
+                () => objects.drawer(layout, layoutSeed, decay: decay)(key)?.render(widget.atlas, pixels: 144),
                 alt: nameOf(file).full,
                 height: 78,
                 keep: true,
               )
             : SizedBox(height: 78, child: Center(child: hint('Missing'))),
-        exists ? () => follow(file) : null,
-        tip: nameOf(file ?? 'objects/$key.iob').full,
+        exists ? () => openResource(file) : null,
+        tip: nameOf(file).full,
       );
     }
 
     return <Widget>[
-      label('Sketch · ${keys.length} ${keys.length == 1 ? 'object' : 'objects'}', size: 12, bold: true),
-      layoutDecay(layout),
+      group('Objects'),
       LayoutBuilder(
         builder: (_, BoxConstraints bounds) {
           final int across = math.max(2, bounds.maxWidth ~/ 120);
@@ -316,15 +317,7 @@ extension _StructurePicture on _Studio {
           ], gap: 3);
         },
       ),
-      ?built,
+      if (built != null) ...<Widget>[group('Built by the layout'), built],
     ];
   }
-
-  /// Leads from a part to the structures that take it.
-  Widget? usedBy(Iterable<String> owners) => owners.isEmpty
-      ? null
-      : action(
-          'Used by (${owners.length})',
-          () => selectAsset('Used by ${nameOf(path).title}', owners, '', follow),
-        );
 }

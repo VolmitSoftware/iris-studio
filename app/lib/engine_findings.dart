@@ -11,7 +11,7 @@ final RegExp _subject = RegExp(r"^([A-Z][\w ]*) '"),
     _gap = RegExp(r'^[\s.:\u2014]+'),
     // Iris names a setting again, from the pack or from the settings of the water.
     _again = RegExp(r'^: |^ does not compile: Hydrology ');
-const String _malformed = 'is not a recipe that Iris can read';
+const String _malformed = 'is not a procedural object that Iris can read';
 
 extension EngineFindings on ResourceIndex {
   /// The issue that says [text] of [at]. [placeOf] knows its place from here on.

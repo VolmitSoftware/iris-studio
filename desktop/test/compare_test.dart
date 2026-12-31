@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:iris_studio/creation.dart';
 import 'package:iris_studio/host.dart';
-import 'package:iris_studio/object_wall.dart';
 import 'package:iris_studio/pack.dart';
 import 'package:iris_studio/preview.dart';
 import 'package:iris_studio_desktop/surface.dart';
@@ -23,9 +22,8 @@ class _Host extends DeskHost {
 
 List<Model> _block(String block) => <Model>[Model()..voxels.add((x: 0, y: 0, z: 0, block: block))];
 
-/// The first recipe on the wall.
-String _object(Desk desk) =>
-    ObjectWall(desk.host.agent.draft!.index()).objects.firstWhere((WallObject object) => object.variant != null).name;
+/// The first procedural object of the pack.
+String _object(Desk desk) => desk.pack.files.keys.firstWhere((String file) => file.startsWith('procedural/'));
 
 void main() {
   testWidgets('a comparison that was left asks again', (WidgetTester tester) async {
@@ -36,15 +34,11 @@ void main() {
           ..name = 'Test'
           ..trees = true)
         .build());
-    host.agent.draft!.reveal('', 'Objects');
-    await desk.settle();
-    await desk.press(_object(desk));
+    await desk.design(_object(desk));
     await desk.press('Compare');
     final int asked = host.requests.length;
-    host.agent.draft!.reveal('', 'Image maps');
-    await desk.settle();
-    host.agent.draft!.reveal('', 'Objects');
-    await desk.settle();
+    await desk.show('Image maps');
+    await desk.design(_object(desk));
     expect(host.requests, hasLength(asked + 1));
     host.requests.last.complete(_block('minecraft:gold_block'));
     await desk.settle();
@@ -61,9 +55,7 @@ void main() {
           ..trees = true)
         .build();
     await desk.start(pack, size: const Size(1440, 900));
-    host.agent.draft!.reveal('', 'Objects');
-    await desk.settle();
-    await desk.press(_object(desk));
+    await desk.design(_object(desk));
     expect(find.byType(NativeTerrain), findsOneWidget);
     host.requests.clear();
 
@@ -82,10 +74,6 @@ void main() {
     expect(desk.text('minecraft:gold_block'), findsOneWidget);
     expect(desk.text('minecraft:iron_block'), findsNothing);
     expect(host.requests, hasLength(2));
-
-    await desk.press('Open Left model');
-    expect(desk.has('Hierarchy'), isTrue);
-    expect(desk.has('Compare'), isFalse);
     await desk.close();
   });
 }

@@ -58,7 +58,7 @@ class _DoorState {
   }
 }
 
-/// The doors and markers of saved objects. Views show them, and Pack changes them.
+/// The doors and markers of saved objects.
 extension _DoorTool on _Studio {
   List<ListedDoor> listedOf(String object) => listedDoors(pack, index.doorsIn(partnerOf(object)!)?.doors);
   List<ListedMarker> markedOf(String object) => listedMarkers(pack, index.doorsIn(partnerOf(object)!)?.markers);
@@ -77,7 +77,7 @@ extension _DoorTool on _Studio {
       objectScene(h, object: object, tools: doorTools(object)),
       stack(<Widget>[
         heading(nameOf(path).title),
-        doorList(object, edits: true),
+        doorList(object),
         rule(),
         rowItem(
           'Open object',
@@ -95,7 +95,7 @@ extension _DoorTool on _Studio {
     final _DoorState ui = doorUI.of(object);
     // A step back can take away what is being moved.
     if (ui.aim == _DoorAim.move && ui.chosen! >= listedOf(object).length || ui.aim == _DoorAim.remark && ui.marker! >= markedOf(object).length) ui.choose();
-    if (side == Side.pack && ui.aims) {
+    if (ui.aims) {
       return <Widget>[
         label(ui.aim.onBlock ? 'Click a block' : 'Click a side', size: 12, bold: true),
         if (!ui.aim.onBlock)
@@ -107,10 +107,8 @@ extension _DoorTool on _Studio {
     return <Widget>[
       if (listedOf(object).isNotEmpty) tool('Doors', () => setState(() => ui.shown = !ui.shown), active: ui.shown),
       if (markedOf(object).isNotEmpty) tool('Markers', () => setState(() => ui.marks = !ui.marks), active: ui.marks),
-      if (side == Side.pack) ...<Widget>[
-        tool('Add door', () => setState(() => ui.start(_DoorAim.add))),
-        tool('Add marker', () => setState(() => ui.start(_DoorAim.mark))),
-      ],
+      tool('Add door', () => setState(() => ui.start(_DoorAim.add))),
+      tool('Add marker', () => setState(() => ui.start(_DoorAim.mark))),
     ];
   }
 
@@ -118,14 +116,14 @@ extension _DoorTool on _Studio {
   ObjectDoor _aimedDoor(String object) => doorUI.aim == _DoorAim.add ? const ObjectDoor() : doorsOf(object)[doorUI.chosen!];
 
   /// What a click in the picture of [object] does.
-  _Aiming? doorAim(String object) => side != Side.pack && !doorUI.shown && !doorUI.marks ? null : (Sight sight, SliceBox? cut) {
+  _Aiming doorAim(String object) => (Sight sight, SliceBox? cut) {
     final _DoorState ui = doorUI.of(object);
     final ObjectSize size = sizeOf(pack, object)!;
     final Model whole = models.first;
     final Model model = cut == null
         ? whole
         : (Model()..voxels.addAll(whole.voxels.where((Voxel v) => cut.x.contains(v.x) && cut.y.contains(v.y) && cut.z.contains(v.z))));
-    final bool places = side == Side.pack && ui.aims;
+    final bool places = ui.aims;
     if (places && !ui.aim.onBlock) {
       final ObjectDoor? place = doorwayAt(model, size, sight);
       if (place != null) _aimed(object, ui.aim == _DoorAim.add ? place : _aimedDoor(object).at(place).within(size));
@@ -200,11 +198,11 @@ extension _DoorTool on _Studio {
     // The last entry takes the open file with it.
     final bool leaves = !next.files.containsKey(path);
     change(() => history!.edit(next));
-    if (leaves) openResource(object, section: 'Design', remember: false);
+    if (leaves) openResource(object, section: 'Design');
   }
 
-  /// The doors and markers of [object] by number, with the settings of the chosen one when [edits] is set.
-  Widget doorList(String object, {bool edits = false}) => index.doorsIn(partnerOf(object)!) == null
+  /// The doors and markers of [object] by number, with the settings of the chosen one.
+  Widget doorList(String object) => index.doorsIn(partnerOf(object)!) == null
       ? const SizedBox.shrink()
-      : loadPart(_LaterPart.doors, 96, () => door_desk.drawDoors(this, object, edits: edits), key: ValueKey<String>('doors/$object'));
+      : loadPart(_LaterPart.doors, 96, () => door_desk.drawDoors(this, object), key: ValueKey<String>('doors/$object'));
 }

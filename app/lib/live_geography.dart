@@ -18,14 +18,23 @@ import 'region_grid.dart';
 enum GeographyLayer {
   room('', 'Cave room', 'caves'),
   layers('', 'Layers', 'palettes'),
+  regions('REGION', 'Region map', 'regions'),
   biomes('BIOME', 'Biome map', 'biomes'),
-  caves('CAVE_LAND', 'Cave map', 'caves'),
+  land('BIOME_LAND', 'Land biome map', 'land-biomes'),
+  sea('BIOME_SEA', 'Sea biome map', 'sea-biomes'),
+  caves('CAVE_LAND', 'Cave biome map', 'caves'),
   height('HEIGHT', 'Height map', 'height'),
   rivers('RIVER', 'Rivers map', 'rivers'),
   terrain('', '3D terrain', 'world-3d');
 
   final String key, title, icon;
   const GeographyLayer(this.key, this.title, this.icon);
+
+  /// Whether it shows which region or biome lies where.
+  bool get assigns => switch (this) {
+    regions || biomes || land || sea || caves => true,
+    _ => false,
+  };
 }
 
 typedef GeographyArea = ({int x, int z, double span});
@@ -71,10 +80,21 @@ class LiveGeography {
     this.grid = const RegionGrid(),
     required this.sketches,
     this.delay = const Duration(milliseconds: 220),
-  }) : layer = path.startsWith('biomes/')
-           ? GeographyLayer.terrain
-           : GeographyLayer.biomes,
-       area = grid.area(grid.at(cx * 16), grid.at(cz * 16));
+  }) : layer = switch (path.split('/').first) {
+         'biomes' => GeographyLayer.terrain,
+         'dimensions' => GeographyLayer.regions,
+         _ => GeographyLayer.biomes,
+       },
+       area = _homeOf(path, grid, cx, cz);
+
+  /// The map to start with around chunk ([cx], [cz]): one square for a biome. For a region or a
+  /// dimension it is the widest map that Iris still finishes with its rivers.
+  static GeographyArea _homeOf(String path, RegionGrid grid, int cx, int cz) {
+    final GeographyArea square = grid.area(grid.at(cx * 16), grid.at(cz * 16));
+    return path.startsWith('biomes/') ? square : (x: square.x, z: square.z, span: 2048);
+  }
+
+  GeographyArea home(int cx, int cz) => _homeOf(path, grid, cx, cz);
 
   int get rx => grid.at(area.x);
   int get rz => grid.at(area.z);
@@ -85,6 +105,8 @@ class LiveGeography {
       (GeographyLayer layer) => switch (layer) {
         GeographyLayer.room => alone && _underground,
         GeographyLayer.layers => alone,
+        GeographyLayer.regions => path.startsWith('dimensions/'),
+        GeographyLayer.land || GeographyLayer.sea => path.startsWith('regions/'),
         GeographyLayer.biomes || GeographyLayer.caves => !alone,
         _ => true,
       },

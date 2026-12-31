@@ -32,15 +32,16 @@ extension Components on Pack {
     return null;
   }
 
-  Pack insertBiome(String region, String id, Foundation preset) {
+  /// This pack with a biome of [preset], which [region] has if one is given.
+  Pack insertBiome(String? region, String id, Foundation preset) {
     if (!identifier.hasMatch(id)) {
       throw const FormatException('Invalid biome key');
     }
     final path = 'biomes/$id.json', generator = 'generators/terrain/$id.json';
     if (files.containsKey(path) || files.containsKey(generator)) {
-      throw StateError('Choose a key with no biome or terrain generator.');
+      throw StateError('Choose a key with no biome or terrain shape.');
     }
-    final parent = read(region);
+    final Json parent = region == null ? <String, dynamic>{} : read(region);
     final Json? islands = _islandLand(parent);
     // Land of the End has no ground of its own, so another world gets it as one more biome of rolling hills.
     final Foundation world = islands != null
@@ -71,7 +72,7 @@ extension Components on Pack {
     biome['name'] = id.replaceAll('_', ' ');
     if (islands != null) {
       biome.addAll(islands);
-      return write(path, biome).write(region, parent);
+      return write(path, biome).write(region!, parent);
     }
     final link = biome['generators'].first as Json;
     final source = template.read('generators/${link["generator"]}.json');
@@ -94,7 +95,8 @@ extension Components on Pack {
     }
     source['seed'] = seed;
     link['generator'] = 'terrain/$id';
-    return write(generator, source).write(path, biome).write(region, parent);
+    final Pack made = write(generator, source).write(path, biome);
+    return region == null ? made : made.write(region, parent);
   }
 
   Pack attach(String parent, String asset, {BiomeRole role = BiomeRole.land}) {
@@ -141,20 +143,5 @@ extension Components on Pack {
         throw FormatException('No placement for $kind');
     }
     return write(parent, owner);
-  }
-
-  Pack insertTree(String biome, String id, {required bool pine}) {
-    final path = 'procedural/trees/$id.json';
-    if (!identifier.hasMatch(id) || files.containsKey(path)) {
-      throw StateError('Choose an unused tree key.');
-    }
-    final draft = Creation(Foundation.overworld);
-    if (pine) {
-      draft.trunk = 'spruce_log';
-      draft.foliage = 'spruce_leaves';
-      draft.treeHeight = 14;
-      draft.branches = 9;
-    }
-    return write(path, draft.tree()).attach(biome, path);
   }
 }

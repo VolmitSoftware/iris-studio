@@ -199,33 +199,49 @@ class _Fields {
   }
 
   Widget style(String key, Json fallback, {String? title}) {
-    final raw = get(key);
+    final Object? raw = get(key);
+    final String caption = title ?? words(key), shown = app.noiseName(raw ?? fallback);
+    Widget row(String name, void Function() open, IconData icon, [Widget? art]) => _Press(
+      name,
+      open,
+      fill: true,
+      height: 39,
+      tip: shown,
+      padding: 8,
+      child: Row(
+        spacing: 8,
+        children: [
+          ?art,
+          Expanded(child: stack([label(caption), label(shown, size: 12, color: app.paint.link)], gap: 1)),
+          icon(size: IconSize.xs),
+        ],
+      ),
+    );
     if (raw is String) {
       final String file = '$raw.json';
-      return app.rowItem('Open ${app.called(file)}', () => app.openResource(file), text: app.nameOf(file).full);
+      return row('Open ${app.called(file)}', () => app.openResource(file), ArcaneIcon.externalLink);
     }
-    final linked = child(key);
-    final id = '${linked.get('style', raw == null ? fallback['style'] : IrisGeneratorStyle.style)}';
+    final bool other = raw is Json && (raw['expression'] ?? raw['imageMap']) != null;
     final Object? zoom = fallback['zoom'];
     return stack([
       Row(
         spacing: 3,
         children: [
           Expanded(
-            child: app.rowItem(
+            child: row(
               'Choose ${name(key)}',
               () => app.chooseNoise(
-                id,
-                (value) => linked.update((d) {
-                  d['style'] = value;
+                other ? '' : shown,
+                (value) => child(key).update((d) {
+                  d
+                    ..remove('expression')
+                    ..remove('imageMap')
+                    ..['style'] = value;
                   if (raw == null && zoom != IrisGeneratorStyle.zoom) d['zoom'] = zoom;
                 }),
               ),
-              text: id,
-              height: 39,
-              tip: title ?? words(key),
-              leading: app.knowsStyle(id) ? app.stylePicture(id, 33, alt: '$id sample') : null,
-              trailing: ArcaneIcon.chevronDown(size: IconSize.xs),
+              ArcaneIcon.chevronDown,
+              other || !app.knowsStyle(shown) ? null : app.stylePicture(shown, 33, alt: '$shown sample'),
             ),
           ),
           if (raw is Json)
@@ -242,7 +258,7 @@ class _Fields {
         child(key, prefix: name(key)).number(
           'zoom',
           IrisGeneratorStyle.zoom,
-          title: '${title ?? words(key)} zoom',
+          title: '$caption zoom',
         ),
     ], gap: 4);
   }
@@ -363,7 +379,7 @@ extension _FieldGroups on _Fields {
     }
 
     app.pickChoice(
-      title ?? words(key),
+      title ?? settingWords(key),
       '',
       app.widget.schemas.values.resource(type, app.index),
       (String s) => update((Json d) => add(d, s)),

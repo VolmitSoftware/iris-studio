@@ -240,7 +240,7 @@ void main() {
     () async {
       preview.follow(pack, 1337);
       await pump();
-      expect(preview.area, (x: -256, z: -768, span: 512.0));
+      expect(preview.area, (x: -256, z: -768, span: 2048.0));
       final source = worker.calls.single.source;
       expect(source.read(source.dimension)['focusRegion'], 'starter');
       preview.move((x: 0, z: 0, span: 32768));

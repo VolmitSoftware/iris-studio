@@ -1,51 +1,91 @@
-/// What Studio can show, and where each thing of a pack is seen. This knows nothing about
-/// how it looks.
+/// What the sidebar lists: the places of Studio and the things of a pack, in one tree. This
+/// knows nothing about how it looks.
 library;
 
 import 'pack_kinds.dart';
-import 'pack_paths.dart' show isResource;
-import 'schema.dart';
 
-/// The sides of the sidebar.
-enum Side {
-  views('Views'),
-  pack('Pack'),
-  iris('Iris');
+const String mapView = 'Map', regionView = '3D world', stylesView = 'Noise styles';
 
-  final String title;
-  const Side(this.title);
-}
-
-class StudioView {
+/// A row of the tree that is always there: a page, or the list of the things of one [kind].
+class TreePlace {
   final String group, name, icon, key;
-
-  /// The types of the files it shows one at a time. A view of the world has none.
-  final List<String> types;
-  const StudioView(this.group, this.name, this.icon, this.key, [this.types = const <String>[]]);
-
-  bool shows(String file) => isResource(file) && types.contains(Schemas.forPath(file));
+  final PackKind? kind;
+  const TreePlace(this.group, this.name, this.icon, [this.key = '']) : kind = null;
+  TreePlace._of(PackKind this.kind, this.key) : group = kind.group, name = kind.title, icon = kind.icon;
 }
 
-const String mapView = 'Map', regionView = '3D world', cavesView = 'Caves', noiseView = 'Noise atlas', objectsView = 'Objects';
+const Map<PackKind, String> _listKeys = <PackKind, String>{
+  PackKind.images: 'I',
+  PackKind.caves: 'C',
+  PackKind.objects: 'O',
+  PackKind.structures: 'J',
+};
 
-const List<StudioView> studioViews = <StudioView>[
-  StudioView('World', mapView, 'biomes', 'M'),
-  StudioView('World', regionView, 'world-3d', '5'),
-  StudioView('World', cavesView, 'caves', 'C', <String>['caves', 'snippet/cave-profile', 'snippet/cave-field-module']),
-  StudioView('Shapes', noiseView, 'noise', 'N', <String>['generators', 'expressions']),
-  StudioView('Shapes', 'Image maps', 'image-maps', 'I', <String>['image-maps', 'images']),
-  StudioView('Blocks', 'Materials', 'palettes', 'P', <String>['biomes', 'dimensions', 'snippet/biome-palette', 'snippet/palette']),
-  StudioView('Blocks', objectsView, 'objects', 'O', <String>['objects', 'procedural']),
-  StudioView('Buildings', 'Structures', 'procedural', 'J', <String>['structures']),
+/// Every place in the order of the tree.
+final List<TreePlace> treePlaces = <TreePlace>[
+  const TreePlace('World', mapView, 'map', 'M'),
+  const TreePlace('World', regionView, 'region-3d', '5'),
+  for (final PackKind kind in PackKind.values) ...<TreePlace>[
+    TreePlace._of(kind, _listKeys[kind] ?? ''),
+    if (kind == PackKind.noise) const TreePlace('Land', stylesView, 'palettes', 'N'),
+  ],
+  for (final StudioPage page in irisPages) TreePlace('Iris', page.name, page.icon, page.key),
+  for (final StudioPage page in projectPages) TreePlace('Project', page.name, page.icon, page.key),
 ];
 
-StudioView? viewNamed(String name) => studioViews.where((StudioView view) => view.name == name).firstOrNull;
+TreePlace? placeNamed(String name) => treePlaces.where((TreePlace place) => place.name == name).firstOrNull;
 
-/// The view that shows [file], or null for a thing that has no picture of its own.
-StudioView? viewOf(String file) => switch (Schemas.forPath(file)) {
-  'dimensions' || 'regions' when isResource(file) => viewNamed(mapView),
-  _ => studioViews.where((StudioView view) => view.shows(file)).firstOrNull,
-};
+/// One row of the tree.
+sealed class TreeRow {
+  const TreeRow();
+}
+
+/// The name over the places of one group, which can be folded away.
+class TreeHeading extends TreeRow {
+  final String text;
+  final bool open;
+  const TreeHeading(this.text, {required this.open});
+}
+
+/// A place. Its [count] is null when it is one page and not a list.
+class TreeItem extends TreeRow {
+  final TreePlace place;
+  final int? count;
+  final bool open;
+  const TreeItem(this.place, this.count, {required this.open});
+}
+
+/// A thing on an open list.
+class TreeFile extends TreeRow {
+  final PackKind kind;
+  final String file;
+  const TreeFile(this.kind, this.file);
+}
+
+/// The rows of the tree. [listOf] has the things of a kind, or null for one that is no list,
+/// and only the lists that are [open] show theirs. [shows] leaves places out, and a group
+/// without places has no heading. Of a [folded] group only the heading is left.
+List<TreeRow> treeRows(
+  List<String>? Function(PackKind kind) listOf, {
+  required bool Function(PackKind kind) open,
+  required bool Function(TreePlace place) shows,
+  Set<String> folded = const <String>{},
+}) {
+  final List<TreeRow> rows = <TreeRow>[];
+  String group = '';
+  for (final TreePlace place in treePlaces) {
+    if (!shows(place)) continue;
+    final bool away = folded.contains(place.group);
+    if (group != place.group) rows.add(TreeHeading(group = place.group, open: !away));
+    if (away) continue;
+    final PackKind? kind = place.kind;
+    final List<String>? files = kind == null ? null : listOf(kind);
+    final bool unfolded = files != null && open(kind!);
+    rows.add(TreeItem(place, files?.length, open: unfolded));
+    if (unfolded) rows.addAll(files.map((String file) => TreeFile(kind, file)));
+  }
+  return rows;
+}
 
 /// One way to draw the map.
 class MapLayer {
@@ -65,29 +105,46 @@ const List<MapLayer> studioLayers = <MapLayer>[
   MapLayer('BIOME_SEA', 'Sea', 'sea-biomes', '7'),
   MapLayer('CAVE_LAND', 'Caves', 'caves', '8'),
   MapLayer('OBJECT_LOAD', 'Object load', 'objects', 'F6', load: true),
-  MapLayer('DECORATOR_LOAD', 'Decorator load', 'land-biomes', 'F7', load: true),
+  MapLayer('DECORATOR_LOAD', 'Decorator load', 'plant', 'F7', load: true),
   MapLayer('LAYER_LOAD', 'Layer load', 'palettes', 'F8', load: true),
 ];
 
 MapLayer? layerNamed(String id) => studioLayers.where((MapLayer layer) => layer.id == id).firstOrNull;
 
-/// What needs Iris to run, or a server to answer.
-class IrisPage {
-  final String group, name, icon, key;
-  const IrisPage(this.group, this.name, this.icon, [this.key = '']);
+/// A page of Studio that is no thing of the pack.
+class StudioPage {
+  final String name, icon, key;
+  const StudioPage(this.name, this.icon, [this.key = '']);
 }
 
-const String connectionPage = 'Connection', changesPage = 'Server changes', monitorPage = 'Monitor';
+const String checksPage = 'Iris checks',
+    speedPage = 'Speed test',
+    connectionPage = 'Connection',
+    changesPage = 'Server changes',
+    monitorPage = 'Monitor',
+    agentPage = 'Agent access (MCP)';
 
-const List<IrisPage> irisPages = <IrisPage>[
-  IrisPage('Generate', 'Iris checks', 'world-3d'),
-  IrisPage('Generate', 'Pregeneration', 'height', 'F9'),
-  IrisPage('Connect', connectionPage, 'file'),
-  IrisPage('Connect', changesPage, 'file'),
-  IrisPage('Connect', monitorPage, 'profiler'),
+/// What needs Iris to run, or somebody outside of Studio.
+const List<StudioPage> irisPages = <StudioPage>[
+  StudioPage(checksPage, 'checks', 'F9'),
+  StudioPage(speedPage, 'speed'),
+  StudioPage(connectionPage, 'connection'),
+  StudioPage(changesPage, 'changes'),
+  StudioPage(monitorPage, 'monitor'),
+  StudioPage(agentPage, 'agent'),
 ];
 
-/// The name that opens [layer] from outside, where a view can have the same name.
+const String overviewPage = 'Overview', historyPage = 'History', linkedPage = 'Linked folder', exportPage = 'Export';
+
+/// What is about the project as a whole.
+const List<StudioPage> projectPages = <StudioPage>[
+  StudioPage(overviewPage, 'overview'),
+  StudioPage(historyPage, 'history'),
+  StudioPage(linkedPage, 'folder'),
+  StudioPage(exportPage, 'export'),
+];
+
+/// The name that opens [layer] from outside, where a list can have the same name.
 String layerTitle(MapLayer layer) => '$mapView: ${layer.name}';
 
 /// The heading of a kind in a list of things, or one of them.

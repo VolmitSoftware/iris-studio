@@ -64,7 +64,7 @@ class _MixCard extends StatelessWidget {
 extension _NoiseDesignView on _Studio {
   static const double _controls = 326, _leastCanvas = 360;
 
-  _DesignState get designUI => packPictures.designs ??= _DesignState(this);
+  _DesignState get designUI => pictures.designs ??= _DesignState(this);
 
   Widget noiseDesign(double w, double h) => _DesignView(this, w, h);
 
@@ -167,54 +167,62 @@ extension _NoiseDesignView on _Studio {
     final NoiseStats? stats = shown.stats;
     final int? solo = ui.solo;
     const double reading = 70;
-    final double height = math.max(80, h - _editorRow - reading);
+    final bool wide = w > 640;
+    final double header = wide ? _editorHeader : _editorHeader * 2;
+    final double height = math.max(80, h - header - (_editorRow - _editorHeader) - reading);
     final String title = solo == null ? 'Result' : 'Solo · ${_nodeTitle(solo)}';
     final bool warns = stats != null && stats.clipped > 0;
     return stack(<Widget>[
-      part((path, w, title, warns, ui.large, shown.palette, shown.relief, shown.measuring, shown.provisional, shown.image == null), () => Container(
-        height: _editorHeader,
-        color: paint.editor,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        child: Row(spacing: 3, children: <Widget>[
-          Container(constraints: BoxConstraints(maxWidth: w * .25), child: label(title, bold: true, size: 12)),
-          if (solo != null) tool('Show the result', () => _solo(solo), icon: ArcaneIcon.x),
-          const SizedBox(width: 4),
-          ..._resultTools(wide: w > 640),
-          Expanded(
-            child: Row(mainAxisAlignment: MainAxisAlignment.end, spacing: 3, children: <Widget>[
-              ..._rangeWarning(),
-              tool(
-                ui.large ? 'Show the nodes' : 'Enlarge the result',
-                () => ui.view?.setState(() => ui.large = !ui.large),
-                icon: ArcaneIcon.maximize2,
-                active: ui.large,
-              ),
-            ]),
-          ),
-        ]),
-      )),
+      part((path, w, title, warns, ui.large, shown.look, shown.measuring, shown.provisional, shown.image == null, shown.needsIris, canSampleTools, generating), () {
+        final Widget tools = tabLine(_resultTools());
+        return Container(
+          height: header,
+          color: paint.editor,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: stack(<Widget>[
+            SizedBox(
+              height: _editorHeader - 10,
+              child: Row(spacing: 3, children: <Widget>[
+                Container(constraints: BoxConstraints(maxWidth: w * .25), child: label(title, bold: true, size: 12)),
+                if (solo != null) tool('Show the result', () => _solo(solo), icon: ArcaneIcon.x),
+                const SizedBox(width: 4),
+                Expanded(child: wide ? tools : const SizedBox.shrink()),
+                ..._rangeWarning(),
+                tool(
+                  ui.large ? 'Show the nodes' : 'Enlarge the result',
+                  () => ui.view?.setState(() => ui.large = !ui.large),
+                  icon: ArcaneIcon.maximize2,
+                  active: ui.large,
+                ),
+              ]),
+            ),
+            if (!wide) SizedBox(height: _editorHeader - 10, child: tools),
+          ], gap: 10),
+        );
+      }),
       rule(),
       _resultPicture(w, height),
       if (stats != null) SizedBox(height: reading, child: inset(stack(noiseReading(shown, stats), gap: 2), x: 10, y: 4)),
     ], gap: 0);
   }
 
-  List<Widget> _resultTools({required bool wide}) {
+  List<Widget> _resultTools() {
     final _NoiseState shown = designUI.shown;
     void set(void Function() write) => designUI.view?.setState(write);
     return <Widget>[
-      if (wide)
-        for (final NoiseColours colours in NoiseColours.values)
-          tool(
-            colours.palette.label,
-            () => set(() => shown.palette = colours),
-            active: shown.palette == colours,
-          ),
+      ?sampleWithIris(shown),
+      for (final NoiseColours colours in NoiseColours.values)
+        tool(
+          colours.palette.label,
+          () => set(() => shown.palette = colours),
+          active: shown.palette == colours,
+        ),
       for (final bool relief in const <bool>[false, true])
         tool(relief ? '3D' : '2D', () => set(() => shown.relief = relief), active: shown.relief == relief),
+      tool('Fit range', () => set(() => shown.fit = !shown.fit), active: shown.fit, icon: ArcaneIcon.scan),
       if (!shown.relief) measureNoise(shown),
       tool('Reset view', () => set(designUI.home), icon: ArcaneIcon.rotateCcw),
-      if (wide && !shown.provisional && shown.image != null)
+      if (!shown.provisional && shown.image != null)
         tool(
           'Save noise image',
           () => run(() async {
@@ -230,15 +238,16 @@ extension _NoiseDesignView on _Studio {
     if (stats == null || stats.clipped == 0 || designUI.solo != null) return const <Widget>[];
     return <Widget>[
       ArcaneIcon.triangleAlert(size: IconSize.sm),
-      Flexible(child: label('Outside 0 to 1', size: 12, color: paint.warning)),
+      label('Outside 0 to 1', size: 12, color: paint.warning),
       action('Fit to 0-1', () => unawaited(designUI.fit()), primary: true),
     ];
   }
 
   Widget _resultPicture(double w, double h) {
     final _NoiseState shown = designUI.shown;
-    if (shown.error.isNotEmpty) {
-      return SizedBox(height: h, child: Center(child: inset(problemLine(shown.error, shown.problem, room: h - 16))));
+    final (String error, NoiseProblem? problem) = viewError.isEmpty ? (shown.error, shown.problem) : (viewError, viewProblem);
+    if (error.isNotEmpty) {
+      return SizedBox(height: h, child: Center(child: inset(problemLine(error, problem, room: h - 16))));
     }
     if (shown.image == null) return _RegionLoader('Sampling…', h);
     return noiseViewport(shown, h, detached: true);
@@ -257,11 +266,7 @@ extension _NoiseDesignView on _Studio {
         if (design.nodes.isEmpty)
           _mixes(w)
         else ...<Widget>[
-          Container(
-            height: _editorHeader,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: Row(spacing: 3, children: <Widget>[..._resultTools(wide: false), Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end, spacing: 3, children: _rangeWarning()))]),
-          ),
+          inset(bar(<Widget>[..._resultTools(), ..._rangeWarning()], gap: 3), x: 8, y: 5),
           rule(),
           _resultPicture(w, picture),
           if (ui.shown.stats case final NoiseStats stats?)

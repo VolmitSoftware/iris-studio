@@ -1,9 +1,13 @@
 part of 'studio.dart';
 
-/// The Design tab of Pack: the editor of the open file with its picture beside it.
+/// What the tab of the water of the dimension has in place of a file.
+const String _waterTab = 'water:';
+
+/// The Design tab: the picture of the open file, with its editor beside it where it has one.
 extension _PackDesign on _Studio {
   /// The editors of the open file that share the tab.
   List<String> get designParts => switch (fileType) {
+    'dimensions' when path == pack.dimension => const <String>['Geography', 'Materials'],
     'dimensions' || 'biomes' => const <String>['Geography', 'Materials', 'Water'],
     'regions' => <String>['Geography', if (!hasLand(pack, path)) 'Water'],
     _ => const <String>[],
@@ -11,34 +15,30 @@ extension _PackDesign on _Studio {
 
   /// The editor on screen. A file without the one chosen last shows its first.
   String get shownPart {
+    if (inWater) return 'Water';
     final List<String> parts = designParts;
     return parts.contains(designPart) ? designPart : parts.firstOrNull ?? '';
   }
 
-  bool canDesign(String file) {
-    final String type = Schemas.forPath(file);
-    if (!file.endsWith('.json')) return file.endsWith('.iob') || type == 'images' && file.endsWith('.png');
-    return widget.schemas.types.contains(type) ||
-        _paletteSnippets.contains(type) ||
-        type == 'snippet/procedural-drawing' ||
-        type.startsWith('snippet/cave-');
-  }
+  /// Whether the water of the dimension is open, which has a place of its own in the tree.
+  bool get inWater => tab == 'Resources' && path == pack.dimension && pane == 'Design' && waterOpen;
 
-  /// Opens [file] on the side that shows the link.
-  void follow(String file, {String section = 'Design'}) {
-    if (side == Side.views) {
-      showFile(file);
-    } else {
-      openResource(file, section: section);
-    }
-  }
+  /// The tab of the open page.
+  String get openTab => inWater ? _waterTab : path;
+
+  /// Whether Design edits a [type], where others have only a picture.
+  static bool _edits(String type) =>
+      !type.startsWith('snippet/') ||
+      type == 'snippet/procedural-drawing' ||
+      type.startsWith('snippet/cave-') ||
+      _paletteSnippets.contains(type);
 
   /// The key of a new file of [type] called [name]. [taken] tells of the other files that
   /// would be made with the same key.
-  String freeKey(String type, String name, bool Function(String key) taken, {bool tree = false}) {
+  String freeKey(String type, String name, bool Function(String key) taken, {String folder = ''}) {
     String wanted = name;
     for (int n = 2;; n++) {
-      final String key = stemOf(freeFile(index.paths, type, wanted, tree: tree));
+      final String key = stemOf(freeFile(index.paths, type, wanted, folder: folder));
       if (!taken(key)) return key;
       wanted = '$name $n';
     }
@@ -60,7 +60,7 @@ extension _PackDesign on _Studio {
   );
 
   Widget design(double w, double h) {
-    final List<String> parts = designParts;
+    final List<String> parts = inWater ? const <String>[] : designParts;
     if (parts.isEmpty) return _editorOf(w, h);
     return stack(<Widget>[
       inset(
@@ -78,9 +78,33 @@ extension _PackDesign on _Studio {
 
   Widget _imageDesk(double w, double h) => loadPart(_LaterPart.images, h, () => image_desk.drawImage(this, w, h));
 
+  static final RegExp _readable = RegExp(r'\.(md|txt|csv|properties|yml|yaml)$');
+
+  /// The page of a file that Iris Studio does not draw.
+  Widget _plainFile(double h) {
+    final Uint8List bytes = pack.files[path]!;
+    return scroll(
+      inset(stack(<Widget>[
+        hint(counted(bytes.length, 'byte')),
+        if (_readable.hasMatch(path))
+          TextArea(
+            key: ValueKey<String>(path),
+            name: 'Text',
+            value: utf8.decode(bytes, allowMalformed: true),
+            rows: math.max(6, ((h - 60) / 23).floor()),
+            readOnly: true,
+            resize: TextAreaResize.none,
+          ),
+      ])),
+      h,
+      id: path,
+    );
+  }
+
   Widget _editorOf(double w, double h) {
     if (path.endsWith('.iob')) return objectDesign(w, h);
-    if (path.endsWith('.png')) return _imageDesk(w, h);
+    if (fileType == 'images' && path.endsWith('.png')) return _imageDesk(w, h);
+    if (!path.endsWith('.json') && !path.endsWith('.png')) return _plainFile(h);
     return switch (fileType) {
       'dimensions' || 'regions' || 'biomes' => switch (shownPart) {
         'Materials' => paletteDesign(w, h),
@@ -97,7 +121,7 @@ extension _PackDesign on _Studio {
       'generators' || 'expressions' => noiseDesk(w, h),
       final String type when _paletteSnippets.contains(type) => paletteDesign(w, h),
       final String type when type == 'caves' || type.startsWith('snippet/cave-') => caveDesign(w, h),
-      _ => inset(hint('Open this file in Settings.')),
+      _ => previewDetached ? _poppedOut(previewKey, h) : resourcePreview(h),
     };
   }
 }

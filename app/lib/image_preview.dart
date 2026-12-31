@@ -106,6 +106,16 @@ class ImagePreview {
       }
     }
   }
+  /// The heights of this place from 0 to 1, with [side] samples along each side.
+  NoiseGrid heights(int side) {
+    final Float32List values = Float32List(side * side);
+    for (int i = 0; i < values.length; i++) {
+      final PlanePoint at = worldAt((i % side + .5) / side, (i ~/ side + .5) / side);
+      values[i] = (field.height(at.x, at.z) - field.min) / math.max(1, field.max - field.min);
+    }
+    return NoiseGrid(values, side);
+  }
+
   PlanePoint worldAt(double u, double v) => (
     x: center.x + (u - .5) * size * step,
     z: center.z + (v - .5) * size * step,

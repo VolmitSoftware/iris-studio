@@ -22,6 +22,7 @@ import 'package:iris_studio/studio.dart';
 import 'package:iris_studio/studio_assets.dart';
 import 'package:iris_studio/surface.dart' show PaneContent, paneSlot;
 import 'package:iris_studio/vanilla_land.dart';
+import 'package:iris_studio/view_list.dart' show agentPage;
 import 'package:iris_studio_desktop/studio_slots.dart';
 
 import 'repository_assets.dart';
@@ -114,7 +115,7 @@ class Desk {
   /// What draws the parts of the desktop.
   arcane.SlotRegistry<Widget> get slots => studioSlots();
 
-  /// Opens [file] on the Design tab of Pack, at the editor called [part] if it has several.
+  /// Studio with [document] as [file], shown by [design].
   Future<void> open(
     String file,
     Object document, {
@@ -136,18 +137,29 @@ class Desk {
 
   /// Opens [pack], or what the host has kept, with access to its draft.
   Future<void> start(Pack? pack, {Size size = const Size(1500, 1000)}) async {
-    // The footer with the access has no room on a phone.
+    // The tree is closed on a phone.
     await launch(pack, const Size(1500, 1000));
     await access();
     tester.view.physicalSize = size;
     await settle();
   }
 
-  /// Gives the test the open draft.
+  /// Gives the test the open draft and goes back to the page that was on screen.
   Future<void> access() async {
-    await press('Agent access (MCP)');
+    await place(agentPage);
     await press('Edit draft');
-    await press('Close');
+    host.onKey!('MOUSEBACK', false, false);
+    await settle();
+  }
+
+  /// Presses [name] in the tree. Only the rows in sight are there, so the window gets room for all of them.
+  Future<void> place(String name) async {
+    final Size size = tester.view.physicalSize;
+    tester.view.physicalSize = Size(size.width, 2000);
+    await settle();
+    await press(name);
+    tester.view.physicalSize = size;
+    await settle();
   }
 
   Future<void> launch(Pack? pack, Size size) async {
@@ -164,7 +176,16 @@ class Desk {
     await settle();
   }
 
+  /// Shows a place of the tree by its name, or a page such as "Map: Regions".
+  Future<void> show(String place) async {
+    host.agent.draft!.reveal('', place);
+    await settle();
+  }
+
+  /// Opens [file] on its Design tab, at the editor called [part] if it has several.
+  /// The water of the dimension is a place of its own.
   Future<void> design(String file, [String part = '']) async {
+    if (part == 'Water' && file == pack.dimension) return show(part);
     host.agent.draft!.reveal(file, 'Design');
     await settle();
     if (part.isNotEmpty) await pressHere(part);
@@ -172,7 +193,15 @@ class Desk {
 
   bool has(String name) => named(name).evaluate().isNotEmpty || text(name).evaluate().isNotEmpty;
 
-  /// Presses [name] in the editor. The Pack side, which comes last, has entries of the same name.
+  /// Whether [name] is on the page, and not only in the tree beside it.
+  bool here(String name) {
+    double left(Element element) => (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dx;
+    final Iterable<Element> tree = named('Search').evaluate();
+    final double edge = tree.isEmpty ? 0 : left(tree.last) + (tree.last.renderObject! as RenderBox).size.width;
+    return <Element>[...named(name).evaluate(), ...text(name).evaluate()].any((Element each) => left(each) >= edge);
+  }
+
+  /// Presses [name] on the page. The tree, which comes last, has entries of the same name.
   Future<void> pressHere(String name) => tap((named(name).evaluate().isEmpty ? text(name) : named(name)).first);
 
   Future<void> close() async {
@@ -197,6 +226,12 @@ class Desk {
     await tester.ensureVisible(finder.last);
     await settle();
     await tester.tap(finder.last, warnIfMissed: false);
+    await settle();
+  }
+
+  /// Types into the field called [name].
+  Future<void> fill(String name, String value) async {
+    await tester.enterText(find.descendant(of: named(name), matching: find.byType(EditableText)).first, value);
     await settle();
   }
 

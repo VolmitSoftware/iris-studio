@@ -27,7 +27,7 @@ extension _LivePanel on _Studio {
         '${squareOf(source)}  ·  Seed ${source.seed}';
     final state = session.status;
     // The view beside it can show the same region, and with it what is wrong.
-    final bool shown = inRegion && session == explorer && !windows.containsKey(view == regionView ? _worldWindow : _caveWindow);
+    final bool shown = inRegion && session == explorer && !windows.containsKey(regionCaves ? _caveWindow : _worldWindow);
     final String? error = shown ? null : session.error;
     final double trouble = error == null || area == null ? 0 : problemHeight(error, session.problem, height - 161) + 16;
     return Container(
@@ -76,7 +76,7 @@ extension _LivePanel on _Studio {
                   caption: '',
                   atlas: widget.atlas,
                   example: false,
-                  save: saveAs('r.${area.regionX}.${area.regionZ}'),
+                  save: saveAs(regionFile(source)),
                 )
               else if (session.error == null)
                 _RegionLoader(state, math.max(80, height - 114)),

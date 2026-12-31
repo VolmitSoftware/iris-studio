@@ -13,19 +13,18 @@ class _Spot {
 extension _WorldSpot on _Studio {
   static const List<String> _spotLayers = <String>['BIOME', 'REGION', 'CAVE_LAND'];
 
-  bool get inRegion => tab == 'Maps' && view == regionView || tab == 'Tool' && view == cavesView && regionCaves;
+  bool get inRegion => tab == 'Maps' && view == regionView;
 
   /// The layer whose thing a click is about. Rivers belong to the dimension.
   String get _asked => switch (view) {
-    regionView => 'BIOME',
-    cavesView => 'CAVE_LAND',
+    regionView => regionCaves ? 'CAVE_LAND' : 'BIOME',
     _ => switch (layer) {
       'REGION' || 'CAVE_LAND' || 'BIOME_LAND' || 'BIOME_SEA' || 'RIVER' => layer,
       _ => 'BIOME',
     },
   };
 
-  /// What Edit in Pack opens for the world on screen.
+  /// What the world on screen is about: what was clicked, or else all of it.
   String get worldThing {
     if (pack.files.containsKey(picked)) return picked;
     final String region = 'regions/$regionPreview.json';
@@ -33,9 +32,6 @@ extension _WorldSpot on _Studio {
   }
 
   void pick(String file) => setState(() => picked = picked == file ? '' : file);
-
-  /// The part of the design that is on screen.
-  String get worldPart => onMap && rivers ? 'Water' : 'Geography';
 
   /// The thing at block ([x], [z]). The map already knows its [file].
   void pickSpot(int x, int z, {String? file}) {
@@ -105,7 +101,7 @@ extension _WorldSpot on _Studio {
     return MapBounds(x - 2, z - 2, x + 3, z + 3);
   }
 
-  /// The things at the spot, and the structures, objects and recipes they place.
+  /// The things at the spot, and the structures and objects they place.
   Map<PackKind, List<String>> _thingsAt(_Spot at) {
     final Set<String> here = <String>{...at.files.values, pack.dimension};
     final Set<String> found = <String>{...here}, seen = <String>{};
@@ -140,24 +136,42 @@ extension _WorldSpot on _Studio {
         ]),
       ),
       rule(),
-      thingList('spot', _thingsAt(at), picked, pick, math.max(1, h - _editorRow)),
+      thingList('spot', _thingsAt(at), picked, (String file) => openResource(file, section: 'Design'), math.max(1, h - _editorRow)),
     ], gap: 0),
   );
 
-  /// The header of the views that show the world.
-  Widget worldHeader(double w, Widget left, {double? room, String? window}) =>
-      viewHeader(<Widget>[Expanded(child: left)], room: room ?? (w < 500 ? 104 : 240), window: window);
+  /// The header of the map and the region: what they show, the [tools] for that, and the
+  /// way to the thing that was clicked.
+  Widget worldHeader(double w, Widget left, {List<Widget> tools = const <Widget>[], String? window}) => viewHeader(<Widget>[
+    Expanded(child: left),
+    if (onMap && rivers)
+      action('Edit water', () => editWaterAt(pack.dimension))
+    else if (pack.files.containsKey(picked))
+      _Press(
+        'Open ${nameOf(picked).full}',
+        () => openResource(picked, section: 'Design'),
+        outlined: true,
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: <Widget>[
+          fileIcon(picked),
+          Container(constraints: BoxConstraints(maxWidth: w < 500 ? 70 : 180), child: label(nameOf(picked).full)),
+        ]),
+      ),
+    ...tools,
+  ], window: window);
 
   /// The region in 3D, or only its caves.
-  Widget worldRegion(double w, double h, {bool caves = false, Widget? left}) {
+  Widget worldRegion(double w, double h) {
+    final bool caves = regionCaves;
     followSpot();
     final String window = caves ? _caveWindow : _worldWindow;
     final double body = math.max(1, h - _editorRow);
     final _Spot? at = spot;
     final double side = at == null || w < 760 ? 0 : paneWidth('Place', 270, 220, w - 480);
     return stack(<Widget>[
-      worldHeader(w, left ?? Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: <Widget>[
-        art(viewNamed(regionView)!.icon), label(regionView, bold: true),
+      worldHeader(w, tabLine(<Widget>[
+        for (final bool each in const <bool>[false, true])
+          tool(each ? 'Caves' : 'World', () => showRegion(caves: each),
+              active: caves == each, tab: true, height: _editorHeader, padding: 8),
       ]), window: window),
       rule(),
       if (windows.containsKey(window))

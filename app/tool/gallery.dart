@@ -31,19 +31,18 @@ GalleryEntry describe(Foundation type, LandscapeCatalog catalog, RegionVolume ar
     ..key = 'preview'
     ..name = type.title;
   final Pack pack = draft.build();
-  String count(String folder, String noun) {
-    final int n = pack.files.keys.where((String path) => path.startsWith('$folder/')).length;
+  String count(String noun, List<String> folders) {
+    final int n = pack.files.keys.where((String path) => folders.contains(path.split('/').first)).length;
     return '$n $noun${n == 1 ? '' : 's'}';
   }
   if (area.chunks != 32) throw StateError('Expected an MCA region for ${type.name}');
   return (
     edition: draft.edition,
     counts: <String>[
-      count('regions', 'region'),
-      count('biomes', 'biome'),
-      count('generators', 'generator'),
-      count('objects', 'model'),
-      count('procedural', 'recipe'),
+      count('region', const <String>['regions']),
+      count('biome', const <String>['biomes']),
+      count('terrain shape', const <String>['generators']),
+      count('object', const <String>['objects', 'procedural']),
     ].join('   ·   '),
     habitats: <(String, int)>[for (final Habitat habitat in draft.selectedHabitats) (habitat.name, habitat.color)],
     places: samples.count,

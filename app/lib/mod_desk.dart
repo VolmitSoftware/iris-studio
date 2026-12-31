@@ -2,4 +2,4 @@
 /// without this library.
 library;
 
-export 'studio.dart' show drawMod, drawMods, openMods, readMods, removeMod;
+export 'studio.dart' show drawMod, drawMods, openMods, readMods, removeMod, updateMod;

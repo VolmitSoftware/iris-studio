@@ -11,7 +11,7 @@ extension _ViewFiles on _Studio {
 }
 
 /// The menu with the files that a 3D view of real blocks can save.
-class _Download extends StatefulWidget {
+class _Download extends StatelessWidget {
   final double height, padding;
   final void Function() picture;
   final void Function(BlockFormat format) blocks;
@@ -25,56 +25,22 @@ class _Download extends StatefulWidget {
   });
 
   @override
-  State<_Download> createState() => _DownloadState();
-}
-
-class _DownloadState extends State<_Download> {
-  bool _hover = false, _open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final StudioColors colors = StudioColors(context.isDark);
-    return OnHover(
-      action: (bool hover) {
-        if (mounted && hover != _hover) setState(() => _hover = hover);
-      },
-      child: Tooltip(
-        message: 'Download',
-        child: ArcaneDropdownMenu(
-          triggerLabel: 'Download',
-          alignment: DropdownAlignment.right,
-          onOpenChange: (bool open) {
-            if (mounted) setState(() => _open = open);
-          },
-          trigger: Container(
-            height: widget.height,
-            padding: EdgeInsets.symmetric(horizontal: widget.padding),
-            decoration: BoxDecoration(
-              color: _open ? colors.toggle : _hover ? colors.hover : null,
-              borderRadius: Radius.xs,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                SizedBox(width: 0, height: widget.height),
-                ArcaneIcon.download(size: IconSize.sm),
-              ],
-            ),
-          ),
-          items: <ArcaneMenuItem>[
-            MenuItemAction(label: 'Picture', onSelect: widget.picture),
-            for (final (BlockFormat format, String name) in const <(BlockFormat, String)>[
-              (BlockFormat.schematic, 'Schematic'),
-              (BlockFormat.object, 'Iris object'),
-            ])
-              MenuItemAction(
-                label: name,
-                description: widget.size(),
-                onSelect: () => widget.blocks(format),
-              ),
-          ],
+  Widget build(BuildContext context) => _MenuTool(
+    'Download',
+    ArcaneIcon.download,
+    height: height,
+    padding: padding,
+    items: <ArcaneMenuItem>[
+      MenuItemAction(label: 'Picture', onSelect: picture),
+      for (final (BlockFormat format, String name) in const <(BlockFormat, String)>[
+        (BlockFormat.schematic, 'Schematic'),
+        (BlockFormat.object, 'Iris object'),
+      ])
+        MenuItemAction(
+          label: name,
+          description: size(),
+          onSelect: () => blocks(format),
         ),
-      ),
-    );
-  }
+    ],
+  );
 }

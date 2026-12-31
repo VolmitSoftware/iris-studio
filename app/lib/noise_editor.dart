@@ -12,94 +12,6 @@ extension _NoiseEditor on _Studio {
     });
   }
 
-  void noiseBand() {
-    final String key = loadKey(path);
-    selectAsset('Use ${nameOf(path).title} in a biome', index.byType['biomes'] ?? const <String>[], '', (
-      String file,
-    ) {
-      final doc = pack.read(file);
-      final source = doc['generators'];
-      if (source != null && source is! List) {
-        setState(
-          () => message = 'Open the biome settings to edit its generators.',
-        );
-        return;
-      }
-      final links = source is List ? source : [];
-      final pos = links.indexWhere((e) => e is Map && e['generator'] == key);
-      final existing = pos < 0 ? {} : links[pos] as Map;
-      var low = pos < 0
-          ? 4
-          : existing['min'] is int
-          ? existing['min'] as int
-          : IrisBiomeGeneratorLink.min;
-      var high = pos < 0
-          ? 42
-          : existing['max'] is int
-          ? existing['max'] as int
-          : IrisBiomeGeneratorLink.max;
-      final num sea = numberOr(
-        pack.read(pack.dimension)['fluidHeight'],
-        IrisDimension.fluidHeight,
-      );
-      panel(
-        'Terrain band',
-        (w, h) => scroll(
-          stack([
-            heading(nameOf(file).full),
-            inspectorField(
-              'Minimum offset',
-              low,
-              (v) => setState(() => low = v),
-              live: true,
-            ),
-            inspectorField(
-              'Maximum offset',
-              high,
-              (v) => setState(() => high = v),
-              live: true,
-            ),
-            hint(
-              low > high
-                  ? 'The minimum must be at or below the maximum.'
-                  : 'Y ${sea + low} to ${sea + high} at sea level $sea',
-            ),
-            bar([
-              action(
-                pos < 0 ? 'Add terrain band' : 'Update terrain band',
-                low > high
-                    ? null
-                    : () {
-                        closePanel();
-                        mutate((biome) {
-                          final entries = biome.putIfAbsent(
-                            'generators',
-                            () => <dynamic>[],
-                          ) as List;
-                          final band = <String, dynamic>{
-                            ...existing,
-                            'generator': key,
-                            'min': low,
-                            'max': high,
-                          };
-                          if (pos < 0) {
-                            entries.add(band);
-                          } else {
-                            entries[pos] = band;
-                          }
-                        }, resource: file);
-                      },
-                primary: true,
-              ),
-              tool('Open biome', () => openResource(file)),
-            ]),
-          ]),
-          h,
-        ),
-      );
-    });
-  }
-
   Widget noiseCanvas(double h) {
     final ui = noiseUI, data = ui.grid, image = ui.image, stats = ui.stats;
     return stack([
@@ -264,7 +176,7 @@ extension _NoiseEditor on _Studio {
           _Fields(
             this,
             doc,
-            prefix: 'Generator',
+            prefix: 'Terrain shape',
           ).number(key, fallback, width: 137),
         group('Interpolation'),
         if (interp is String)
@@ -294,13 +206,13 @@ extension _NoiseEditor on _Studio {
           _Fields(this, doc).number(key, fallback, width: 137),
         if (doc['cliffHeightGenerator'] case final String snippet)
           rowItem(
-            'Open cliff generator',
+            'Open cliff source',
             () => openResource('$snippet.json'),
             text: sharedName(snippet),
           )
         else if (doc['cliffHeightGenerator'] case final Json cliff) ...[
           rowItem(
-            'Cliff generator settings',
+            'Cliff source settings',
             () => jump(['cliffHeightGenerator']),
             text: 'Cliff height · ${layerName(cliff)}',
             trailing: ArcaneIcon.pencil(size: IconSize.sm),
@@ -369,14 +281,14 @@ extension _NoiseEditor on _Studio {
           rule(),
           if (layer is! Json)
             rowItem(
-              'Open noise snippet',
+              'Open shared setting',
               () => openResource('$layer.json'),
               text: sharedName(layer),
             )
           else ...[
             if (style is String)
               rowItem(
-                'Open style snippet',
+                'Open shared setting',
                 () => openResource('$style.json'),
                 text: sharedName(style),
               )
@@ -558,7 +470,6 @@ extension _NoiseEditor on _Studio {
       ui.solo = false;
     }
     ui.load(path, index);
-    final targets = index.usedBy[path] ?? [];
     final actions = stack([
       if (formula) ...[
         inspectorField(
@@ -575,24 +486,11 @@ extension _NoiseEditor on _Studio {
           size: 12,
         ),
       ] else ...[
-        bar([
-          heading(
-            flagOr(doc['multiplicitive'], IrisGenerator.multiplicitive)
-                ? 'Multiply layers'
-                : 'Weighted average',
-          ),
-          action('Use in biome', noiseBand),
-          tool('New noise design', () => newResource(kind: PackKind.noise)),
-        ]),
         group('Replace layers'),
         bar([
           for (final name in noiseTemplates.keys)
             action(name, () => buildNoise(name)),
         ]),
-      ],
-      if (targets.isNotEmpty) ...[
-        group('Used by ${targets.length}'),
-        for (final Link link in targets.take(12)) linkRow(link),
       ],
     ], gap: 5);
     final inspector = formula ? expressionInspector(doc) : noiseControls(graph);

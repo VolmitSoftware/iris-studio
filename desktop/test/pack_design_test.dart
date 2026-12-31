@@ -6,7 +6,7 @@ import 'editing.dart';
 const Json _policy = <String, dynamic>{'rainfall': 1};
 
 void main() {
-  testWidgets('every editor is on the Design tab of Pack', (WidgetTester tester) async {
+  testWidgets('every editor is on the Design tab', (WidgetTester tester) async {
     final EditingDesk desk = EditingDesk(tester);
     await desk.openAll(editingPack());
     final List<String> wrong = <String>[];
@@ -40,7 +40,7 @@ void main() {
     expect(desk.has('Cave ceiling'), isTrue);
     // A region has no palettes and starts with its first editor.
     await desk.design('regions/hills.json');
-    expect(desk.has('Create biome'), isTrue);
+    expect(desk.has('Preview Biome map'), isTrue);
     await desk.design('biomes/meadow.json');
     expect(desk.has('Layer 2'), isTrue);
     await desk.close();

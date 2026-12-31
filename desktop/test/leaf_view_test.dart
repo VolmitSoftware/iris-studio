@@ -31,7 +31,7 @@ Pack _pack() => (Creation(Foundation.blank)
       _a: _tree(8),
       _b: _tree(9),
       'objects/trees/near.iob': _tree(1),
-      'objects/rocks/bare.iob': _tree(0),
+      'objects/trees/bare.iob': _tree(0),
     })
     .write('procedural/tent.json', <String, dynamic>{...recipeTemplate(recipeTemplates.first), 'variants': 1});
 
@@ -41,9 +41,7 @@ Future<Desk> _open(WidgetTester tester, {Size size = const Size(1500, 1000), Str
   if (object.isNotEmpty) {
     await desk.design(object);
   } else {
-    desk.host.agent.draft!.reveal('', 'Objects');
-    await desk.settle();
-    await desk.press('Edit in Pack');
+    await desk.show('Trees');
   }
   return desk;
 }
@@ -101,8 +99,8 @@ void main() {
     await desk.close();
   });
 
-  testWidgets('objects without leaves and recipes have no such action', (WidgetTester tester) async {
-    final Desk desk = await _open(tester, object: 'objects/rocks/bare.iob');
+  testWidgets('objects without leaves and procedural ones have no such action', (WidgetTester tester) async {
+    final Desk desk = await _open(tester, object: 'objects/trees/bare.iob');
     expect((desk.has('Replace object'), desk.has('Fix leaves')), (true, false));
     await desk.design('procedural/tent.json');
     expect(desk.has('Fix leaves'), isFalse);
@@ -140,16 +138,6 @@ void main() {
     expect(desk.pack.files[_a], isNot(_tree(8)));
     expect(desk.pack.files[_b], _tree(9));
     expect(desk.has('Done'), isFalse);
-    await desk.close();
-  });
-
-  testWidgets('Views has no such action', (WidgetTester tester) async {
-    final Desk desk = await _open(tester);
-    await desk.press('Show in Views');
-    expect(desk.has('Fix leaves'), isFalse);
-    await desk.press('Select');
-    await desk.press('Select Trees A');
-    expect(desk.has('Fix leaves'), isFalse);
     await desk.close();
   });
 

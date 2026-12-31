@@ -43,6 +43,9 @@ Json designOf(Pack pack, String path) {
   };
 }
 
+/// Whether the cave [doc] has no room, no tunnel and no noise yet. Iris refuses to sample such a cave.
+bool isEmptyCave(Json doc) => doc['cavern'] == null && doc['tunnel'] == null && doc['noise'] == null;
+
 /// How a resource is shown in rock. Without a cave it gets a stage.
 class CaveLook {
   static const String _sample = 'studio-decorator';
