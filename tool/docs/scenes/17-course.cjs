@@ -108,12 +108,15 @@ async function stand(s, name) {
   await s.wait(.5);
 }
 
+/** Delete in the open menu of a part. */
+const remove = app => app.getByRole('menuitem', {name: 'Delete', exact: true}).last();
+
 /** Makes the slim pine that lesson 17 builds. */
 async function makePine(s) {
   await fresh(s, 'Trees', 'tree');
   await (await s.find(typed('Name'))).fill('Pine');
   await start(s, 'Tall spruce');
-  await go(s, last('Create'), 'Select parts.0.children.0', 'Delete parts.0.children.0');
+  await go(s, last('Create'), 'Select parts.0.children.0', 'Part parts.0.children.0', remove);
   await s.wait(.5);
 }
 
@@ -296,7 +299,7 @@ module.exports = {
       await s.still(`course2/${name}`, [], {crop: land, pad: 0});
     }
   },
-  'course2/pine': async s => {
+  'course2/slim-pine': async s => {
     await s.load('course-6');
     await s.roll();
     await s.say('The plus beside Trees makes a new tree.');
@@ -309,8 +312,9 @@ module.exports = {
     await s.quiet();
     await s.say('Parts lists what the tree is made of: a stem, branches and a crown.');
     await s.click('Select parts.0.children.0');
-    await s.say('A pine is slim. The bin takes the branches away.');
-    await s.click('Delete parts.0.children.0');
+    await s.say('A pine is slim. Open the three dots of the branches and delete them.');
+    await s.click('Part parts.0.children.0', {after: .5});
+    await s.click(remove);
     await s.quiet();
     await s.say('Studio makes six different trees of it, so the forest looks natural.');
     await s.click('Variant 2');
@@ -321,7 +325,7 @@ module.exports = {
     await s.load('course-6');
     await makePine(s);
     await s.page.mouse.move(700, 660); await s.wait(.5);
-    await s.still('course2/pine-designer', [
+    await s.still('course2/slim-pine-parts', [
       ['Add part', 'Adds one more part'],
       [await around(s, 'Select parts.0', 'Select parts.0.children.0'), 'The parts of the tree', 'foot'],
       ['Variant 0', 'The different trees it makes'],

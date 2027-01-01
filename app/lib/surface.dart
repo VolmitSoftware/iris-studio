@@ -117,6 +117,29 @@ const surfaceSlot = Slot<Surface>('iris.studio.surface');
 Widget resizeEdge(void Function(double) resize,{String label='Resize sidebar'}) =>
     Surface(null, 6, 0, label, resize: resize).widget();
 
+/// Rows that the mouse can drag. A touch scrolls them instead. Heights count in view pixels from the top of [child].
+class DragRows {
+  /// How far the mouse goes with the button down before a click turns into a drag.
+  static const double slack = 6;
+  final Widget child;
+
+  /// The name of the button on the chosen row. In a browser it keeps the focus when its part moves.
+  final String chosen;
+
+  /// Takes hold of the row at [y], where the button went down. False leaves it where it is.
+  final bool Function(double y) take;
+
+  /// Follows the mouse. [over] is false to the left and to the right of the rows.
+  final void Function(double y, {required bool over}) move;
+
+  /// Ends the drag. [dropped] is false when something else than the button ended it. True once a part has moved.
+  final bool Function({required bool dropped}) release;
+  const DragRows(this.child, {required this.chosen, required this.take, required this.move, required this.release});
+  Widget widget() => PlatformSlot(dragRowsSlot, this, fallback: child);
+}
+
+const Slot<DragRows> dragRowsSlot = Slot<DragRows>('iris.studio.dragRows');
+
 abstract class PaneWindow {
   void Function()? onClose;
   Future<bool> open(String title,double width,double height);

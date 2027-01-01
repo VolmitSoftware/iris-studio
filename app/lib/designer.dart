@@ -38,6 +38,34 @@ class _DesignerState {
 
   /// Every kind of part, as it looks when it is added.
   final Map<(Atlas, String), Pixels> kinds = <(Atlas, String), Pixels>{};
+
+  /// Lets go of the part that the mouse drags, if there is one.
+  void Function()? letGo;
+
+  /// The last reason why a part did not move.
+  String refused = '';
+
+  /// The move that made a version of the pack, for undo and redo. Only the history keeps versions alive.
+  final Expando<({WeakReference<Pack> before, String file, PartMove move})> moves =
+      Expando<({WeakReference<Pack> before, String file, PartMove move})>();
+
+  /// Keeps the same parts chosen and folded when [move] changes their keys.
+  void follow(PartMove move) {
+    node = move.follow(node) ?? '';
+    final List<String> folds = <String>[for (final String key in collapsed) ?move.follow(key)];
+    collapsed
+      ..clear()
+      ..addAll(folds);
+  }
+
+  void followRevision(Pack before, Pack after) {
+    for (final (Pack made, Pack old, bool undo) in <(Pack, Pack, bool)>[(before, after, true), (after, before, false)]) {
+      if (moves[made] case (before: final WeakReference<Pack> from, :final String file, :final PartMove move)) {
+        if (identical(from.target, old) && file == resource) return follow(undo ? move.back : move);
+      }
+    }
+  }
+
   void reset(String file) {
     node = '';
     fields.clear();

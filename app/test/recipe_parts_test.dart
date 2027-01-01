@@ -18,6 +18,7 @@ import 'package:iris_studio/setting_options.dart';
 import 'package:test/test.dart';
 
 const Json _stone = <String, dynamic>{'role': 'stone', 'block': 'minecraft:stone'};
+const PartPlace _ground = (parent: null, slot: PartSlot.child, index: null);
 
 void main() {
   final Schemas schemas = Schemas(repositoryBundle('..', 'iris/editor'));
@@ -77,10 +78,11 @@ void main() {
       final Growth growth = Growth(source, next, 7, 0);
       expect(growth.model(key).voxels, isNotEmpty, reason: kind);
       expect(growth.clipped, isFalse, reason: kind);
-      final String root = next.move(next.byKey(key), null);
+      final String root = next.move(next.byKey(key), _ground).key!;
       expect(root, 'parts.1');
       final Recipe moved = Recipe(next.doc);
-      expect(moved.shift(moved.byKey(root), -1), 'parts.0');
+      final RecipePart last = moved.byKey(root);
+      expect(moved.move(last, moved.neighbor(last, PartStep.up)!).key, 'parts.0');
       final Recipe first = Recipe(moved.doc);
       expect(first.nodes.first.kind, kind);
       first.remove(first.nodes.first);
@@ -1021,9 +1023,10 @@ void main() {
       expect(recipe.issues, isEmpty);
       expect(recipe.nodes.map((RecipePart part) => part.kind), <String>['stem', partFile, partFile]);
       expect(recipe.nodes.last.title, '3  post');
-      expect(recipe.shift(recipe.byKey('parts.2'), -1), 'parts.1');
+      expect(recipe.move(recipe.byKey('parts.2'), (parent: null, slot: PartSlot.child, index: 1)).key, 'parts.1');
       expect(recipe.duplicate(recipe.byKey('parts.1')), 'parts.3');
-      expect(Recipe(recipe.doc).move(Recipe(recipe.doc).byKey('parts.3'), recipe.byKey('parts.0')), 'parts.0.children.0');
+      final Recipe longer = Recipe(recipe.doc);
+      expect(longer.move(longer.byKey('parts.3'), (parent: 'parts.0', slot: PartSlot.child, index: null)).key, 'parts.0.children.0');
       final Recipe moved = Recipe(recipe.doc);
       moved.remove(moved.byKey('parts.1'));
       expect(moved.doc['parts'], <Object>[

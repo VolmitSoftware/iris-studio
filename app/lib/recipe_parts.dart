@@ -7,17 +7,8 @@ extension _RecipeParts on _Studio {
       ? ''
       : widget.schemas.resolve(widget.schemas.at('procedural', null, <dynamic>['parts', 0, kind])).doc;
 
-  /// Where a new part can go in [parent], the usual place first.
-  List<PartSlot> _slots(RecipePart? parent) => switch (parent?.kind) {
-    partFile => const <PartSlot>[],
-    'choose' => const <PartSlot>[PartSlot.option, PartSlot.child],
-    _ when parent != null && parent.holdsCopy && !parent.needsCopy && parent.shape['part'] == null =>
-      const <PartSlot>[PartSlot.copy, PartSlot.child],
-    _ => const <PartSlot>[PartSlot.child],
-  };
-
   void insertPart(RecipePart? parent) {
-    PartSlot slot = _slots(parent).first;
+    PartSlot slot = parent?.slots.first ?? PartSlot.child;
     panel(
       'Add part',
       (double w, double h) => scroll(partChoices(parent, slot: slot, choose: (PartSlot next) => setPanel(() => slot = next)), h),
@@ -37,7 +28,7 @@ extension _RecipeParts on _Studio {
 
   /// Everything that [parent] can take, or the object itself without one.
   Widget partChoices(RecipePart? parent, {PartSlot slot = PartSlot.child, void Function(PartSlot slot)? choose}) {
-    final List<PartSlot> slots = _slots(parent);
+    final List<PartSlot> slots = parent?.slots ?? const <PartSlot>[PartSlot.child];
     final String? snippets = widget.schemas
         .forms(widget.schemas.at('procedural', null, <dynamic>['parts', 0]))
         .where((Setting form) => form.snippet)
@@ -206,69 +197,135 @@ extension _RecipeParts on _Studio {
   }
 
   void movePart(Recipe recipe, RecipePart selected) {
-    final Map<String, (RecipePart?, PartSlot)> places = <String, (RecipePart?, PartSlot)>{
-      if (selected.parent != null) 'Root': (null, PartSlot.child),
+    final PartLoad load = partLoad(selected, pack);
+    final Map<String, (String, PartPlace)> places = <String, (String, PartPlace)>{
+      if (selected.parent != null) 'Root': ('', (parent: null, slot: PartSlot.child, index: null)),
       for (final RecipePart node in recipe.nodes)
-        if (!selected.contains(node))
-          for (final PartSlot slot in _slots(node))
-            if (selected.parent != node || (slot == PartSlot.option) != (selected.option != null))
-              switch (slot) {
-                PartSlot.child => node.key,
-                PartSlot.option => '${node.key} option',
-                PartSlot.copy => '${node.key} ${node.kind == 'hand' ? 'fingertips' : 'limb tips'}',
-              }: (node, slot),
-    };
+        for (final PartSlot slot in node.slots)
+          if (node != selected.parent || slot != selected.slot)
+            switch (slot) {
+              PartSlot.child => node.key,
+              PartSlot.option => '${node.key} option',
+              PartSlot.copy => '${node.key} ${node.kind == 'hand' ? 'fingertips' : 'limb tips'}',
+            }: (node.title, (parent: node.key, slot: slot, index: null)),
+    }..removeWhere((String _, (String, PartPlace) place) => recipe.refusal(selected, place.$2, load: load) != null);
     pickChoice(
       'Move part',
       '',
       Choices.of(<Choice>[
-        for (final MapEntry<String, (RecipePart?, PartSlot)> place in places.entries)
-          Choice(place.key, place.value.$1?.title ?? ''),
+        for (final MapEntry<String, (String, PartPlace)> place in places.entries) Choice(place.key, place.value.$1),
       ]),
-      (String place) => recipeEdit((Recipe current) {
-        final (RecipePart? node, PartSlot slot) = places[place]!;
-        designer.node = current.move(
-          current.byKey(selected.key),
-          node == null ? null : current.byKey(node.key),
-          slot: slot,
-        );
-        designer.collapsed.clear();
-      }),
+      (String place) => placePart(selected.key, places[place]!.$2),
     );
   }
 
-  /// Takes the part [key] out with everything on it. What was chosen stays chosen.
-  void removePart(String key) => recipeEdit((Recipe recipe) {
-    final RecipePart gone = recipe.byKey(key);
-    final RecipePart? chosen = recipe.nodes.where((RecipePart part) => part.key == designer.node).firstOrNull;
-    final RecipePart? next = chosen == null || gone.contains(chosen) ? gone.parent : chosen;
-    recipe.remove(gone);
-    designer.node = next == null
-        ? ''
-        : Recipe(recipe.doc).nodes
-              .where((RecipePart part) => part.file == next.file && identical(part.data, next.data))
-              .firstOrNull
-              ?.key ??
-              '';
+  /// Applies a move as one step of the history. What was chosen and folded stays so.
+  PartMove? _rearrange(PartMove Function(Recipe recipe) edit) {
+    final Pack before = pack;
+    PartMove? made;
+    recipeEdit((Recipe recipe) => made = edit(recipe));
+    final PartMove? move = made;
+    if (move == null || identical(before, pack)) return null;
+    designer
+      ..moves[pack] = (before: WeakReference<Pack>(before), file: path, move: move)
+      ..follow(move);
+    return move;
+  }
+
+  void choosePart(String key) => setState(() {
+    designer
+      ..picked = null
+      ..node = key
+      ..digit = -1
+      ..section = 'Part';
   });
+
+  /// Says why a part stays where it is, until the next one moves.
+  void _refuseMove(String why) => setState(() => message = designer.refused = why);
+
+  /// Moves the part [key] to [place] and shows it there, or says why not. It asks before something is lost.
+  void placePart(String key, PartPlace place) {
+    final Recipe recipe = Recipe(pack.read(path));
+    final RecipePart? part = recipe.nodes.where((RecipePart each) => each.key == key).firstOrNull;
+    if (part == null || recipe.stays(part, place)) return;
+    if (recipe.refusal(part, place, load: partLoad(part, pack)) case final String why) return _refuseMove(why);
+    final Json lost = recipe.lost(part, place);
+    if (lost.isEmpty) return _applyMove(key, place);
+    final String file = path;
+    final Uint8List? source = pack.files[file];
+    panel('Move ${part.name}', (double w, double h) => stack(<Widget>[
+      label('This discards ${lost.entries.map(_settingText).join(', ')}.', wrap: true),
+      bar(<Widget>[
+        startControl(action('Move and discard', () {
+          closePanel();
+          if (path != file || !identical(source, pack.files[file])) return _refuseMove('The object has changed. Move the part again.');
+          _applyMove(key, place, discard: true);
+        }, primary: true)),
+        action('Cancel', closePanel, quiet: true),
+      ]),
+    ], gap: 10), fits: true);
+  }
+
+  /// A setting with its value, if that is a short one.
+  static String _settingText(MapEntry<String, dynamic> setting) => switch (setting.value) {
+    final Object value when value is num || value is bool || value is String && value.length < 40 => '${words(setting.key)} $value',
+    _ => words(setting.key),
+  };
+
+  void _applyMove(String key, PartPlace place, {bool discard = false}) {
+    final String? next = _rearrange((Recipe recipe) {
+      final RecipePart part = recipe.byKey(key);
+      return recipe.move(part, place, load: partLoad(part, pack), discard: discard);
+    })?.key;
+    if (next == null) return;
+    if (message == designer.refused) message = '';
+    designer
+      ..stage = ''
+      ..collapsed.removeWhere((String fold) => next.startsWith('$fold.'));
+    choosePart(next);
+  }
+
+  /// Takes the part [key] out with everything on it. What was chosen stays chosen.
+  void removePart(String key) {
+    String parent = '';
+    final PartMove? move = _rearrange((Recipe recipe) {
+      final RecipePart gone = recipe.byKey(key);
+      parent = gone.parent?.key ?? '';
+      return recipe.remove(gone);
+    });
+    if (move != null && designer.node.isEmpty) designer.node = parent;
+  }
+
+  /// Whether the keys go to the parts of an object.
+  bool get _partKeys => tab == 'Resources' && pane == 'Design' && fileType == 'procedural' && path.endsWith('.json') && !comparing;
 
   /// The Delete key on the Design tab of a procedural object.
   bool removeSelectedPart() {
-    if (tab != 'Resources' || pane != 'Design' || fileType != 'procedural' || !path.endsWith('.json') || comparing) return false;
+    if (!_partKeys) return false;
     final Recipe recipe = Recipe(pack.read(path));
     final RecipePart? part = recipe.nodes.where((RecipePart part) => part.key == designer.node).firstOrNull;
     if (part != null && recipe.removable(part)) removePart(part.key);
     return true;
   }
 
+  /// The arrow keys with Ctrl or Command in the list of parts. The graph can have something else chosen.
+  bool stepPart(PartStep step) {
+    if (!_partKeys || designer.graph) return false;
+    final Recipe recipe = Recipe(pack.read(path));
+    final RecipePart? part = recipe.nodes.where((RecipePart part) => part.key == designer.node).firstOrNull;
+    final PartPlace? place = part == null ? null : recipe.neighbor(part, step);
+    if (place != null) placePart(part!.key, place);
+    return true;
+  }
+
   bool _bypassed(RecipePart part) => part.file == null && (part.data['enabled'] ?? ProceduralPart.enabled) == false;
 
   List<ArcaneMenuItem> _partMenu(Recipe recipe, RecipePart part) {
-    MenuItemAction shift(String name, int by) => MenuItemAction(
-      label: name,
-      disabled: !recipe.canShift(part, by),
-      onSelect: () => recipeEdit((Recipe next) => designer.node = next.shift(next.byKey(part.key), by)),
-    );
+    MenuItemAction shift(String name, PartStep step) {
+      final PartPlace? place = recipe.neighbor(part, step);
+      return MenuItemAction(label: name, disabled: place == null, onSelect: () => placePart(part.key, place!));
+    }
+
     final bool removable = recipe.removable(part), off = _bypassed(part);
     return <ArcaneMenuItem>[
       MenuItemAction(
@@ -286,8 +343,8 @@ extension _RecipeParts on _Studio {
           onSelect: () => recipeEdit((Recipe next) => _reroll(next.byKey(part.key).data, ProceduralPart.salt)),
         ),
       ],
-      shift('Move up', -1),
-      shift('Move down', 1),
+      shift('Move up', PartStep.up),
+      shift('Move down', PartStep.down),
       MenuItemAction(label: 'Move to', disabled: !removable, onSelect: () => movePart(recipe, part)),
       MenuItemAction(label: 'Save part', onSelect: () => savePart(recipe, part)),
       const MenuItemSeparator(),
@@ -295,16 +352,14 @@ extension _RecipeParts on _Studio {
     ];
   }
 
-  /// The menu of [part] and what takes it out.
-  List<Widget> _partTools(Recipe recipe, RecipePart part, {required bool chosen, double height = 28, double padding = 6}) => <Widget>[
-    _MenuTool('Part ${part.key}', ArcaneIcon.ellipsis, items: _partMenu(recipe, part), height: height, padding: padding),
+  /// The menu of the chosen [part] and what takes it out, beside the graph.
+  List<Widget> _partTools(Recipe recipe, RecipePart part) => <Widget>[
+    _MenuTool('Part ${part.key}', ArcaneIcon.ellipsis, items: _partMenu(recipe, part)),
     tool(
       'Delete ${part.key}',
       recipe.removable(part) ? () => removePart(part.key) : null,
       icon: ArcaneIcon.trash2,
-      tip: chosen ? 'Delete part (Delete)' : 'Delete part',
-      height: height,
-      padding: padding,
+      tip: 'Delete part (Delete)',
     ),
   ];
 
@@ -323,67 +378,6 @@ extension _RecipeParts on _Studio {
   ];
 
   Widget partList(Recipe recipe, RecipePart selected, double? height) {
-    final nodes = <RecipePart>[];
-    RecipePart? hidden;
-    for (final node in recipe.nodes) {
-      if (hidden?.contains(node) == true) continue;
-      hidden = designer.collapsed.contains(node.key) ? node : null;
-      nodes.add(node);
-    }
-    Widget part(int index) {
-      final RecipePart node = nodes[index];
-      final bool chosen = node == selected, folded = designer.collapsed.contains(node.key);
-      final bool hasChildren = recipe.nodes.any((RecipePart other) => other.parent == node);
-      final bool off = recipe.nodes.any((RecipePart other) => _bypassed(other) && other.contains(node));
-      return _HoverRow(key: ValueKey<String>(node.key), (bool hover) => Container(
-        height: 28,
-        color: chosen
-            ? paint.selected
-            : hover
-            ? paint.hover
-            : paint.propertyBackground(node.depth, index.isOdd),
-        padding: EdgeInsets.only(left: 4 + math.min(72, node.depth * 14).toDouble(), right: 3),
-        child: Row(children: <Widget>[
-          SizedBox(
-            width: 24,
-            child: hasChildren
-                ? tool(
-                    'Toggle ${node.key}',
-                    () => setState(() {
-                      if (!designer.collapsed.remove(node.key)) designer.collapsed.add(node.key);
-                    }),
-                    icon: folded ? ArcaneIcon.chevronRight : ArcaneIcon.chevronDown,
-                    padding: 3,
-                  )
-                : null,
-          ),
-          Expanded(
-            child: ArcaneContextMenu(
-              trigger: _Press(
-                'Select ${node.key}',
-                () => setState(() {
-                  designer.picked = null;
-                  designer.node = node.key;
-                  designer.digit = -1;
-                  designer.section = 'Part';
-                }),
-                flat: true,
-                fill: true,
-                padding: 3,
-                tip: '${node.title} · ${node.key}',
-                child: Row(spacing: 5, children: <Widget>[
-                  partIcon(node.kind)(size: IconSize.xs),
-                  Expanded(child: label(node.title, size: 12, bold: chosen, muted: off)),
-                ]),
-              ),
-              items: _partMenu(recipe, node),
-            ),
-          ),
-          if (hover || chosen) ..._partTools(recipe, node, chosen: chosen, height: 22, padding: 3),
-        ]),
-      ));
-    }
-
     Widget scope(bool isolated) {
       final active = designer.isolated == isolated;
       return Expanded(
@@ -421,7 +415,7 @@ extension _RecipeParts on _Studio {
             tool('Add part', () => insertPart(null), icon: ArcaneIcon.plus),
             tool(
               'Add child',
-              _slots(selected).isEmpty ? null : () => insertPart(selected),
+              selected.slots.isEmpty ? null : () => insertPart(selected),
               icon: ArcaneIcon.cornerDownRight,
             ),
           ],
@@ -430,16 +424,14 @@ extension _RecipeParts on _Studio {
       rule(),
       inset(Row(spacing: 2, children: [scope(false), scope(true)]), x: 6, y: 5),
       rule(),
-      if (height == null)
-        for (int i = 0; i < nodes.length; i++) part(i)
-      else
-        ListView.builder(
-          key: ValueKey('tree-$path'),
-          height: math.max(1, height - 78),
-          itemExtent: 28,
-          itemCount: nodes.length,
-          itemBuilder: (_, i) => part(i),
-        ),
+      _PartRows(
+        this,
+        recipe,
+        selected,
+        pack.files[path],
+        height == null ? null : math.max(1.0, height - 78),
+        key: ValueKey<String>('tree-$path'),
+      ),
     ], gap: 0);
   }
 }

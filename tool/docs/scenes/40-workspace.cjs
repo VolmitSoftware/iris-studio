@@ -863,6 +863,6 @@ module.exports = {
     await hills(s);
     await s.page.keyboard.press('/');
     await s.wait(.6);
-    await picture(s, 'shortcuts', [], {crop: {x: 386, y: 30, width: 508, height: 672}});
+    await picture(s, 'shortcut-list', [], {crop: {x: 386, y: 30, width: 508, height: 672}});
   },
 };

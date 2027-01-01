@@ -338,6 +338,11 @@ extension _Shell on _Studio {
       use('Borders', 'B'),
       use('Water', 'W'),
       use('Move', 'Arrow keys'),
+      group('Parts of an object'),
+      use('Move up or down', 'Ctrl or Command Up, Down'),
+      use('Move onto the neighbor above', 'Ctrl or Command Right'),
+      use('Move out of its parent', 'Ctrl or Command Left'),
+      use('Delete', 'Delete'),
       group('Noise design'),
       use('Move', 'Arrow keys'),
       use('Copy', 'Ctrl or Command D'),
@@ -536,6 +541,7 @@ extension _Shell on _Studio {
         history!.redo();
       }
       followRename(before);
+      designer.followRevision(before, pack);
       crumbs.clear();
       expandedSettings.remove(path);
       selectedKey = '';
@@ -570,7 +576,9 @@ extension _Shell on _Studio {
       return visits.move(this, key == 'MOUSEBACK' ? -1 : 1);
     }
     if (key == 'ESCAPE') {
-      if (drawer.isNotEmpty || dialog != null) {
+      if (designer.letGo case final void Function() letGo?) {
+        letGo();
+      } else if (drawer.isNotEmpty || dialog != null) {
         dismissPanel();
       } else if (choose != null) {
         setState(() => choose = null);
@@ -638,7 +646,14 @@ extension _Shell on _Studio {
         navigate(exportPage);
         return true;
       }
-      return false;
+      final PartStep? step = switch (key) {
+        'ARROWUP' => PartStep.up,
+        'ARROWDOWN' => PartStep.down,
+        'ARROWRIGHT' => PartStep.into,
+        'ARROWLEFT' => PartStep.out,
+        _ => null,
+      };
+      return step != null && stepPart(step);
     }
     if (key == 'DELETE' || key == 'BACKSPACE') return deleteSelected();
     if (key == '/') {

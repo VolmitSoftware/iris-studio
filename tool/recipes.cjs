@@ -155,6 +155,83 @@ async function check() {
     const snag = await source();
     assert.deepEqual([snag.joined,snag.parts[0].joined,snag.parts[0].children[0].joined],[true,false,true]);
 
+    // The mouse drags a part to another place in the list.
+    const place = key => page.getByRole('button',{name:`Select ${key}`,exact:true}).last().boundingBox();
+    const drag = async (from,to,share,held) => {
+      trace.push(`${from} at ${share} of ${to}`);
+      const start = await place(from), goal = await place(to);
+      await page.mouse.move(start.x+40,start.y+start.height/2);
+      await page.mouse.down();
+      await page.mouse.move(goal.x+40,goal.y+goal.height*share,{steps:8});
+      if (held) await held();
+      await page.mouse.up();
+      await page.waitForTimeout(200);
+    };
+    const shapes = async () => (await source()).parts.map(part=>[...Object.keys(part),...(part.children??[]).flatMap(Object.keys)]
+      .filter(key=>['stem','blob'].includes(key)).join(' '));
+    await click('Add part');
+    await click('Add blob');
+    assert.deepEqual(await shapes(),['stem stem','blob']);
+    await drag('parts.1','parts.0',.5,()=>page.screenshot({path:'build/parts-drag.png'}));
+    await page.getByRole('button',{name:'Part parts.0.children.1',exact:true}).last().waitFor();
+    assert.deepEqual(await shapes(),['stem stem blob']);
+    await drag('parts.0.children.1','parts.0.children.0',.1);
+    assert.deepEqual(await shapes(),['stem blob stem']);
+    await click('Undo');
+    await drag('parts.0.children.1','parts.0',.1,()=>page.keyboard.press('Escape'));
+    await drag('parts.0.children.1','parts.0.children.1',.9);
+    assert.deepEqual(await shapes(),['stem stem blob']);
+    await click('Redo');
+    assert.deepEqual(await shapes(),['stem blob stem']);
+    await drag('parts.0.children.0','parts.0.children.1',2.5);
+    assert.deepEqual(await shapes(),['stem stem','blob']);
+    await page.keyboard.press('ControlOrMeta+ArrowUp');
+    assert.deepEqual(await shapes(),['blob','stem stem']);
+    // The focus goes along, so Enter and Space do not choose the neighbor.
+    for (const key of ['Enter','Space']) {
+      await click('Select parts.0');
+      await page.keyboard.press('ControlOrMeta+ArrowDown');
+      await page.locator('[aria-label="Select parts.1"]:focus').waitFor();
+      await page.keyboard.press(key);
+      await page.keyboard.press('ControlOrMeta+ArrowUp');
+      assert.deepEqual(await shapes(),['blob','stem stem'],`${key} chooses the neighbor of a part that moved`);
+    }
+    // In a field these keys move the cursor.
+    await page.locator('input[name="Radius"]').last().press('ControlOrMeta+ArrowDown');
+    assert.deepEqual(await shapes(),['blob','stem stem']);
+    // Outside of the list the mouse lets go of a part, also when its last move was still over a row.
+    const over = await place('parts.0'), out = {x:over.x+over.width+250,y:over.y+over.height};
+    await drag('parts.1','parts.0',.1,()=>page.mouse.move(out.x,out.y));
+    assert.deepEqual(await shapes(),['blob','stem stem'],'A drop outside of the list moves a part');
+    await page.evaluate(()=>addEventListener('pointermove',event=>{globalThis.mouse=event.pointerId;},{once:true}));
+    for (const [type,at] of [['pointerup',out],['pointercancel',{x:over.x+40,y:over.y+2}]]) {
+      await drag('parts.1','parts.0',.1,()=>page.evaluate(([type,at])=>dispatchEvent(new PointerEvent(type,
+        {pointerId:globalThis.mouse,pointerType:'mouse',clientX:at.x,clientY:at.y})),[type,at]));
+      assert.deepEqual(await shapes(),['blob','stem stem'],`${type} moves a part`);
+    }
+    // A finger on the list leaves the drag to the mouse.
+    await drag('parts.1','parts.0',.1,()=>page.getByRole('button',{name:'Select parts.0',exact:true}).last().evaluate(row=>{
+      for (const type of ['pointerdown','pointercancel'])
+        row.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:77,pointerType:'touch',buttons:type==='pointerdown'?1:0}));
+    }));
+    assert.deepEqual(await shapes(),['stem stem','blob']);
+    // A press that ends outside of the list is over, and the next one there drags nothing in.
+    const row = await place('parts.0'), add = await page.getByRole('button',{name:'Add part',exact:true}).last().boundingBox();
+    await page.mouse.move(row.x+40,row.y+row.height/2);
+    await page.mouse.down();
+    await page.mouse.move(add.x-12,add.y+add.height/2);
+    assert.equal(await page.getByText('Root',{exact:true}).count(),0,'A press that leaves the list drags a part');
+    await page.mouse.up();
+    await page.mouse.down();
+    await page.mouse.move(row.x+40,row.y+row.height*1.5,{steps:8});
+    assert.equal(await page.getByText('Root',{exact:true}).count(),0,'An old press drags a part');
+    await page.mouse.up();
+    assert.deepEqual(await shapes(),['stem stem','blob']);
+    await click('Undo');
+    assert.deepEqual(await shapes(),['blob','stem stem']);
+    await click('Select parts.1');
+    assert.equal(await page.getByRole('button',{name:/^Delete parts\./}).count(),0,'A row has a button of its own to delete');
+
     await make(page,'object');
     await page.getByLabel('Name',{exact:true}).last().fill('Bare');
     await click('Create');
@@ -203,7 +280,7 @@ async function check() {
     }
     await shots('structure-town',3000);
     assert.deepEqual(errors,[]);
-    console.log('Procedural objects take params, themes, wear and shared settings, their parts are joined, a drawing is edited cell by cell, and structures take a layout, at 1500, 1360 and 390 px.');
+    console.log('Procedural objects take params, themes, wear and shared settings, their parts are joined and dragged, a drawing is edited cell by cell, and structures take a layout, at 1500, 1360 and 390 px.');
   } catch (error) {
     await page.screenshot({path:'build/recipes-failed.png'});
     console.error(trace.slice(-6),errors);

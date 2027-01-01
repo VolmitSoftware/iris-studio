@@ -774,7 +774,7 @@ Object.assign(module.exports, {
     await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': redCap});
     await open(s, 'Objects', 'Red cap');
     await part(s, 'parts.0'); await s.wait(.6);
-    await s.still('blocks/designer', [
+    await s.still('blocks/designer-overview', [
       [await around(s, 'Parts', 'Graph'), 'List or graph', 'above'], [await around(s, 'Add part', 'Add child'), 'Add', 'above'], [await around(s, 'Whole model', 'Only this subtree'), 'Show', 'left'],
       [{x: 273, y: 156, width: 202, height: 84}, 'Parts', 'below'], [await around(s, 'Compare', 'Place'), 'Compare and Place', 'right'], [{x: 488, y: 126, width: 392, height: 312}, 'Preview', 'inside'],
       [{x: 486, y: 444, width: 394, height: 28}, 'Decay', 'left'], [{x: 486, y: 478, width: 394, height: 140}, 'Variants', 'left'], [await around(s, app => app.getByRole('button', {name: 'Part', exact: true}), app => app.getByRole('button', {name: 'Variants', exact: true})), 'Tabs', 'right'],
@@ -784,7 +784,41 @@ Object.assign(module.exports, {
     await s.still('blocks/designer-add', [], {crop: {x: 301, y: 32, width: 678, height: 586}, pad: 0});
     await s.click('Close');
     await s.click('Part parts.0'); await s.wait(.6);
-    await s.still('blocks/designer-menu', [], {crop: {x: 270, y: 78, width: 330, height: 354}, pad: 0});
+    await s.still('blocks/designer-part-menu', [], {crop: {x: 270, y: 78, width: 330, height: 354}, pad: 0});
+  },
+  'blocks/designer-arrange': async s => {
+    const [stalk] = redCap.parts, [cap] = stalk.children, [lights] = cap.children;
+    await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': {...redCap, parts: [
+      {role: 'stalk', stem: {length: 4, radius: .8}, offset: {x: 5}},
+      {...stalk, stem: {length: 9, radius: .8}, children: [{...cap, blob: {...cap.blob, radius: 5}, children: []}]},
+      {role: 'stalk', stem: {length: 3, radius: .8}, offset: {x: -5}},
+      {...lights, offset: {y: 1}},
+    ]}});
+    await open(s, 'Objects', 'Red cap');
+    await part(s, 'parts.3');
+    /** Drags a row to a height in another one, counted in rows from its top. */
+    const drag = async (from, to, share, seconds) => {
+      const start = await s.area('Select ' + from), goal = await s.area('Select ' + to);
+      await s.drag('Select ' + from, 0, goal.y + goal.height * share - start.y - start.height / 2, {x: .45, seconds});
+      await s.quiet();
+    };
+    await s.roll();
+    await s.say('The lights are the last part in the list and lie on the ground.');
+    await s.wait(.6);
+    await s.say('Drag them onto the cap. The frame shows what they will grow on.');
+    await drag('parts.3', 'parts.1.children.0', .5, 2.2);
+    await s.wait(1);
+    await s.say('Drag a part between two others to change the order.');
+    await drag('parts.2', 'parts.0', 1, 2.2);
+    await s.wait(1);
+    await s.say('Every move is one step for Undo.');
+    await s.click('Undo');
+    await s.quiet();
+    await s.wait(.8);
+    await s.say('Control and the arrow keys move the selected part, on a Mac Command and the arrow keys.');
+    await s.press('ControlOrMeta+ArrowUp', {shown: 'Ctrl + Up'});
+    await s.quiet();
+    await s.wait(1.4);
   },
   'blocks/linked-values': async s => {
     await prepare(s, 'Rolling hills', {'procedural/fungi/red-cap.json': redCap});

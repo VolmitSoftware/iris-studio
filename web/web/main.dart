@@ -37,6 +37,7 @@ import 'app_data.dart';
 import 'archives.dart' as archives;
 import 'channel_turn.dart';
 import 'choice_box.dart';
+import 'drag_rows.dart';
 import 'folders.dart';
 import 'gpu_host.dart';
 import 'key_focus.dart';
@@ -77,6 +78,7 @@ Future<void> main() async {
         ..register(shadeSlot, browserShade)
         ..registerLayout(partSlot, BrowserPart.new)
         ..registerLayout(noiseSheetSlot, (sheet, render) => browserNoiseSheet(sheet, render(sheet.child)))
+        ..registerLayout(dragRowsSlot, (rows, render) => BrowserDragRows(rows, render(rows.child)))
         ..register(surfaceSlot, BrowserSurface.new)
         ..register(pictureSlot, BrowserPicture.new)
         ..register(stillSlot, BrowserStill.new)

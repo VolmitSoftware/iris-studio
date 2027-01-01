@@ -251,6 +251,7 @@ const List<(String, Set<String>, String)> strangers = <(String, Set<String>, Str
   ('app/creation', <String>{'starter', 'landmark'}, 'a name in a new pack'),
   ('app/layout_templates', <String>{'stone', 'altar', 'post', 'cottage', 'tower', 'well', 'lamp'}, 'a name in a new pack'),
   ('web/choice_box', <String>{'*'}, 'the page'),
+  ('web/drag_rows', <String>{'cursor', 'pointerdown'}, 'the page'),
   ('web/noise_module', <String>{'wasm'}, 'a message to a worker or a view'),
   ('web/worker_sketches', <String>{'wasm'}, 'a message to a worker or a view'),
   ('web/key_focus', <String>{'*'}, 'the page'),

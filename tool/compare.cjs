@@ -99,7 +99,7 @@ async function check() {
       await by('menuitem',item).click();
     };
     await part('parts.0.children.2','Duplicate');
-    await click('Delete parts.0.children.3');
+    await part('parts.0.children.3','Delete');
     await by('button','Select parts.0.children.3').waitFor({state:'detached'});
     await part('parts.0.children.2','Save part');
     await page.getByLabel('Part name',{exact:true}).last().fill('Saved canopy');

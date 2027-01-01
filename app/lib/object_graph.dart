@@ -356,16 +356,7 @@ class ObjectGraph {
       }
       return null;
     }
-    if (source.kind == ObjectNodeKind.part && target.takesParts) {
-      final RecipePart part = recipe.byKey(from);
-      if (!recipe.removable(part)) return 'Keep the required part connected.';
-      if (to != assembly) {
-        final RecipePart host = recipe.byKey(to);
-        if (host.file != null) return 'A shared setting keeps its own children.';
-        if (part.contains(host)) return 'A branch cannot grow from itself.';
-      }
-      return null;
-    }
+    if (source.kind == ObjectNodeKind.part && target.takesParts) return recipe.refusal(recipe.byKey(from), placeOn(to));
     if (source.kind == ObjectNodeKind.noise && target.kind == ObjectNodeKind.rule) return null;
     if (source.kind == ObjectNodeKind.rule &&
         source.index == target.index &&
@@ -382,6 +373,9 @@ class ObjectGraph {
     return 'Connect a part to its parent, a noise to a warp, or a warp to the next stage.';
   }
 
+  /// Where a part goes that is dropped on the node [to].
+  PartPlace placeOn(String to) => (parent: to == assembly ? null : to, slot: PartSlot.child, index: null);
+
   String connect(String from, String to) {
     final String? reason = refusal(from, to);
     if (reason != null) throw StateError(reason);
@@ -389,7 +383,7 @@ class ObjectGraph {
     if (links[from] == to) return from;
     final ObjectNode source = nodes[from]!, target = nodes[to]!;
     if (source.kind == ObjectNodeKind.part) {
-      return recipe.move(recipe.byKey(from), to == assembly ? null : recipe.byKey(to));
+      return recipe.move(recipe.byKey(from), placeOn(to)).key!;
     }
     if (source.kind == ObjectNodeKind.rule) {
       final List list = recipe.materials[source.index]['rules'];

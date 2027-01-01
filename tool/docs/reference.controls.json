@@ -2238,6 +2238,13 @@
         "Project issues": "Opens the list of all errors and warnings in **Overview**. Issues that say the same share one line. A click on an issue opens the file at the right place. The symbol appears when there are errors or warnings."
       }
     },
+    "part_rows.dart": {
+      "Procedural objects": {
+        "Select …": "Selects that part and shows its settings under **Part**. Drag it between two parts to change the order, or onto a part to let it grow there.",
+        "Part …": "Opens the menu of the part: duplicate, bypass, reroll, move, save and delete.",
+        "Toggle …": "Folds or unfolds the parts that grow on that one."
+      }
+    },
     "recipe_parts.dart": {
       "Procedural objects": {
         "Child": "Puts the added part under the selected one, so that it grows on it.",
@@ -2248,10 +2255,10 @@
         "Choose shared setting": "Picks the shared setting that becomes the part.",
         "Forget …": "Deletes that saved part from your library. Objects that already use it keep their copy.",
         "Move part": "Moves the selected part, with everything on it, under another part or to the top of the tree.",
+        "Move …": "Asks before an option leaves its **Alternatives** and loses its **Weight**. It names everything that would be lost.",
+        "Move and discard": "Moves the part and drops the settings that the window names. **Undo** brings them back.",
         "Only this subtree": "Previews only the selected part and what grows on it. The button reads **Subtree**.",
         "Whole model": "Previews the object with all its parts.",
-        "Toggle …": "Folds or unfolds the parts that grow on that one.",
-        "Select …": "Selects that part and shows its settings under **Parts**.",
         "Add child": "Opens **Add part** for a part that belongs to the selected one.",
         "Part name": "The name of the part in your library. It has to be one that the library does not have yet.",
         "Add part": "Opens the window with a picture of every shape, shared setting and saved part that you can add to the object.",

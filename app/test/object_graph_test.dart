@@ -262,6 +262,16 @@ void main() {
     expect(graph.recipe.nodes, hasLength(4));
   });
 
+  test('an option with a weight is not pulled out of its alternatives unasked', () {
+    final doc = model();
+    doc['parts'] = jsonDecode('[{"choose":[{"part":{"blob":{}},"weight":3},{"part":{"stem":{}}}]}]');
+    final graph = ObjectGraph(Recipe(doc));
+    expect(graph.refusal('parts.0.choose.0.part', ObjectGraph.assembly), isNull);
+    expect(() => graph.connect('parts.0.choose.0.part', ObjectGraph.assembly), throwsStateError);
+    expect(graph.recipe.doc['parts'], hasLength(1));
+    expect(graph.connect('parts.0.choose.1.part', ObjectGraph.assembly), 'parts.1');
+  });
+
   test('a noise wire cannot disappear into an unmasked bend', () {
     final doc = model();
     ObjectGraph graph() => ObjectGraph(Recipe(doc));
