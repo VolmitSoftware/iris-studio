@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'iris_data.dart';
+import 'iris_engine.dart' show SpringProfile;
 import 'iris_options.dart';
 import 'iris_values.dart';
 import 'sketch_noise.dart';
@@ -172,7 +173,11 @@ class WaterSketch {
   double halfWidth(int rank, double catchment, [double grown = 1]) {
     final _Tier tier = _tiers[rank];
     final double full = (tier.narrow + tier.factor * math.sqrt(catchment / 2500)).clamp(tier.narrow, tier.wide);
-    return grown == 1 ? full : math.max(grown * full, math.min(full, .75));
+    if (grown == 1) return full;
+    // The offline sketch uses the middle of the engine's range of spring shapes.
+    final double spring = SpringProfile.minimumHalfWidth(grown * tier.growth, tier.growth, .5, tier.water, tier.wide);
+    final double channel = math.max(grown * full, math.min(full, .75));
+    return math.max(channel, spring);
   }
 
   /// How far a channel swings to both sides of its way and the blocks between two swings to one side, on ground that rises [steep] blocks per block.

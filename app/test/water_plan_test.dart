@@ -416,6 +416,18 @@ void main() {
     WaterColumn? column(WaterSketch rivers, double distance, {double mouth = 0, double x = 0}) =>
         rivers.channel(const <String, dynamic>{}, distance, 0, 30000, mouth, 1, at(x));
 
+    test('begins in a small spring, narrows and grows to its full width', () {
+      final WaterSketch stream = rivers(<String, dynamic>{
+        'halfWidth': <num>[2, 4],
+        'source': <String, dynamic>{'growth': 160},
+      });
+      double width(double walked) => 2 * stream.halfWidth(0, 1500, stream.grown(0, walked));
+      expect(width(0), inInclusiveRange(3, 5));
+      expect(width(8), inInclusiveRange(2, width(0)));
+      expect(width(160), 2 * stream.halfWidth(0, 1500));
+      expect(width(160), greaterThan(width(0)));
+    });
+
     test('widens and opens into the sea at its mouth', () {
       final WaterSketch wide = rivers(<String, dynamic>{
         'estuary': <String, dynamic>{'length': 100, 'flare': 2},
