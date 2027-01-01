@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:iris_studio/iris_release.dart';
 import 'package:iris_studio/server/pairing.dart';
 import 'package:iris_studio/server/server_profiles.dart';
 import 'package:iris_studio/server/server_proof.dart';
@@ -482,7 +483,7 @@ FakeHandler serverHandler({
           'protocol': protocol,
           'protocols': <Object?>[protocol],
           'fingerprint': fingerprint,
-          'iris': '5.0.0',
+          'iris': irisVersion,
           'platform': 'paper',
           'minecraft': '26.3',
           'serverName': ?serverName,

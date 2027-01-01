@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
@@ -50,7 +52,14 @@ Future<void> main() async {
     },
   );
   test('resolves and renders every bundled default state', () {
-    expect(atlas.blocks, hasLength(1307));
+    final Json exported = jsonDecode(File('../build/iris/shapes.json').readAsStringSync()) as Json;
+    const String folder = 'assets/minecraft/blockstates/';
+    final List<String> states = <String>[
+      for (final String key in exported.keys)
+        if (key.startsWith(folder) && key.endsWith('.json')) key.substring(folder.length, key.length - '.json'.length),
+    ]..sort();
+    expect(states, isNotEmpty);
+    expect(atlas.blocks, states);
     for (final block in atlas.blocks) {
       expect(atlas.render(block).blank, isFalse, reason: block);
     }
