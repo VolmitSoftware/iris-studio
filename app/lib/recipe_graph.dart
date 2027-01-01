@@ -156,16 +156,11 @@ class _RecipeCanvasState extends State<_RecipeCanvas> {
       app._linkValue(graph, from, to);
       return;
     }
-    app.recipeEdit((recipe) {
-      final String next = ObjectGraph(recipe).connect(from, to);
-      if (graph.nodes[from]!.kind == ObjectNodeKind.part) {
-        app.designer
-          ..node = next
-          ..stage = '';
-      } else {
-        app.designer.stage = next;
-      }
-    });
+    if (graph.nodes[from]!.kind == ObjectNodeKind.part) {
+      app.placePart(from, graph.placeOn(to));
+      return;
+    }
+    app.recipeEdit((Recipe recipe) => app.designer.stage = ObjectGraph(recipe).connect(from, to));
   }
 
   @override
@@ -791,7 +786,7 @@ extension _ObjectGraphEditor on _Studio {
         tabLine([
           ...partsTabs(),
           tool('Add part', () => insertPart(null), icon: ArcaneIcon.plus),
-          tool('Add child', sub && _slots(part).isNotEmpty ? () => insertPart(part) : null, icon: ArcaneIcon.cornerDownRight),
+          tool('Add child', sub && part.slots.isNotEmpty ? () => insertPart(part) : null, icon: ArcaneIcon.cornerDownRight),
           action('Add warp', canAdd ? () => _editStages((g) => g.addWarp()) : null, primary: true),
           action('Modifier', canAdd ? () => _modePicker(graph, null) : null),
           action('Value', () => _addValue(graph)),
@@ -897,6 +892,6 @@ extension _ObjectGraphEditor on _Studio {
             rowItem('Inspect ${other.key}', () => _chooseObjectNode(other), text: '${other.title} · ${other.subtitle}'),
       ]);
     }
-    return partInspector(recipe, selected, tools: _partTools(recipe, selected, chosen: true));
+    return partInspector(recipe, selected, tools: _partTools(recipe, selected));
   }
 }

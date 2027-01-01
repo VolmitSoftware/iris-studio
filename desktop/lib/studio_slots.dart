@@ -8,6 +8,7 @@ import 'package:iris_studio/still.dart';
 import 'package:iris_studio/surface.dart';
 
 import 'choice_box.dart';
+import 'drag_rows.dart';
 import 'noise_sheet.dart';
 import 'screen_part.dart';
 import 'still.dart';
@@ -26,6 +27,7 @@ SlotRegistry<Widget> studioSlots() => nativeSlots()
   ..register(shadeSlot, NativeShade.new)
   ..registerLayout(partSlot, NativePart.new)
   ..registerLayout(noiseSheetSlot, (sheet, render) => nativeNoiseSheet(sheet, render(sheet.child)))
+  ..registerLayout(dragRowsSlot, (rows, render) => NativeDragRows(rows, render(rows.child)))
   ..register(surfaceSlot, desktopSurface)
   ..register(pictureSlot, nativePicture)
   ..register(stillSlot, NativeStill.new)

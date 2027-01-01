@@ -166,10 +166,11 @@ void main() {
     final root = recipe.nodes.first;
     final copy = recipe.nodes.firstWhere((p) => p.isCopy);
     expect(() => recipe.remove(copy), throwsStateError);
-    expect(() => recipe.move(root, copy), throwsStateError);
+    final PartPlace onCopy = (parent: copy.key, slot: PartSlot.child, index: null);
+    expect(() => recipe.move(root, onCopy), throwsStateError);
     final leaf = recipe.nodes.last;
     leaf.data['futureSetting'] = {'test': 13};
-    final destination = recipe.move(leaf, copy);
+    final String destination = recipe.move(leaf, onCopy).key!;
     final fresh = Recipe(recipe.doc);
     expect(fresh.byKey(destination).data['futureSetting'], {'test': 13});
     expect(fresh.issues, isEmpty);

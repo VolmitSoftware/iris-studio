@@ -290,6 +290,7 @@ part 'curves.dart';
 part 'setting_form.dart';
 part 'designer.dart';
 part 'recipe_parts.dart';
+part 'part_rows.dart';
 part 'recipe_fields.dart';
 part 'recipe_graph.dart';
 part 'recipe_viewport.dart';

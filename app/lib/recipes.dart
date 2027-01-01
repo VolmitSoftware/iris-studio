@@ -53,6 +53,7 @@ part 'growth_spires.dart';
 part 'hand_templates.dart';
 part 'layout_sketches.dart';
 part 'layout_templates.dart';
+part 'recipe_moves.dart';
 part 'snippet_samples.dart';
 part 'storybook_templates.dart';
 
@@ -632,44 +633,6 @@ class Recipe {
     _ when part.isCopy => null,
     _ => ((part.parent?.data ?? doc)[part.parent == null ? 'parts' : 'children'] as List<dynamic>, part.trail.last as int),
   };
-
-  bool removable(RecipePart part) => switch (_place(part)) {
-    null => !part.parent!.needsCopy,
-    (final List<dynamic> list, _) => list.length > 1 || part.option == null,
-  };
-
-  void remove(RecipePart part) {
-    if (!removable(part)) {
-      throw StateError(part.isCopy ? 'A group needs its copy.' : 'Keep one part here.');
-    }
-    if (_place(part) case (final List<dynamic> list, final int i)) {
-      list.removeAt(i);
-      if (list.isEmpty) part.parent?.data.remove('children');
-    } else {
-      part.parent!.shape.remove('part');
-    }
-  }
-
-  /// Moves [part] to the end of what [parent] holds.
-  String move(RecipePart part, RecipePart? parent, {PartSlot slot = PartSlot.child}) {
-    if (part.contains(parent)) {
-      throw StateError('A part cannot contain itself.');
-    }
-    remove(part);
-    return append(parent, part.entry, slot: slot);
-  }
-
-  /// Whether [part] can trade places with the one [by] places on.
-  bool canShift(RecipePart part, int by) => switch (_place(part)) {
-    null => false,
-    (final List<dynamic> list, final int i) => i + by >= 0 && i + by < list.length,
-  };
-
-  String shift(RecipePart part, int by) {
-    final (List<dynamic> list, int i) = _place(part)!;
-    list.insert(i + by, list.removeAt(i));
-    return _keyAt(part, i + by);
-  }
 
   String duplicate(RecipePart part) {
     final (List<dynamic> list, int i) = _place(part)!;

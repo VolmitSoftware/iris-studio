@@ -178,11 +178,14 @@ class _Press extends StatelessWidget {
 /// A button that opens a menu.
 class _MenuTool extends StatefulWidget {
   final String name;
+
+  /// The tooltip, which is [name] unless it is set. An empty one never opens.
+  final String? tip;
   final IconData icon;
   final List<ArcaneMenuItem> items;
   final double height, padding;
   final bool active;
-  const _MenuTool(this.name, this.icon, {required this.items, this.height = 28, this.padding = 6, this.active = false});
+  const _MenuTool(this.name, this.icon, {required this.items, this.tip, this.height = 28, this.padding = 6, this.active = false});
 
   @override
   State<_MenuTool> createState() => _MenuToolState();
@@ -199,7 +202,7 @@ class _MenuToolState extends State<_MenuTool> {
         if (mounted && hover != _hover) setState(() => _hover = hover);
       },
       child: Tooltip(
-        message: widget.name,
+        message: widget.tip ?? widget.name,
         child: ArcaneDropdownMenu(
           triggerLabel: widget.name,
           alignment: DropdownAlignment.right,
