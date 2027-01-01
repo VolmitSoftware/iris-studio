@@ -308,6 +308,13 @@ void main() {
         for (final MapEntry<String, String> each in needs.entries) '[[dependencies."a"]]\nmodId = "${each.key}"\nversionRange = "${each.value}"',
       ].join('\n'),
     }))).game;
+    expect(await fabric('1.20.1'), '1.20.1');
+    final ModJar forge = await readModJar(jarOf(<String, Object>{
+      'META-INF/mods.toml': '[[mods]]\nmodId="hills"\n[[dependencies.hills]]\nmodId="minecraft"\nversionRange="[1.20.1]"',
+      'data/hills/tags/blocks/rock.json': '{"values":["minecraft:stone"]}',
+    }));
+    expect(forge.game, '1.20.1');
+    expect(forge.data, contains('data/hills/tags/blocks/rock.json'));
     expect(await fabric('26.4.1'), '26.4.1');
     expect(await fabric('>=1.21.4- <1.21.6'), '1.21.4');
     expect(await fabric('~26.2'), '26.2');
